@@ -99,9 +99,6 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         private static readonly PropertyInfo Utf8JsonReaderTokenTypeProperty
             = typeof(Utf8JsonReader).GetProperty(nameof(Utf8JsonReader.TokenType))!;
 
-        private static readonly MethodInfo PropertyGetJsonValueReaderWriterMethod =
-            typeof(IReadOnlyProperty).GetMethod(nameof(IReadOnlyProperty.GetJsonValueReaderWriter), [])!;
-
         private static readonly MethodInfo PropertyGetTypeMappingMethod =
             typeof(IReadOnlyProperty).GetMethod(nameof(IReadOnlyProperty.GetTypeMapping), [])!;
 
@@ -3156,7 +3153,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // throw a cryptic "Invalid token type: 'Null'". This applies both when materializing an entity (the property is
             // available) and when projecting the collection column directly (no property; a collection type mapping is
             // identified by its ElementTypeMapping).
-            var jsonPrimitiveCollectionReaderWriter = converter is { ConvertsNulls: false, ProviderClrType: var providerClrType } && providerClrType == typeof(string) ? property is IProperty { IsPrimitiveCollection: true } primitiveCollectionProperty ? primitiveCollectionProperty.GetJsonValueReaderWriter() ?? primitiveCollectionProperty.GetTypeMapping().JsonValueReaderWriter : property is null && typeMapping.ElementTypeMapping is not null ? typeMapping.JsonValueReaderWriter : null : null;
+            var jsonPrimitiveCollectionReaderWriter = converter is { ConvertsNulls: false, ProviderClrType: var providerClrType } && providerClrType == typeof(string) ? property is IProperty { IsPrimitiveCollection: true } primitiveCollectionProperty ? primitiveCollectionProperty.GetTypeMapping().JsonValueReaderWriter : property is null && typeMapping.ElementTypeMapping is not null ? typeMapping.JsonValueReaderWriter : null : null;
 
             if (jsonPrimitiveCollectionReaderWriter is not null)
             {
@@ -3167,17 +3164,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     jsonReaderWriterExpression = _parentVisitor.Dependencies.LiftableConstantFactory.CreateLiftableConstant(
                         jsonPrimitiveCollectionReaderWriter,
                         Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                            Coalesce(
+                            Property(
                                 Call(
                                     LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(
                                         jsonProperty, liftableConstantParameter),
-                                    PropertyGetJsonValueReaderWriterMethod),
-                                Property(
-                                    Call(
-                                        LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(
-                                            jsonProperty, liftableConstantParameter),
-                                        PropertyGetTypeMappingMethod),
-                                    nameof(CoreTypeMapping.JsonValueReaderWriter))),
+                                    PropertyGetTypeMappingMethod),
+                                nameof(CoreTypeMapping.JsonValueReaderWriter)),
                             liftableConstantParameter),
                         jsonProperty.Name + "JsonReaderWriter",
                         typeof(JsonValueReaderWriter));
@@ -3402,20 +3394,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             ParameterExpression jsonReaderManagerParameter,
             IProperty property)
         {
-            var jsonReaderWriter = property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter!;
+            var jsonReaderWriter = property.GetTypeMapping().JsonValueReaderWriter!;
             var prm = Parameter(typeof(MaterializerLiftableConstantContext), "c");
             var jsonReaderWriterExpression = _parentVisitor.Dependencies.LiftableConstantFactory.CreateLiftableConstant(
-                property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter!,
+                property.GetTypeMapping().JsonValueReaderWriter!,
                 Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                    Coalesce(
+                    Property(
                         Call(
                             LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(property, prm),
-                            PropertyGetJsonValueReaderWriterMethod),
-                        Property(
-                            Call(
-                                LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(property, prm),
-                                PropertyGetTypeMappingMethod),
-                            nameof(CoreTypeMapping.JsonValueReaderWriter))),
+                            PropertyGetTypeMappingMethod),
+                        nameof(CoreTypeMapping.JsonValueReaderWriter)),
                     prm),
                 property.Name + "PropertyName",
                 jsonReaderWriter.GetType());
