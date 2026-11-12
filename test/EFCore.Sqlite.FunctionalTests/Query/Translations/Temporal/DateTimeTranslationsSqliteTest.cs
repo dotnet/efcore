@@ -80,6 +80,9 @@ WHERE CAST(strftime('%Y', "b"."DateTime", CAST(1 AS TEXT) || ' years', 'floor') 
 """);
     }
 
+    public override Task AddMicroseconds()
+        => AssertTranslationFailed(base.AddMicroseconds);
+
     public override async Task Year()
     {
         await base.Year();
