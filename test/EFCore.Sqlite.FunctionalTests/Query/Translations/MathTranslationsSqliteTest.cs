@@ -445,10 +445,38 @@ FROM "BasicTypesEntities" AS "b"
         => await AssertTranslationFailed(base.Sign_decimal); // SQLite decimal support
 
     public override async Task Sign_int()
-        => await AssertTranslationFailed(base.Sign_int); // SQLite int support
+    {
+        await base.Sign_int();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE sign("b"."Int") > 0
+""",
+            //
+            """
+SELECT sign("b"."Int")
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
 
     public override async Task Sign_enum_subtraction()
-        => await AssertTranslationFailed(base.Sign_enum_subtraction); // SQLite int support
+    {
+        await base.Sign_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE sign("b"."Enum" - 1) > 0
+""",
+            //
+            """
+SELECT sign("b"."Enum" - 1)
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
 
     public override async Task Sign_float()
     {
