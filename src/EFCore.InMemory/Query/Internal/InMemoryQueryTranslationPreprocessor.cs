@@ -37,12 +37,7 @@ public class InMemoryQueryTranslationPreprocessor : QueryTranslationPreprocessor
     {
         var result = base.Process(query);
 
-        return result is MethodCallExpression { Method.IsGenericMethod: true } methodCallExpression
-            && (methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeySelector
-                || methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeyElementSelector)
-                ? throw new InvalidOperationException(
-                    CoreStrings.TranslationFailedWithDetails(methodCallExpression.Print(), InMemoryStrings.NonComposedGroupByNotSupported))
-                : result;
+        return result is MethodCallExpression { Method.IsGenericMethod: true } methodCallExpression && (methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeySelector || methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeyElementSelector) ? throw new InvalidOperationException( CoreStrings.TranslationFailedWithDetails(methodCallExpression.Print(), InMemoryStrings.NonComposedGroupByNotSupported)) : result;
     }
 
 #pragma warning disable EF1001, EF9002 // Use the core query normalizer and the provider's constant support.
