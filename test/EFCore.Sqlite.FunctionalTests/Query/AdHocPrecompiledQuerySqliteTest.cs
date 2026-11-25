@@ -3,6 +3,7 @@
 
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -307,6 +308,47 @@ Assert.Equal("don't", result.Fallback);
 """,
             typeof(JsonContext),
             contextFactory.GetOptions());
+    }
+
+    [Fact]
+    public async Task JsonExtract_dynamic_mapping_with_runtime_command_cache()
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonContext>();
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var typeMappingSource = context.GetService<IRelationalTypeMappingSource>();
+            Assert.Null(typeMappingSource.FindMapping(typeof(object)));
+            Assert.Null(typeMappingSource.FindMapping(typeof(object), context.Model));
+            Assert.IsType<SqliteDynamicTypeMapping>(typeMappingSource.FindMapping(typeof(object), "TEXT"));
+
+            context.JsonEntities.Add(new JsonEntity { JsonThing = new JsonThing { StringProperty = "value" }, IntList = [42] });
+            await context.SaveChangesAsync();
+        }
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonContext(dbContextOptions);
+string? a = "a", b = "b", c = "c", d = null;
+object fallback = "fallback";
+var result = context.JsonEntities
+    .Where(e => e.JsonThing.StringProperty != a && e.JsonThing.StringProperty != b
+        && e.JsonThing.StringProperty != c && e.JsonThing.StringProperty != d)
+    .Select(e => new
+    {
+        Literal = EF.Functions.JsonExtract(e.JsonThing, "$.missing") ?? "fallback",
+        Parameter = EF.Functions.JsonExtract(e.JsonThing, "$.missing") ?? fallback
+    })
+    .Single();
+Assert.Equal("fallback", result.Literal);
+Assert.Equal("fallback", result.Parameter);
+""",
+            typeof(JsonContext),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains("RelationalCommandCache", code);
+                Assert.Contains("relationalTypeMappingSource.FindMapping(typeof(object), \"TEXT\"", code);
+            });
     }
 
     protected override ITestStoreFactory NonSharedTestStoreFactory
