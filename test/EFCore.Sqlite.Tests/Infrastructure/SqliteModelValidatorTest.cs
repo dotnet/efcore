@@ -53,6 +53,14 @@ public class SqliteModelValidatorTest : RelationalModelValidatorTest
         Assert.Equal(SqliteStrings.JsonIndexAllElementsNotSupported, exception.Message);
     }
 
+    public override void Passes_for_json_path_index_on_abstract_TPC_base_type_in_one_nested_json_column_with_default_name()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            base.Passes_for_json_path_index_on_abstract_TPC_base_type_in_one_nested_json_column_with_default_name);
+
+        Assert.Equal(SqliteStrings.JsonIndexAllElementsNotSupported, exception.Message);
+    }
+
     [Fact]
     public void Detects_schemas()
     {
