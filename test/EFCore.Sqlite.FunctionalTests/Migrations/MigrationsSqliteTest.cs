@@ -737,6 +737,48 @@ PRAGMA foreign_keys = 1;
 """);
     }
 
+    [Fact]
+    public virtual async Task Swapping_json_column_names_keeps_computed_column_sql_referring_to_them()
+        // SQLite changes the SQL of a computed column referring to a renamed column, so after the JSON columns swap names, it would
+        // refer to the other JSON column
+        => await Test(
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.Property<string>("Summary").HasComputedColumnSql("""json_extract("A", '$.Value')""");
+                }),
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.ComplexProperty<MyJsonComplex>("First", c => ConfigureJson(c, "A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => ConfigureJson(c, "B"));
+                }),
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.ComplexProperty<MyJsonComplex>("First", c => ConfigureJson(c, "B"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => ConfigureJson(c, "A"));
+                }),
+            _ =>
+            {
+                // The SQL of computed columns isn't scaffolded, so it's read from the SQL of the table
+                using var context = CreateContext();
+                var tableSql = context.Database
+                    .SqlQueryRaw<string>("SELECT \"sql\" AS \"Value\" FROM \"sqlite_master\" WHERE \"name\" = 'Entity'")
+                    .AsEnumerable()
+                    .Single();
+                Assert.Contains("\"Summary\" AS (json_extract(\"A\", '$.Value'))", tableSql);
+            });
+
+    private static void ConfigureJson(ComplexPropertyBuilder<MyJsonComplex> builder, string columnName)
+    {
+        builder.ToJson(columnName);
+        builder.Ignore(x => x.Nested);
+        builder.Ignore(x => x.NestedCollection);
+    }
+
     public override async Task Alter_column_change_computed()
     {
         await base.Alter_column_change_computed();
