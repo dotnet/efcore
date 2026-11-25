@@ -16,6 +16,10 @@ public class ArrayPropertyValues : PropertyValues
 {
     private readonly object?[] _values;
     private readonly List<ArrayPropertyValues?>?[] _complexCollectionValues;
+
+    // Whether the value of each complex collection was set, as a null value only means a null collection then, unlike e.g. for
+    // the database values, which don't include complex collections
+    private readonly bool[] _setComplexCollectionValues;
     private readonly bool[]? _nullComplexPropertyFlags;
 
     /// <summary>
@@ -29,6 +33,7 @@ public class ArrayPropertyValues : PropertyValues
     {
         _values = values;
         _complexCollectionValues = new List<ArrayPropertyValues?>?[ComplexCollectionProperties.Count];
+        _setComplexCollectionValues = new bool[ComplexCollectionProperties.Count];
         _nullComplexPropertyFlags = nullComplexPropertyFlags ?? CreateNullComplexPropertyFlags(values);
     }
 
@@ -46,16 +51,7 @@ public class ArrayPropertyValues : PropertyValues
             var complexProperty = nullableComplexProperties[i];
             var scalarProperties = complexProperty.ComplexType.GetFlattenedProperties();
 
-            IProperty? requiredProperty = null;
-            foreach (var property in scalarProperties)
-            {
-                if (!property.IsNullable)
-                {
-                    requiredProperty = property;
-                    break;
-                }
-            }
-
+            var requiredProperty = complexProperty.ComplexType.FindIdentifyingProperty();
             if (requiredProperty != null)
             {
                 flags[i] = values[requiredProperty.GetIndex()] == null;
@@ -93,10 +89,19 @@ public class ArrayPropertyValues : PropertyValues
         {
             for (var i = 0; i < _nullComplexPropertyFlags.Length; i++)
             {
+                var complexProperty = NullableComplexProperties[i];
                 if (_nullComplexPropertyFlags[i])
                 {
-                    var complexProperty = NullableComplexProperties[i];
                     structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, null);
+                }
+                // A complex property that isn't null is materialized as null when none of its values show that it exists,
+                // e.g. when it's identified by a JSON complex property with only null values, so it's created from the values
+                else if (TryGetNestedComplexPropertyValue(structuralObject, complexProperty, out var value)
+                         && value == null)
+                {
+                    var materializer = complexProperty.ComplexType.GetOrCreateMaterializer(MaterializerSource);
+                    value = materializer(new MaterializationContext(new ValueBuffer(_values), InternalEntry.Context));
+                    structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, value);
                 }
             }
         }
@@ -104,12 +109,22 @@ public class ArrayPropertyValues : PropertyValues
         for (var i = 0; i < _complexCollectionValues.Length; i++)
         {
             var propertyValuesList = _complexCollectionValues[i];
+            var complexProperty = ComplexCollectionProperties[i];
             if (propertyValuesList == null)
             {
+                // A null collection replaces the one the object was created with, e.g. by a property initializer, unless a complex
+                // property containing it is null
+                if (_setComplexCollectionValues[i]
+                    && complexProperty.IsNullable
+                    && TryGetNestedComplexPropertyValue(structuralObject, complexProperty, out var collection)
+                    && collection != null)
+                {
+                    structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, null);
+                }
+
                 continue;
             }
 
-            var complexProperty = ComplexCollectionProperties[i];
             Check.DebugAssert(
                 !complexProperty.IsShadowProperty(),
                 $"Shadow complex property {complexProperty.Name} is not supported. Issue #31243");
@@ -123,6 +138,23 @@ public class ArrayPropertyValues : PropertyValues
         }
 
         return structuralObject;
+    }
+
+    // Gets the value of the complex property, unless a complex property containing it is null
+    private static bool TryGetNestedComplexPropertyValue(object structuralObject, IComplexProperty complexProperty, out object? value)
+    {
+        value = structuralObject;
+        foreach (var currentProperty in complexProperty.GetChainToComplexProperty(false))
+        {
+            if (value == null)
+            {
+                return false;
+            }
+
+            value = ((IRuntimeComplexProperty)currentProperty).GetGetter().GetClrValue(value);
+        }
+
+        return true;
     }
 
     private object SetNestedComplexPropertyValue(object structuralObject, IComplexProperty complexProperty, object? value)
@@ -189,7 +221,7 @@ public class ArrayPropertyValues : PropertyValues
                 }
 
                 var list = (IList?)complexProperty.GetGetter().GetClrValueUsingContainingEntity(obj);
-                _complexCollectionValues[complexProperty.GetIndex()] = GetComplexCollectionPropertyValues(complexProperty, list);
+                SetComplexCollectionValue(complexProperty, GetComplexCollectionPropertyValues(complexProperty, list));
             }
         }
         else
@@ -209,8 +241,7 @@ public class ArrayPropertyValues : PropertyValues
                 if (getter != null)
                 {
                     var complexCollection = (IList?)getter.GetValue(obj);
-                    var propertyValuesList = GetComplexCollectionPropertyValues(complexProperty, complexCollection);
-                    _complexCollectionValues[complexProperty.GetIndex()] = propertyValuesList;
+                    SetComplexCollectionValue(complexProperty, GetComplexCollectionPropertyValues(complexProperty, complexCollection));
                 }
             }
         }
@@ -309,6 +340,7 @@ public class ArrayPropertyValues : PropertyValues
 
         for (var i = 0; i < _complexCollectionValues.Length; i++)
         {
+            clone._setComplexCollectionValues[i] = _setComplexCollectionValues[i];
             var list = _complexCollectionValues[i];
             if (list == null)
             {
@@ -344,8 +376,18 @@ public class ArrayPropertyValues : PropertyValues
 
         for (var i = 0; i < _complexCollectionValues.Length; i++)
         {
-            var list = propertyValues[ComplexCollectionProperties[i]];
-            _complexCollectionValues[i] = GetComplexCollectionPropertyValues(ComplexCollectionProperties[i], list);
+            var complexProperty = ComplexCollectionProperties[i];
+
+            // A complex collection that the values don't include, e.g. the database values, isn't set
+            if (propertyValues is ArrayPropertyValues arrayPropertyValues
+                && arrayPropertyValues.StructuralType == StructuralType
+                && !arrayPropertyValues._setComplexCollectionValues[i])
+            {
+                continue;
+            }
+
+            SetComplexCollectionValue(
+                complexProperty, GetComplexCollectionPropertyValues(complexProperty, propertyValues[complexProperty]));
         }
 
         var nullableComplexProperties = NullableComplexProperties;
@@ -397,10 +439,10 @@ public class ArrayPropertyValues : PropertyValues
                 switch (value)
                 {
                     case null:
-                        _complexCollectionValues[complexProperty.GetIndex()] = null;
+                        SetComplexCollectionValue(complexProperty, null);
                         break;
                     case List<ArrayPropertyValues?> propertyValuesList:
-                        _complexCollectionValues[complexProperty.GetIndex()] = propertyValuesList;
+                        SetComplexCollectionValue(complexProperty, propertyValuesList);
                         break;
                     case IList complexCollection:
                         this[complexProperty] = complexCollection;
@@ -648,7 +690,10 @@ public class ArrayPropertyValues : PropertyValues
     /// </summary>
     [EntityFrameworkInternal]
     internal void SetComplexCollectionValue(IComplexProperty complexProperty, List<ArrayPropertyValues?>? propertyValuesList)
-        => _complexCollectionValues[complexProperty.GetIndex()] = propertyValuesList;
+    {
+        _complexCollectionValues[complexProperty.GetIndex()] = propertyValuesList;
+        _setComplexCollectionValues[complexProperty.GetIndex()] = true;
+    }
 
     private List<ArrayPropertyValues?>? GetComplexCollectionPropertyValues(IComplexProperty complexProperty, IList? collection)
     {
