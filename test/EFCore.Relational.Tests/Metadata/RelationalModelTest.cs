@@ -3765,6 +3765,36 @@ namespace Microsoft.EntityFrameworkCore.Metadata
         }
 
         [Theory, InlineData(false), InlineData(true)]
+        public void Complex_type_in_json_column_nested_in_table_split_complex_property_is_mapped_to_that_column(bool defaultMapping)
+        {
+            var modelBuilder = CreateConventionModelBuilder();
+
+            modelBuilder.Entity<JsonInTableSplitOrder>()
+                .ComplexProperty(
+                    o => o.Shipping, sb => sb.ComplexProperty(
+                        s => s.Address, ab =>
+                        {
+                            ab.ToJson();
+                            ab.ComplexProperty(a => a.Geo);
+                        }));
+
+            var model = Finalize(modelBuilder);
+            var entityType = model.Model.FindEntityType(typeof(JsonInTableSplitOrder))!;
+            var table = defaultMapping
+                ? entityType.GetDefaultMappings().Single().Table
+                : model.Tables.Single();
+
+            var address = entityType.FindComplexProperty(nameof(JsonInTableSplitOrder.Shipping))!
+                .ComplexType.FindComplexProperty(nameof(JsonInTableSplitShipping.Address))!;
+            var geo = address.ComplexType.FindComplexProperty(nameof(JsonInTableSplitAddress.Geo))!;
+
+            // A complex type in the JSON document is mapped to the column of the document
+            var jsonColumn = table.FindColumn("Shipping_Address")!;
+            Assert.Same(jsonColumn, table.FindColumn(address));
+            Assert.Same(jsonColumn, table.FindColumn(geo));
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
         public void Json_element_tree_is_built_for_complex_property_json_columns(bool defaultMapping)
         {
             var modelBuilder = CreateConventionModelBuilder();
@@ -4228,6 +4258,29 @@ namespace Microsoft.EntityFrameworkCore.Metadata
         {
             public int Id { get; set; }
             public List<ComplexData> ComplexCollection { get; set; } = null!;
+        }
+
+        private class JsonInTableSplitOrder
+        {
+            public int Id { get; set; }
+            public JsonInTableSplitShipping Shipping { get; set; } = null!;
+        }
+
+        private class JsonInTableSplitShipping
+        {
+            public string? Carrier { get; set; }
+            public JsonInTableSplitAddress Address { get; set; } = null!;
+        }
+
+        private class JsonInTableSplitAddress
+        {
+            public string? City { get; set; }
+            public JsonInTableSplitGeo Geo { get; set; } = null!;
+        }
+
+        private class JsonInTableSplitGeo
+        {
+            public int Number { get; set; }
         }
 
         private class EntityWithNestedComplexProperty
