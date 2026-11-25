@@ -10688,6 +10688,287 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             });
 
     [Fact]
+    public virtual void Json_column_renamed_for_new_column_with_its_default_name_keeps_its_data()
+        => Execute(
+            common => common.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id").ValueGeneratedOnAdd();
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>(
+                        "Document", cp =>
+                        {
+                            cp.ToJson();
+                            cp.Property(x => x.Value);
+                            cp.Property(x => x.Date);
+                        });
+                }),
+            _ => { },
+            // The new property takes the default name of the JSON column, so the JSON column is renamed to Document1
+            target => target.Entity("Entity").Property<string>("Raw").HasColumnName("Document"),
+            upOps =>
+            {
+                Assert.Equal(2, upOps.Count);
+
+                var renameOperation = Assert.IsType<RenameColumnOperation>(upOps[0]);
+                Assert.Equal("Entity", renameOperation.Table);
+                Assert.Equal("Document", renameOperation.Name);
+                Assert.Equal("Document1", renameOperation.NewName);
+
+                var addOperation = Assert.IsType<AddColumnOperation>(upOps[1]);
+                Assert.Equal("Document", addOperation.Name);
+                Assert.Equal(typeof(string), addOperation.ClrType);
+            },
+            downOps =>
+            {
+                Assert.Equal(2, downOps.Count);
+
+                var dropOperation = Assert.IsType<DropColumnOperation>(downOps[0]);
+                Assert.Equal("Document", dropOperation.Name);
+
+                var renameOperation = Assert.IsType<RenameColumnOperation>(downOps[1]);
+                Assert.Equal("Document1", renameOperation.Name);
+                Assert.Equal("Document", renameOperation.NewName);
+            });
+
+    [Fact]
+    public void Renaming_nested_json_column_preserves_other_document_with_same_property_name()
+        => Execute(
+            common => common.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<JsonDocumentWrapper>(
+                        "Alpha", wrapper => wrapper.ComplexProperty(x => x.Document, document => document.ToJson()));
+                    e.ComplexProperty<JsonDocumentWrapper>(
+                        "Beta", wrapper => wrapper.ComplexProperty(x => x.Document, document => document.ToJson()));
+                }),
+            _ => { },
+            target => target.Entity("Entity").ComplexProperty<JsonDocumentWrapper>("Alpha")
+                .ComplexProperty(x => x.Document).ToJson("Zulu_Document"),
+            upOps =>
+            {
+                var operation = Assert.IsType<RenameColumnOperation>(Assert.Single(upOps));
+                Assert.Equal("Entity", operation.Table);
+                Assert.Equal("Alpha_Document", operation.Name);
+                Assert.Equal("Zulu_Document", operation.NewName);
+            },
+            downOps =>
+            {
+                var operation = Assert.IsType<RenameColumnOperation>(Assert.Single(downOps));
+                Assert.Equal("Entity", operation.Table);
+                Assert.Equal("Zulu_Document", operation.Name);
+                Assert.Equal("Alpha_Document", operation.NewName);
+            });
+
+    [Fact]
+    public void Renaming_json_columns_in_a_chain_frees_each_column_name_before_it_is_used()
+        => Execute(
+            _ => { },
+            source => source.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("B"));
+                }),
+            target => target.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("C"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("A"));
+                }),
+            upOps => Assert.Collection(
+                upOps,
+                o => AssertRename(o, "A", "C"),
+                o => AssertRename(o, "B", "A")),
+            downOps => Assert.Collection(
+                downOps,
+                o => AssertRename(o, "A", "B"),
+                o => AssertRename(o, "C", "A")));
+
+    [Fact]
+    public void Swapping_json_column_names_renames_through_a_temporary_name()
+        => Execute(
+            _ => { },
+            source => source.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("B"));
+                }),
+            target => target.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("B"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("A"));
+                }),
+            upOps => AssertSwap(upOps),
+            downOps => AssertSwap(downOps));
+
+    // One column is moved to a free name, so the other can take its name, and then it takes the other's old name
+    private static void AssertSwap(IReadOnlyList<MigrationOperation> operations)
+    {
+        Assert.Equal(3, operations.Count);
+        var first = Assert.IsType<RenameColumnOperation>(operations[0]);
+        var temporaryName = first.NewName;
+        Assert.DoesNotContain(temporaryName, new[] { "A", "B" });
+        var otherName = first.Name == "A" ? "B" : "A";
+        AssertRename(operations[1], otherName, first.Name);
+        AssertRename(operations[2], temporaryName, otherName);
+    }
+
+    [Fact]
+    public void Renaming_json_column_doesnt_match_complex_property_with_name_in_other_case()
+        => Execute(
+            _ => { },
+            source => source.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("Info", c => c.ToJson("Alpha"));
+                    e.ComplexProperty<MyJsonComplex>("INFO", c => c.ToJson("Beta"));
+                }),
+            target => target.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("Info", c => c.ToJson("Zulu"));
+                    e.ComplexProperty<MyJsonComplex>("INFO", c => c.ToJson("Beta"));
+                }),
+            upOps => AssertRename(Assert.Single(upOps), "Alpha", "Zulu"),
+            downOps => AssertRename(Assert.Single(downOps), "Zulu", "Alpha"));
+
+    [Fact]
+    public void Swapping_json_column_names_that_differ_in_case_renames_through_a_temporary_name()
+        => Execute(
+            _ => { },
+            source => source.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("Doc"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("Items"));
+                }),
+            target => target.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("items"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("Doc"));
+                }),
+            upOps => AssertRenamesApply(upOps, StringComparer.OrdinalIgnoreCase, ("Doc", "items"), ("Items", "Doc")),
+            downOps => AssertRenamesApply(downOps, StringComparer.OrdinalIgnoreCase, ("items", "Doc"), ("Doc", "Items")));
+
+    [Fact]
+    public void Swapping_json_column_names_that_differ_only_in_case_from_other_names_renames_through_temporary_names()
+        => Execute(
+            _ => { },
+            source => source.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("A"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("a"));
+                    e.ComplexProperty<MyJsonComplex>("Third", c => c.ToJson("B"));
+                    e.ComplexProperty<MyJsonComplex>("Fourth", c => c.ToJson("b"));
+                }),
+            target => target.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    e.ComplexProperty<MyJsonComplex>("First", c => c.ToJson("B"));
+                    e.ComplexProperty<MyJsonComplex>("Second", c => c.ToJson("b"));
+                    e.ComplexProperty<MyJsonComplex>("Third", c => c.ToJson("A"));
+                    e.ComplexProperty<MyJsonComplex>("Fourth", c => c.ToJson("a"));
+                }),
+            // Names that differ only in case can only be in the same table in a database that compares them case-sensitively
+            upOps => AssertRenamesApply(upOps, StringComparer.Ordinal, ("A", "B"), ("a", "b"), ("B", "A"), ("b", "a")),
+            downOps => AssertRenamesApply(downOps, StringComparer.Ordinal, ("B", "A"), ("b", "a"), ("A", "B"), ("a", "b")));
+
+    [Fact]
+    public void Mapping_one_of_json_complex_properties_sharing_a_column_to_another_column_keeps_the_column()
+        => Execute(
+            common => common.Entity<SharedJsonColumnBase>().ToTable("People"),
+            source =>
+            {
+                source.Entity<SharedJsonColumnA>().ComplexProperty(x => x.Doc).ToJson("Shared");
+                source.Entity<SharedJsonColumnB>().ComplexProperty(x => x.Doc).ToJson("Shared");
+            },
+            target =>
+            {
+                target.Entity<SharedJsonColumnA>().ComplexProperty(x => x.Doc).ToJson("Shared");
+                target.Entity<SharedJsonColumnB>().ComplexProperty(x => x.Doc).ToJson("Zulu");
+            },
+            // Shared keeps the document of A, which is still mapped to it
+            upOps => Assert.Equal("Zulu", Assert.IsType<AddColumnOperation>(Assert.Single(upOps)).Name),
+            downOps => Assert.Equal("Zulu", Assert.IsType<DropColumnOperation>(Assert.Single(downOps)).Name));
+
+    private abstract class SharedJsonColumnBase
+    {
+        public int Id { get; set; }
+    }
+
+    private sealed class SharedJsonColumnA : SharedJsonColumnBase
+    {
+        public MyJsonComplex Doc { get; set; } = null!;
+    }
+
+    private sealed class SharedJsonColumnB : SharedJsonColumnBase
+    {
+        public MyJsonComplex Doc { get; set; } = null!;
+    }
+
+    // Applies the renames to columns whose names are compared as the database does, and checks that each name is free when it's used
+    // and that each column ends up with its new name
+    private static void AssertRenamesApply(
+        IReadOnlyList<MigrationOperation> operations,
+        StringComparer comparer,
+        params (string Name, string NewName)[] moves)
+    {
+        var columns = moves.ToDictionary(m => m.Name, m => m.Name, comparer);
+        foreach (var operation in operations)
+        {
+            var rename = Assert.IsType<RenameColumnOperation>(operation);
+            Assert.True(columns.Remove(rename.Name, out var originalName), $"Column '{rename.Name}' doesn't exist.");
+            Assert.True(columns.TryAdd(rename.NewName, originalName), $"Column '{rename.NewName}' already exists.");
+        }
+
+        foreach (var (name, newName) in moves)
+        {
+            Assert.Equal(name, columns[newName]);
+            Assert.Equal(newName, columns.Keys.Single(k => comparer.Equals(k, newName)));
+        }
+    }
+
+    private static void AssertRename(MigrationOperation operation, string name, string newName)
+    {
+        var rename = Assert.IsType<RenameColumnOperation>(operation);
+        Assert.Equal("Entity", rename.Table);
+        Assert.Equal(name, rename.Name);
+        Assert.Equal(newName, rename.NewName);
+    }
+
+    private sealed class JsonDocumentWrapper
+    {
+        public MyJsonComplex Document { get; set; } = null!;
+    }
+
+    [Fact]
     public virtual void Add_complex_collection_mapped_to_json_uses_empty_array_as_default_value()
         => Execute(
             _ => { },
