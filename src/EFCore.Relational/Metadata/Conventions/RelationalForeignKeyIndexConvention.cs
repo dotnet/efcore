@@ -33,7 +33,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 ///         See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see> for more information and examples.
 ///     </para>
 /// </remarks>
-public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, IIndexAnnotationChangedConvention
+public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
 {
     /// <summary>
     ///     Creates a new instance of <see cref="RelationalForeignKeyIndexConvention" />.
@@ -59,7 +59,7 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, II
     /// <param name="annotation">The new annotation.</param>
     /// <param name="oldAnnotation">The old annotation.</param>
     /// <param name="context">Additional information associated with convention execution.</param>
-    public virtual void ProcessIndexAnnotationChanged(
+    public override void ProcessIndexAnnotationChanged(
         IConventionIndexBuilder indexBuilder,
         string name,
         IConventionAnnotation? annotation,

@@ -22,6 +22,7 @@ public class ForeignKeyIndexConvention :
     IIndexAddedConvention,
     IIndexRemovedConvention,
     IIndexUniquenessChangedConvention,
+    IIndexAnnotationChangedConvention,
     IModelFinalizingConvention
 {
     /// <summary>
@@ -358,6 +359,28 @@ public class ForeignKeyIndexConvention :
 
             index.Builder.IsUnique(foreignKey.IsUnique);
         }
+    }
+
+    /// <summary>
+    ///     Called after an annotation is changed on an index.
+    /// </summary>
+    /// <remarks>
+    ///     This does nothing by default. It is implemented here so that removing or replacing this convention by its type also
+    ///     removes or replaces derived conventions that need to react to index annotations, such as those that take index
+    ///     filters into account.
+    /// </remarks>
+    /// <param name="indexBuilder">The builder for the index.</param>
+    /// <param name="name">The annotation name.</param>
+    /// <param name="annotation">The new annotation.</param>
+    /// <param name="oldAnnotation">The old annotation.</param>
+    /// <param name="context">Additional information associated with convention execution.</param>
+    public virtual void ProcessIndexAnnotationChanged(
+        IConventionIndexBuilder indexBuilder,
+        string name,
+        IConventionAnnotation? annotation,
+        IConventionAnnotation? oldAnnotation,
+        IConventionContext<IConventionAnnotation> context)
+    {
     }
 
     /// <summary>
