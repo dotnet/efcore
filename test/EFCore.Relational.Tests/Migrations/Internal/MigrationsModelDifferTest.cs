@@ -4803,6 +4803,35 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             });
 
     [Fact]
+    public void Remove_filter_from_composite_index_drops_foreign_key_index()
+        => Execute(
+            common => common.Entity(
+                "Capybara",
+                x =>
+                {
+                    x.ToTable("Capybara", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.Property<int>("Value");
+                    x.HasOne("Capybara").WithMany().HasForeignKey("ParentId");
+                }),
+            source => source.Entity("Capybara", x => x.HasIndex("ParentId", "Value").HasFilter("[Value] > 0")),
+            target => target.Entity("Capybara", x => x.HasIndex("ParentId", "Value")),
+            operations =>
+            {
+                Assert.Equal(3, operations.Count);
+
+                Assert.Equal(
+                    ["IX_Capybara_ParentId", "IX_Capybara_ParentId_Value"],
+                    operations.OfType<DropIndexOperation>().Select(o => o.Name).Order());
+
+                var createOperation = Assert.IsType<CreateIndexOperation>(operations[2]);
+                Assert.Equal("IX_Capybara_ParentId_Value", createOperation.Name);
+                Assert.Equal(new[] { "ParentId", "Value" }, createOperation.Columns);
+                Assert.Null(createOperation.Filter);
+            });
+
+    [Fact]
     public void Drop_index()
         => Execute(
             source => source.Entity(
