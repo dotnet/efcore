@@ -153,14 +153,22 @@ public class InternalNavigationBuilder :
     public virtual bool CanSetIsRequired(bool? required, ConfigurationSource configurationSource)
     {
         var foreignKey = Metadata.ForeignKey;
-        return foreignKey.IsUnique
-            ? foreignKey.GetPrincipalEndConfigurationSource() != null
-            && (Metadata.IsOnDependent
-                ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
-                : foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource))
-            : Metadata.IsOnDependent
-                ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
-                : CanSetIsNullable(required.HasValue ? !required : null, configurationSource);
+        if (foreignKey.IsUnique)
+        {
+            return foreignKey.GetPrincipalEndConfigurationSource() != null
+                && (Metadata.IsOnDependent
+                    ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
+                    : foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource));
+        }
+
+        if (Metadata.IsOnDependent)
+        {
+            return foreignKey.Builder.CanSetIsRequired(required, configurationSource);
+        }
+
+        // Only owned collections can be stored inline with their owner, so conventions don't configure others
+        return (configurationSource == ConfigurationSource.Explicit || foreignKey.IsOwnership)
+            && CanSetIsNullable(required.HasValue ? !required : null, configurationSource);
     }
 
     // For a collection navigation, being optional means that null is a value that is different from an empty collection
