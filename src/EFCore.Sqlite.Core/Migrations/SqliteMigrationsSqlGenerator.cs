@@ -268,6 +268,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         var skippedRebuilds = new List<(string Table, string? Schema)>();
         var indexesToRebuild = new List<ITableIndex>();
+        var hasIgnoredDropForeignKey = false;
         foreach (var (key, rebuildContext) in rebuilds)
         {
             var table = model?.GetRelationalModel().FindTable(key.Table, key.Schema);
@@ -279,6 +280,11 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 {
                     foreach (var operationToReplace in rebuildContext.OperationsToReplace)
                     {
+                        if (operationToReplace is DropForeignKeyOperation)
+                        {
+                            hasIgnoredDropForeignKey = true;
+                        }
+
                         operations.Remove(operationToReplace);
                     }
                 }
@@ -472,7 +478,8 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // where the drop is safe regardless of which foreign key was removed. A drop is not deferred if the
         // table is rebuilt in the same migration (the rebuild renames the new table to its name).
         var deferredDropTables = new List<DropTableOperation>();
-        if (rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
+        if (hasIgnoredDropForeignKey
+            || rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
         {
             for (var i = operations.Count - 1; i >= 0; i--)
             {
@@ -529,7 +536,8 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         deferredOperations.Reverse();
 
-        if (rebuilds.Any())
+        var disableForeignKeys = rebuilds.Any() || deferredDropTables.Any();
+        if (disableForeignKeys)
         {
             operations.Add(
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
@@ -554,7 +562,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             operations.Add(dropTableOperation);
         }
 
-        if (rebuilds.Any())
+        if (disableForeignKeys)
         {
             operations.Add(
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
