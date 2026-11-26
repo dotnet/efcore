@@ -60,6 +60,8 @@ public class SqlServerConventionSetBuilder : RelationalConventionSetBuilder
             new SqlServerStoreGenerationConvention(Dependencies, RelationalDependencies));
         conventionSet.Replace<ValueGenerationConvention>(
             new SqlServerValueGenerationConvention(Dependencies, RelationalDependencies));
+        conventionSet.Replace<ForeignKeyIndexConvention>(
+            new SqlServerForeignKeyIndexConvention(Dependencies, RelationalDependencies, _sqlGenerationHelper));
         conventionSet.Replace<RuntimeModelConvention>(new SqlServerRuntimeModelConvention(Dependencies, RelationalDependencies));
         conventionSet.Replace<SharedTableConvention>(
             new SqlServerSharedTableConvention(Dependencies, RelationalDependencies));
