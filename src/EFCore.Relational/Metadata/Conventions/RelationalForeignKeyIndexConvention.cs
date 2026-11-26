@@ -76,8 +76,10 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, II
     ///     Called when a model is being finalized.
     /// </summary>
     /// <remarks>
-    ///     Upgrading a filter from being set by convention to being set explicitly, without changing its value, is not reported
-    ///     as an annotation change. This makes sure that foreign key indexes are created for any index with an explicit filter.
+    ///     Some changes that affect whether a filtered index covers a foreign key index are not reported as an annotation change.
+    ///     For example, upgrading a filter from being set by convention to being set explicitly without changing its value, or
+    ///     a column that the filter excludes nulls from becoming required while the filter text stays the same. This makes sure
+    ///     that foreign key indexes are created or removed to match the final state of every index with a filter.
     /// </remarks>
     /// <param name="modelBuilder">The builder for the model.</param>
     /// <param name="context">Additional information associated with convention execution.</param>
@@ -90,8 +92,7 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, II
             foreach (var index in entityType.GetDeclaredIndexes().ToList())
             {
                 if (index.IsInModel
-                    && index.FindAnnotation(RelationalAnnotationNames.Filter) is IConventionAnnotation { Value: not null } filter
-                    && filter.GetConfigurationSource() != ConfigurationSource.Convention)
+                    && index.FindAnnotation(RelationalAnnotationNames.Filter) is { Value: not null })
                 {
                     OnIndexCoverageChanged(index);
                 }

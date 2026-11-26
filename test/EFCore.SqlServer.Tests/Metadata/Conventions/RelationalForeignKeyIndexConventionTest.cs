@@ -96,6 +96,39 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal("[PeriodId] IS NOT NULL AND [CompanyId] IS NOT NULL", compositeIndex.GetFilter());
     }
 
+    // The convention filter keeps its text when CompanyId becomes required, so no annotation change is reported, but the filter
+    // no longer excludes any rows that a lookup on PeriodId needs.
+    [Fact]
+    public void Making_the_other_nullable_column_required_makes_the_convention_filtered_index_cover_the_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        Assert.Equal(2, modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal(["PeriodId", "CompanyId"], index.Properties.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Making_the_other_column_nullable_again_restores_the_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired(false);
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+    }
+
     // What `dotnet ef dbcontext scaffold` generates for the index that migrations create for an optional one-to-one relationship.
     [Fact]
     public void Named_explicitly_filtered_unique_index_on_the_foreign_key_columns_is_not_duplicated_and_keeps_its_name()
