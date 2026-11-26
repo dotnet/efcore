@@ -134,9 +134,11 @@ public class SqlServerIndexConvention :
         IConventionPropertyBuilder propertyBuilder,
         IConventionContext<bool?> context)
     {
+        // The set of nullable columns changed, so regenerate existing filters too. A filter configured explicitly is
+        // still not overridden.
         foreach (var index in propertyBuilder.Metadata.GetContainingIndexes())
         {
-            SetIndexFilter(index.Builder);
+            SetIndexFilter(index.Builder, regenerate: true);
         }
     }
 
@@ -195,7 +197,7 @@ public class SqlServerIndexConvention :
             if (regenerate
                 || index.GetFilter() == null)
             {
-                indexBuilder.HasFilter(CreateIndexFilter(nullableColumns));
+                indexBuilder.HasFilter(CreateIndexFilter(_sqlGenerationHelper, nullableColumns));
             }
         }
         else
@@ -207,7 +209,7 @@ public class SqlServerIndexConvention :
         }
     }
 
-    private string CreateIndexFilter(List<string> nullableColumns)
+    internal static string CreateIndexFilter(ISqlGenerationHelper sqlGenerationHelper, IReadOnlyList<string> nullableColumns)
     {
         var builder = new StringBuilder();
         for (var i = 0; i < nullableColumns.Count; i++)
@@ -218,14 +220,14 @@ public class SqlServerIndexConvention :
             }
 
             builder
-                .Append(_sqlGenerationHelper.DelimitIdentifier(nullableColumns[i]))
+                .Append(sqlGenerationHelper.DelimitIdentifier(nullableColumns[i]))
                 .Append(" IS NOT NULL");
         }
 
         return builder.ToString();
     }
 
-    private static List<string>? GetNullableColumns(IReadOnlyIndex index)
+    internal static List<string>? GetNullableColumns(IReadOnlyIndex index)
     {
         var tableName = index.DeclaringEntityType.GetTableName();
         if (tableName == null)

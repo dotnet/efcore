@@ -10,25 +10,15 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// <remarks>
 ///     <para>
 ///         An index with a filter only includes some of the rows in the table, so it cannot be used in place of the
-///         index on the foreign key properties that would otherwise be created by convention. There are two exceptions:
+///         index on the foreign key properties that would otherwise be created by convention. The exception is an index on
+///         exactly the foreign key properties, which is always the foreign key's index, whatever its filter. The filter can't be
+///         interpreted, and the model can't hold a second unnamed index on the same properties, so a separate index would be
+///         created that has the same columns as the one the user configured.
 ///     </para>
-///     <list type="bullet">
-///         <item>
-///             <description>
-///                 An index on exactly the foreign key properties is always the foreign key's index, whatever its filter. The filter
-///                 can't be interpreted, and the model can't hold a second unnamed index on the same properties, so a separate index
-///                 would be created that has the same columns as the one the user configured.
-///             </description>
-///         </item>
-///         <item>
-///             <description>
-///                 A filter that was set by convention, such as the one SQL Server adds to unique indexes over nullable columns to
-///                 exclude rows with null values, is treated as excluding the rows where any nullable indexed column is null. It
-///                 doesn't prevent the index from covering a foreign key if every one of those columns is a foreign key property,
-///                 since a lookup on the foreign key's values never needs the rows with nulls in them. Otherwise, it's partial.
-///             </description>
-///         </item>
-///     </list>
+///     <para>
+///         Providers that add filters to indexes by convention can override <see cref="IsPartial" /> to say which of those
+///         filters don't exclude any rows that a lookup on a foreign key needs.
+///     </para>
 ///     <para>
 ///         See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see> for more information and examples.
 ///     </para>
@@ -72,51 +62,12 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
         }
     }
 
-    /// <summary>
-    ///     Called when a model is being finalized.
-    /// </summary>
-    /// <remarks>
-    ///     Some changes that affect whether a filtered index covers a foreign key index are not reported as an annotation change.
-    ///     For example, upgrading a filter from being set by convention to being set explicitly without changing its value, or
-    ///     a column that the filter excludes nulls from becoming required while the filter text stays the same. This makes sure
-    ///     that foreign key indexes are created or removed to match the final state of every index with a filter.
-    /// </remarks>
-    /// <param name="modelBuilder">The builder for the model.</param>
-    /// <param name="context">Additional information associated with convention execution.</param>
-    public override void ProcessModelFinalizing(
-        IConventionModelBuilder modelBuilder,
-        IConventionContext<IConventionModelBuilder> context)
-    {
-        foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
-        {
-            foreach (var index in entityType.GetDeclaredIndexes().ToList())
-            {
-                if (index.IsInModel
-                    && index.FindAnnotation(RelationalAnnotationNames.Filter) is { Value: not null })
-                {
-                    OnIndexCoverageChanged(index);
-                }
-            }
-        }
-
-        base.ProcessModelFinalizing(modelBuilder, context);
-    }
-
     /// <inheritdoc />
     /// <remarks>
-    ///     An index with a filter is partial, unless it is on exactly the given properties, or the filter was set by convention
-    ///     and only excludes rows with nulls in the given properties. The filter is read from the index itself, so a filter that
-    ///     only applies to a specific table because of table sharing is not taken into account.
+    ///     An index with a filter is partial, unless it is on exactly the given properties. The filter is read from the index
+    ///     itself, so a filter that only applies to a specific table because of table sharing is not taken into account.
     /// </remarks>
     protected override bool IsPartial(IConventionIndex index, IReadOnlyList<IConventionPropertyBase> properties)
-    {
-        if (index.FindAnnotation(RelationalAnnotationNames.Filter) is not IConventionAnnotation { Value: not null } filter
-            || index.Properties.Count == properties.Count)
-        {
-            return false;
-        }
-
-        return filter.GetConfigurationSource() != ConfigurationSource.Convention
-            || index.Properties.Any(p => p is IConventionProperty { IsNullable: true } && !properties.Contains(p));
-    }
+        => index.GetFilter() != null
+            && index.Properties.Count != properties.Count;
 }

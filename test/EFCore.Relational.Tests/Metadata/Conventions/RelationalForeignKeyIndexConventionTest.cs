@@ -29,6 +29,30 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
     }
 
+    [Theory]
+    [InlineData("Convention")]
+    [InlineData("DataAnnotation")]
+    [InlineData("Explicit")]
+    public void Filtered_index_does_not_cover_foreign_key_index_whatever_set_the_filter(string source)
+    {
+        var modelBuilder = CreateModelBuilder();
+        var indexBuilder = modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId });
+        var conventionBuilder = ((IConventionIndex)indexBuilder.Metadata).Builder;
+
+        Assert.Equal(["PeriodId,CompanyId"], DescribeIndexes(modelBuilder));
+
+        if (source == "Explicit")
+        {
+            indexBuilder.HasFilter("x");
+        }
+        else
+        {
+            conventionBuilder.HasFilter("x", fromDataAnnotation: source == "DataAnnotation");
+        }
+
+        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder, finalize: true));
+    }
+
     [Fact]
     public void Foreign_key_index_is_restored_when_filter_is_added_to_existing_index()
     {
@@ -72,43 +96,6 @@ public class RelationalForeignKeyIndexConventionTest
         indexBuilder.HasFilter("y");
 
         Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE y"], DescribeIndexes(modelBuilder));
-    }
-
-    [Fact]
-    public void Filter_set_by_convention_still_covers_foreign_key_index()
-    {
-        var modelBuilder = CreateModelBuilder();
-        var index = modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).Metadata;
-
-        ((IConventionIndex)index).Builder.HasFilter("[CompanyId] IS NOT NULL");
-
-        Assert.Equal(["PeriodId,CompanyId WHERE [CompanyId] IS NOT NULL"], DescribeIndexes(modelBuilder));
-    }
-
-    [Fact]
-    public void Filter_set_from_data_annotation_does_not_cover_foreign_key_index()
-    {
-        var modelBuilder = CreateModelBuilder();
-        var index = modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).Metadata;
-
-        ((IConventionIndex)index).Builder.HasFilter("x", fromDataAnnotation: true);
-
-        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
-    }
-
-    [Fact]
-    public void Filter_upgraded_from_convention_to_explicit_with_the_same_value_restores_foreign_key_index()
-    {
-        // Only the configuration source of the filter changes here, not its value, so no annotation change is reported.
-        var modelBuilder = CreateModelBuilder();
-        var indexBuilder = modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId });
-        ((IConventionIndex)indexBuilder.Metadata).Builder.HasFilter("x");
-
-        Assert.Equal(["PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
-
-        indexBuilder.HasFilter("x");
-
-        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder, finalize: true));
     }
 
     [Fact]
@@ -176,72 +163,13 @@ public class RelationalForeignKeyIndexConventionTest
     public void Named_explicitly_filtered_unique_index_on_the_foreign_key_columns_is_not_duplicated_and_keeps_its_name()
     {
         var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
-        modelBuilder.Entity<OptionalInvoice>().HasIndex(i => i.PeriodId, "IX_Invoice_PeriodId").IsUnique()
+        modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId, "IX_Invoice_PeriodId").IsUnique()
             .HasFilter("([PeriodId] IS NOT NULL)");
-        modelBuilder.Entity<OptionalInvoice>().HasOne(i => i.Period).WithOne().HasForeignKey<OptionalInvoice>(i => i.PeriodId);
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithOne().HasForeignKey<Invoice>(i => i.PeriodId);
 
-        var index = Assert.Single(modelBuilder.FinalizeModel().FindEntityType(typeof(OptionalInvoice))!.GetIndexes());
+        var index = Assert.Single(modelBuilder.FinalizeModel().FindEntityType(typeof(Invoice))!.GetIndexes());
         Assert.Equal("IX_Invoice_PeriodId", index.Name);
         Assert.Equal("IX_Invoice_PeriodId", index.GetDatabaseName());
-    }
-
-    [Fact]
-    public void Filter_set_by_convention_covers_foreign_key_index_if_the_nullable_columns_are_foreign_key_columns()
-    {
-        var modelBuilder = CreateOptionalModelBuilder();
-        var index = modelBuilder.Entity<OptionalInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique().Metadata;
-
-        ((IConventionIndex)index).Builder.HasFilter("[PeriodId] IS NOT NULL");
-
-        Assert.Equal(["PeriodId,RequiredId WHERE [PeriodId] IS NOT NULL"], DescribeOptionalIndexes(modelBuilder));
-    }
-
-    // The filter excludes the rows where OptionalId is null, but a lookup on PeriodId needs them.
-    [Fact]
-    public void Filter_set_by_convention_does_not_cover_foreign_key_index_if_another_nullable_column_is_filtered()
-    {
-        var modelBuilder = CreateOptionalModelBuilder();
-        var index = modelBuilder.Entity<OptionalInvoice>().HasIndex(i => new { i.PeriodId, i.OptionalId }).IsUnique().Metadata;
-
-        Assert.Equal(["PeriodId,OptionalId"], DescribeOptionalIndexes(modelBuilder));
-
-        ((IConventionIndex)index).Builder.HasFilter("[PeriodId] IS NOT NULL AND [OptionalId] IS NOT NULL");
-
-        Assert.Equal(
-            ["PeriodId", "PeriodId,OptionalId WHERE [PeriodId] IS NOT NULL AND [OptionalId] IS NOT NULL"],
-            DescribeOptionalIndexes(modelBuilder));
-
-        ((IConventionIndex)index).Builder.HasFilter(null);
-
-        Assert.Equal(["PeriodId,OptionalId"], DescribeOptionalIndexes(modelBuilder));
-    }
-
-    // Raising the configuration source of a filter without changing its value isn't reported as a change.
-    [Fact]
-    public void Filter_upgraded_to_explicit_with_the_same_value_keeps_foreign_key_index_when_the_index_is_removed()
-    {
-        var modelBuilder = CreateOptionalModelBuilder();
-        var indexBuilder = modelBuilder.Entity<OptionalInvoice>().HasIndex(i => new { i.PeriodId, i.OptionalId });
-        ((IConventionIndex)indexBuilder.Metadata).Builder.HasFilter("x");
-
-        indexBuilder.HasFilter("x");
-        modelBuilder.Entity<OptionalInvoice>().Metadata.RemoveIndex(indexBuilder.Metadata);
-
-        Assert.Equal(["PeriodId"], DescribeOptionalIndexes(modelBuilder, finalize: true));
-    }
-
-    [Fact]
-    public void Filter_upgraded_to_explicit_with_the_same_value_restores_foreign_key_index_if_only_foreign_key_columns_are_nullable()
-    {
-        var modelBuilder = CreateOptionalModelBuilder();
-        var indexBuilder = modelBuilder.Entity<OptionalInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId });
-        ((IConventionIndex)indexBuilder.Metadata).Builder.HasFilter("x");
-
-        Assert.Equal(["PeriodId,RequiredId WHERE x"], DescribeOptionalIndexes(modelBuilder));
-
-        indexBuilder.HasFilter("x");
-
-        Assert.Equal(["PeriodId", "PeriodId,RequiredId WHERE x"], DescribeOptionalIndexes(modelBuilder, finalize: true));
     }
 
     [Fact]
@@ -446,20 +374,6 @@ public class RelationalForeignKeyIndexConventionTest
         return model.FindEntityType(typeof(Invoice))!.GetIndexes().Select(Describe).Order(StringComparer.Ordinal).ToArray();
     }
 
-    private static ModelBuilder CreateOptionalModelBuilder()
-    {
-        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
-        modelBuilder.Entity<OptionalInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
-        return modelBuilder;
-    }
-
-    private static string[] DescribeOptionalIndexes(ModelBuilder modelBuilder, bool finalize = false)
-    {
-        IReadOnlyModel model = finalize ? modelBuilder.FinalizeModel() : modelBuilder.Model;
-
-        return model.FindEntityType(typeof(OptionalInvoice))!.GetIndexes().Select(Describe).Order(StringComparer.Ordinal).ToArray();
-    }
-
     private static string[] DerivedIndexes(ModelBuilder modelBuilder)
         => DeclaredIndexes<DerivedInvoice>(modelBuilder);
 
@@ -480,15 +394,6 @@ public class RelationalForeignKeyIndexConventionTest
         public int Id { get; set; }
         public int PeriodId { get; set; }
         public int CompanyId { get; set; }
-        public Period? Period { get; set; }
-    }
-
-    private class OptionalInvoice
-    {
-        public int Id { get; set; }
-        public int? PeriodId { get; set; }
-        public int RequiredId { get; set; }
-        public int? OptionalId { get; set; }
         public Period? Period { get; set; }
     }
 
