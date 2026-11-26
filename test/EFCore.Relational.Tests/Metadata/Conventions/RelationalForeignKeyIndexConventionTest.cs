@@ -325,6 +325,88 @@ public class RelationalForeignKeyIndexConventionTest
     }
 
     [Fact]
+    public void Removing_the_convention_stops_filter_changes_from_creating_foreign_key_indexes()
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.Conventions.Remove<ForeignKeyIndexConvention>());
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).HasFilter("x");
+
+        Assert.Equal(["PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder, finalize: true));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Foreign_key_index_on_inherited_properties_is_kept_only_if_the_new_base_type_index_is_filtered(bool filtered)
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<BaseInvoice>();
+        var indexBuilder = modelBuilder.Entity<MiddleInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId });
+        if (filtered)
+        {
+            indexBuilder.HasFilter("x");
+        }
+
+        modelBuilder.Entity<LeafInvoice>().HasBaseType<BaseInvoice>();
+        modelBuilder.Entity<LeafInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+
+        Assert.Equal(["PeriodId"], DeclaredIndexes<LeafInvoice>(modelBuilder));
+
+        modelBuilder.Entity<LeafInvoice>().HasBaseType<MiddleInvoice>();
+
+        Assert.Equal(filtered ? ["PeriodId"] : [], DeclaredIndexes<LeafInvoice>(modelBuilder));
+    }
+
+    [Fact]
+    public void Filtered_index_is_used_by_the_foreign_key_on_exactly_its_properties_but_not_by_the_one_on_a_prefix()
+    {
+        var modelBuilder = CreateModelBuilder();
+        modelBuilder.Entity<Invoice>().HasOne<Company>().WithMany().HasForeignKey(i => new { i.PeriodId, i.CompanyId })
+            .HasPrincipalKey(c => new { c.PeriodId, c.CompanyId });
+        modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).HasFilter("x");
+
+        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder, finalize: true));
+    }
+
+    [Fact]
+    public void Changing_the_foreign_key_properties_replaces_the_foreign_key_index()
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.CompanyId);
+        modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).HasFilter("x");
+
+        Assert.Equal(["CompanyId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
+
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+
+        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Filtered_unique_index_does_not_cover_unique_foreign_key_index(bool filterFirst)
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithOne().HasForeignKey<Invoice>(i => i.PeriodId);
+        var indexBuilder = modelBuilder.Entity<Invoice>().HasIndex(i => new { i.PeriodId, i.CompanyId });
+        if (filterFirst)
+        {
+            indexBuilder.HasFilter("x").IsUnique();
+        }
+        else
+        {
+            indexBuilder.IsUnique().HasFilter("x");
+        }
+
+        Assert.Equal(["PeriodId", "PeriodId,CompanyId WHERE x"], DescribeIndexes(modelBuilder));
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(Invoice))!;
+        Assert.True(entityType.FindIndex(entityType.FindProperty(nameof(Invoice.PeriodId))!)!.IsUnique);
+    }
+
+    [Fact]
     public void Redundant_index_is_not_logged_for_filtered_covering_index()
     {
         var logger = new TestLogger<DbLoggerCategory.Model, TestLoggingDefinitions> { EnabledFor = LogLevel.Debug };
@@ -379,7 +461,10 @@ public class RelationalForeignKeyIndexConventionTest
     }
 
     private static string[] DerivedIndexes(ModelBuilder modelBuilder)
-        => modelBuilder.Model.FindEntityType(typeof(DerivedInvoice))!.GetDeclaredIndexes().Select(Describe)
+        => DeclaredIndexes<DerivedInvoice>(modelBuilder);
+
+    private static string[] DeclaredIndexes<TEntity>(ModelBuilder modelBuilder)
+        => modelBuilder.Model.FindEntityType(typeof(TEntity))!.GetDeclaredIndexes().Select(Describe)
             .Order(StringComparer.Ordinal).ToArray();
 
     private static string Describe(IReadOnlyIndex index)
@@ -417,5 +502,19 @@ public class RelationalForeignKeyIndexConventionTest
     private class DerivedInvoice : BaseInvoice
     {
         public Period? Period { get; set; }
+    }
+
+    private class MiddleInvoice : BaseInvoice;
+
+    private class LeafInvoice : MiddleInvoice
+    {
+        public Period? Period { get; set; }
+    }
+
+    private class Company
+    {
+        public int Id { get; set; }
+        public int PeriodId { get; set; }
+        public int CompanyId { get; set; }
     }
 }
