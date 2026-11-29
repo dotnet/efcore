@@ -11,7 +11,7 @@ namespace Scaffolding;
 public partial class DbContextModel
 {
     private DbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 4)
+        : base(skipDetectChanges: false, modelId: new Guid("0bea0653-d893-ad09-4a58-c2e55f7cb3a4"), entityTypeCount: 4)
     {
     }
 

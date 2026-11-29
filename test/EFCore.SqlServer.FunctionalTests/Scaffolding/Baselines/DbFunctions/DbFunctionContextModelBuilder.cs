@@ -19,7 +19,7 @@ namespace TestNamespace;
 public partial class DbFunctionContextModel
 {
     private DbFunctionContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 2, typeConfigurationCount: 1)
+        : base(skipDetectChanges: false, modelId: new Guid("2c797a93-9a64-674a-4ca1-5e801de696c6"), entityTypeCount: 2, typeConfigurationCount: 1)
     {
     }
 

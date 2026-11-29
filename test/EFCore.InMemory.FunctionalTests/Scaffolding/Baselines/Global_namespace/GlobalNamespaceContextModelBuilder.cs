@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 public partial class GlobalNamespaceContextModel
 {
     private GlobalNamespaceContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 1)
+        : base(skipDetectChanges: false, modelId: new Guid("3f3a0849-5a88-7b2e-b5d4-41b5aca7f653"), entityTypeCount: 1)
     {
     }
 

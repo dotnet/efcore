@@ -2111,7 +2111,6 @@ namespace TestNamespace
             modelBuilder =>
             {
                 var model = modelBuilder.Model;
-                ((Model)model).ModelId = new Guid();
                 model.RemoveAnnotation(CoreAnnotationNames.ProductVersion);
                 onModelCreating?.Invoke(modelBuilder);
             },
