@@ -152,6 +152,41 @@ public class SqliteConnectionTest
         connection.Open();
     }
 
+    [Theory]
+    [InlineData(@"|DataDirectory|\local.db")]
+    [InlineData("|DataDirectory|/local.db")]
+    [InlineData("|datadirectory|/local.db")]
+    public void Open_adjusts_data_directory_path_when_separator_after_macro(string dataSource)
+    {
+        if (Path.DirectorySeparatorChar != '\\'
+            && dataSource.Contains('\\'))
+        {
+            // A backslash is a regular file name character on Unix
+            return;
+        }
+
+        var dataSubDirectory = Path.Combine(AppContext.BaseDirectory, "DataFolder");
+
+        if (!Directory.Exists(dataSubDirectory))
+        {
+            Directory.CreateDirectory(dataSubDirectory);
+        }
+
+        AppDomain.CurrentDomain.SetData("DataDirectory", dataSubDirectory);
+
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=" + dataSource);
+            connection.Open();
+
+            Assert.Equal(Path.Combine(dataSubDirectory, "local.db"), connection.DataSource);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.SetData("DataDirectory", null);
+        }
+    }
+
     [Fact]
     public void Open_adjusts_data_directory_path()
     {

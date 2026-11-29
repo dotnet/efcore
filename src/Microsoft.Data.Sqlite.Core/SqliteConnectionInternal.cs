@@ -85,7 +85,10 @@ internal class SqliteConnectionInternal
         {
             if (filename.StartsWith(DataDirectoryMacro, StringComparison.InvariantCultureIgnoreCase))
             {
-                filename = Path.Combine(dataDirectory, filename[DataDirectoryMacro.Length..]);
+                // Path.Combine would discard the data directory if the rest of the path started with a separator
+                filename = Path.Combine(
+                    dataDirectory,
+                    filename[DataDirectoryMacro.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             }
             else if (!Path.IsPathRooted(filename))
             {
