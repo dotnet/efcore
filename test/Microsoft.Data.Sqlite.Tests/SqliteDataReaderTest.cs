@@ -2058,6 +2058,40 @@ public class SqliteDataReaderTest
         Assert.Equal(2, reader.RecordsAffected);
     }
 
+    [Theory]
+    [InlineData("PRAGMA journal_mode;")]
+    [InlineData("PRAGMA journal_mode = MEMORY;")]
+    public void RecordsAffected_not_affected_by_statements_returning_rows_without_changes(string sql)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            @"CREATE TABLE Test(Value);
+                  INSERT INTO Test VALUES(1),(2),(3);");
+
+        using (var reader = connection.ExecuteReader(sql))
+        {
+            while (reader.Read())
+            {
+            }
+
+            Assert.Equal(0, reader.RecordsAffected);
+        }
+
+        using (var reader = connection.ExecuteReader("INSERT INTO Test VALUES(4); " + sql))
+        {
+            do
+            {
+                while (reader.Read())
+                {
+                }
+            }
+            while (reader.NextResult());
+
+            Assert.Equal(1, reader.RecordsAffected);
+        }
+    }
+
     [Fact]
     public void RecordsAffected_not_affected_by_DDL_statements()
     {
