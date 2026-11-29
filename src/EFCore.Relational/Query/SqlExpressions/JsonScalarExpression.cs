@@ -151,5 +151,15 @@ public class JsonScalarExpression : SqlExpression
 
     /// <inheritdoc />
     public override int GetHashCode()
-        => HashCode.Combine(base.GetHashCode(), Json, Path);
+    {
+        var hashCode = new HashCode();
+        hashCode.Add(base.GetHashCode());
+        hashCode.Add(Json);
+        foreach (var pathSegment in Path)
+        {
+            hashCode.Add(pathSegment);
+        }
+
+        return hashCode.ToHashCode();
+    }
 }

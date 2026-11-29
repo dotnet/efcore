@@ -397,6 +397,18 @@ public class JsonQueryExpression : Expression, IPrintableExpression
 
     /// <inheritdoc />
     public override int GetHashCode()
+    {
         // not incorporating _keyPropertyMap into the hash, too much work
-        => HashCode.Combine(StructuralType, JsonColumn, IsCollection, Path, IsNullable);
+        var hashCode = new HashCode();
+        hashCode.Add(StructuralType);
+        hashCode.Add(JsonColumn);
+        hashCode.Add(IsCollection);
+        hashCode.Add(IsNullable);
+        foreach (var pathSegment in Path)
+        {
+            hashCode.Add(pathSegment);
+        }
+
+        return hashCode.ToHashCode();
+    }
 }

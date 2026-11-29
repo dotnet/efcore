@@ -172,5 +172,5 @@ public class FromSqlExpression : TableExpressionBase, ITableBasedExpression
 
     /// <inheritdoc />
     public override int GetHashCode()
-        => HashCode.Combine(base.GetHashCode(), Table, Sql, Arguments);
+        => HashCode.Combine(base.GetHashCode(), Table, Sql, ExpressionEqualityComparer.Instance.GetHashCode(Arguments));
 }
