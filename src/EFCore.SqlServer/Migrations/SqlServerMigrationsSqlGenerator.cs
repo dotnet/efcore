@@ -802,7 +802,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                     .Append("EXEC(N'")
                     .Append(execBody);
 
-                historyTable = Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName!);
+                historyTable = Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName!).Replace("'", "''");
                 tableCreationOptions.Add($"SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + N'.{historyTable})");
             }
             else
@@ -3870,13 +3870,21 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                 stringBuilder.Append("EXEC(N'");
             }
 
+            var tableIdentifier = Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema);
             var historyTable = historyTableSchema != null
                 ? Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName, historyTableSchema)
                 : Dependencies.SqlGenerationHelper.DelimitIdentifier(historyTableName);
 
+            if (historyTableSchema == null)
+            {
+                // The identifiers are embedded in the string literal passed to EXEC
+                tableIdentifier = tableIdentifier.Replace("'", "''");
+                historyTable = historyTable.Replace("'", "''");
+            }
+
             stringBuilder
                 .Append("ALTER TABLE ")
-                .Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(table, schema));
+                .Append(tableIdentifier);
 
             if (historyTableSchema != null)
             {
@@ -3885,7 +3893,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
             else
             {
                 stringBuilder.AppendLine(
-                    $" SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + '.{historyTable}))')");
+                    $" SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + {schemaVariable} + N'.{historyTable}))')");
             }
 
             operations.Add(
@@ -3986,11 +3994,11 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
                 .Append("IF EXISTS (")
                 .Append("SELECT 1 FROM [sys].[tables] [t] ")
                 .Append("INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] ")
-                .Append($"WHERE [t].[name] = '{tableName}' ");
+                .Append($"WHERE [t].[name] = {stringTypeMapping.GenerateSqlLiteral(tableName)} ");
 
             if (schema != null)
             {
-                decompressTableCommand.Append($"AND [t].[schema_id] = schema_id('{schema}') ");
+                decompressTableCommand.Append($"AND [t].[schema_id] = schema_id({stringTypeMapping.GenerateSqlLiteral(schema)}) ");
             }
 
             decompressTableCommand.AppendLine("AND data_compression <> 0)")
