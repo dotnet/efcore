@@ -2001,8 +2001,9 @@ public sealed partial class SelectExpression : TableExpressionBase
             "Grouped SelectExpression has state over the groups.");
 
         // Rows of the same group can hold different values for a key term the database compares more loosely than the values
-        // themselves: strings by their collation, which can ignore case or trailing spaces, so 'ABC' and 'abc' are one group, and on
-        // some databases date/time offsets by their instant. So can a value stored as another type than usual, such as an int in a
+        // themselves: strings by their collation, which can ignore case or trailing spaces, so 'ABC' and 'abc' are one group, on
+        // some databases date/time offsets by their instant, and on some binary values padded with zeros, so 0x01 and 0x0100 are one
+        // group. So can a value stored as another type than usual, such as an int in a
         // TEXT column, which SQLite compares as text. The key is read off each row, so such a term is replaced by one value for the
         // whole group, as GROUP BY would give.
         var groupKeyAggregates = new List<(SqlExpression Term, SqlFunctionExpression Aggregate)>();
@@ -2086,7 +2087,10 @@ public sealed partial class SelectExpression : TableExpressionBase
         static bool IsComparedLoosely(SqlExpression term, IRelationalTypeMappingSource typeMappingSource)
         {
             var providerType = (term.TypeMapping?.Converter?.ProviderClrType ?? term.Type).UnwrapNullableType();
-            if (providerType == typeof(string) || providerType == typeof(char) || providerType == typeof(DateTimeOffset))
+            if (providerType == typeof(string)
+                || providerType == typeof(char)
+                || providerType == typeof(DateTimeOffset)
+                || providerType == typeof(byte[]))
             {
                 return true;
             }

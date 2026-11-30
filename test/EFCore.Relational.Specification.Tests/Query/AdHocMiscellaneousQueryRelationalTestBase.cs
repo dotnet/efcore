@@ -2994,6 +2994,26 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
             Assert.Equal(groupSizes.Order(), rows.GroupBy(r => (r.Key.DateTime, r.Key.Offset)).Select(g => g.Count()).Order());
         }
 
+        // Some databases pad the shorter of two binary values with zeros when comparing them, so 0x01 and 0x0100 are one group.
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task GroupBy_SelectMany_Select_binary_key_equal_by_padding(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextLooselyComparedKey>(
+                onModelCreating: mb => ConfigureLooselyComparedKey(mb),
+                seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = context.Items
+                .GroupBy(i => i.Tag)
+                .SelectMany(g => g.Select(i => new { g.Key, i.Id }));
+            var rows = async ? await query.ToListAsync() : query.ToList();
+
+            var groupsQuery = context.Items.GroupBy(i => i.Tag).Select(g => g.Count());
+            var groupSizes = async ? await groupsQuery.ToListAsync() : groupsQuery.ToList();
+
+            Assert.Equal(groupSizes.Order(), rows.GroupBy(r => Convert.ToHexString(r.Key)).Select(g => g.Count()).Order());
+        }
+
         // The collation the code column compares with, which must ignore case, or null when the database's default does.
         protected virtual string? CaseInsensitiveCollation
             => null;
@@ -3023,10 +3043,10 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
             {
                 var instant = new DateTimeOffset(2026, 1, 1, 9, 0, 0, TimeSpan.Zero);
                 AddRange(
-                    new Item { Id = 1, Code = new ItemCode("abc"), Timestamp = instant },
-                    new Item { Id = 2, Code = new ItemCode("ABC"), Timestamp = instant.ToOffset(TimeSpan.FromHours(1)) },
-                    new Item { Id = 3, Code = new ItemCode("Abc"), Timestamp = instant.ToOffset(TimeSpan.FromHours(-5)) },
-                    new Item { Id = 4, Code = new ItemCode("def"), Timestamp = instant.AddHours(1) });
+                    new Item { Id = 1, Code = new ItemCode("abc"), Timestamp = instant, Tag = [0x01] },
+                    new Item { Id = 2, Code = new ItemCode("ABC"), Timestamp = instant.ToOffset(TimeSpan.FromHours(1)), Tag = [0x01, 0x00] },
+                    new Item { Id = 3, Code = new ItemCode("Abc"), Timestamp = instant.ToOffset(TimeSpan.FromHours(-5)), Tag = [0x02] },
+                    new Item { Id = 4, Code = new ItemCode("def"), Timestamp = instant.AddHours(1), Tag = [0x02] });
                 return SaveChangesAsync();
             }
 
@@ -3035,6 +3055,7 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
                 public int Id { get; set; }
                 public ItemCode Code { get; set; }
                 public DateTimeOffset Timestamp { get; set; }
+                public byte[] Tag { get; set; } = null!;
             }
 
             public readonly record struct ItemCode(string Value);
