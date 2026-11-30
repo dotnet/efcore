@@ -284,6 +284,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.
+        /// </summary>
+        public static string FullyQualifyTypesDescription
+            => GetString("FullyQualifyTypesDescription");
+
+        /// <summary>
         ///     Generate a script that can be used on a database at any migration.
         /// </summary>
         public static string IdempotentDescription

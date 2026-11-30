@@ -214,7 +214,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         AddNamespace(contextType, namespaces);
 
         mainBuilder
-            .Append("[assembly: DbContextModel(typeof(").Append(_code.Reference(contextType))
+            .Append("[assembly: ").Append(AttributeName(typeof(DbContextModelAttribute))).Append("(typeof(")
+            .Append(_code.Reference(contextType))
             .Append("), typeof(").Append(GetModelClassName(contextType)).Append(")");
 
         if (providerName != null)
@@ -230,6 +231,20 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
     private string GetModelClassName(Type contextType)
         => _code.Identifier(contextType.ShortDisplayName()) + ModelSuffix;
+
+    private string BindingFlagsLiteral(bool isPublic, bool isStatic)
+    {
+        var bindingFlags = _code.Reference(typeof(BindingFlags));
+        return $"{bindingFlags}.{(isPublic ? nameof(BindingFlags.Public) : nameof(BindingFlags.NonPublic))}"
+            + $" | {bindingFlags}.{(isStatic ? nameof(BindingFlags.Static) : nameof(BindingFlags.Instance))}"
+            + $" | {bindingFlags}.{nameof(BindingFlags.DeclaredOnly)}";
+    }
+
+    private string AttributeName(Type attributeType)
+    {
+        var name = _code.Reference(attributeType);
+        return name.EndsWith(nameof(Attribute), StringComparison.Ordinal) ? name[..^nameof(Attribute).Length] : name;
+    }
 
     private static string GetAccessibilityModifier(Type type)
         => IsPubliclyAccessible(type) ? "public" : "internal";
@@ -404,12 +419,13 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var className = GetModelClassName(contextType);
         mainBuilder
-            .Append("[DbContext(typeof(").Append(_code.Reference(contextType)).AppendLine("))]")
-            .Append("public partial class ").Append(className).AppendLine(" : " + nameof(RuntimeModel))
+            .Append("[").Append(AttributeName(typeof(DbContextAttribute))).Append("(typeof(").Append(_code.Reference(contextType))
+            .AppendLine("))]")
+            .Append("public partial class ").Append(className).Append(" : ").AppendLine(_code.Reference(typeof(RuntimeModel)))
             .AppendLine("{")
             .AppendLine("    private static readonly bool _useOldBehavior31751 =")
-            .AppendLine(
-                @"        System.AppContext.TryGetSwitch(""Microsoft.EntityFrameworkCore.Issue31751"", out var enabled31751) && enabled31751;")
+            .Append("        ").Append(_code.Reference(typeof(AppContext), fullName: true))
+            .AppendLine(@".TryGetSwitch(""Microsoft.EntityFrameworkCore.Issue31751"", out var enabled31751) && enabled31751;")
             .AppendLine();
 
         using (mainBuilder.Indent())
@@ -429,7 +445,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     }
     else
     {
-        var thread = new System.Threading.Thread(RunInitialization, 10 * 1024 * 1024);
+        var thread = new "
+                    + _code.Reference(typeof(Thread), fullName: true)
+                    + @"(RunInitialization, 10 * 1024 * 1024);
         thread.Start();
         thread.Join();
 
@@ -446,7 +464,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine("}")
                 .AppendLine()
                 .Append("private static ").Append(className).AppendLine(" _instance;")
-                .AppendLine("public static IModel Instance => _instance;")
+                .Append("public static ").Append(_code.Reference(typeof(IModel))).AppendLine(" Instance => _instance;")
                 .AppendLine()
                 .AppendLine("partial void Initialize();")
                 .AppendLine()
@@ -763,7 +781,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         AddNamespace(typeof(EntityFrameworkInternalAttribute), namespaces);
         var className = entityClassNames[entityType];
         mainBuilder
-            .AppendLine("[EntityFrameworkInternal]")
+            .Append("[").Append(AttributeName(typeof(EntityFrameworkInternalAttribute))).AppendLine("]")
             .Append(GetAccessibilityModifier(entityType.ClrType)).Append(" partial class ").AppendLine(className)
             .AppendLine("{");
         using (mainBuilder.Indent())
@@ -823,8 +841,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         bool nativeAot)
     {
         mainBuilder
-            .Append("public static RuntimeEntityType Create")
-            .Append("(RuntimeModel model, RuntimeEntityType");
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" Create")
+            .Append("(").Append(_code.Reference(typeof(RuntimeModel))).Append(" model, ")
+            .Append(_code.Reference(typeof(RuntimeEntityType)));
 
         if (nullable)
         {
@@ -961,7 +980,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         if (indexerPropertyInfo != null)
         {
             mainBuilder.AppendLine(",")
-                .Append("indexerPropertyInfo: RuntimeEntityType.FindIndexerProperty(")
+                .Append("indexerPropertyInfo: ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(".FindIndexerProperty(")
                 .Append(_code.Literal(entityType.ClrType))
                 .Append(')');
         }
@@ -1495,7 +1514,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             if (!valueComparerElementType.IsNullableValueType())
             {
                 AddNamespace(typeof(NullableValueComparer<>), parameters.Namespaces);
-                valueComparerString = $"new NullableValueComparer<{_code.Reference(valueComparerElementType)}>({valueComparerString})";
+                valueComparerString =
+                    $"new {_code.Reference(typeof(NullableValueComparer<>).MakeGenericType(valueComparerElementType))}({valueComparerString})";
             }
         }
 
@@ -1928,7 +1948,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
                 parameters.MainBuilder
                     .AppendLine()
-                    .AppendLine($"[UnsafeAccessor(UnsafeAccessorKind.Field, Name = \"{field.Name}\")]")
+                    .AppendLine($"[{AttributeName(typeof(UnsafeAccessorAttribute))}({_code.Literal(UnsafeAccessorKind.Field)}, Name = \"{field.Name}\")]")
                     .Append($"public static extern {(useSafeKeyword ? "safe " : string.Empty)}ref {_code.Reference(field.FieldType)} {methodName}(")
                     .AppendLine($"{_code.Reference(declaringType)} @this);");
                 break;
@@ -1947,7 +1967,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
                 parameters.MainBuilder
                     .AppendLine()
-                    .AppendLine($"[UnsafeAccessor(UnsafeAccessorKind.Method, Name = \"{methodInfo.Name}\")]")
+                    .AppendLine($"[{AttributeName(typeof(UnsafeAccessorAttribute))}({_code.Literal(UnsafeAccessorKind.Method)}, Name = \"{methodInfo.Name}\")]")
                     .Append($"public static extern {(useSafeKeyword ? "safe " : string.Empty)}{returnType} {methodName}(")
                     .Append($"{_code.Reference(declaringType)} @this");
 
@@ -2009,9 +2029,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     .Append(".GetProperty(")
                     .Append(_code.Literal(propertyInfo.Name))
                     .Append(", ")
-                    .Append(propertyInfo.GetAccessors().Length != 0 ? "BindingFlags.Public" : "BindingFlags.NonPublic")
-                    .Append(propertyInfo.IsStatic() ? " | BindingFlags.Static" : " | BindingFlags.Instance")
-                    .Append(" | BindingFlags.DeclaredOnly)");
+                    .Append(BindingFlagsLiteral(propertyInfo.GetAccessors().Length != 0, propertyInfo.IsStatic()))
+                    .Append(")");
             }
         }
 
@@ -2026,9 +2045,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append(".GetField(")
                 .Append(_code.Literal(fieldInfo.Name))
                 .Append(", ")
-                .Append(fieldInfo.IsPublic ? "BindingFlags.Public" : "BindingFlags.NonPublic")
-                .Append(fieldInfo.IsStatic ? " | BindingFlags.Static" : " | BindingFlags.Instance")
-                .Append(" | BindingFlags.DeclaredOnly)");
+                .Append(BindingFlagsLiteral(fieldInfo.IsPublic, fieldInfo.IsStatic))
+                .Append(")");
         }
 
         var propertyAccessMode = property.GetPropertyAccessMode();
@@ -2327,8 +2345,9 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         {
             var declaringTypeVariable = "declaringType";
             mainBuilder
-                .Append("public static RuntimeComplexProperty Create(")
-                .Append(complexProperty.DeclaringType is IEntityType ? "RuntimeEntityType " : "RuntimeComplexType ")
+                .Append("public static ").Append(_code.Reference(typeof(RuntimeComplexProperty))).Append(" Create(")
+                .Append(_code.Reference(complexProperty.DeclaringType is IEntityType ? typeof(RuntimeEntityType) : typeof(RuntimeComplexType)))
+                .Append(" ")
                 .Append(declaringTypeVariable)
                 .AppendLine(")")
                 .AppendLine("{");
@@ -2403,7 +2422,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 if (indexerPropertyInfo != null)
                 {
                     mainBuilder.AppendLine(",")
-                        .Append("indexerPropertyInfo: RuntimeEntityType.FindIndexerProperty(")
+                        .Append("indexerPropertyInfo: ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(".FindIndexerProperty(")
                         .Append(_code.Literal(complexType.ClrType))
                         .Append(")");
                 }
@@ -2562,9 +2581,10 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         const string declaringEntityType = "declaringEntityType";
         const string principalEntityType = "principalEntityType";
         mainBuilder.AppendLine()
-            .Append("public static RuntimeForeignKey CreateForeignKey").Append(foreignKeyNumber.ToString())
-            .Append("(RuntimeEntityType ").Append(declaringEntityType)
-            .Append(", RuntimeEntityType ").Append(principalEntityType).AppendLine(")")
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeForeignKey))).Append(" CreateForeignKey")
+            .Append(foreignKeyNumber.ToString())
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(declaringEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(principalEntityType).AppendLine(")")
             .AppendLine("{");
 
         using (mainBuilder.Indent())
@@ -2827,11 +2847,11 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         const string targetEntityType = "targetEntityType";
         const string joinEntityType = "joinEntityType";
         mainBuilder.AppendLine()
-            .Append("public static RuntimeSkipNavigation CreateSkipNavigation")
+            .Append("public static ").Append(_code.Reference(typeof(RuntimeSkipNavigation))).Append(" CreateSkipNavigation")
             .Append(navigationNumber.ToString())
-            .Append("(RuntimeEntityType ").Append(declaringEntityType)
-            .Append(", RuntimeEntityType ").Append(targetEntityType)
-            .Append(", RuntimeEntityType ").Append(joinEntityType).AppendLine(")")
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(declaringEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(targetEntityType)
+            .Append(", ").Append(_code.Reference(typeof(RuntimeEntityType))).Append(" ").Append(joinEntityType).AppendLine(")")
             .AppendLine("{");
 
         using (mainBuilder.Indent())
@@ -2993,7 +3013,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     {
         mainBuilder.AppendLine()
             .Append("public static void CreateAnnotations")
-            .AppendLine("(RuntimeEntityType runtimeEntityType)")
+            .Append("(").Append(_code.Reference(typeof(RuntimeEntityType))).AppendLine(" runtimeEntityType)")
             .AppendLine("{");
 
         var className = configurationClassNames[entityType];
@@ -3117,7 +3137,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         mainBuilder
             .AppendLine("}")
             .AppendLine()
-            .AppendLine("static partial void Customize(RuntimeEntityType runtimeEntityType);");
+            .Append("static partial void Customize(").Append(_code.Reference(typeof(RuntimeEntityType))).AppendLine(" runtimeEntityType);");
     }
 
     /// <summary>
@@ -3226,7 +3246,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         AddNamespace(typeof(PropertyCounts), parameters.Namespaces);
         var counts = structuralType.CalculateCounts();
         mainBuilder
-            .Append(parameters.TargetName).AppendLine(".SetCounts(new PropertyCounts(")
+            .Append(parameters.TargetName).Append(".SetCounts(new ").Append(_code.Reference(typeof(PropertyCounts))).AppendLine("(")
             .IncrementIndent()
             .Append("propertyCount: ").Append(_code.Literal(counts.PropertyCount)).AppendLine(",")
             .Append("navigationCount: ").Append(_code.Literal(counts.NavigationCount)).AppendLine(",")

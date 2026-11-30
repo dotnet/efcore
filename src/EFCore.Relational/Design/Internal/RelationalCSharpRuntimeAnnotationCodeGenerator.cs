@@ -73,7 +73,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 var functionsVariable = Dependencies.CSharpHelper.Identifier(
                     "functions", functions, parameters.ScopeObjects, capitalize: false);
                 parameters.MainBuilder
-                    .Append("var ").Append(functionsVariable).AppendLine(" = new Dictionary<string, IDbFunction>();");
+                    .Append("var ").Append(functionsVariable).Append(" = new ")
+                    .Append(Dependencies.CSharpHelper.Reference(typeof(Dictionary<string, IDbFunction>))).AppendLine("();");
 
                 foreach (var function in functions.OrderBy(t => t.Key).Select(t => t.Value))
                 {
@@ -91,14 +92,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 var sequencesVariable = Dependencies.CSharpHelper.Identifier(
                     "sequences", sequences, parameters.ScopeObjects, capitalize: false);
                 var mainBuilder = parameters.MainBuilder;
-                mainBuilder.Append("var ").Append(sequencesVariable).Append(" = new Dictionary<(string, string");
+                mainBuilder.Append("var ").Append(sequencesVariable).Append(" = new ")
+                    .Append(GenericTypeName(typeof(Dictionary<,>))).Append("<(string, string");
 
                 if (parameters.UseNullableReferenceTypes)
                 {
                     mainBuilder.Append("?");
                 }
 
-                mainBuilder.AppendLine("), ISequence>();");
+                mainBuilder.Append("), ").Append(Dependencies.CSharpHelper.Reference(typeof(ISequence))).AppendLine(">();");
 
                 foreach (var sequence in sequences.OrderBy(t => t.Key).Select(t => t.Value))
                 {
@@ -119,7 +121,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var code = Dependencies.CSharpHelper;
         var mainBuilder = parameters.MainBuilder;
         mainBuilder.AppendLine()
-            .AppendLine("private IRelationalModel CreateRelationalModel()")
+            .Append("private ").Append(code.Reference(typeof(IRelationalModel))).AppendLine(" CreateRelationalModel()")
             .AppendLine("{");
 
         using (mainBuilder.Indent())
@@ -129,7 +131,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             var relationalModelVariable = Dependencies.CSharpHelper
                 .Identifier("relationalModel", model, parameters.ScopeObjects, capitalize: false);
             mainBuilder
-                .AppendLine($"var {relationalModelVariable} = new RelationalModel({parameters.TargetName});");
+                .AppendLine($"var {relationalModelVariable} = new {code.Reference(typeof(RelationalModel))}({parameters.TargetName});");
 
             var relationalModelParameters = parameters with { TargetName = relationalModelVariable };
             AddNamespace(typeof(List<TableMapping>), parameters.Namespaces);
@@ -207,7 +209,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "defaultTableMappings", defaultMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {tableMappingsVariable} = new List<TableMappingBase<ColumnMappingBase>>();")
+                    .AppendLine($"var {tableMappingsVariable} = new {code.Reference(typeof(List<TableMappingBase<ColumnMappingBase>>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine($"{code.Literal(RelationalAnnotationNames.DefaultMappings)}, {tableMappingsVariable});");
                 foreach (var mapping in defaultMappings)
@@ -222,7 +224,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 var tableMappingsVariable = code.Identifier("tableMappings", tableMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {tableMappingsVariable} = new List<TableMapping>();")
+                    .AppendLine($"var {tableMappingsVariable} = new {code.Reference(typeof(List<TableMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine($"{code.Literal(RelationalAnnotationNames.TableMappings)}, {tableMappingsVariable});");
                 foreach (var mapping in tableMappings)
@@ -237,7 +239,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 var viewMappingsVariable = code.Identifier("viewMappings", viewMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {viewMappingsVariable} = new List<ViewMapping>();")
+                    .AppendLine($"var {viewMappingsVariable} = new {code.Reference(typeof(List<ViewMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine($"{code.Literal(RelationalAnnotationNames.ViewMappings)}, {viewMappingsVariable});");
                 foreach (var mapping in viewMappings)
@@ -253,7 +255,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "sqlQueryMappings", sqlQueryMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {sqlQueryMappingsVariable} = new List<SqlQueryMapping>();")
+                    .AppendLine($"var {sqlQueryMappingsVariable} = new {code.Reference(typeof(List<SqlQueryMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine($"{code.Literal(RelationalAnnotationNames.SqlQueryMappings)}, {sqlQueryMappingsVariable});");
                 foreach (var mapping in sqlQueryMappings)
@@ -269,7 +271,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "functionMappings", functionMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {functionMappingsVariable} = new List<FunctionMapping>();")
+                    .AppendLine($"var {functionMappingsVariable} = new {code.Reference(typeof(List<FunctionMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine($"{code.Literal(RelationalAnnotationNames.FunctionMappings)}, {functionMappingsVariable});");
                 foreach (var mapping in functionMappings)
@@ -285,7 +287,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "deleteSprocMappings", deleteStoredProcedureMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {deleteSprocMappingsVariable} = new List<StoredProcedureMapping>();")
+                    .AppendLine($"var {deleteSprocMappingsVariable} = new {code.Reference(typeof(List<StoredProcedureMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine(
                         $"{code.Literal(RelationalAnnotationNames.DeleteStoredProcedureMappings)}, {deleteSprocMappingsVariable});");
@@ -306,7 +308,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "insertSprocMappings", insertStoredProcedureMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {insertSprocMappingsVariable} = new List<StoredProcedureMapping>();")
+                    .AppendLine($"var {insertSprocMappingsVariable} = new {code.Reference(typeof(List<StoredProcedureMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine(
                         $"{code.Literal(RelationalAnnotationNames.InsertStoredProcedureMappings)}, {insertSprocMappingsVariable});");
@@ -327,7 +329,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "updateSprocMappings", updateStoredProcedureMappings, parameters.ScopeObjects, capitalize: false);
                 mainBuilder
                     .AppendLine()
-                    .AppendLine($"var {updateSprocMappingsVariable} = new List<StoredProcedureMapping>();")
+                    .AppendLine($"var {updateSprocMappingsVariable} = new {code.Reference(typeof(List<StoredProcedureMapping>))}();")
                     .Append($"{typeBaseVariable}.SetRuntimeAnnotation(")
                     .AppendLine(
                         $"{code.Literal(RelationalAnnotationNames.UpdateStoredProcedureMappings)}, {updateSprocMappingsVariable});");
@@ -369,7 +371,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         tableVariable = code.Identifier(table.Name + "TableBase", table, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {tableVariable} = new TableBase({code.Literal(table.Name)}, {code.Literal(table.Schema)}, ")
+            .Append($"var {tableVariable} = new {code.Reference(typeof(TableBase))}({code.Literal(table.Name)}, {code.Literal(table.Schema)}, ")
             .AppendLine($"{parameters.TargetName});");
 
         var tableParameters = parameters with { TargetName = tableVariable };
@@ -408,7 +410,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var tableVariable = code.Identifier(table.Name + "Table", table, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {tableVariable} = new Table({code.Literal(table.Name)}, {code.Literal(table.Schema)}, ")
+            .Append($"var {tableVariable} = new {code.Reference(typeof(Table))}({code.Literal(table.Name)}, {code.Literal(table.Schema)}, ")
             .AppendLine($"{parameters.TargetName});");
 
         var tableParameters = parameters with { TargetName = tableVariable };
@@ -453,7 +455,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         viewVariable = code.Identifier(view.Name + "View", view, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {viewVariable} = new View({code.Literal(view.Name)}, {code.Literal(view.Schema)}, ")
+            .Append($"var {viewVariable} = new {code.Reference(typeof(View))}({code.Literal(view.Name)}, {code.Literal(view.Schema)}, ")
             .AppendLine($"{parameters.TargetName});");
 
         var viewParameters = parameters with { TargetName = viewVariable };
@@ -534,7 +536,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             foreach (var mapping in element.PropertyMappings.Where(m => ReferenceEquals(m.TableMapping, tableMapping)))
             {
                 parameters.MainBuilder
-                    .Append("RelationalModel.CreateJsonElementMapping(")
+                    .Append(RelationalModelName + ".CreateJsonElementMapping(")
                     .Append(GetPropertyBaseAccess(mapping.Property, parameters))
                     .Append(", ")
                     .Append(elementVariable)
@@ -621,7 +623,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             (jsonObject.PropertyName ?? "element") + "JsonObject", jsonObject, parameters.ScopeObjects, capitalize: false);
         parameters.ScopeVariables[jsonObject] = variable;
 
-        mainBuilder.Append($"var {variable} = new RelationalJsonObject(");
+        mainBuilder.Append($"var {variable} = new {code.Reference(typeof(RelationalJsonObject))}(");
         AppendJsonConstructorArgs(jsonObject, columnVariable, parentLiteral, mainBuilder, code);
         mainBuilder.AppendLine(");");
 
@@ -647,7 +649,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             (jsonArray.PropertyName ?? "array") + "JsonArray", jsonArray, parameters.ScopeObjects, capitalize: false);
         parameters.ScopeVariables[jsonArray] = variable;
 
-        mainBuilder.Append($"var {variable} = new RelationalJsonArray(");
+        mainBuilder.Append($"var {variable} = new {code.Reference(typeof(RelationalJsonArray))}(");
         AppendJsonConstructorArgs(jsonArray, columnVariable, parentLiteral, mainBuilder, code);
         mainBuilder.AppendLine(");");
 
@@ -669,7 +671,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             (jsonScalar.PropertyName ?? "scalar") + "JsonScalar", jsonScalar, parameters.ScopeObjects, capitalize: false);
         parameters.ScopeVariables[jsonScalar] = variable;
 
-        mainBuilder.Append($"var {variable} = new RelationalJsonScalar(");
+        mainBuilder.Append($"var {variable} = new {code.Reference(typeof(RelationalJsonScalar))}(");
         AppendJsonConstructorArgs(jsonScalar, columnVariable, parentLiteral, mainBuilder, code);
         mainBuilder.AppendLine(");");
 
@@ -713,7 +715,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         sqlQueryVariable = code.Identifier(sqlQuery.Name + "SqlQuery", sqlQuery, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {sqlQueryVariable} = new SqlQuery({code.Literal(sqlQuery.Name)}, {parameters.TargetName}, ")
+            .Append($"var {sqlQueryVariable} = new {code.Reference(typeof(SqlQuery))}({code.Literal(sqlQuery.Name)}, {parameters.TargetName}, ")
             .AppendLine($"{code.Literal(sqlQuery.Sql)});");
 
         var sqlQueryParameters = parameters with { TargetName = sqlQueryVariable };
@@ -758,7 +760,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         functionVariable = code.Identifier(function.Name + "Function", function, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .AppendLine($"var {functionVariable} = new StoreFunction({mainDbFunctionVariable}, {parameters.TargetName});");
+            .AppendLine($"var {functionVariable} = new {code.Reference(typeof(StoreFunction))}({mainDbFunctionVariable}, {parameters.TargetName});");
 
         var functionParameters = parameters with { TargetName = functionVariable };
 
@@ -823,7 +825,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         functionVariable = code.Identifier(function.Name, function, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .AppendLine($"var {functionVariable} = (IRuntimeDbFunction)this.FindDbFunction({code.Literal(function.ModelName)})!;");
+            .AppendLine($"var {functionVariable} = ({code.Reference(typeof(IRuntimeDbFunction))})this.FindDbFunction({code.Literal(function.ModelName)})!;");
 
         return functionVariable;
     }
@@ -843,7 +845,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             storeStoredProcedure.Name + "StoreSproc", storeStoredProcedure, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {storedProcedureVariable} = new StoreStoredProcedure(")
+            .Append($"var {storedProcedureVariable} = new {code.Reference(typeof(StoreStoredProcedure))}(")
             .Append($"{code.Literal(storeStoredProcedure.Name)}, {code.Literal(storeStoredProcedure.Schema)}")
             .AppendLine($", {parameters.TargetName});");
 
@@ -853,7 +855,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         if (returnValue != null)
         {
             mainBuilder
-                .Append($"{storedProcedureVariable}.ReturnValue = new StoreStoredProcedureReturnValue(")
+                .Append($"{storedProcedureVariable}.ReturnValue = new {code.Reference(typeof(StoreStoredProcedureReturnValue))}(")
                 .AppendLine($"\"\", {code.Literal(returnValue.StoreType)}, {storedProcedureVariable});");
         }
 
@@ -916,7 +918,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             _ => throw new Exception("Unexpected stored procedure type: " + storeObjectType)
         };
 
-        return $"(IRuntimeStoredProcedure){entityTypeVariable}.{methodName}()!";
+        return $"({Dependencies.CSharpHelper.Reference(typeof(IRuntimeStoredProcedure))}){entityTypeVariable}.{methodName}()!";
     }
 
     private void Create(
@@ -926,7 +928,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var code = Dependencies.CSharpHelper;
         var columnVariable = code.Identifier(column.Name + "ColumnBase", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
-        var columnType = column is JsonColumnBase ? "JsonColumnBase" : "ColumnBase<ColumnMappingBase>";
+        var columnType = code.Reference(column is JsonColumnBase ? typeof(JsonColumnBase) : typeof(ColumnBase<ColumnMappingBase>));
         mainBuilder
             .Append($"var {columnVariable} = new {columnType}(")
             .Append($"{code.Literal(column.Name)}, {code.Literal(column.StoreType)}, {parameters.TargetName})");
@@ -955,7 +957,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var code = Dependencies.CSharpHelper;
         var columnVariable = code.Identifier(column.Name + "Column", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
-        var columnType = column is JsonColumn ? "JsonColumn" : "Column";
+        var columnType = code.Reference(column is JsonColumn ? typeof(JsonColumn) : typeof(Column));
         mainBuilder
             .Append($"var {columnVariable} = new {columnType}(")
             .Append($"{code.Literal(column.Name)}, {code.Literal(column.StoreType)}, {parameters.TargetName})");
@@ -968,7 +970,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var columnClrType = code.Reference(column.ProviderClrType);
         mainBuilder
             .Append(columnVariable).Append(".").Append(nameof(Column.Accessors)).Append(" = ")
-            .AppendLine($"{nameof(ColumnAccessorsFactory)}.CreateGeneric<{columnClrType}>({columnVariable});");
+            .AppendLine($"{code.Reference(typeof(ColumnAccessorsFactory))}.CreateGeneric<{columnClrType}>({columnVariable});");
 
         CreateAnnotations(
             column,
@@ -999,7 +1001,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var code = Dependencies.CSharpHelper;
         var columnVariable = code.Identifier(column.Name + "ViewColumn", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
-        var columnType = column is JsonViewColumn ? "JsonViewColumn" : "ViewColumn";
+        var columnType = code.Reference(column is JsonViewColumn ? typeof(JsonViewColumn) : typeof(ViewColumn));
         mainBuilder
             .Append($"var {columnVariable} = new {columnType}(")
             .Append($"{code.Literal(column.Name)}, {code.Literal(column.StoreType)}, {parameters.TargetName})");
@@ -1029,7 +1031,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var columnVariable = code.Identifier(column.Name + "SqlQueryColumn", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {columnVariable} = new SqlQueryColumn(")
+            .Append($"var {columnVariable} = new {code.Reference(typeof(SqlQueryColumn))}(")
             .Append($"{code.Literal(column.Name)}, {code.Literal(column.StoreType)}, {parameters.TargetName})");
         GenerateIsNullableInitializer(column.IsNullable, mainBuilder, code)
             .AppendLine(";")
@@ -1057,7 +1059,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var columnVariable = code.Identifier(column.Name + "FunctionColumn", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {columnVariable} = new FunctionColumn(")
+            .Append($"var {columnVariable} = new {code.Reference(typeof(FunctionColumn))}(")
             .Append($"{code.Literal(column.Name)}, {code.Literal(column.StoreType)}, {parameters.TargetName})");
         GenerateIsNullableInitializer(column.IsNullable, mainBuilder, code)
             .AppendLine(";")
@@ -1093,7 +1095,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var columnVariable = code.Identifier(column.Name + "FunctionColumn", column, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {columnVariable} = new StoreStoredProcedureResultColumn({code.Literal(column.Name)}, ")
+            .Append($"var {columnVariable} = new {code.Reference(typeof(StoreStoredProcedureResultColumn))}({code.Literal(column.Name)}, ")
             .Append($"{code.Literal(column.StoreType)}, {code.Literal(column.Position)}, {parameters.TargetName})");
         GenerateIsNullableInitializer(column.IsNullable, mainBuilder, code)
             .AppendLine(";")
@@ -1121,7 +1123,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var parameterVariable = code.Identifier(parameter.Name + "Parameter", parameter, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append($"var {parameterVariable} = new StoreStoredProcedureParameter({code.Literal(parameter.Name)}, ")
+            .Append($"var {parameterVariable} = new {code.Reference(typeof(StoreStoredProcedureParameter))}({code.Literal(parameter.Name)}, ")
             .Append($"{code.Literal(parameter.StoreType)}, {code.Literal(parameter.Position)}, {parameters.TargetName}")
             .Append($", {code.Literal(parameter.Direction, fullName: true)})");
         GenerateIsNullableInitializer(parameter.IsNullable, mainBuilder, code)
@@ -1168,7 +1170,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var uniqueConstraintVariable = code.Identifier(uniqueConstraint.Name, uniqueConstraint, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(uniqueConstraintVariable).Append(" = new UniqueConstraint(")
+            .Append("var ").Append(uniqueConstraintVariable).Append(" = new ").Append(code.Reference(typeof(UniqueConstraint))).Append("(")
             .Append(code.Literal(uniqueConstraint.Name)).Append(", ")
             .Append(parameters.TargetName).Append(", ")
             .Append("new[] { ").AppendJoin(columns).AppendLine(" });");
@@ -1186,12 +1188,12 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             var type = uniqueConstraint.Columns.First().ProviderClrType;
             mainBuilder
-                .Append($"new SimpleRowKeyValueFactory<{code.Reference(type)}>({uniqueConstraintVariable})");
+                .Append($"new {GenericTypeName(typeof(SimpleRowKeyValueFactory<>))}<{code.Reference(type)}>({uniqueConstraintVariable})");
         }
         else
         {
             mainBuilder
-                .Append($"new CompositeRowKeyValueFactory({uniqueConstraintVariable})");
+                .Append($"new {code.Reference(typeof(CompositeRowKeyValueFactory))}({uniqueConstraintVariable})");
         }
 
         mainBuilder.AppendLine(");");
@@ -1208,14 +1210,14 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 keyVariable = code.Identifier(uniqueConstraintVariable + "Key", mappedKey, parameters.ScopeObjects, capitalize: false);
 
                 mainBuilder
-                    .AppendLine($"var {keyVariable} = RelationalModel.GetKey(this,").IncrementIndent()
+                    .AppendLine($"var {keyVariable} = {RelationalModelName}.GetKey(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(mappedKey.DeclaringEntityType.Name)},")
                     .AppendLine($"{code.Literal(mappedKey.Properties.Select(GetPropertyPathFromContainingEntity).ToArray())});")
                     .DecrementIndent();
             }
 
             mainBuilder.AppendLine($"{uniqueConstraintVariable}.MappedKeys.Add({keyVariable});");
-            mainBuilder.AppendLine($"RelationalModel.GetOrCreateUniqueConstraints({keyVariable}).Add({uniqueConstraintVariable});");
+            mainBuilder.AppendLine($"{RelationalModelName}.GetOrCreateUniqueConstraints({keyVariable}).Add({uniqueConstraintVariable});");
         }
 
         mainBuilder
@@ -1240,7 +1242,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var indexVariable = code.Identifier(index.Name, index, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(indexVariable).Append(" = new ").Append("TableIndex").AppendLine("(")
+            .Append("var ").Append(indexVariable).Append(" = new ").Append(code.Reference(typeof(TableIndex))).AppendLine("(")
             .Append(code.Literal(index.Name)).Append(", ")
             .Append(parameters.TargetName).Append(", ")
             .Append("new[] { ").AppendJoin(columns).Append(" }, ")
@@ -1253,12 +1255,12 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             var type = index.Columns.First().ProviderClrType;
             mainBuilder
-                .Append($"new SimpleRowIndexValueFactory<{code.Reference(type)}>({indexVariable})");
+                .Append($"new {GenericTypeName(typeof(SimpleRowIndexValueFactory<>))}<{code.Reference(type)}>({indexVariable})");
         }
         else
         {
             mainBuilder
-                .Append($"new CompositeRowIndexValueFactory({indexVariable})");
+                .Append($"new {code.Reference(typeof(CompositeRowIndexValueFactory))}({indexVariable})");
         }
 
         mainBuilder.AppendLine(");");
@@ -1275,7 +1277,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 tableIndexVariable = code.Identifier(indexVariable + "Ix", mappedIndex, parameters.ScopeObjects, capitalize: false);
 
                 mainBuilder
-                    .AppendLine($"var {tableIndexVariable} = RelationalModel.GetIndex(this,").IncrementIndent()
+                    .AppendLine($"var {tableIndexVariable} = {RelationalModelName}.GetIndex(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(mappedIndex.DeclaringEntityType.Name)},")
                     .AppendLine(
                         $"{(mappedIndex.Name == null
@@ -1285,7 +1287,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             }
 
             mainBuilder.AppendLine($"{indexVariable}.MappedIndexes.Add({tableIndexVariable});");
-            mainBuilder.AppendLine($"RelationalModel.GetOrCreateTableIndexes({tableIndexVariable}).Add({indexVariable});");
+            mainBuilder.AppendLine($"{RelationalModelName}.GetOrCreateTableIndexes({tableIndexVariable}).Add({indexVariable});");
         }
 
         mainBuilder
@@ -1316,7 +1318,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         AddNamespace(typeof(ReferentialAction), parameters.Namespaces);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .AppendLine($"var {foreignKeyConstraintVariable} = new ForeignKeyConstraint(").IncrementIndent()
+            .AppendLine($"var {foreignKeyConstraintVariable} = new {code.Reference(typeof(ForeignKeyConstraint))}(").IncrementIndent()
             .AppendLine($"{code.Literal(foreignKey.Name)}, {parameters.TargetName}, {principalTableVariable},")
             .Append("new[] { ").AppendJoin(foreignKey.Columns.Select(c => metadataVariables[c])).AppendLine(" },")
             .Append($"{principalTableVariable}.FindUniqueConstraint({code.Literal(foreignKey.PrincipalUniqueConstraint.Name)})!, ")
@@ -1325,14 +1327,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         AddNamespace(typeof(CompositeRowForeignKeyValueFactory), parameters.Namespaces);
         mainBuilder
             .Append(foreignKeyConstraintVariable).Append(".").Append(nameof(ForeignKeyConstraint.SetRowForeignKeyValueFactory)).Append("(");
-        var createRowForeignKeyValueFactoryMethod = "new CompositeRowForeignKeyValueFactory(";
+        var createRowForeignKeyValueFactoryMethod = $"new {code.Reference(typeof(CompositeRowForeignKeyValueFactory))}(";
         if (foreignKey.Columns.Count == 1)
         {
             var principalColumn = foreignKey.PrincipalColumns.First();
             var dependentColumn = foreignKey.Columns.First();
+            var factoryFactory = code.Reference(typeof(RowForeignKeyValueFactoryFactory));
             createRowForeignKeyValueFactoryMethod = principalColumn.ProviderClrType.IsNullableType() || principalColumn.IsNullable
-                ? $"{nameof(RowForeignKeyValueFactoryFactory)}.{nameof(RowForeignKeyValueFactoryFactory.CreateSimpleNullableFactory)}"
-                : $"{nameof(RowForeignKeyValueFactoryFactory)}.{nameof(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory)}";
+                ? $"{factoryFactory}.{nameof(RowForeignKeyValueFactoryFactory.CreateSimpleNullableFactory)}"
+                : $"{factoryFactory}.{nameof(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory)}";
             createRowForeignKeyValueFactoryMethod +=
                 $"<{code.Reference(principalColumn.ProviderClrType)}, {code.Reference(dependentColumn.ProviderClrType)}>(";
         }
@@ -1354,7 +1357,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     foreignKeyConstraintVariable + "Fk", mappedForeignKey, parameters.ScopeObjects, capitalize: false);
 
                 mainBuilder
-                    .AppendLine($"var {foreignKeyVariable} = RelationalModel.GetForeignKey(this,").IncrementIndent()
+                    .AppendLine($"var {foreignKeyVariable} = {RelationalModelName}.GetForeignKey(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(mappedForeignKey.DeclaringEntityType.Name)},")
                     .AppendLine($"{code.Literal(mappedForeignKey.Properties.Select(p => p.Name).ToArray())},")
                     .AppendLine($"{code.Literal(mappedForeignKey.PrincipalEntityType.Name)},")
@@ -1364,7 +1367,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
 
             mainBuilder.AppendLine($"{foreignKeyConstraintVariable}.MappedForeignKeys.Add({foreignKeyVariable});");
             mainBuilder.AppendLine(
-                $"RelationalModel.GetOrCreateForeignKeyConstraints({foreignKeyVariable}).Add({foreignKeyConstraintVariable});");
+                $"{RelationalModelName}.GetOrCreateForeignKeyConstraints({foreignKeyVariable}).Add({foreignKeyConstraintVariable});");
         }
 
         mainBuilder
@@ -1401,7 +1404,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             tableMappingsVariable,
             tableMappingVariable,
-            "TableMappingBase<ColumnMappingBase>",
+            code.Reference(typeof(TableMappingBase<ColumnMappingBase>)),
             parameters);
 
         CreateAnnotations(
@@ -1412,8 +1415,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in tableMapping.ColumnMappings)
         {
             mainBuilder
-                .Append("RelationalModel.CreateColumnMapping(")
-                .Append($"(ColumnBase<ColumnMappingBase>){metadataVariables[columnMapping.Column]}, ")
+                .Append(RelationalModelName + ".CreateColumnMapping(")
+                .Append($"({code.Reference(typeof(ColumnBase<ColumnMappingBase>))}){metadataVariables[columnMapping.Column]}, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(tableMappingVariable).AppendLine(");");
         }
@@ -1454,7 +1457,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             tableMappingsVariable,
             tableMappingVariable,
-            "TableMapping",
+            code.Reference(typeof(TableMapping)),
             parameters);
 
         CreateAnnotations(
@@ -1465,7 +1468,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in tableMapping.ColumnMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateColumnMapping({metadataVariables[columnMapping.Column]}, ")
+                .Append($"{RelationalModelName}.CreateColumnMapping({metadataVariables[columnMapping.Column]}, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(tableMappingVariable).AppendLine(");");
         }
@@ -1533,7 +1536,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             viewMappingsVariable,
             viewMappingVariable,
-            "ViewMapping",
+            code.Reference(typeof(ViewMapping)),
             parameters);
 
         CreateAnnotations(
@@ -1544,7 +1547,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in viewMapping.ColumnMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateViewColumnMapping({metadataVariables[columnMapping.Column]}, ")
+                .Append($"{RelationalModelName}.CreateViewColumnMapping({metadataVariables[columnMapping.Column]}, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(viewMappingVariable).AppendLine(");");
         }
@@ -1582,7 +1585,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             sqlQueryMappingsVariable,
             sqlQueryMappingVariable,
-            "SqlQueryMapping",
+            code.Reference(typeof(SqlQueryMapping)),
             parameters);
 
         if (sqlQueryMapping.IsDefaultSqlQueryMapping)
@@ -1599,7 +1602,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in sqlQueryMapping.ColumnMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateSqlQueryColumnMapping({metadataVariables[columnMapping.Column]}, ")
+                .Append($"{RelationalModelName}.CreateSqlQueryColumnMapping({metadataVariables[columnMapping.Column]}, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(sqlQueryMappingVariable).AppendLine(");");
         }
@@ -1638,7 +1641,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             functionMappingsVariable,
             functionMappingVariable,
-            "FunctionMapping",
+            code.Reference(typeof(FunctionMapping)),
             parameters,
             $"{dbFunctionVariable}, ");
 
@@ -1656,7 +1659,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in functionMapping.ColumnMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateFunctionColumnMapping({metadataVariables[columnMapping.Column]}, ")
+                .Append($"{RelationalModelName}.CreateFunctionColumnMapping({metadataVariables[columnMapping.Column]}, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(functionMappingVariable).AppendLine(");");
         }
@@ -1713,7 +1716,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBaseVariable,
             sprocMappingsVariable,
             sprocMappingVariable,
-            "StoredProcedureMapping",
+            code.Reference(typeof(StoredProcedureMapping)),
             parameters,
             $"{sprocVariable}, {tableMappingVariable ?? "null"}, ");
 
@@ -1731,7 +1734,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var parameterMapping in sprocMapping.ParameterMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateStoredProcedureParameterMapping({metadataVariables[parameterMapping.StoreParameter]}, ")
+                .Append($"{RelationalModelName}.CreateStoredProcedureParameterMapping({metadataVariables[parameterMapping.StoreParameter]}, ")
                 .Append($"{sprocVariable}.FindParameter({code.Literal(parameterMapping.Parameter.Name)})!, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(parameterMapping.Property.Name)})!, ")
                 .Append(sprocMappingVariable).AppendLine(");");
@@ -1740,7 +1743,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         foreach (var columnMapping in sprocMapping.ResultColumnMappings)
         {
             mainBuilder
-                .Append($"RelationalModel.CreateStoredProcedureResultColumnMapping({metadataVariables[columnMapping.StoreResultColumn]}, ")
+                .Append($"{RelationalModelName}.CreateStoredProcedureResultColumnMapping({metadataVariables[columnMapping.StoreResultColumn]}, ")
                 .Append($"{sprocVariable}.FindResultColumn({code.Literal(columnMapping.ResultColumn.Name)})!, ")
                 .Append($"{typeBaseVariable}.FindProperty({code.Literal(columnMapping.Property.Name)})!, ")
                 .Append(sprocMappingVariable).AppendLine(");");
@@ -1820,7 +1823,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             {
                 mainBuilder
                     .Append(tableVariable).Append($".AddRowInternalForeignKey({structuralTypeVariable}, ")
-                    .AppendLine("RelationalModel.GetForeignKey(this,").IncrementIndent()
+                    .AppendLine(RelationalModelName + ".GetForeignKey(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(internalForeignKey.DeclaringEntityType.Name)},")
                     .AppendLine($"{code.Literal(internalForeignKey.Properties.Select(p => p.Name).ToArray())},")
                     .AppendLine($"{code.Literal(internalForeignKey.PrincipalEntityType.Name)},")
@@ -1847,7 +1850,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             function.MethodInfo?.Name ?? function.Name, function, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(functionVariable).AppendLine(" = new RuntimeDbFunction(").IncrementIndent()
+            .Append("var ").Append(functionVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeDbFunction))).AppendLine("(")
+            .IncrementIndent()
             .Append(code.Literal(function.ModelName)).AppendLine(",")
             .Append(parameters.TargetName).AppendLine(",")
             .Append(code.Literal(function.ReturnType)).AppendLine(",")
@@ -1869,14 +1873,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             var method = function.MethodInfo;
             AddNamespace(method.DeclaringType!, parameters.Namespaces);
+            var bindingFlags = code.Reference(typeof(BindingFlags));
             mainBuilder.AppendLine(",")
                 .AppendLine($"methodInfo: {code.Literal(method.DeclaringType!)}.GetMethod(").IncrementIndent()
                 .Append(code.Literal(method.Name)).AppendLine(",")
-                .Append(method.IsPublic ? "BindingFlags.Public" : "BindingFlags.NonPublic")
-                .Append(method.IsStatic ? " | BindingFlags.Static" : " | BindingFlags.Instance")
-                .AppendLine(" | BindingFlags.DeclaredOnly,")
+                .Append(method.IsPublic ? $"{bindingFlags}.Public" : $"{bindingFlags}.NonPublic")
+                .Append(method.IsStatic ? $" | {bindingFlags}.Static" : $" | {bindingFlags}.Instance")
+                .AppendLine($" | {bindingFlags}.DeclaredOnly,")
                 .AppendLine("null,")
-                .Append("new Type[] { ").Append(string.Join(", ", method.GetParameters().Select(p => code.Literal(p.ParameterType))))
+                .Append("new ").Append(code.Reference(typeof(Type[]))).Append(" { ").Append(string.Join(", ", method.GetParameters().Select(p => code.Literal(p.ParameterType))))
                 .AppendLine(" },")
                 .Append("null)").DecrementIndent();
         }
@@ -1984,7 +1989,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var sequenceVariable = code.Identifier(sequence.Name, sequence, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(sequenceVariable).AppendLine(" = new RuntimeSequence(").IncrementIndent()
+            .Append("var ").Append(sequenceVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeSequence))).AppendLine("(")
+            .IncrementIndent()
             .Append(code.Literal(sequence.Name)).AppendLine(",")
             .Append(parameters.TargetName).AppendLine(",")
             .Append(code.Literal(sequence.Type));
@@ -2093,7 +2099,9 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "fragments", fragments, parameters.ScopeObjects, capitalize: false);
                 parameters.MainBuilder
                     .Append("var ").Append(fragmentsVariable)
-                    .AppendLine(" = new StoreObjectDictionary<RuntimeEntityTypeMappingFragment>();");
+                    .Append(" = new ")
+                    .Append(Dependencies.CSharpHelper.Reference(typeof(StoreObjectDictionary<RuntimeEntityTypeMappingFragment>)))
+                    .AppendLine("();");
 
                 foreach (var fragment in fragments.GetValues())
                 {
@@ -2186,7 +2194,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             code.Identifier(storeObject.Name + "Fragment", fragment, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(overrideVariable).AppendLine(" = new RuntimeEntityTypeMappingFragment(").IncrementIndent()
+            .Append("var ").Append(overrideVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeEntityTypeMappingFragment)))
+            .AppendLine("(").IncrementIndent()
             .Append(parameters.TargetName).AppendLine(",");
 
         AppendLiteral(storeObject, mainBuilder, code);
@@ -2222,7 +2231,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         var code = Dependencies.CSharpHelper;
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(sprocVariable).AppendLine(" = new RuntimeStoredProcedure(").IncrementIndent()
+            .Append("var ").Append(sprocVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeStoredProcedure))).AppendLine("(")
+            .IncrementIndent()
             .Append(parameters.TargetName).AppendLine(",")
             .Append(code.Literal(storedProcedure.Name)).AppendLine(",")
             .Append(code.Literal(storedProcedure.Schema)).AppendLine(",")
@@ -2357,7 +2367,9 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "overrides", tableOverrides, parameters.ScopeObjects, capitalize: false);
                 parameters.MainBuilder.AppendLine()
                     .Append("var ").Append(overridesVariable)
-                    .AppendLine(" = new StoreObjectDictionary<RuntimeRelationalPropertyOverrides>();");
+                    .Append(" = new ")
+                    .Append(Dependencies.CSharpHelper.Reference(typeof(StoreObjectDictionary<RuntimeRelationalPropertyOverrides>)))
+                    .AppendLine("();");
 
                 foreach (var overrides in tableOverrides.GetValues())
                 {
@@ -2417,7 +2429,8 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             code.Identifier(parameters.TargetName + Capitalize(storeObject.Name), overrides, parameters.ScopeObjects, capitalize: false);
         var mainBuilder = parameters.MainBuilder;
         mainBuilder
-            .Append("var ").Append(overrideVariable).AppendLine(" = new RuntimeRelationalPropertyOverrides(").IncrementIndent()
+            .Append("var ").Append(overrideVariable).Append(" = new ").Append(code.Reference(typeof(RuntimeRelationalPropertyOverrides)))
+            .AppendLine("(").IncrementIndent()
             .Append(parameters.TargetName).AppendLine(",");
         AppendLiteral(storeObject, mainBuilder, code);
 
@@ -2542,7 +2555,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             AddNamespace(typeof(RelationalTypeMappingInfo), parameters.Namespaces);
             AppendArgument("mappingInfo", parameters, ref firstArgument);
             mainBuilder
-                .AppendLine("new RelationalTypeMappingInfo(")
+                .Append("new ").Append(code.Reference(typeof(RelationalTypeMappingInfo))).AppendLine("(")
                 .IncrementIndent();
 
             var firstParameter = true;
@@ -2706,7 +2719,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
 
     private static void AppendLiteral(StoreObjectIdentifier storeObject, IndentedStringBuilder builder, ICSharpHelper code)
     {
-        builder.Append("StoreObjectIdentifier.");
+        builder.Append(code.Reference(typeof(StoreObjectIdentifier))).Append(".");
         switch (storeObject.StoreObjectType)
         {
             case StoreObjectType.Table:
@@ -2746,5 +2759,14 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 Check.DebugFail("Unexpected StoreObjectType: " + storeObject.StoreObjectType);
                 break;
         }
+    }
+
+    private string RelationalModelName
+        => Dependencies.CSharpHelper.Reference(typeof(RelationalModel));
+
+    private string GenericTypeName(Type genericTypeDefinition)
+    {
+        var name = Dependencies.CSharpHelper.Reference(genericTypeDefinition);
+        return name[..name.IndexOf('<')];
     }
 }

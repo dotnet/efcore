@@ -531,6 +531,9 @@ Register-TabExpansion Optimize-DbContext @{
 .PARAMETER NativeAot
     Generate additional code in the compiled model required for NativeAOT compilation and precompiled queries (experimental).
 
+.PARAMETER FullyQualifyTypes
+    Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.
+
 .PARAMETER Project
     The project to use.
 
@@ -552,6 +555,7 @@ function Optimize-DbContext
         [string] $Context,
         [switch] $PrecompileQueries,
         [switch] $NativeAot,
+        [switch] $FullyQualifyTypes,
         [string] $Project,
         [string] $StartupProject,
         [string] $Args)
@@ -584,6 +588,11 @@ function Optimize-DbContext
     if ($NativeAot)
     {
         $params += '--nativeaot'
+    }
+
+    if ($FullyQualifyTypes)
+    {
+        $params += '--fully-qualify-types'
     }
 
     EF $dteProject $dteStartupProject $params $Args

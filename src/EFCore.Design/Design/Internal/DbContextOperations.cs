@@ -168,7 +168,8 @@ public class DbContextOperations
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion = null)
+        string? langVersion = null,
+        bool fullyQualifyTypes = false)
     {
         var optimizeAllInAssembly = contextTypeName == "*";
         var contexts = optimizeAllInAssembly ? CreateAllContexts() : [CreateContext(contextTypeName)];
@@ -190,6 +191,7 @@ public class DbContextOperations
                     optimizeAllInAssembly,
                     nativeAot,
                     langVersion,
+                    fullyQualifyTypes,
                     generatedFiles,
                     generatedFileNames);
                 contextOptimized = true;
@@ -222,11 +224,18 @@ public class DbContextOperations
         bool optimizeAllInAssembly,
         bool nativeAot,
         string? langVersion,
+        bool fullyQualifyTypes,
         List<string> generatedFiles,
         HashSet<string> generatedFileNames)
     {
         var contextType = context.GetType();
-        var services = _servicesBuilder.Build(context);
+        var serviceCollection = _servicesBuilder.CreateServiceCollection(context);
+        if (fullyQualifyTypes)
+        {
+            serviceCollection.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>();
+        }
+
+        var services = serviceCollection.BuildServiceProvider();
 
         IReadOnlyDictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null;
 
