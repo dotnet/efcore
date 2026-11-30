@@ -368,7 +368,14 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
             switch (binary.NodeType)
             {
                 case ExpressionType.Coalesce:
-                    leftValue = Evaluate(left);
+                    var evaluateAsParameter = false;
+                    leftValue = Evaluate(left, ref evaluateAsParameter, out _, out var isContextAccessor);
+
+                    // A context accessor is only evaluated when the query is executed, so we can't know here which operand will be needed.
+                    if (isContextAccessor)
+                    {
+                        break;
+                    }
 
                     Expression returnValue;
                     switch (leftValue)
