@@ -451,6 +451,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 contextType);
 
         /// <summary>
+        ///     The ICSharpHelper '{helperType}' from the design-time services is replaced, because the option to fully qualify types was specified.
+        /// </summary>
+        public static string FullyQualifyTypesReplacesCSharpHelper(object? helperType)
+            => string.Format(
+                GetString("FullyQualifyTypesReplacesCSharpHelper", nameof(helperType)),
+                helperType);
+
+        /// <summary>
         ///     An error occurred while accessing the Microsoft.Extensions.Hosting services. Continuing without the application service provider. Error: {error}
         /// </summary>
         public static string InvokeCreateHostBuilderFailed(object? error)

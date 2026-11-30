@@ -217,7 +217,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         mainBuilder
             .Append("[assembly: ").Append(AttributeName(typeof(DbContextModelAttribute))).Append("(typeof(")
             .Append(_code.Reference(contextType))
-            .Append("), typeof(").Append(GetModelClassName(contextType)).Append(")");
+            .Append("), typeof(").Append(GetModelClassReference(contextType, @namespace)).Append(")");
 
         if (providerName != null)
         {
@@ -232,6 +232,11 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
     private string GetModelClassName(Type contextType)
         => _code.Identifier(contextType.ShortDisplayName()) + ModelSuffix;
+
+    private string GetModelClassReference(Type contextType, string modelNamespace)
+        => _code is GloballyQualifiedCSharpHelper
+            ? "global::" + (string.IsNullOrEmpty(modelNamespace) ? "" : _code.Namespace(modelNamespace) + ".") + GetModelClassName(contextType)
+            : GetModelClassName(contextType);
 
     private string BindingFlagsLiteral(bool isPublic, bool isStatic)
     {
@@ -1538,7 +1543,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             {
                 AddNamespace(typeof(NullableValueComparer<>), parameters.Namespaces);
                 valueComparerString =
-                    $"new {_code.Reference(typeof(NullableValueComparer<>).MakeGenericType(valueComparerElementType))}({valueComparerString})";
+                    $"new {CSharpRuntimeAnnotationCodeGenerator.GenericTypeName(_code, typeof(NullableValueComparer<>))}"
+                    + $"<{_code.Reference(valueComparerElementType)}>({valueComparerString})";
             }
         }
 

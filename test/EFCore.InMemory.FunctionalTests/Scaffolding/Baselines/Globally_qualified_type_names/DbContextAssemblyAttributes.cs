@@ -6,4 +6,4 @@ using TestNamespace;
 #pragma warning disable 219, 612, 618
 #nullable disable
 
-[assembly: global::Microsoft.EntityFrameworkCore.Infrastructure.DbContextModel(typeof(global::Microsoft.EntityFrameworkCore.DbContext), typeof(DbContextModel), ProviderName = "Microsoft.EntityFrameworkCore.InMemory")]
+[assembly: global::Microsoft.EntityFrameworkCore.Infrastructure.DbContextModel(typeof(global::Microsoft.EntityFrameworkCore.DbContext), typeof(global::TestNamespace.DbContextModel), ProviderName = "Microsoft.EntityFrameworkCore.InMemory")]
