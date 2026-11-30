@@ -18,7 +18,7 @@ namespace TestNamespace;
 public partial class FunctionTypeMappingContextModel
 {
     private FunctionTypeMappingContextModel()
-        : base(skipDetectChanges: true, modelId: new Guid("c02fcebc-795c-888b-f8d9-c5ab41e58839"), entityTypeCount: 0)
+        : base(skipDetectChanges: true, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 0)
     {
     }
 

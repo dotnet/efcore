@@ -11,7 +11,7 @@ namespace TestNamespace;
 public partial class DbContextModel
 {
     private DbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("ef2256f3-2dba-c786-80d3-65857c59c87b"), entityTypeCount: 2)
+        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 2)
     {
     }
 

@@ -39,13 +39,7 @@ public class ModelAsserter
         var designTime = expected is Model && actual is Model;
 
         Assert.Multiple(
-            () =>
-            {
-                if (designTime)
-                {
-                    Assert.Equal(expected.ModelId, actual.ModelId);
-                }
-            },
+            () => Assert.Equal(expected.ModelId, actual.ModelId),
             () => Assert.Equal(expected.GetProductVersion(), actual.GetProductVersion()),
             () =>
             {

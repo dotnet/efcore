@@ -138,10 +138,16 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         return scaffoldedFiles;
     }
 
-    // The model ID only needs to differ between models, so derive it from the generated code to keep the output stable.
-    // Line endings are normalized so the ID is the same on every OS.
-    private static Guid CreateModelId(IEnumerable<ScaffoldedFile> files)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual Guid CreateModelId(IReadOnlyCollection<ScaffoldedFile> files)
     {
+        // The model ID only needs to differ between models, so derive it from the generated code to keep the output stable.
+        // Line endings are normalized so the ID is the same on every OS.
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var file in files)
         {
