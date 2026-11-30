@@ -4243,6 +4243,26 @@ GROUP BY [i].[Timestamp]
 """);
     }
 
+    public override async Task GroupBy_SelectMany_Select_binary_key_equal_by_padding(bool async)
+    {
+        await base.GroupBy_SelectMany_Select_binary_key_equal_by_padding(async);
+
+        AssertSql(
+            """
+SELECT [i0].[Tag0] AS [Key], [i0].[Id]
+FROM (
+    SELECT [i].[Id], MIN([i].[Tag]) OVER(PARTITION BY [i].[Tag]) AS [Tag0]
+    FROM [Items] AS [i]
+) AS [i0]
+""",
+            //
+            """
+SELECT COUNT(*)
+FROM [Items] AS [i]
+GROUP BY [i].[Tag]
+""");
+    }
+
     public override async Task Distinct_complex_type_with_value_converted_reference_type_with_collection(bool async)
     {
         await base.Distinct_complex_type_with_value_converted_reference_type_with_collection(async);
