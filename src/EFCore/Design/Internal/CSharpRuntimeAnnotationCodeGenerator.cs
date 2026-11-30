@@ -479,8 +479,10 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
 
             mainBuilder
                 .Append("new ")
-                .Append(codeHelper.Reference(typeof(ValueComparer<>).MakeGenericType(comparer.Type)))
-                .AppendLine("(")
+                .Append(GenericTypeName(codeHelper, typeof(ValueComparer<>)))
+                .Append("<")
+                .Append(codeHelper.Reference(comparer.Type))
+                .AppendLine(">(")
                 .IncrementIndent()
                 .AppendLines(
                     codeHelper.Expression(comparer.EqualsExpression, parameters.Namespaces, unsafeAccessors),
@@ -808,5 +810,18 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
 
         var defaultInstance = (CoreTypeMapping)defaultProperty.GetValue(null)!;
         return typeMapping == defaultInstance ? null : defaultInstance;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static string GenericTypeName(ICSharpHelper code, Type genericTypeDefinition)
+    {
+        var name = code.Reference(genericTypeDefinition);
+        var typeParametersStart = name.IndexOf('<');
+        return typeParametersStart < 0 ? name : name[..typeParametersStart];
     }
 }

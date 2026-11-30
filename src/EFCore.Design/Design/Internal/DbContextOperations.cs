@@ -232,6 +232,13 @@ public class DbContextOperations
         var serviceCollection = _servicesBuilder.CreateServiceCollection(context);
         if (fullyQualifyTypes)
         {
+            var helperType = serviceCollection.Last(d => d.ServiceType == typeof(ICSharpHelper)).ImplementationType;
+            if (helperType != typeof(CSharpHelper))
+            {
+                _reporter.WriteWarning(
+                    DesignStrings.FullyQualifyTypesReplacesCSharpHelper(helperType?.ShortDisplayName() ?? nameof(ICSharpHelper)));
+            }
+
             serviceCollection.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>();
         }
 

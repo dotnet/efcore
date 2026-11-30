@@ -93,7 +93,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                     "sequences", sequences, parameters.ScopeObjects, capitalize: false);
                 var mainBuilder = parameters.MainBuilder;
                 mainBuilder.Append("var ").Append(sequencesVariable).Append(" = new ")
-                    .Append(GenericTypeName(typeof(Dictionary<,>))).Append("<(string, string");
+                    .Append(GenericTypeName(Dependencies.CSharpHelper, typeof(Dictionary<,>))).Append("<(string, string");
 
                 if (parameters.UseNullableReferenceTypes)
                 {
@@ -1188,7 +1188,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             var type = uniqueConstraint.Columns.First().ProviderClrType;
             mainBuilder
-                .Append($"new {GenericTypeName(typeof(SimpleRowKeyValueFactory<>))}<{code.Reference(type)}>({uniqueConstraintVariable})");
+                .Append($"new {GenericTypeName(Dependencies.CSharpHelper, typeof(SimpleRowKeyValueFactory<>))}<{code.Reference(type)}>({uniqueConstraintVariable})");
         }
         else
         {
@@ -1255,7 +1255,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             var type = index.Columns.First().ProviderClrType;
             mainBuilder
-                .Append($"new {GenericTypeName(typeof(SimpleRowIndexValueFactory<>))}<{code.Reference(type)}>({indexVariable})");
+                .Append($"new {GenericTypeName(Dependencies.CSharpHelper, typeof(SimpleRowIndexValueFactory<>))}<{code.Reference(type)}>({indexVariable})");
         }
         else
         {
@@ -2763,10 +2763,4 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
 
     private string RelationalModelName
         => Dependencies.CSharpHelper.Reference(typeof(RelationalModel));
-
-    private string GenericTypeName(Type genericTypeDefinition)
-    {
-        var name = Dependencies.CSharpHelper.Reference(genericTypeDefinition);
-        return name[..name.IndexOf('<')];
-    }
 }

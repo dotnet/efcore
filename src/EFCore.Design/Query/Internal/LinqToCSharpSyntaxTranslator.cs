@@ -1091,7 +1091,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     Type t => TypeOfExpression(Generate(t)),
                     Enum e => HandleEnum(e),
 
-                    Guid g => ObjectCreationExpression(Generate(typeof(Guid)))
+                    Guid g => ObjectCreationExpression(
+                            UseGloballyQualifiedTypeNames ? Generate(typeof(Guid)) : IdentifierName(nameof(Guid)))
                         .WithArgumentList(
                             ArgumentList(
                                 SingletonSeparatedList(

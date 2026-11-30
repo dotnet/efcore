@@ -284,7 +284,7 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
-        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
         /// </summary>
         public static string FullyQualifyTypesDescription
             => GetString("FullyQualifyTypesDescription");
@@ -508,6 +508,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string NoScaffoldDescription
             => GetString("NoScaffoldDescription");
+
+        /// <summary>
+        ///     The --no-scaffold and --fully-qualify-types options cannot be used together.
+        /// </summary>
+        public static string NoScaffoldFullyQualifyTypesConflict
+            => GetString("NoScaffoldFullyQualifyTypesConflict");
 
         /// <summary>
         ///     Don't generate SQL transaction statements.

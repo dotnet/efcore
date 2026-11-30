@@ -19,6 +19,12 @@ internal partial class DbContextOptimizeCommand
             throw new CommandException(Resources.MissingConditionalOption(_precompileQueries.LongName, _noScaffold.LongName));
         }
 
+        if (_noScaffold.HasValue()
+            && _fullyQualifyTypes!.HasValue())
+        {
+            throw new CommandException(Resources.NoScaffoldFullyQualifyTypesConflict);
+        }
+
         if (_precompileQueries!.HasValue())
         {
             Reporter.WriteWarning(Resources.PrecompileQueriesWarning);

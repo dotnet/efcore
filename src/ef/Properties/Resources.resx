@@ -238,7 +238,7 @@
     <value>The target framework.</value>
   </data>
   <data name="FullyQualifyTypesDescription" xml:space="preserve">
-    <value>Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.</value>
+    <value>Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.</value>
   </data>
   <data name="IdempotentDescription" xml:space="preserve">
     <value>Generate a script that can be used on a database at any migration.</value>
@@ -344,6 +344,9 @@
   </data>
   <data name="NoScaffoldDescription" xml:space="preserve">
     <value>Don't generate a compiled model.</value>
+  </data>
+  <data name="NoScaffoldFullyQualifyTypesConflict" xml:space="preserve">
+    <value>The --no-scaffold and --fully-qualify-types options cannot be used together.</value>
   </data>
   <data name="NoTransactionsDescription" xml:space="preserve">
     <value>Don't generate SQL transaction statements.</value>

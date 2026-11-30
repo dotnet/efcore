@@ -532,7 +532,7 @@ Register-TabExpansion Optimize-DbContext @{
     Generate additional code in the compiled model required for NativeAOT compilation and precompiled queries (experimental).
 
 .PARAMETER FullyQualifyTypes
-    Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.
+    Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
 
 .PARAMETER Project
     The project to use.
