@@ -1213,7 +1213,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         var remappedElementSelectorBody = analyzer.ElementSelector?.Body;
 #pragma warning disable EF9001 // Window function support is experimental
         if (!selectExpression.TryApplyRowsPerGroup(
-                ref remappedElementSelectorBody, orderings, rowPredicate, CanTranslateAggregateAsWindowFunction, _sqlExpressionFactory))
+                ref remappedElementSelectorBody, orderings, rowPredicate, CanTranslateAggregateAsWindowFunction, _sqlExpressionFactory,
+                _typeMappingSource))
 #pragma warning restore EF9001
         {
             return null;
