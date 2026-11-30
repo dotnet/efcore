@@ -48,16 +48,16 @@ public class InMemoryQueryTranslationPreprocessor : QueryTranslationPreprocessor
     private sealed class InMemoryNormalizingVisitor(QueryCompilationContext context, bool supportsConstants)
         : QueryableMethodNormalizingExpressionVisitor(context, supportsConstants)
     {
-        protected override MethodCallExpression TryNormalizeMaxByMinBy(MethodCallExpression call)
+        protected override MethodCallExpression TryNormalizeMaxByMinBy(MethodCallExpression methodCallExpression)
         {
-            var method = call.Method.GetGenericMethodDefinition();
+            var method = methodCallExpression.Method.GetGenericMethodDefinition();
             if (method != QueryableMethods.MinBy && method != QueryableMethods.MaxBy)
             {
-                return call;
+                return methodCallExpression;
             }
 
-            var selector = call.Arguments[1].UnwrapLambdaFromQuote();
-            var sourceType = call.Method.GetGenericArguments()[0];
+            var selector = methodCallExpression.Arguments[1].UnwrapLambdaFromQuote();
+            var sourceType = methodCallExpression.Method.GetGenericArguments()[0];
             var minimum = method == QueryableMethods.MinBy;
             // Descending CLR ordering already puts nulls last. For ascending order, construct
             // the composite sort key inside one call to avoid evaluating the selector twice.
@@ -70,10 +70,10 @@ public class InMemoryQueryTranslationPreprocessor : QueryTranslationPreprocessor
             var first = sourceType.IsNullableType() ? QueryableMethods.FirstOrDefaultWithoutPredicate : QueryableMethods.FirstWithoutPredicate;
             return Expression.Call(
                 first.MakeGenericMethod(sourceType),
-                Expression.Call(order.MakeGenericMethod(sourceType, key.ReturnType), call.Arguments[0], Expression.Quote(key)));
+                Expression.Call(order.MakeGenericMethod(sourceType, key.ReturnType), methodCallExpression.Arguments[0], Expression.Quote(key)));
         }
 
-        private static (bool, TKey) NullsLast<TKey>(TKey key)
+        private static (bool IsNull, TKey Key) NullsLast<TKey>(TKey key)
             => (key is null, key);
     }
 

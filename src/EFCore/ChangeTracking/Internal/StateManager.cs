@@ -1093,7 +1093,7 @@ public class StateManager : IStateManager
     // The Deleted entry can still be linked to the failed entry through the primary key, so those are included.
     private void RestoreDisplacedDeletedEntry(IKey key, IIdentityMap identityMap, InternalEntityEntry failedEntry)
     {
-        foreach (var deletedEntry in GetEntriesForState(deleted: true, returnDeletedSharedIdentity: true).ToList())
+        foreach (var deletedEntry in GetEntriesForState(deleted: true, returnSharedIdentity: true).ToList())
         {
             if (deletedEntry != failedEntry
                 && key.DeclaringEntityType.IsAssignableFrom(deletedEntry.EntityType)
@@ -1111,14 +1111,14 @@ public class StateManager : IStateManager
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void CancelIdentityMapUpdate(InternalEntityEntry entry, IKey key)
+    public virtual void CancelIdentityMapUpdate(InternalEntityEntry entry, IKey principalKey)
     {
         if (entry.EntityState == EntityState.Detached)
         {
             return;
         }
 
-        var identityMap = FindIdentityMap(key);
+        var identityMap = FindIdentityMap(principalKey);
         if (identityMap == null)
         {
             return;
@@ -1126,9 +1126,9 @@ public class StateManager : IStateManager
 
         identityMap.Remove(entry);
 
-        if (!key.IsPrimaryKey())
+        if (!principalKey.IsPrimaryKey())
         {
-            RestoreDisplacedDeletedEntry(key, identityMap, entry);
+            RestoreDisplacedDeletedEntry(principalKey, identityMap, entry);
         }
 
         identityMap.AddUsingRelationshipSnapshot(entry);
