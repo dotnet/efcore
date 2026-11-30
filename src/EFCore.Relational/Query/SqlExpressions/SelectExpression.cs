@@ -1992,7 +1992,8 @@ public sealed partial class SelectExpression : TableExpressionBase
         IReadOnlyList<OrderingExpression> orderings,
         Func<SqlExpression, SqlExpression>? rowPredicate,
         Func<SqlFunctionExpression, bool> canTranslateAggregateAsWindowFunction,
-        ISqlExpressionFactory sqlExpressionFactory)
+        ISqlExpressionFactory sqlExpressionFactory,
+        IRelationalTypeMappingSource typeMappingSource)
     {
         Check.DebugAssert(_groupBy.Count > 0, "The selectExpression doesn't have grouping terms.");
         Check.DebugAssert(
@@ -2001,14 +2002,15 @@ public sealed partial class SelectExpression : TableExpressionBase
 
         // Rows of the same group can hold different values for a key term the database compares more loosely than the values
         // themselves: strings by their collation, which can ignore case or trailing spaces, so 'ABC' and 'abc' are one group, and on
-        // some databases date/time offsets by their instant. The key is read off each row, so such a term is replaced by one value
-        // for the whole group, as GROUP BY would give.
+        // some databases date/time offsets by their instant. So can a value stored as another type than usual, such as an int in a
+        // TEXT column, which SQLite compares as text. The key is read off each row, so such a term is replaced by one value for the
+        // whole group, as GROUP BY would give.
         var groupKeyAggregates = new List<(SqlExpression Term, SqlFunctionExpression Aggregate)>();
         if (projection is not null)
         {
             foreach (var term in _groupBy)
             {
-                if (IsComparedLoosely(term) && ContainsTerm(projection, term))
+                if (IsComparedLoosely(term, typeMappingSource) && ContainsTerm(projection, term))
                 {
                     var aggregate = (SqlFunctionExpression)sqlExpressionFactory.Function(
                         "MIN",
@@ -2079,10 +2081,20 @@ public sealed partial class SelectExpression : TableExpressionBase
         projection = sqlRemappingVisitor.Visit(projection);
         return true;
 
-        // Decided by the value the database stores, so a value converted to a string counts as a string.
-        static bool IsComparedLoosely(SqlExpression term)
-            => (term.TypeMapping?.Converter?.ProviderClrType ?? term.Type).UnwrapNullableType() is var storeType
-                && (storeType == typeof(string) || storeType == typeof(char) || storeType == typeof(DateTimeOffset));
+        // Decided by the value the database stores, so a value converted to a string counts as a string, and by the column type it is
+        // stored as: one that isn't the provider's default for the value's type (an int configured as TEXT) can be compared differently.
+        static bool IsComparedLoosely(SqlExpression term, IRelationalTypeMappingSource typeMappingSource)
+        {
+            var providerType = (term.TypeMapping?.Converter?.ProviderClrType ?? term.Type).UnwrapNullableType();
+            if (providerType == typeof(string) || providerType == typeof(char) || providerType == typeof(DateTimeOffset))
+            {
+                return true;
+            }
+
+            return term.TypeMapping is { } typeMapping
+                && typeMappingSource.FindMapping(providerType) is { } defaultMapping
+                && !string.Equals(typeMapping.StoreTypeNameBase, defaultMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase);
+        }
 
         static bool ContainsTerm(Expression expression, SqlExpression term)
         {
