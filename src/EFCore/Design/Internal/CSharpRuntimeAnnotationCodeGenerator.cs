@@ -478,9 +478,9 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
             var unsafeAccessors = new HashSet<string>();
 
             mainBuilder
-                .Append("new ValueComparer<")
-                .Append(codeHelper.Reference(comparer.Type))
-                .AppendLine(">(")
+                .Append("new ")
+                .Append(codeHelper.Reference(typeof(ValueComparer<>).MakeGenericType(comparer.Type)))
+                .AppendLine("(")
                 .IncrementIndent()
                 .AppendLines(
                     codeHelper.Expression(comparer.EqualsExpression, parameters.Namespaces, unsafeAccessors),

@@ -49,6 +49,14 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         _useUpdatedMemorySafetyRules = useUpdatedMemorySafetyRules;
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual bool UseGloballyQualifiedTypeNames { get; init; }
+
     private sealed record StackFrame(
         Dictionary<ParameterExpression, string> Variables,
         HashSet<string> VariableNames,
@@ -1083,7 +1091,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     Type t => TypeOfExpression(Generate(t)),
                     Enum e => HandleEnum(e),
 
-                    Guid g => ObjectCreationExpression(IdentifierName(nameof(Guid)))
+                    Guid g => ObjectCreationExpression(Generate(typeof(Guid)))
                         .WithArgumentList(
                             ArgumentList(
                                 SingletonSeparatedList(
@@ -1546,7 +1554,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             return true;
         }
 
-        if (IsNameInScope(type.Name))
+        if (UseGloballyQualifiedTypeNames || IsNameInScope(type.Name))
         {
             result = GloballyQualified(type.Namespace, IdentifierName(type.Name));
             return true;
@@ -1573,7 +1581,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     TypeArgumentList(SeparatedList(genericArguments.Skip(offset).Take(length - offset))));
             if (type.DeclaringType == null)
             {
-                if (IsNameInScope(simpleName))
+                if (UseGloballyQualifiedTypeNames || IsNameInScope(simpleName))
                 {
                     return GloballyQualified(type.Namespace, nameSyntax);
                 }

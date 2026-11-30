@@ -237,6 +237,9 @@
   <data name="FrameworkDescription" xml:space="preserve">
     <value>The target framework.</value>
   </data>
+  <data name="FullyQualifyTypesDescription" xml:space="preserve">
+    <value>Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.</value>
+  </data>
   <data name="IdempotentDescription" xml:space="preserve">
     <value>Generate a script that can be used on a database at any migration.</value>
   </data>

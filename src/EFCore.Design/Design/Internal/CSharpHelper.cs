@@ -25,6 +25,7 @@ public class CSharpHelper : ICSharpHelper
     private readonly ITypeMappingSource _typeMappingSource;
     private readonly Project _project;
     private readonly RuntimeModelLinqToCSharpSyntaxTranslator _translator;
+    private readonly bool _useGloballyQualifiedTypeNames;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -33,8 +34,20 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public CSharpHelper(ITypeMappingSource typeMappingSource)
+        : this(typeMappingSource, useGloballyQualifiedTypeNames: false)
+    {
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected CSharpHelper(ITypeMappingSource typeMappingSource, bool useGloballyQualifiedTypeNames)
     {
         _typeMappingSource = typeMappingSource;
+        _useGloballyQualifiedTypeNames = useGloballyQualifiedTypeNames;
 
         var workspace = new AdhocWorkspace();
         var projectId = ProjectId.CreateNewId();
@@ -42,7 +55,10 @@ public class CSharpHelper : ICSharpHelper
         var projectInfo = ProjectInfo.Create(projectId, versionStamp, "Proj", "Proj", LanguageNames.CSharp);
         _project = workspace.AddProject(projectInfo);
         var syntaxGenerator = SyntaxGenerator.GetGenerator(workspace, LanguageNames.CSharp);
-        _translator = new RuntimeModelLinqToCSharpSyntaxTranslator(syntaxGenerator);
+        _translator = new RuntimeModelLinqToCSharpSyntaxTranslator(syntaxGenerator)
+        {
+            UseGloballyQualifiedTypeNames = useGloballyQualifiedTypeNames
+        };
     }
 
     private static readonly IReadOnlyCollection<string> Keywords =
@@ -200,9 +216,22 @@ public class CSharpHelper : ICSharpHelper
     /// </summary>
     public virtual string Reference(Type type, bool? fullName = null)
     {
+        if (_useGloballyQualifiedTypeNames)
+        {
+            return type.DisplayName(fullName: true, compilable: true, globallyQualified: true);
+        }
+
         fullName ??= type.IsNested ? ShouldUseFullName(type.DeclaringType!) : ShouldUseFullName(type);
 
         return type.DisplayName(fullName.Value, compilable: true);
+    }
+
+    // Name of a non-generic type or generic type definition for code that writes the type arguments itself.
+    private string TypeName(Type type)
+    {
+        var name = type.IsGenericTypeDefinition ? type.Name[..type.Name.IndexOf('`')] : type.Name;
+
+        return _useGloballyQualifiedTypeNames ? $"global::{type.Namespace}.{name}" : name;
     }
 
     /// <summary>
@@ -420,7 +449,8 @@ public class CSharpHelper : ICSharpHelper
     public virtual string Literal(DateOnly value)
         => string.Format(
             CultureInfo.InvariantCulture,
-            "new DateOnly({0}, {1}, {2})",
+            "new {0}({1}, {2}, {3})",
+            TypeName(typeof(DateOnly)),
             value.Year,
             value.Month,
             value.Day);
@@ -434,7 +464,8 @@ public class CSharpHelper : ICSharpHelper
     public virtual string Literal(DateTime value)
         => string.Format(
                 CultureInfo.InvariantCulture,
-                "new DateTime({0}, {1}, {2}, {3}, {4}, {5}, {6}, DateTimeKind.{7})",
+                "new {0}({1}, {2}, {3}, {4}, {5}, {6}, {7}, {8}.{9})",
+                TypeName(typeof(DateTime)),
                 value.Year,
                 value.Month,
                 value.Day,
@@ -442,6 +473,7 @@ public class CSharpHelper : ICSharpHelper
                 value.Minute,
                 value.Second,
                 value.Millisecond,
+                TypeName(typeof(DateTimeKind)),
                 value.Kind)
             + (value.Ticks % 10000 == 0
                 ? ""
@@ -457,7 +489,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(DateTimeOffset value)
-        => "new DateTimeOffset(" + Literal(value.DateTime) + ", " + Literal(value.Offset) + ")";
+        => "new " + TypeName(typeof(DateTimeOffset)) + "(" + Literal(value.DateTime) + ", " + Literal(value.Offset) + ")";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -527,7 +559,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(Guid value)
-        => "new Guid(\"" + value + "\")";
+        => "new " + TypeName(typeof(Guid)) + "(\"" + value + "\")";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -575,16 +607,18 @@ public class CSharpHelper : ICSharpHelper
     {
         var result = value.Millisecond == 0
             ? string.Format(
-                CultureInfo.InvariantCulture, "new TimeOnly({0}, {1}, {2})", value.Hour, value.Minute, value.Second)
+                CultureInfo.InvariantCulture, "new {0}({1}, {2}, {3})", TypeName(typeof(TimeOnly)), value.Hour, value.Minute,
+                value.Second)
             : string.Format(
-                CultureInfo.InvariantCulture, "new TimeOnly({0}, {1}, {2}, {3})", value.Hour, value.Minute, value.Second,
-                value.Millisecond);
+                CultureInfo.InvariantCulture, "new {0}({1}, {2}, {3}, {4})", TypeName(typeof(TimeOnly)), value.Hour, value.Minute,
+                value.Second, value.Millisecond);
 
         if (value.Ticks % 10000 > 0)
         {
             result += string.Format(
                 CultureInfo.InvariantCulture,
-                ".Add(TimeSpan.FromTicks({0}))",
+                ".Add({0}.FromTicks({1}))",
+                TypeName(typeof(TimeSpan)),
                 value.Ticks % 10000);
         }
 
@@ -601,7 +635,8 @@ public class CSharpHelper : ICSharpHelper
         => value.Ticks % 10000 == 0
             ? string.Format(
                 CultureInfo.InvariantCulture,
-                "new TimeSpan({0}, {1}, {2}, {3}, {4})",
+                "new {0}({1}, {2}, {3}, {4}, {5})",
+                TypeName(typeof(TimeSpan)),
                 value.Days,
                 value.Hours,
                 value.Minutes,
@@ -609,7 +644,8 @@ public class CSharpHelper : ICSharpHelper
                 value.Milliseconds)
             : string.Format(
                 CultureInfo.InvariantCulture,
-                "new TimeSpan({0})",
+                "new {0}({1})",
+                TypeName(typeof(TimeSpan)),
                 value.Ticks);
 
     /// <summary>
@@ -646,7 +682,7 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string Literal(BigInteger value)
-        => $"BigInteger.Parse(\"{value.ToString(NumberFormatInfo.InvariantInfo)}\", NumberFormatInfo.InvariantInfo)";
+        => $"{TypeName(typeof(BigInteger))}.Parse(\"{value.ToString(NumberFormatInfo.InvariantInfo)}\", {TypeName(typeof(NumberFormatInfo))}.InvariantInfo)";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -782,7 +818,7 @@ public class CSharpHelper : ICSharpHelper
 
         if (tuple.Length == 1)
         {
-            builder.Append("ValueTuple.Create(");
+            builder.Append(TypeName(typeof(ValueTuple))).Append(".Create(");
             AppendItem(tuple[i]);
             builder.Append(')');
 
@@ -882,7 +918,7 @@ public class CSharpHelper : ICSharpHelper
     {
         var builder = new IndentedStringBuilder();
 
-        builder.Append("new List<")
+        builder.Append("new ").Append(TypeName(typeof(List<>))).Append('<')
             .Append(Reference(type))
             .Append(">");
 
@@ -904,7 +940,7 @@ public class CSharpHelper : ICSharpHelper
     {
         var builder = new IndentedStringBuilder();
 
-        builder.Append("new Dictionary<")
+        builder.Append("new ").Append(TypeName(typeof(Dictionary<,>))).Append('<')
             .Append(Reference(keyType))
             .Append(", ")
             .Append(Reference(valueType))

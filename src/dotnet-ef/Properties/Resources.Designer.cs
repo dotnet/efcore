@@ -236,6 +236,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name.
+        /// </summary>
+        public static string FullyQualifyTypesDescription
+            => GetString("FullyQualifyTypesDescription");
+
+        /// <summary>
         ///     Unable to retrieve project metadata. Ensure it's an SDK-style project or a file-based app.
         /// </summary>
         public static string GetMetadataFailed
