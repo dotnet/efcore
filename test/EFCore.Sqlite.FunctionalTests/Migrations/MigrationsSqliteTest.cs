@@ -2166,11 +2166,6 @@ CREATE TABLE "Suppliers" (
     public override Task Move_sequence()
         => AssertNotSupportedAsync(base.Move_sequence, SqliteStrings.SequencesNotSupported);
 
-    public override Task Multiop_rename_table_and_drop()
-        => AssertNotSupportedAsync(
-            base.Multiop_rename_table_and_drop,
-            SqliteStrings.InvalidMigrationOperation(nameof(DropPrimaryKeyOperation)));
-
     [Fact]
     public override async Task Add_required_primitve_collection_to_existing_table()
     {

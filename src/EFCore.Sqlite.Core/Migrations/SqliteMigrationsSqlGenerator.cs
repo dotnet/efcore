@@ -268,6 +268,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         var skippedRebuilds = new List<(string Table, string? Schema)>();
         var indexesToRebuild = new List<ITableIndex>();
+        var hasIgnoredDropForeignKey = false;
         foreach (var (key, rebuildContext) in rebuilds)
         {
             var table = model?.GetRelationalModel().FindTable(key.Table, key.Schema);
@@ -279,6 +280,11 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 {
                     foreach (var operationToReplace in rebuildContext.OperationsToReplace)
                     {
+                        if (operationToReplace is DropForeignKeyOperation)
+                        {
+                            hasIgnoredDropForeignKey = true;
+                        }
+
                         operations.Remove(operationToReplace);
                     }
                 }
@@ -463,39 +469,42 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             rebuilds.Remove(skippedRebuild);
         }
 
-        var operationsWithPragmas = new List<MigrationOperation>();
-        var inDropTable = false;
-        for (var i = 0; i < operations.Count; i++)
+        if (hasIgnoredDropForeignKey && operations.OfType<DropTableOperation>().Count() > 1)
         {
-            var op = operations[i];
-            if (op is DropTableOperation)
+            var operationsWithPragmas = new List<MigrationOperation>();
+            var inDropTable = false;
+            for (var i = 0; i < operations.Count; i++)
             {
-                if (!inDropTable)
+                var op = operations[i];
+                if (op is DropTableOperation)
                 {
-                    operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
-                    inDropTable = true;
-                }
+                    if (!inDropTable)
+                    {
+                        operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
+                        inDropTable = true;
+                    }
 
-                operationsWithPragmas.Add(op);
+                    operationsWithPragmas.Add(op);
+                }
+                else
+                {
+                    if (inDropTable)
+                    {
+                        operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
+                        inDropTable = false;
+                    }
+
+                    operationsWithPragmas.Add(op);
+                }
             }
-            else
+
+            if (inDropTable)
             {
-                if (inDropTable)
-                {
-                    operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
-                    inDropTable = false;
-                }
-
-                operationsWithPragmas.Add(op);
+                operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
             }
-        }
 
-        if (inDropTable)
-        {
-            operationsWithPragmas.Add(new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
+            operations = operationsWithPragmas;
         }
-
-        operations = operationsWithPragmas;
 
         if (rebuilds.Any())
         {
