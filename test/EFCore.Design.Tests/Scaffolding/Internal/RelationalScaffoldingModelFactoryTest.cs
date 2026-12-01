@@ -51,6 +51,64 @@ public class RelationalScaffoldingModelFactoryTest
     }
 
     [Fact]
+    public void Creates_primitive_collection_properties_from_element_mappings()
+    {
+        var database = new DatabaseModel();
+        var table = new DatabaseTable
+        {
+            Database = database,
+            Name = "Items",
+            Columns =
+            {
+                new DatabaseColumn
+                {
+                    Name = "Id",
+                    StoreType = "int",
+                    IsNullable = false
+                },
+                new DatabaseColumn
+                {
+                    Name = "Tags",
+                    StoreType = "nvarchar(max)",
+                    IsNullable = false,
+                    Comment = "Collection comment",
+                    DefaultValueSql = "N'[]'",
+                    [ScaffoldingAnnotationNames.ClrType] = typeof(List<int>)
+                },
+                new DatabaseColumn
+                {
+                    Name = "Name",
+                    StoreType = "nvarchar(max)",
+                    [ScaffoldingAnnotationNames.ClrType] = typeof(string)
+                },
+                new DatabaseColumn
+                {
+                    Name = "Data",
+                    StoreType = "varbinary(max)",
+                    [ScaffoldingAnnotationNames.ClrType] = typeof(byte[])
+                }
+            },
+            PrimaryKey = new DatabasePrimaryKey
+            {
+                Columns = { new DatabaseColumnRef("Id") }
+            }
+        };
+        database.Tables.Add(table);
+
+        var model = _factory.Create(database, new ModelReverseEngineerOptions());
+        var entityType = Assert.Single(model.GetEntityTypes());
+        var tags = entityType.FindProperty("Tags")!;
+
+        Assert.True(tags.IsPrimitiveCollection);
+        Assert.Equal(typeof(int), tags.GetElementType()!.ClrType);
+        Assert.Equal("Tags", tags.GetColumnName());
+        Assert.Equal("Collection comment", tags.GetComment());
+        Assert.Equal("N'[]'", tags.GetDefaultValueSql());
+        Assert.False(entityType.FindProperty("Name")!.IsPrimitiveCollection);
+        Assert.False(entityType.FindProperty("Data")!.IsPrimitiveCollection);
+    }
+
+    [Fact]
     public void Capitalize_DatabaseName()
     {
         var database = new DatabaseModel { DatabaseName = "northwind" };
