@@ -139,8 +139,8 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal("[PeriodId] IS NOT NULL AND [CompanyId] IS NOT NULL", compositeIndex.GetFilter());
     }
 
-    // The convention filter keeps its text when CompanyId becomes required, so no annotation change is reported, but the filter
-    // no longer excludes any rows that a lookup on PeriodId needs.
+    // Making CompanyId required regenerates the convention filter without it. The remaining filter doesn't exclude any rows that
+    // a lookup on PeriodId needs.
     [Fact]
     public void Making_the_other_nullable_column_required_makes_the_convention_filtered_index_cover_the_foreign_key_index()
     {
