@@ -6513,6 +6513,76 @@ DROP TABLE DependentTable;
 DROP TABLE PrincipalTable;
 DROP TABLE OtherPrincipalTable;");
 
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void Duplicate_foreign_keys_prefer_enabled_and_trusted_constraints(
+        bool preferredNotTrusted,
+        bool ignoredDisabled,
+        bool preferredFirst)
+    {
+        var preferredName = preferredFirst ? "AFK" : "ZFK";
+        var ignoredName = preferredFirst ? "ZFK" : "AFK";
+
+        Test(
+            $$"""
+CREATE TABLE PrincipalTable (
+    Id1 int NOT NULL,
+    Id2 int NOT NULL,
+    PRIMARY KEY (Id1, Id2)
+);
+
+CREATE TABLE DependentTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId1 int NOT NULL,
+    ForeignKeyId2 int NOT NULL,
+    CONSTRAINT {{preferredName}} FOREIGN KEY (ForeignKeyId1, ForeignKeyId2)
+        REFERENCES PrincipalTable(Id1, Id2) ON DELETE CASCADE,
+    CONSTRAINT {{ignoredName}} FOREIGN KEY (ForeignKeyId1, ForeignKeyId2)
+        REFERENCES PrincipalTable(Id1, Id2)
+);
+
+ALTER TABLE DependentTable NOCHECK CONSTRAINT {{ignoredName}};
+{{(ignoredDisabled ? "" : $"ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT {ignoredName};")}}
+{{(preferredNotTrusted
+    ? $"""
+ALTER TABLE DependentTable NOCHECK CONSTRAINT {preferredName};
+ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT {preferredName};
+"""
+    : "")}}
+""",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var foreignKey = Assert.Single(dbModel.Tables.Single(t => t.Name == "DependentTable").ForeignKeys);
+                Assert.Equal(preferredName, foreignKey.Name);
+                Assert.Equal(!preferredNotTrusted, foreignKey.IsConstrained);
+                Assert.Equal(ReferentialAction.Cascade, foreignKey.OnDelete);
+                Assert.Equal(["ForeignKeyId1", "ForeignKeyId2"], foreignKey.Columns.Select(c => c.Name));
+                Assert.Equal(["Id1", "Id2"], foreignKey.PrincipalColumns.Select(c => c.Name));
+
+                var warning = SqlServerResources
+                    .LogDuplicateForeignKeyConstraintIgnored(new TestLogger<SqlServerLoggingDefinitions>())
+                    .GenerateMessage(ignoredName, "dbo.DependentTable", preferredName);
+                Assert.Equal(LogLevel.Warning, Assert.Single(Fixture.OperationReporter.Messages, m => m.Message == warning).Level);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                var scaffoldedForeignKey = Assert.Single(model.FindEntityType("DependentTable")!.GetForeignKeys());
+                Assert.Equal(preferredName, scaffoldedForeignKey[RelationalAnnotationNames.Name]);
+                Assert.Equal(!preferredNotTrusted, scaffoldedForeignKey.IsConstrained);
+                Assert.Equal(DeleteBehavior.Cascade, scaffoldedForeignKey.DeleteBehavior);
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
+    }
+
     [Fact]
     public void No_warning_missing_view_definition()
         => Test(

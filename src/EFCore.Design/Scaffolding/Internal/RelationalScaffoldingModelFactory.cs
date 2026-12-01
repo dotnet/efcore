@@ -680,7 +680,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         ModelBuilder modelBuilder,
         IList<DatabaseForeignKey> foreignKeys)
     {
-        foreach (var fk in foreignKeys)
+        foreach (var fk in foreignKeys.OrderByDescending(fk => fk.IsConstrained))
         {
             VisitForeignKey(modelBuilder, fk);
         }
@@ -883,7 +883,9 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         if (existingForeignKey is not null)
         {
             _reporter.WriteWarning(
-                DesignStrings.ForeignKeyWithSameFacetsExists(foreignKey.DisplayName(), existingForeignKey.GetConstraintName()));
+                DesignStrings.ForeignKeyWithSameFacetsExists(
+                    foreignKey.DisplayName(),
+                    (string?)existingForeignKey[RelationalAnnotationNames.Name] ?? existingForeignKey.GetDefaultName()));
 
             return null;
         }
@@ -1092,11 +1094,10 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
     // column is scaffolded with the CLR type of the principal column and keeps its own store type.
     // It is safe when the principal CLR type can represent every value that can be written to the column:
     //   - the column has a wider integral type than the principal, since non-null values must exist in the principal.
-    //     This does not hold for unconstrained foreign keys or for a composite foreign key with a nullable column,
-    //     which doesn't constrain the other columns.
-    //   - the column is decimal and the principal is integral.
-    //   - the column is integral and the principal is a decimal with a scale of 0 that fits in the column. Converting
-    //     other decimal values to an integral type truncates them or throws.
+    //     At least one constrained foreign key without nullable composite columns must guarantee this.
+    //   - the column is decimal and the principal is integral, with the same constraint requirement.
+    //   - the column is integral and the principal is a decimal with a scale of 0 that fits in the column. This CLR
+    //     widening doesn't require a constraint. Converting other decimal values to an integral type truncates or throws.
     // The columns of a foreign key are changed together or not at all, and columns that are referenced by another foreign
     // key, have a default value or are row versions are not changed. Other foreign keys are skipped with a warning.
     private void ResolveForeignKeyColumnTypes(DatabaseModel databaseModel)
@@ -1108,7 +1109,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         var principalColumns = new HashSet<DatabaseColumn>();
         var principalColumnsByDependent = new Dictionary<DatabaseColumn, List<DatabaseColumn>>();
         var mismatchedColumns = new HashSet<DatabaseColumn>();
-        var unconstrainedColumns = new HashSet<DatabaseColumn>();
+        var constrainedColumns = new HashSet<DatabaseColumn>();
 
         foreach (var foreignKey in databaseModel.Tables.SelectMany(table => table.ForeignKeys))
         {
@@ -1123,12 +1124,8 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 
             foreignKeys.Add(foreignKey);
 
-            if (!foreignKey.IsConstrained
-                || (foreignKey.Columns.Count > 1
-                    && foreignKey.Columns.Any(c => c.IsNullable)))
-            {
-                unconstrainedColumns.UnionWith(foreignKey.Columns);
-            }
+            var constrained = foreignKey.IsConstrained
+                && (foreignKey.Columns.Count == 1 || !foreignKey.Columns.Any(c => c.IsNullable));
 
             for (var i = 0; i < foreignKey.Columns.Count; i++)
             {
@@ -1150,6 +1147,11 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
                 }
 
                 referencedColumns.Add(principalColumn);
+
+                if (constrained)
+                {
+                    constrainedColumns.Add(dependentColumn);
+                }
 
                 if (dependentClrType != principalClrType)
                 {
@@ -1184,7 +1186,9 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
                 ?.ClrType.UnwrapNullableType();
             if (storeClrType == null
                 || !CanUseForeignKeyClrType(storeClrType, principalClrType, referencedColumns.Select(c => GetTypeInfo(c)!))
-                || (storeClrType != principalClrType && unconstrainedColumns.Contains(column)))
+                || (storeClrType != principalClrType
+                    && principalClrType != typeof(decimal)
+                    && !constrainedColumns.Contains(column)))
             {
                 continue;
             }
