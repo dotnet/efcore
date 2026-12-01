@@ -231,7 +231,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected bool SetEntityState(
+    protected virtual bool SetEntityState(
         EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade)
     {
         var structuralType = StructuralType;
