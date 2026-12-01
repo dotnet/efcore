@@ -445,7 +445,7 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
 
     #region 39206
 
-    [Theory, MemberData(nameof(IsAsyncData))]
+    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_navigation_in_projection(bool async)
     {
         var contextFactory = await InitializeAsync<Context39206>(
@@ -479,7 +479,7 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
         }
     }
 
-    [Theory, MemberData(nameof(IsAsyncData))]
+    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_include(bool async)
     {
         var contextFactory = await InitializeAsync<Context39206>(
@@ -494,6 +494,35 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
             .OrderBy(p => p.Name)
             .Skip(1)
             .Take(2);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Equal(2, results.Count);
+        foreach (var result in results)
+        {
+            Assert.NotNull(result.Location);
+            Assert.Equal(Context39206.ExpectedChildIds(result.Id), result.Children.Select(c => c.Id).Order());
+        }
+    }
+
+    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Split_query_paging_with_non_unique_ordering_and_distinct_before_reference_and_collection_includes(bool async)
+    {
+        var contextFactory = await InitializeAsync<Context39206>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
+
+        using var context = contextFactory.CreateContext();
+
+        var query = context.Parents
+            .OrderBy(p => p.Name)
+            .Skip(1)
+            .Take(2)
+            .Distinct()
+            .Include(p => p.Location)
+            .Include(p => p.Children);
 
         var results = async
             ? await query.ToListAsync()

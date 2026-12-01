@@ -1984,10 +1984,13 @@ public sealed partial class SelectExpression : TableExpressionBase
     {
         if (TryGetTable(identifierColumn, out var table, out _)
             && table.UnwrapJoin() is SelectExpression subquery
-            && (subquery.Limit != null || subquery.Offset != null)
             && subquery._projection.FirstOrDefault(p => p.Alias == identifierColumn.Name) is { } projection)
         {
-            subquery.AppendOrderingInternal(new OrderingExpression(projection.Expression, ascending: true));
+            if (subquery.Limit != null
+                || subquery.Offset != null)
+            {
+                subquery.AppendOrderingInternal(new OrderingExpression(projection.Expression, ascending: true));
+            }
 
             if (projection.Expression is ColumnExpression innerColumn)
             {
