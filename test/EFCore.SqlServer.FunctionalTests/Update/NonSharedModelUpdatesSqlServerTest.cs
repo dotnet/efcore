@@ -5,6 +5,45 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqlServerTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task DateTimeOffset_complex_type_roundtrips_with_explicit_constructor_binding(bool async)
+    {
+        await base.DateTimeOffset_complex_type_roundtrips_with_explicit_constructor_binding(async);
+
+        AssertSql(
+            """
+@p0='-144000000000'
+@p1='622514958720001234'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [WithIntrinsicComplexProperty] ([Date_Offset], [Date_Ticks])
+OUTPUT INSERTED.[Id]
+VALUES (@p0, @p1);
+""",
+            //
+            """
+SELECT TOP(2) [w].[Id], [w].[Date_Offset], [w].[Date_Ticks]
+FROM [WithIntrinsicComplexProperty] AS [w]
+""",
+            //
+            """
+@p2='1'
+@p0='198000000000'
+@p1='622516164720001234'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [WithIntrinsicComplexProperty] SET [Date_Offset] = @p0, [Date_Ticks] = @p1
+OUTPUT 1
+WHERE [Id] = @p2;
+""",
+            //
+            """
+SELECT TOP(2) [w].[Id], [w].[Date_Offset], [w].[Date_Ticks]
+FROM [WithIntrinsicComplexProperty] AS [w]
+""");
+    }
+
     public override async Task Principal_and_dependent_roundtrips_with_cycle_breaking(bool async)
     {
         await base.Principal_and_dependent_roundtrips_with_cycle_breaking(async);

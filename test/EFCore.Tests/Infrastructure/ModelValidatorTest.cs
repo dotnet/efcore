@@ -1308,6 +1308,85 @@ public partial class ModelValidatorTest : ModelValidatorTestBase
             modelBuilder);
     }
 
+    [Theory, InlineData(typeof(int[])), InlineData(typeof(IDisposable)), InlineData(typeof(int?))]
+    public virtual void Rejects_invalid_complex_type(Type complexType)
+    {
+        var modelBuilder = CreateConventionlessModelBuilder();
+        var entityType = modelBuilder.Entity<WithIntrinsicComplexProperty>().Metadata;
+
+        Assert.Equal(
+            CoreStrings.InvalidComplexType(complexType),
+            Assert.Throws<ArgumentException>(() => entityType.AddComplexProperty("Invalid", complexType, complexType)).Message);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Detects_complex_type_without_explicit_constructor_binding(bool conventions)
+    {
+        var modelBuilder = conventions ? CreateConventionModelBuilder() : CreateConventionlessModelBuilder();
+        modelBuilder.Entity<WithParameterizedComplexProperty>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexProperty(e => e.Value, c => c.Property(e => e.Number));
+        });
+
+        VerifyError(
+            CoreStrings.ComplexTypeConstructorBinding(
+                "WithParameterizedComplexProperty.Value#ParameterizedComplexType"),
+            modelBuilder);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Passes_for_complex_type_with_explicit_constructor_binding(bool conventions)
+    {
+        var modelBuilder = conventions ? CreateConventionModelBuilder() : CreateConventionlessModelBuilder();
+        modelBuilder.Entity<WithParameterizedComplexProperty>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexProperty(e => e.Value, c =>
+            {
+                var property = c.Property(e => e.Number).Metadata;
+                ((ComplexType)c.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                    typeof(ParameterizedComplexType).GetConstructor([typeof(int)])!,
+                    [new PropertyParameterBinding((IProperty)property)]);
+            });
+        });
+
+        Validate(modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_intrinsic_complex_type_without_explicit_constructor_binding()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<WithIntrinsicComplexProperty>().ComplexProperty(
+            e => e.Date, b =>
+            {
+                b.Property(e => e.Ticks);
+                b.Property(e => e.Offset);
+            });
+
+        VerifyError(
+            CoreStrings.ComplexTypeConstructorBinding("WithIntrinsicComplexProperty.Date#DateTimeOffset"),
+            modelBuilder);
+    }
+
+    protected class WithIntrinsicComplexProperty
+    {
+        public int Id { get; set; }
+        public DateTimeOffset Date { get; set; }
+    }
+
+    protected class WithParameterizedComplexProperty
+    {
+        public int Id { get; set; }
+        public ParameterizedComplexType Value { get; set; } = null!;
+    }
+
+    protected class ParameterizedComplexType(int number)
+    {
+        public int Number { get; set; } = number;
+    }
+
     [Fact]
     public virtual void Detects_value_type_complex_collection()
     {

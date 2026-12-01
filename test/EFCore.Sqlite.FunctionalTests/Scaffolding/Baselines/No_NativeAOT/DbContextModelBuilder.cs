@@ -11,12 +11,13 @@ namespace TestNamespace;
 public partial class DbContextModel
 {
     private DbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 10)
+        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 11)
     {
     }
 
     partial void Initialize()
     {
+        var intrinsicTypes = IntrinsicTypesEntityType.Create(this);
         var autoIncrementEntity = AutoIncrementEntityEntityType.Create(this);
         var data = DataEntityType.Create(this);
         var dependentBase = DependentBaseEntityType.Create(this);
@@ -40,6 +41,7 @@ public partial class DbContextModel
         PrincipalBaseEntityType.CreateSkipNavigation1(principalBase, principalDerived, principalBasePrincipalDerivedDependentBasebyte);
         PrincipalDerivedEntityType.CreateSkipNavigation1(principalDerived, principalBase, principalBasePrincipalDerivedDependentBasebyte);
 
+        IntrinsicTypesEntityType.CreateAnnotations(intrinsicTypes);
         AutoIncrementEntityEntityType.CreateAnnotations(autoIncrementEntity);
         DataEntityType.CreateAnnotations(data);
         DependentBaseEntityType.CreateAnnotations(dependentBase);

@@ -402,6 +402,9 @@
   <data name="ComplexReferenceIsCollection" xml:space="preserve">
     <value>The property '{entityType}.{property}' is being accessed using the '{referenceMethod}' method, but is defined in the model as a collection complex property. Use the '{collectionMethod}' method to access collection complex properties.</value>
   </data>
+  <data name="ComplexTypeConstructorBinding" xml:space="preserve">
+    <value>The complex type '{complexType}' has no parameterless constructor. Configure a constructor binding explicitly to use this type as a complex type.</value>
+  </data>
   <data name="ComplexTypeNotificationChangeTracking" xml:space="preserve">
     <value>Complex type '{complexType}' uses change tracking strategy '{changeTrackingStrategy}', but complex types with notification change tracking are not supported. See https://github.com/dotnet/efcore/issues/36175 for more information.</value>
   </data>
@@ -815,7 +818,7 @@
     <value>The collection-indices entry for property '{property}' on index {indexProperties} has {actualCount} element(s), but the property path traverses {expectedCount} complex collection(s).</value>
   </data>
   <data name="InvalidComplexType" xml:space="preserve">
-    <value>The specified type '{type}' must be a non-interface type with a public constructor to be used as a complex type. See https://aka.ms/efcore-docs-complex-types for more information.</value>
+    <value>The specified type '{type}' must not be an array, an interface, or a nullable value type to be used as a complex type. See https://aka.ms/efcore-docs-complex-types for more information.</value>
   </data>
   <data name="InvalidDbContext" xml:space="preserve">
     <value>A previous error has left the DbContext in an invalid state. Applications should not continue to use a DbContext instance after an InvalidOperationException has been thrown.</value>

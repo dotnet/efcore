@@ -1257,7 +1257,10 @@ namespace TestNamespace
             eb.ComplexProperty(
                 p => p.Dependent, cb =>
                 {
-                    cb.Property<byte?>("Id");
+                    var id = cb.Property<byte?>("Id").Metadata;
+                    ((ComplexType)cb.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                        typeof(DependentBase<byte?>).GetConstructor([typeof(byte?)])!,
+                        [new PropertyParameterBinding((IProperty)id)]);
                     cb.Ignore(d => d.Principal);
                 });
             eb.Ignore(p => p.Principals);

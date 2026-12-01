@@ -116,6 +116,13 @@ public class ConstructorBindingFactory : IConstructorBindingFactory
 
         var clrType = type.ClrType.UnwrapNullableType();
         var constructors = clrType.GetTypeInfo().DeclaredConstructors.Where(c => !c.IsStatic).ToList();
+        if (type is IReadOnlyComplexType
+            && !constructors.Any(c => c.GetParameters().Length == 0)
+            && (!clrType.IsValueType || constructors.Count != 0))
+        {
+            throw new InvalidOperationException(CoreStrings.ComplexTypeConstructorBinding(type.DisplayName()));
+        }
+
         foreach (var constructor in constructors)
         {
             // Trying to find the constructor with the most service properties

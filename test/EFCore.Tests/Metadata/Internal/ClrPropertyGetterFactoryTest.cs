@@ -210,7 +210,13 @@ public class ClrPropertyGetterFactoryTest
         modelBuilder.Entity<Customer>(b =>
         {
             b.Property(e => e.Id);
-            b.ComplexProperty(e => e.Fuel).Property(e => e.Volume);
+            b.ComplexProperty(e => e.Fuel, c =>
+            {
+                var volume = c.Property(e => e.Volume).Metadata;
+                ((ComplexType)c.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                    typeof(Fuel).GetConstructor([typeof(double)])!,
+                    [new PropertyParameterBinding((IProperty)volume)]);
+            });
         });
 
         var model = modelBuilder.FinalizeModel();

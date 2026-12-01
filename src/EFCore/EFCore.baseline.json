@@ -3706,6 +3706,9 @@
           "Member": "static string ComplexReferenceIsCollection(object? entityType, object? property, object? referenceMethod, object? collectionMethod);"
         },
         {
+          "Member": "static string ComplexTypeConstructorBinding(object? complexType);"
+        },
+        {
           "Member": "static string ComplexTypeNotificationChangeTracking(object? complexType, object? changeTrackingStrategy);"
         },
         {

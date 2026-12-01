@@ -3,6 +3,8 @@
 
 // ReSharper disable MethodHasAsyncOverload
 
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Update;
 
 public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
@@ -10,6 +12,69 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
 {
     protected override string NonSharedStoreName
         => "NonSharedModelUpdatesTestBase";
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task DateTimeOffset_complex_type_roundtrips_with_explicit_constructor_binding(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b => b.Entity<WithIntrinsicComplexProperty>().ComplexProperty(
+                e => e.Date, c =>
+                {
+                    var ticks = c.Property(e => e.Ticks).Metadata;
+                    var offset = c.Property(e => e.Offset).HasConversion<long>().Metadata;
+                    ((ComplexType)c.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                        typeof(DateTimeOffset).GetConstructor([typeof(long), typeof(TimeSpan)])!,
+                        [new PropertyParameterBinding((IProperty)ticks), new PropertyParameterBinding((IProperty)offset)]);
+                }));
+
+        var date = new DateTimeOffset(1973, 9, 3, 10, 11, 12, TimeSpan.FromHours(-4)).AddTicks(1234);
+        var updatedDate = date.AddDays(1).ToOffset(TimeSpan.FromMinutes(330));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new WithIntrinsicComplexProperty { Date = date });
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+            },
+            async context =>
+            {
+                var entity = async
+                    ? await context.Set<WithIntrinsicComplexProperty>().SingleAsync()
+                    : context.Set<WithIntrinsicComplexProperty>().Single();
+                Assert.True(date.EqualsExact(entity.Date));
+
+                entity.Date = updatedDate;
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+            },
+            async context =>
+            {
+                var entity = async
+                    ? await context.Set<WithIntrinsicComplexProperty>().SingleAsync()
+                    : context.Set<WithIntrinsicComplexProperty>().Single();
+                Assert.True(updatedDate.EqualsExact(entity.Date));
+            });
+    }
+
+    protected class WithIntrinsicComplexProperty
+    {
+        public int Id { get; set; }
+        public DateTimeOffset Date { get; set; }
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))] // Issue #39596
     public virtual async Task Optional_complex_properties_on_sibling_types_sharing_columns_can_be_set_to_null(bool async)
@@ -85,6 +150,13 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             builder.Property(e => e.Amount).HasColumnName("Amount").HasPrecision(18, 2);
             builder.Property(e => e.Error).HasColumnName("Error").HasPrecision(18, 2);
             builder.Property(e => e.Precision).HasColumnName("Precision");
+            ((ComplexType)builder.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                typeof(ComplexValue).GetConstructor([typeof(decimal), typeof(decimal), typeof(short)])!,
+                [
+                    new PropertyParameterBinding((IProperty)builder.Property(e => e.Amount).Metadata),
+                    new PropertyParameterBinding((IProperty)builder.Property(e => e.Error).Metadata),
+                    new PropertyParameterBinding((IProperty)builder.Property(e => e.Precision).Metadata)
+                ]);
         }
     }
 

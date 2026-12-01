@@ -5,12 +5,57 @@
 
 using System.Data;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Scaffolding;
 
 public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) : CompiledModelTestBase(fixture)
 {
+    [Fact]
+    public override Task No_NativeAOT()
+        => Test(
+            modelBuilder =>
+            {
+                BuildBigModel(modelBuilder, jsonColumns: false);
+                modelBuilder.Entity<IntrinsicTypes>().ComplexProperty(
+                    e => e.Date, b =>
+                    {
+                        var ticks = b.Property(e => e.Ticks).Metadata;
+                        var offset = b.Property(e => e.Offset).HasConversion<long>().Metadata;
+                        ((ComplexType)b.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                            typeof(DateTimeOffset).GetConstructor([typeof(long), typeof(TimeSpan)])!,
+                            [new PropertyParameterBinding((IProperty)ticks), new PropertyParameterBinding((IProperty)offset)]);
+                    });
+            },
+            model =>
+            {
+                AssertBigModel(model, jsonColumns: false);
+                var complexType = model.FindEntityType(typeof(IntrinsicTypes))!.FindComplexProperty(nameof(IntrinsicTypes.Date))!
+                    .ComplexType;
+                var binding = Assert.IsType<ConstructorBinding>(complexType.ConstructorBinding);
+                Assert.Equal(
+                    [complexType.FindProperty(nameof(DateTimeOffset.Ticks)), complexType.FindProperty(nameof(DateTimeOffset.Offset))],
+                    binding.ParameterBindings.SelectMany(b => b.ConsumedProperties));
+            },
+            async context =>
+            {
+                await UseBigModel(context, jsonColumns: false);
+                var date = new DateTimeOffset(1973, 9, 3, 10, 11, 12, TimeSpan.FromMinutes(-210)).AddTicks(1234);
+                context.Add(new IntrinsicTypes { Date = date });
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+
+                Assert.True(date.EqualsExact((await context.Set<IntrinsicTypes>().SingleAsync()).Date));
+            },
+            options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = false });
+
+    public class IntrinsicTypes
+    {
+        public int Id { get; set; }
+        public DateTimeOffset Date { get; set; }
+    }
+
     [Fact]
     public virtual Task BigModel_with_JSON_columns()
         => Test(

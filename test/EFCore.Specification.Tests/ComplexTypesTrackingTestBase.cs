@@ -3,6 +3,7 @@
 
 using System.Collections;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore;
 
@@ -2279,16 +2280,16 @@ public abstract class ComplexTypesTrackingTestBase<TFixture>(TFixture fixture) :
                 b.ComplexProperty(
                     e => e.LunchtimeActivity, b =>
                     {
-                        b.ComplexProperty(e => e.Champions);
-                        b.ComplexProperty(e => e.RunnersUp);
+                        b.ComplexProperty(e => e.Champions, ConfigureTeam);
+                        b.ComplexProperty(e => e.RunnersUp, ConfigureTeam);
                     });
                 b.ComplexProperty(
                     e => e.EveningActivity, b =>
                     {
-                        b.ComplexProperty(e => e.Champions);
-                        b.ComplexProperty(e => e.RunnersUp);
+                        b.ComplexProperty(e => e.Champions, ConfigureTeam);
+                        b.ComplexProperty(e => e.RunnersUp, ConfigureTeam);
                     });
-                b.ComplexProperty(e => e.FeaturedTeam);
+                b.ComplexProperty(e => e.FeaturedTeam, ConfigureTeam);
             });
 
             modelBuilder.Entity<PubWithRecords>(b =>
@@ -2555,6 +2556,14 @@ public abstract class ComplexTypesTrackingTestBase<TFixture>(TFixture fixture) :
             });
 
             modelBuilder.Entity<EntityWithOptionalMultiPropComplex>(b => b.ComplexProperty(e => e.ComplexProp));
+
+            static void ConfigureTeam(ComplexPropertyBuilder<TeamReadonlyStruct> builder)
+                => ((ComplexType)builder.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                    typeof(TeamReadonlyStruct).GetConstructor([typeof(string), typeof(List<string>)])!,
+                    [
+                        new PropertyParameterBinding((IProperty)builder.Property(e => e.Name).Metadata),
+                        new PropertyParameterBinding((IProperty)builder.PrimitiveCollection(e => e.Members).Metadata)
+                    ]);
         }
     }
 

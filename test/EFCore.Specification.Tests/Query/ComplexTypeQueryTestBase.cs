@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.ComplexTypeModel;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -1669,7 +1670,14 @@ public abstract class ComplexTypeQueryTestBase<TFixture> : QueryTestBase<TFixtur
         protected override void OnModelCreating(ModelBuilder modelBuilder)
             => modelBuilder.Entity<Person>(b =>
             {
-                b.ComplexProperty(p => p.Id);
+                b.ComplexProperty(
+                    p => p.Id, c =>
+                    {
+                        var id = c.Property(p => p.Id).Metadata;
+                        ((ComplexType)c.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                            typeof(StronglyTypedId).GetConstructor([typeof(int)])!,
+                            [new PropertyParameterBinding((IProperty)id)]);
+                    });
                 b.HasKey(p => p.Id.Id);
                 b.Property(p => p.Id.Id).ValueGeneratedNever();
                 b.HasAlternateKey(p => p.Address.City);

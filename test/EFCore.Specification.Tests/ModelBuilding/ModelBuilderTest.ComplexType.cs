@@ -1742,7 +1742,16 @@ public abstract partial class ModelBuilderTest
                 .Ignore(e => e.Label)
                 .Ignore(e => e.OldLabel)
                 .Ignore(e => e.Tuples)
-                .ComplexProperty(e => e.Tuple);
+                .ComplexProperty(
+                    e => e.Tuple, b =>
+                    {
+                        ((ComplexType)b.Metadata.ComplexType).ConstructorBinding = new ConstructorBinding(
+                            typeof((string, int)).GetConstructor([typeof(string), typeof(int)])!,
+                            [
+                                new PropertyParameterBinding((IProperty)b.Property(e => e.Item1).Metadata),
+                                new PropertyParameterBinding((IProperty)b.Property(e => e.Item2).Metadata)
+                            ]);
+                    });
 
             var model = modelBuilder.FinalizeModel();
 

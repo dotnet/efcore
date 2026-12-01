@@ -128,6 +128,16 @@ public partial class PrincipalDerivedEntityType
                 jsonValueReaderWriter: JsonByteReaderWriter.Instance);
             id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
 
+            complexType.ConstructorBinding = new ConstructorBinding(
+                typeof(CompiledModelTestBase.DependentBase<byte?>).GetConstructor(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(byte?) },
+                    null)!,
+                new ParameterBinding[]
+                {
+                    new PropertyParameterBinding(complexType.FindProperty("Id")!),
+                });
             return complexProperty;
         }
     }

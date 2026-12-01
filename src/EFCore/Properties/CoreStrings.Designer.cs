@@ -783,6 +783,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType, property, referenceMethod, collectionMethod);
 
         /// <summary>
+        ///     The complex type '{complexType}' has no parameterless constructor. Configure a constructor binding explicitly to use this type as a complex type.
+        /// </summary>
+        public static string ComplexTypeConstructorBinding(object? complexType)
+            => string.Format(
+                GetString("ComplexTypeConstructorBinding", nameof(complexType)),
+                complexType);
+
+        /// <summary>
         ///     Complex type '{complexType}' uses change tracking strategy '{changeTrackingStrategy}', but complex types with notification change tracking are not supported. See https://github.com/dotnet/efcore/issues/36175 for more information.
         /// </summary>
         public static string ComplexTypeNotificationChangeTracking(object? complexType, object? changeTrackingStrategy)
@@ -1844,7 +1852,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property, indexProperties, actualCount, expectedCount);
 
         /// <summary>
-        ///     The specified type '{type}' must be a non-interface type with a public constructor to be used as a complex type. See https://aka.ms/efcore-docs-complex-types for more information.
+        ///     The specified type '{type}' must not be an array, an interface, or a nullable value type to be used as a complex type. See https://aka.ms/efcore-docs-complex-types for more information.
         /// </summary>
         public static string InvalidComplexType(object? type)
             => string.Format(

@@ -47,8 +47,7 @@ internal static class SharedTypeExtensions
     public static bool IsValidComplexType(this Type type)
         => !type.IsArray
             && !type.IsInterface
-            && !type.IsNullableValueType()
-            && !IsScalarType(type);
+            && !type.IsNullableValueType();
 
     public static bool IsUnion(this Type type)
         => type.GetCustomAttributesData().Any(

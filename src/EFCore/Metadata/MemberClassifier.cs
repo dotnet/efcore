@@ -190,8 +190,9 @@ public class MemberClassifier : IMemberClassifier
 
         var configurationType = GetConfigurationType(targetType, model);
         explicitlyConfigured = configurationType != null;
-        return configurationType is TypeConfigurationType.ComplexType
-            or null;
+        return configurationType == TypeConfigurationType.ComplexType
+            || (configurationType == null
+                && !targetType.IsScalarType());
     }
 
     /// <inheritdoc />

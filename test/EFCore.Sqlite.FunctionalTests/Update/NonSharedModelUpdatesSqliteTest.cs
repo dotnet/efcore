@@ -5,6 +5,43 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task DateTimeOffset_complex_type_roundtrips_with_explicit_constructor_binding(bool async)
+    {
+        await base.DateTimeOffset_complex_type_roundtrips_with_explicit_constructor_binding(async);
+
+        AssertSql(
+            """
+@p0='-144000000000'
+@p1='622514958720001234'
+
+INSERT INTO "WithIntrinsicComplexProperty" ("Date_Offset", "Date_Ticks")
+VALUES (@p0, @p1)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "w"."Id", "w"."Date_Offset", "w"."Date_Ticks"
+FROM "WithIntrinsicComplexProperty" AS "w"
+LIMIT 2
+""",
+            //
+            """
+@p2='1'
+@p0='198000000000'
+@p1='622516164720001234'
+
+UPDATE "WithIntrinsicComplexProperty" SET "Date_Offset" = @p0, "Date_Ticks" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "w"."Id", "w"."Date_Offset", "w"."Date_Ticks"
+FROM "WithIntrinsicComplexProperty" AS "w"
+LIMIT 2
+""");
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Tracking_query_preserves_replaced_owned_reference(bool json)
     {

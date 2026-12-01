@@ -2473,6 +2473,57 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                         .AppendLine(");");
                 }
 
+                if (complexType.ConstructorBinding is ConstructorBinding { ParameterBindings.Count: > 0 } constructorBinding
+                    && constructorBinding.ParameterBindings.All(b => b is PropertyParameterBinding))
+                {
+                    AddNamespace(typeof(ConstructorBinding), namespaces);
+                    AddNamespace(typeof(BindingFlags), namespaces);
+                    AddNamespace(constructorBinding.RuntimeType, namespaces);
+                    foreach (var parameter in constructorBinding.Constructor.GetParameters())
+                    {
+                        AddNamespace(parameter.ParameterType, namespaces);
+                    }
+
+                    mainBuilder
+                        .Append(complexTypeVariable)
+                        .AppendLine(".ConstructorBinding = new ConstructorBinding(")
+                        .IncrementIndent()
+                        .Append(_code.Literal(constructorBinding.RuntimeType))
+                        .AppendLine(".GetConstructor(")
+                        .IncrementIndent()
+                        .AppendLine("BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,")
+                        .AppendLine("null,")
+                        .Append("new[] { ")
+                        .AppendJoin(constructorBinding.Constructor.GetParameters().Select(p => _code.Literal(p.ParameterType)))
+                        .AppendLine(" },")
+                        .AppendLine("null)!,")
+                        .DecrementIndent()
+                        .AppendLine("new ParameterBinding[]")
+                        .AppendLine("{")
+                        .IncrementIndent();
+
+                    foreach (var binding in constructorBinding.ParameterBindings)
+                    {
+                        mainBuilder
+                            .Append("new PropertyParameterBinding(")
+                            .Append(complexTypeVariable)
+                            .Append(".FindProperty(")
+                            .Append(_code.Literal(binding.ConsumedProperties.Single().Name))
+                            .AppendLine(")!),");
+                    }
+
+                    mainBuilder
+                        .DecrementIndent()
+                        .AppendLine("});")
+                        .DecrementIndent();
+                }
+                else if (complexType.ConstructorBinding is not (null or DefaultValueBinding or ConstructorBinding { ParameterBindings.Count: 0 }))
+                {
+                    throw new InvalidOperationException(
+                        DesignStrings.CompiledModelConstructorBinding(
+                            complexType.ShortName(), "Customize()", parameters.ClassName));
+                }
+
                 // Complex collection elements are tracked by their own entries, so their complex types need their own factories and counts,
                 // which aren't created at runtime when the entity type ones are preset
                 if (parameters.ForNativeAot

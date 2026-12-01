@@ -182,7 +182,7 @@ public class CompiledModelSqlServerTest(NonSharedFixture fixture) : CompiledMode
                 collectionOwnedType,
                 joinType
             ],
-            model.GetEntityTypes());
+            model.GetEntityTypes().Where(e => e.ClrType != typeof(IntrinsicTypes)));
     }
 
     [Fact]

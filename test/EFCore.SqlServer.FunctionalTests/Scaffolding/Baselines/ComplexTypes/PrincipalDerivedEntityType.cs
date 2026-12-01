@@ -139,6 +139,16 @@ public partial class PrincipalDerivedEntityType
             id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
             id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
+            complexType.ConstructorBinding = new ConstructorBinding(
+                typeof(CompiledModelTestBase.DependentBase<byte?>).GetConstructor(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    new[] { typeof(byte?) },
+                    null)!,
+                new ParameterBinding[]
+                {
+                    new PropertyParameterBinding(complexType.FindProperty("Id")!),
+                });
             complexType.AddAnnotation("Relational:ContainerColumnName", "");
             complexType.AddAnnotation("Relational:ContainerColumnType", "json");
             complexType.AddAnnotation("Relational:FunctionName", null);
