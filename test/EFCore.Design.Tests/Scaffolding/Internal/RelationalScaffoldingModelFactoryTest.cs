@@ -1404,6 +1404,33 @@ public class RelationalScaffoldingModelFactoryTest
     }
 
     [Fact]
+    public void Foreign_key_to_table_with_unmappable_primary_key_does_not_change_dependent_type()
+    {
+        var parent = CreateTable("Parent", [Column("Id", null), Column("Code", "int")]);
+        parent.UniqueConstraints.Add(
+            new DatabaseUniqueConstraint
+            {
+                Table = parent,
+                Name = "UQ_Code",
+                Columns = { parent.Columns[1] }
+            });
+        var children = CreateTable("Children", [Column("Id", "int"), Column("ParentCode", "bigint")]);
+        var foreignKey = AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[1]]);
+
+        var model = Scaffold(parent, children);
+
+        Assert.Null(model.FindEntityType("Parent"));
+        Assert.Contains(
+            _reporter.Messages,
+            m => m.Message == DesignStrings.ForeignKeyScaffoldErrorPrincipalTableScaffoldingError(
+                foreignKey.DisplayName(), parent.DisplayName()));
+
+        var entityType = model.FindEntityType("Children")!;
+        Assert.Empty(entityType.GetForeignKeys());
+        AssertProperty(entityType.FindProperty("ParentCode")!, typeof(long), "bigint");
+    }
+
+    [Fact]
     public void Foreign_key_with_missing_principal_table_does_not_change_dependent_type()
     {
         var (parent, children, foreignKey) = CreateForeignKey("int", "bigint");

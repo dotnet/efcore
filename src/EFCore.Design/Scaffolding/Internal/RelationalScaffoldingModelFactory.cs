@@ -1105,20 +1105,6 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         _foreignKeyClrTypes.Clear();
 
         var typeInfos = new Dictionary<DatabaseColumn, TypeScaffoldingInfo?>();
-        TypeScaffoldingInfo? GetTypeInfo(DatabaseColumn column)
-        {
-            if (!typeInfos.TryGetValue(column, out var typeInfo))
-            {
-                typeInfo = GetTypeScaffoldingInfo(column);
-                typeInfos[column] = typeInfo;
-            }
-
-            return typeInfo;
-        }
-
-        Type? GetClrType(DatabaseColumn column)
-            => GetTypeInfo(column)?.ClrType.UnwrapNullableType();
-
         var foreignKeys = new List<DatabaseForeignKey>();
         var principalColumns = new HashSet<DatabaseColumn>();
         var principalColumnsByDependent = new Dictionary<DatabaseColumn, List<DatabaseColumn>>();
@@ -1129,7 +1115,9 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         {
             if (foreignKey.PrincipalTable == null
                 || foreignKey.Columns.Count != foreignKey.PrincipalColumns.Count
-                || !HasPrincipalKey(foreignKey))
+                || !HasPrincipalKey(foreignKey)
+                // A table is not scaffolded if a primary key column can't be mapped, so neither are the foreign keys to it.
+                || foreignKey.PrincipalTable.PrimaryKey?.Columns.Any(c => GetClrType(c) == null) == true)
             {
                 continue;
             }
@@ -1168,6 +1156,11 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
                     mismatchedColumns.Add(dependentColumn);
                 }
             }
+        }
+
+        if (mismatchedColumns.Count == 0)
+        {
+            return;
         }
 
         var candidates = new Dictionary<DatabaseColumn, Type>();
@@ -1244,6 +1237,20 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         {
             _foreignKeyClrTypes[column] = clrType;
         }
+
+        TypeScaffoldingInfo? GetTypeInfo(DatabaseColumn column)
+        {
+            if (!typeInfos.TryGetValue(column, out var typeInfo))
+            {
+                typeInfo = GetTypeScaffoldingInfo(column);
+                typeInfos[column] = typeInfo;
+            }
+
+            return typeInfo;
+        }
+
+        Type? GetClrType(DatabaseColumn column)
+            => GetTypeInfo(column)?.ClrType.UnwrapNullableType();
     }
 
     // A column is only changed to a type that has a smaller or equal range, so that the values in the column are always
