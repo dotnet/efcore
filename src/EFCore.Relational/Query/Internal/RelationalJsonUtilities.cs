@@ -15,6 +15,15 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 /// </summary>
 public static class RelationalJsonUtilities
 {
+    internal static string GetJsonValueForSqlParameter(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+
+        return document.RootElement.ValueKind == JsonValueKind.String
+            ? document.RootElement.GetString()!
+            : json;
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in

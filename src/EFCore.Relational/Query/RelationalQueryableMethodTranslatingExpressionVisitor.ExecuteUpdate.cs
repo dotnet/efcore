@@ -871,7 +871,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     // Non-string JSON types (number, bool) should have been checked beforehand and handled differently.
                     jsonString = typeMapping.JsonValueReaderWriter.ToJsonString(constantValue, _queryCompilationContext.JsonWriterOptions);
                     Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
-                    jsonString = jsonString[1..^1];
+                    jsonString = RelationalJsonUtilities.GetJsonValueForSqlParameter(jsonString);
                 }
 
                 jsonValue = new SqlConstantExpression(jsonString, typeof(string), stringTypeMapping);
@@ -976,7 +976,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         // Non-string JSON types (number, bool, null) should have been checked beforehand and handled differently.
         var jsonString = jsonValueReaderWriter.ToJsonString(value, queryContext.JsonWriterOptions);
         Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
-        return jsonString[1..^1];
+        return RelationalJsonUtilities.GetJsonValueForSqlParameter(jsonString);
     }
 
     private sealed class ParameterBasedComplexPropertyChainExpression(

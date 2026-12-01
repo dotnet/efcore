@@ -16578,7 +16578,7 @@
           "Member": "object FromJsonString(string json, object? existingObject = null);"
         },
         {
-          "Member": "object FromJsonString(string json, System.Text.Json.JsonReaderOptions options, object? existingObject);"
+          "Member": "object FromJsonString(string json, object? existingObject, System.Text.Json.JsonReaderOptions options);"
         },
         {
           "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);"

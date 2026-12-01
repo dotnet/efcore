@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
@@ -15,6 +17,8 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
 {
     private readonly JsonReaderOptions _readerOptions;
     private readonly JsonWriterOptions _writerOptions;
+
+    private static readonly ConditionalWeakTable<JavaScriptEncoder, (char Start, char End)[]> AllowedUnicodeRanges = new();
 
     private static readonly MethodInfo ToJsonStringMethod
         = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(JsonWriterOptions)])!;
@@ -101,7 +105,7 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
                     [typeof(JsonValueReaderWriter), typeof(JsonReaderOptions), typeof(JsonWriterOptions)])!,
                 JsonReaderWriter.ConstructorExpression,
                 CreateReaderOptionsExpression(_readerOptions),
-                CreateWriterOptionsExpression(_writerOptions));
+                CreateWriterOptionsExpression(_writerOptions, forCompiledModel: true));
 
     /// <inheritdoc />
     public override Expression ConstructorExpressionWithoutMappingHints
@@ -115,13 +119,23 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
             Bind(typeof(JsonReaderOptions).GetProperty(nameof(JsonReaderOptions.CommentHandling))!, Constant(options.CommentHandling)),
             Bind(typeof(JsonReaderOptions).GetProperty(nameof(JsonReaderOptions.MaxDepth))!, Constant(options.MaxDepth)));
 
-    private static Expression CreateWriterOptionsExpression(JsonWriterOptions options)
+    private static Expression CreateWriterOptionsExpression(JsonWriterOptions options, bool forCompiledModel = false)
     {
         var encoder = ReferenceEquals(options.Encoder, JavaScriptEncoder.Default)
             ? Property(null, typeof(JavaScriptEncoder).GetProperty(nameof(JavaScriptEncoder.Default))!)
             : ReferenceEquals(options.Encoder, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)
                 ? (Expression)Property(null, typeof(JavaScriptEncoder).GetProperty(nameof(JavaScriptEncoder.UnsafeRelaxedJsonEscaping))!)
-                : Constant(options.Encoder, typeof(JavaScriptEncoder));
+                : forCompiledModel && options.Encoder?.GetType().Assembly == typeof(JavaScriptEncoder).Assembly
+                    ? Call(
+                        typeof(JavaScriptEncoder).GetMethod(nameof(JavaScriptEncoder.Create), [typeof(UnicodeRange[])])!,
+                        NewArrayInit(
+                            typeof(UnicodeRange),
+                            AllowedUnicodeRanges.GetValue(options.Encoder, GetAllowedUnicodeRanges).Select(
+                                range => Call(
+                                    typeof(UnicodeRange).GetMethod(nameof(UnicodeRange.Create), [typeof(char), typeof(char)])!,
+                                    Constant(range.Start),
+                                    Constant(range.End)))))
+                    : Constant(options.Encoder, typeof(JavaScriptEncoder));
 
         return MemberInit(
             New(typeof(JsonWriterOptions)),
@@ -132,5 +146,48 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
             Bind(typeof(JsonWriterOptions).GetProperty(nameof(JsonWriterOptions.NewLine))!, Constant(options.NewLine)),
             Bind(typeof(JsonWriterOptions).GetProperty(nameof(JsonWriterOptions.MaxDepth))!, Constant(options.MaxDepth)),
             Bind(typeof(JsonWriterOptions).GetProperty(nameof(JsonWriterOptions.SkipValidation))!, Constant(options.SkipValidation)));
+    }
+
+    private static (char Start, char End)[] GetAllowedUnicodeRanges(JavaScriptEncoder encoder)
+    {
+        var ranges = new List<(char Start, char End)>();
+        var start = -1;
+        var previous = -1;
+
+        for (var scalar = 0; scalar <= char.MaxValue; scalar++)
+        {
+            if (scalar is >= 0xD800 and <= 0xDFFF)
+            {
+                if (start >= 0)
+                {
+                    ranges.Add(((char)start, (char)previous));
+                    start = -1;
+                }
+
+                continue;
+            }
+
+            if (!encoder.WillEncode(scalar))
+            {
+                if (start < 0)
+                {
+                    start = scalar;
+                }
+
+                previous = scalar;
+            }
+            else if (start >= 0)
+            {
+                ranges.Add(((char)start, (char)previous));
+                start = -1;
+            }
+        }
+
+        if (start >= 0)
+        {
+            ranges.Add(((char)start, (char)previous));
+        }
+
+        return ranges.ToArray();
     }
 }
