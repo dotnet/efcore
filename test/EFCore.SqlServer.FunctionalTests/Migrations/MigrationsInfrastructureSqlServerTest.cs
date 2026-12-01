@@ -1,8 +1,13 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
+using System.Data.Common;
 using Identity30.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Migrations.Internal;
+using Microsoft.EntityFrameworkCore.SqlServer.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.AspNetIdentity;
 using static Microsoft.EntityFrameworkCore.Migrations.MigrationsInfrastructureFixtureBase;
@@ -2014,6 +2019,893 @@ DROP DATABASE TransactionSuppressed");
             protected override bool ShouldLogCategory(string logCategory)
                 => base.ShouldLogCategory(logCategory);
         }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Replans_after_another_migrator_acquires_the_transaction_lock(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var coordinator = new LockCoordinator();
+            var seedTransactions = new ConcurrentQueue<bool>();
+            var options = CreateOptions(store.ConnectionString, seedTransactions: seedTransactions);
+            await using var setup = new ConcurrentContext(options, null, false);
+            await setup.GetService<IRelationalDatabaseCreator>().CreateAsync();
+
+            try
+            {
+                await setup.GetService<IHistoryRepository>().CreateIfNotExistsAsync();
+
+                var first = Task.Run(async () =>
+                {
+                    await using var context = new ConcurrentContext(options, coordinator, true);
+                    if (async)
+                    {
+                        await context.Database.MigrateAsync();
+                    }
+                    else
+                    {
+                        context.Database.Migrate();
+                    }
+                });
+
+                await coordinator.FirstAcquired.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                var second = Task.Run(async () =>
+                {
+                    await using var context = new ConcurrentContext(options, coordinator, false);
+                    if (async)
+                    {
+                        await context.Database.MigrateAsync();
+                    }
+                    else
+                    {
+                        context.Database.Migrate();
+                    }
+                });
+
+                await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(60));
+
+                Assert.Equal(
+                    ["20260101000001_First", "20260101000002_Second", "20260101000003_Third"],
+                    (await setup.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal([true, true], seedTransactions);
+
+                await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+                {
+                    await using var context = new ConcurrentContext(options, null, false);
+                    if (async)
+                    {
+                        await context.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase);
+                    }
+                    else
+                    {
+                        context.GetService<IMigrator>().Migrate(Migration.InitialDatabase);
+                    }
+                }))).WaitAsync(TimeSpan.FromSeconds(60));
+
+                Assert.Empty(await setup.GetService<IHistoryRepository>().GetAppliedMigrationsAsync());
+            }
+            finally
+            {
+                await setup.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory]
+        [InlineData(false, 0), InlineData(false, 1), InlineData(false, 3)]
+        [InlineData(true, 0), InlineData(true, 1), InlineData(true, 3)]
+        public async Task Suppressed_operations_hold_history_lock_and_wrap_partial_failures(bool async, int failOnId)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = CreateOptions(store.ConnectionString);
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+
+            try
+            {
+                if (async)
+                {
+                    await context.GetService<IMigrator>().MigrateAsync("20260201000001_Create");
+                }
+                else
+                {
+                    context.GetService<IMigrator>().Migrate("20260201000001_Create");
+                }
+
+                if (failOnId != 0)
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        $"""
+    CREATE TRIGGER [FailThirdInsert] ON [Entries] AFTER INSERT AS
+    IF EXISTS (SELECT 1 FROM inserted WHERE [Id] = {failOnId})
+        THROW 50000, 'Third insert failed', 1;
+    """);
+                }
+
+                if (failOnId != 0)
+                {
+                    if (failOnId == 3)
+                    {
+                        var exception = async
+                            ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync())
+                            : Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+                        Assert.IsType<SqlException>(exception.InnerException);
+                    }
+                    else
+                    {
+                        if (async)
+                        {
+                            var exception = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.MigrateAsync());
+                            Assert.IsNotType<InvalidOperationException>(exception);
+                        }
+                        else
+                        {
+                            var exception = Assert.ThrowsAny<Exception>(() => context.Database.Migrate());
+                            Assert.IsNotType<InvalidOperationException>(exception);
+                        }
+                    }
+                }
+                else if (async)
+                {
+                    await context.Database.MigrateAsync();
+                }
+                else
+                {
+                    context.Database.Migrate();
+                }
+
+                Assert.Equal(
+                    failOnId != 0 ? ["20260201000001_Create"] : ["20260201000001_Create", "20260201000002_Insert"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    failOnId == 1 ? [] : failOnId == 3 ? [1, 2] : [1, 2, 3],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Suppressed_migration_requires_an_independent_provider_connection(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            await using var connection = new SqlConnection(store.ConnectionString);
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(connection, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                var exception = async
+                    ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync())
+                    : Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+
+                Assert.Equal(RelationalStrings.TransactionSuppressedMigrationLockConnectionUnavailable, exception.Message);
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Empty(await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Suppressed_migration_rejects_a_changed_database(bool async)
+        {
+            await using var configuredStore =
+                SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            await using var activeStore =
+                SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            await using var configuredContext = new SuppressedContext(CreateOptions(configuredStore.ConnectionString));
+            await using var activeContext = new SuppressedContext(CreateOptions(activeStore.ConnectionString));
+            await configuredContext.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            await activeContext.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                await activeContext.GetService<IMigrator>().MigrateAsync("20260201000001_Create");
+
+                await using (var context = new SuppressedContext(CreateOptions(configuredStore.ConnectionString)))
+                {
+                    await context.Database.OpenConnectionAsync();
+                    await context.Database.GetDbConnection().ChangeDatabaseAsync(activeStore.Name);
+
+                    var exception = async
+                        ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync())
+                        : Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+
+                    Assert.Equal(RelationalStrings.TransactionSuppressedMigrationLockConnectionUnavailable, exception.Message);
+                }
+
+                Assert.False(await configuredContext.GetService<IHistoryRepository>().ExistsAsync());
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await activeContext.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Empty(await activeContext.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries]").ToListAsync());
+            }
+            finally
+            {
+                await activeContext.Database.EnsureDeletedAsync();
+                await configuredContext.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Suppressed_migration_uses_custom_command_executor(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .ReplaceService<IMigrationCommandExecutor, CustomMigrationCommandExecutor>()
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                if (async)
+                {
+                    await context.Database.MigrateAsync();
+                }
+                else
+                {
+                    context.Database.Migrate();
+                }
+
+                Assert.Equal(
+                    ["20260201000001_Create", "20260201000002_Insert"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2, 3],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Custom_command_executor_rolls_back_history_when_execution_fails_after_it(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .ReplaceService<IMigrationCommandExecutor, CustomMigrationCommandExecutor>()
+                .AddInterceptors(new FailAfterHistoryInterceptor())
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                var exception = async
+                    ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync())
+                    : Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+                Assert.IsType<SimulatedTransientException>(exception.InnerException);
+
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2, 3],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Suppressed_down_migration_updates_history_under_the_lock(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = CreateOptions(store.ConnectionString);
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                await context.Database.MigrateAsync();
+                if (async)
+                {
+                    await context.GetService<IMigrator>().MigrateAsync("20260201000001_Create");
+                }
+                else
+                {
+                    context.GetService<IMigrator>().Migrate("20260201000001_Create");
+                }
+
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Empty(await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Concurrent_migrators_do_not_repeat_suppressed_operations(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var interceptor = new BlockSuppressedCommandInterceptor();
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .AddInterceptors(interceptor)
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var setup = new SuppressedContext(options);
+            await setup.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                await setup.GetService<IMigrator>().MigrateAsync("20260201000001_Create");
+
+                var first = Task.Run(async () =>
+                {
+                    await using var context = new SuppressedContext(options);
+                    if (async)
+                    {
+                        await context.Database.MigrateAsync();
+                    }
+                    else
+                    {
+                        context.Database.Migrate();
+                    }
+                });
+
+                await interceptor.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                var secondAttempted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var second = Task.Run(async () =>
+                {
+                    await using var context = new SuppressedContext(options, () => secondAttempted.TrySetResult());
+                    if (async)
+                    {
+                        await context.Database.MigrateAsync();
+                    }
+                    else
+                    {
+                        context.Database.Migrate();
+                    }
+                });
+
+                try
+                {
+                    await secondAttempted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+                    Assert.False(second.IsCompleted);
+                }
+                finally
+                {
+                    interceptor.Release.TrySetResult();
+                }
+
+                await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.Equal(
+                    ["20260201000001_Create", "20260201000002_Insert"],
+                    (await setup.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2, 3],
+                    await setup.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                interceptor.Release.TrySetResult();
+                await setup.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Partial_failure_is_wrapped_before_execution_strategy_can_retry(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var interceptor = new FailOnceInterceptor();
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20).ExecutionStrategy(d => new RetryOnceStrategy(d)))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .AddInterceptors(interceptor)
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                if (async)
+                {
+                    var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync());
+                    Assert.IsType<SimulatedTransientException>(exception.InnerException);
+                }
+                else
+                {
+                    var exception = Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+                    Assert.IsType<SimulatedTransientException>(exception.InnerException);
+                }
+
+                Assert.Equal(1, interceptor.Failures);
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Fact]
+        public async Task Cancellation_rolls_back_history_and_wraps_committed_operations()
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            using var cancellation = new CancellationTokenSource();
+            var interceptor = new FailOnceInterceptor(cancellation);
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .AddInterceptors(interceptor)
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => context.Database.MigrateAsync(cancellation.Token));
+                Assert.IsType<OperationCanceledException>(exception.InnerException);
+
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task History_update_is_rolled_back_when_execution_fails_after_it(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .AddInterceptors(new FailAfterHistoryInterceptor())
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                if (async)
+                {
+                    var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync());
+                    Assert.IsType<SimulatedTransientException>(exception.InnerException);
+                }
+                else
+                {
+                    var exception = Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+                    Assert.IsType<SimulatedTransientException>(exception.InnerException);
+                }
+
+                Assert.Equal(
+                    ["20260201000001_Create"],
+                    (await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync()).Select(m => m.MigrationId));
+                Assert.Equal(
+                    [1, 2, 3],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Failure_within_first_suppressed_command_reports_possible_partial_changes(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = CreateOptions(store.ConnectionString);
+            await using var context = new FailingSuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync("CREATE TABLE [Entries] ([Id] int NOT NULL);");
+                if (async)
+                {
+                    var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => context.Database.MigrateAsync());
+                    Assert.IsType<SqlException>(exception.InnerException);
+                }
+                else
+                {
+                    var exception = Assert.Throws<InvalidOperationException>(() => context.Database.Migrate());
+                    Assert.IsType<SqlException>(exception.InnerException);
+                }
+
+                Assert.Empty(await context.GetService<IHistoryRepository>().GetAppliedMigrationsAsync());
+                Assert.Equal([1], await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public async Task Failure_in_user_transaction_does_not_wrap_the_original_exception(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(MigrationsInfrastructureSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .ConfigureWarnings(w => w.Log(RelationalEventId.MigrationsUserTransactionWarning))
+                .Options;
+            await using var context = new FailingTransactionalContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            try
+            {
+                await context.Database.ExecuteSqlRawAsync("CREATE TABLE [Entries] ([Id] int NOT NULL);");
+                await context.GetService<IHistoryRepository>().CreateIfNotExistsAsync();
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                if (async)
+                {
+                    var exception = await Assert.ThrowsAnyAsync<Exception>(() => context.Database.MigrateAsync());
+                    Assert.IsNotType<InvalidOperationException>(exception);
+                }
+                else
+                {
+                    var exception = Assert.ThrowsAny<Exception>(() => context.Database.Migrate());
+                    Assert.IsNotType<InvalidOperationException>(exception);
+                }
+
+                await transaction.RollbackAsync();
+                Assert.Empty(await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        private static DbContextOptions CreateOptions(
+            string connectionString,
+            ConcurrentQueue<bool>? seedTransactions = null)
+        {
+            var builder = new DbContextOptionsBuilder()
+                .UseSqlServer(connectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, TransactionLockHistoryRepository>()
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning));
+
+            if (seedTransactions != null)
+            {
+                builder.UseSeeding((context, _) => seedTransactions.Enqueue(context.Database.CurrentTransaction != null))
+                    .UseAsyncSeeding((context, _, _) =>
+                    {
+                        seedTransactions.Enqueue(context.Database.CurrentTransaction != null);
+                        return Task.CompletedTask;
+                    });
+            }
+
+            return builder.Options;
+        }
+
+        public sealed class LockCoordinator
+        {
+            public TaskCompletionSource FirstAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource SecondAcquired { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        public class ConcurrentContext(DbContextOptions options, LockCoordinator? coordinator, bool first) : DbContext(options)
+        {
+            private int _lockCount;
+
+            public async Task BeforeLock(bool async, CancellationToken cancellationToken)
+            {
+                if (coordinator != null && first && ++_lockCount == 2)
+                {
+                    if (async)
+                    {
+                        await coordinator.SecondAcquired.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                    }
+                    else
+                    {
+                        coordinator.SecondAcquired.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).GetAwaiter().GetResult();
+                    }
+                }
+            }
+
+            public void AfterLock()
+            {
+                if (coordinator != null)
+                {
+                    (first ? coordinator.FirstAcquired : coordinator.SecondAcquired).TrySetResult();
+                }
+            }
+        }
+
+        public class SuppressedContext(DbContextOptions options, Action? beforeLock = null) : DbContext(options)
+        {
+            public void BeforeLock()
+                => beforeLock?.Invoke();
+        }
+
+        public class FailingSuppressedContext(DbContextOptions options) : DbContext(options);
+
+        public class FailingTransactionalContext(DbContextOptions options) : DbContext(options);
+
+        private sealed class RetryOnceStrategy(ExecutionStrategyDependencies dependencies)
+            : ExecutionStrategy(dependencies, 1, TimeSpan.Zero)
+        {
+            protected override bool ShouldRetryOn(Exception exception)
+                => exception is SimulatedTransientException;
+        }
+
+        private sealed class SimulatedTransientException : Exception;
+
+        private sealed class CustomMigrationCommandExecutor(IExecutionStrategy executionStrategy)
+            : MigrationCommandExecutor(executionStrategy);
+
+        private sealed class FailOnceInterceptor(CancellationTokenSource? cancellation = null) : DbCommandInterceptor
+        {
+            public int Failures { get; private set; }
+
+            public override InterceptionResult<int> NonQueryExecuting(
+                DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+            {
+                FailOnce(command);
+                return result;
+            }
+
+            public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<int> result,
+                CancellationToken cancellationToken = default)
+            {
+                FailOnce(command);
+                return new ValueTask<InterceptionResult<int>>(result);
+            }
+
+            private void FailOnce(DbCommand command)
+            {
+                if (Failures == 0 && command.CommandText.Contains("VALUES (3)"))
+                {
+                    Failures++;
+                    if (cancellation != null)
+                    {
+                        cancellation.Cancel();
+                        throw new OperationCanceledException(cancellation.Token);
+                    }
+
+                    throw new SimulatedTransientException();
+                }
+            }
+        }
+
+        private sealed class FailAfterHistoryInterceptor : DbCommandInterceptor
+        {
+            public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
+            {
+                FailAfterHistory(command);
+                return result;
+            }
+
+            public override ValueTask<int> NonQueryExecutedAsync(
+                DbCommand command,
+                CommandExecutedEventData eventData,
+                int result,
+                CancellationToken cancellationToken = default)
+            {
+                FailAfterHistory(command);
+                return new ValueTask<int>(result);
+            }
+
+            private static void FailAfterHistory(DbCommand command)
+            {
+                if (command.CommandText.Contains("20260201000002_Insert"))
+                {
+                    throw new SimulatedTransientException();
+                }
+            }
+        }
+
+        private sealed class BlockSuppressedCommandInterceptor : DbCommandInterceptor
+        {
+            private int _blocked;
+
+            public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public override InterceptionResult<int> NonQueryExecuting(
+                DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+            {
+                if (ShouldBlock(command))
+                {
+                    Started.TrySetResult();
+                    Release.Task.WaitAsync(TimeSpan.FromSeconds(30)).GetAwaiter().GetResult();
+                }
+
+                return result;
+            }
+
+            public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+                DbCommand command,
+                CommandEventData eventData,
+                InterceptionResult<int> result,
+                CancellationToken cancellationToken = default)
+            {
+                if (ShouldBlock(command))
+                {
+                    Started.TrySetResult();
+                    await Release.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                }
+
+                return result;
+            }
+
+            private bool ShouldBlock(DbCommand command)
+                => command.CommandText.Contains("VALUES (2)") && Interlocked.Exchange(ref _blocked, 1) == 0;
+        }
+
+        [DbContext(typeof(ConcurrentContext)), Migration("20260101000001_First")]
+        public class First : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+                => builder.Sql("CREATE TABLE [ConcurrentEntries] ([Id] int NOT NULL);");
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("DROP TABLE [ConcurrentEntries];");
+        }
+
+        [DbContext(typeof(ConcurrentContext)), Migration("20260101000002_Second")]
+        public class Second : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+                => builder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Second] int NULL;");
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Second];");
+        }
+
+        [DbContext(typeof(ConcurrentContext)), Migration("20260101000003_Third")]
+        public class Third : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+                => builder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Third] int NULL;");
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Third];");
+        }
+
+        [DbContext(typeof(SuppressedContext)), Migration("20260201000001_Create")]
+        public class Create : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+                => builder.Sql("CREATE TABLE [Entries] ([Id] int NOT NULL PRIMARY KEY);");
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("DROP TABLE [Entries];");
+        }
+
+        [DbContext(typeof(SuppressedContext)), Migration("20260201000002_Insert")]
+        public class Insert : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+            {
+                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (1);");
+                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (2);", suppressTransaction: true);
+                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (3);");
+            }
+
+            protected override void Down(MigrationBuilder builder)
+            {
+                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 3;");
+                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 2;", suppressTransaction: true);
+                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 1;");
+            }
+        }
+
+        [DbContext(typeof(FailingSuppressedContext)), Migration("20260301000001_PartialFailure")]
+        public class PartialFailure : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+                => builder.Sql("INSERT INTO [Entries] VALUES (1); THROW 50000, 'Failure after insert', 1;", suppressTransaction: true);
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("DELETE FROM [Entries];");
+        }
+
+        [DbContext(typeof(FailingTransactionalContext)), Migration("20260401000001_TransactionalFailure")]
+        public class TransactionalFailure : Migration
+        {
+            protected override void Up(MigrationBuilder builder)
+            {
+                builder.Sql("INSERT INTO [Entries] VALUES (1);");
+                builder.Sql("THROW 50000, 'Failure after insert', 1;");
+            }
+
+            protected override void Down(MigrationBuilder builder)
+                => builder.Sql("DELETE FROM [Entries];");
+        }
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        public class TransactionLockHistoryRepository(HistoryRepositoryDependencies dependencies) : SqlServerHistoryRepository(dependencies)
+        {
+            public override LockReleaseBehavior LockReleaseBehavior
+                => LockReleaseBehavior.Transaction;
+
+            public override IMigrationsDatabaseLock AcquireDatabaseLock()
+            {
+                if (Dependencies.CurrentContext.Context is SuppressedContext suppressedContext)
+                {
+                    suppressedContext.BeforeLock();
+                }
+
+                if (Dependencies.CurrentContext.Context is ConcurrentContext context)
+                {
+                    context.BeforeLock(async: false, CancellationToken.None).GetAwaiter().GetResult();
+                }
+
+                CreateLockCommand().ExecuteNonQuery(CreateParameters());
+                if (Dependencies.CurrentContext.Context is ConcurrentContext concurrentContext)
+                {
+                    concurrentContext.AfterLock();
+                }
+
+                return new TransactionLock(this);
+            }
+
+            public override async Task<IMigrationsDatabaseLock> AcquireDatabaseLockAsync(CancellationToken cancellationToken = default)
+            {
+                if (Dependencies.CurrentContext.Context is SuppressedContext suppressedContext)
+                {
+                    suppressedContext.BeforeLock();
+                }
+
+                if (Dependencies.CurrentContext.Context is ConcurrentContext context)
+                {
+                    await context.BeforeLock(async: true, cancellationToken);
+                }
+
+                await CreateLockCommand().ExecuteNonQueryAsync(CreateParameters(), cancellationToken);
+                if (Dependencies.CurrentContext.Context is ConcurrentContext concurrentContext)
+                {
+                    concurrentContext.AfterLock();
+                }
+
+                return new TransactionLock(this);
+            }
+
+            private IRelationalCommand CreateLockCommand()
+                => Dependencies.RawSqlCommandBuilder.Build("SELECT [MigrationId] FROM [__EFMigrationsHistory] WITH (TABLOCKX, HOLDLOCK);");
+
+            private RelationalCommandParameterObject CreateParameters()
+                => new(
+                    Dependencies.Connection, null, null, Dependencies.CurrentContext.Context,
+                    Dependencies.CommandLogger, CommandSource.Migrations);
+        }
+#pragma warning restore EF1001
+
+        private sealed class TransactionLock(IHistoryRepository history) : IMigrationsDatabaseLock
+        {
+            public IHistoryRepository HistoryRepository => history;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => default;
+        }
     }
 }
 
@@ -2048,6 +2940,8 @@ namespace ModelSnapshot22
             => modelBuilder.Entity<Blog>().HasData(
                 new Blog { Id = 1, Name = "HalfADonkey" });
     }
+
+
 }
 
 namespace Identity30.Data

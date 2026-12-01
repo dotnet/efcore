@@ -1818,6 +1818,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("MigrationDownMissing");
 
         /// <summary>
+        ///     Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.
+        /// </summary>
+        public static string MigrationFailedWithPartialChanges(object? migration)
+            => string.Format(
+                GetString("MigrationFailedWithPartialChanges", nameof(migration)),
+                migration);
+
+        /// <summary>
         ///     The migration '{migrationName}' was not found.
         /// </summary>
         public static string MigrationNotFound(object? migrationName)
@@ -2642,6 +2650,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string TransactionSuppressedMigrationInUserTransaction
             => GetString("TransactionSuppressedMigrationInUserTransaction");
+
+        /// <summary>
+        ///     A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.
+        /// </summary>
+        public static string TransactionSuppressedMigrationLockConnectionUnavailable
+            => GetString("TransactionSuppressedMigrationLockConnectionUnavailable");
 
         /// <summary>
         ///     Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.
