@@ -223,6 +223,36 @@ public class StateManagerTest
         Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
     }
 
+    [Fact]
+    public void Delete_fixup_handles_a_deep_added_required_bidirectional_chain()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, 30000)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
+            .ToList();
+        context.AddRange(nodes);
+
+        for (var i = 1; i < nodes.Count; i++)
+        {
+            nodes[i].Parent = nodes[i - 1];
+        }
+
+        context.ChangeTracker.DetectChanges();
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.All(nodes, node =>
+        {
+            Assert.Null(node.Parent);
+            Assert.Empty(node.Children);
+        });
+    }
+
     private static DbContextOptions<CascadeContext> CreateCascadeOptions()
         => new DbContextOptionsBuilder<CascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -283,6 +313,27 @@ public class StateManagerTest
     {
         public int Id { get; set; }
         public int? NodeId { get; set; }
+    }
+
+    private class RequiredCascadeContext(DbContextOptions<RequiredCascadeContext> options) : DbContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<RequiredCascadeNode>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Parent).WithMany(e => e.Children)
+                    .HasForeignKey(e => e.ParentId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+    }
+
+    private class RequiredCascadeNode
+    {
+        public int Id { get; set; }
+        public int ParentId { get; set; }
+        public RequiredCascadeNode? Parent { get; set; }
+        public List<RequiredCascadeNode> Children { get; } = [];
     }
 
     [Fact]
