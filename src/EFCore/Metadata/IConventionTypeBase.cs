@@ -404,7 +404,8 @@ public interface IConventionTypeBase : IReadOnlyTypeBase, IConventionAnnotatable
         bool fromDataAnnotation = false)
         => AddComplexProperty(
             memberInfo.GetSimpleMemberName(), memberInfo.GetMemberType(),
-            memberInfo, memberInfo.GetMemberType(), complexTypeName, collection, fromDataAnnotation);
+            memberInfo, collection ? memberInfo.GetMemberType().GetSequenceType() : memberInfo.GetMemberType(),
+            complexTypeName, collection, fromDataAnnotation);
 
     /// <summary>
     ///     Adds a property to this type.

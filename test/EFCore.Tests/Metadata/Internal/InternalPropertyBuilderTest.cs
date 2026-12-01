@@ -1,12 +1,36 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
+
 // ReSharper disable InconsistentNaming
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 public class InternalPropertyBuilderTest
 {
+    [Fact]
+    public void Reattaching_primitive_collection_preserves_element_configuration()
+    {
+        var modelBuilder = new InternalModelBuilder(new Model());
+        var entityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit)!;
+        var property = entityBuilder.PrimitiveCollection(typeof(List<string>), "Names", ConfigurationSource.Explicit)!.Metadata;
+        var element = property.GetElementType()!;
+        element.SetIsNullable(true, ConfigurationSource.DataAnnotation);
+        element.SetIsUnicode(false, ConfigurationSource.DataAnnotation);
+        element.SetTypeMapping(InMemoryTypeMapping<string>.Default, ConfigurationSource.Explicit);
+
+        var snapshot = InternalTypeBaseBuilder.DetachProperties([property])!;
+        snapshot.Attach(entityBuilder);
+
+        var attachedProperty = entityBuilder.Metadata.FindProperty("Names")!;
+        var attachedElement = attachedProperty.GetElementType()!;
+        Assert.True(attachedElement.IsNullable);
+        Assert.False(attachedElement.IsUnicode());
+        Assert.Same(InMemoryTypeMapping<string>.Default, attachedElement.TypeMapping);
+        Assert.Null(attachedProperty.TypeMapping);
+    }
+
     [Fact]
     public void Property_added_by_name_is_non_shadow_if_matches_Clr_property()
     {

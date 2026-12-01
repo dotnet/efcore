@@ -958,9 +958,9 @@ public class InternalPropertyBuilder
 
                 var oldElementUnicodeConfigurationSource = oldElementType.GetIsUnicodeConfigurationSource();
                 if (oldElementUnicodeConfigurationSource.HasValue
-                    && newElementTypeBuilder.CanSetIsUnicode(oldElementType.IsNullable, oldElementUnicodeConfigurationSource))
+                    && newElementTypeBuilder.CanSetIsUnicode(oldElementType.IsUnicode(), oldElementUnicodeConfigurationSource))
                 {
-                    newElementTypeBuilder.IsUnicode(oldElementType.IsNullable, oldElementUnicodeConfigurationSource.Value);
+                    newElementTypeBuilder.IsUnicode(oldElementType.IsUnicode(), oldElementUnicodeConfigurationSource.Value);
                 }
 
                 var oldElementProviderClrTypeConfigurationSource = oldElementType.GetProviderClrTypeConfigurationSource();
@@ -1006,7 +1006,7 @@ public class InternalPropertyBuilder
                 if (oldElementTypeMappingConfigurationSource.HasValue
                     && newElementTypeBuilder.CanSetTypeMapping(oldElementType.TypeMapping, oldElementTypeMappingConfigurationSource))
                 {
-                    newPropertyBuilder.HasTypeMapping(oldElementType.TypeMapping, oldElementTypeMappingConfigurationSource.Value);
+                    newElementTypeBuilder.HasTypeMapping(oldElementType.TypeMapping, oldElementTypeMappingConfigurationSource.Value);
                 }
 
                 var oldElementComparerConfigurationSource = oldElementType.GetValueComparerConfigurationSource();

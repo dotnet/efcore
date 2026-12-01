@@ -731,7 +731,8 @@ public class RelationalModelAsserter : ModelAsserter
             actual,
             expectedAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
             actualAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
-            compareBackreferences);
+            compareBackreferences,
+            compareMemberAnnotations);
 
         if (expected is not IProperty expectedProperty
             || actual is not IProperty actualProperty)

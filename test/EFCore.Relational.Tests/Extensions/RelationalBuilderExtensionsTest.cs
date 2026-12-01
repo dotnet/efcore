@@ -450,6 +450,18 @@ public class RelationalBuilderExtensionsTest
     }
 
     [Fact]
+    public void ToViewSchema_uses_the_view_schema_configuration_source()
+    {
+        var entityType = CreateConventionModelBuilder().Entity<Customer>().ToTable("Customers", "tables").Metadata;
+        var builder = ((IConventionEntityType)entityType).Builder;
+
+        Assert.Same(builder, builder.ToViewSchema("views", fromDataAnnotation: true));
+        Assert.Null(builder.ToViewSchema("tables"));
+        Assert.Equal("views", entityType.GetViewSchema());
+        Assert.Equal("tables", entityType.GetSchema());
+    }
+
+    [Fact]
     public void Can_set_table_name()
     {
         var typeBuilder = CreateBuilder().Entity(typeof(Splot), ConfigurationSource.Convention)!;
