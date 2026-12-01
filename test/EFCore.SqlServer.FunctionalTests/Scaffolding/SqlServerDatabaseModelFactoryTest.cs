@@ -5747,6 +5747,47 @@ WITH (FILLFACTOR = 80) ON [PRIMARY]",
 
     #region ForeignKeyFacets
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Foreign_key_constraint_enforcement(bool disabled, bool notTrusted)
+        => Test(
+            $$"""
+CREATE TABLE PrincipalTable (
+    Id int PRIMARY KEY
+);
+
+CREATE TABLE DependentTable (
+    Id int PRIMARY KEY,
+    PrincipalId int NOT NULL,
+    CONSTRAINT FK_Dependent_Principal FOREIGN KEY (PrincipalId) REFERENCES PrincipalTable(Id)
+);
+
+{{(disabled || notTrusted
+    ? """
+ALTER TABLE DependentTable NOCHECK CONSTRAINT FK_Dependent_Principal;
+INSERT INTO DependentTable VALUES (2, 2);
+"""
+    : "")}}{{(notTrusted ? "ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT FK_Dependent_Principal;" : "")}}
+""",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var foreignKey = Assert.Single(dbModel.Tables.Single(t => t.Name == "DependentTable").ForeignKeys);
+                Assert.Equal(!disabled && !notTrusted, foreignKey.IsConstrained);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                var scaffoldedForeignKey = Assert.Single(model.FindEntityType("DependentTable")!.GetForeignKeys());
+                Assert.Equal(!disabled && !notTrusted, scaffoldedForeignKey.IsConstrained);
+                Assert.True(scaffoldedForeignKey.IsRequired);
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
+
     [Fact]
     public void Create_composite_foreign_key()
         => Test(

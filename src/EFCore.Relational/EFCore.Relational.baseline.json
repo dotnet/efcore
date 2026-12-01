@@ -1546,6 +1546,9 @@
           "Member": "virtual System.Collections.Generic.IList<Microsoft.EntityFrameworkCore.Scaffolding.Metadata.DatabaseColumn> Columns { get; }"
         },
         {
+          "Member": "virtual bool IsConstrained { get; set; }"
+        },
+        {
           "Member": "virtual string? Name { get; set; }"
         },
         {
