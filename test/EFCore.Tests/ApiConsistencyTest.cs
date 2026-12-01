@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
@@ -98,8 +99,12 @@ public class ApiConsistencyTest(ApiConsistencyTest.ApiConsistencyFixture fixture
             typeof(JsonValueReaderWriter<>).GetMethod(nameof(JsonValueReaderWriter.FromJson)),
             typeof(JsonValueReaderWriter<>).GetMethod(nameof(JsonValueReaderWriter.ToJson)),
             typeof(JsonValueReaderWriter<>).GetMethod("get_ValueType"),
-            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.FromJsonString)),
-            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString)));
+            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.FromJsonString), 0, [typeof(string), typeof(object)]),
+            typeof(JsonValueReaderWriter).GetMethod(
+                nameof(JsonValueReaderWriter.FromJsonString), 0, [typeof(string), typeof(object), typeof(JsonReaderOptions)]),
+            typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), 0, [typeof(object)]),
+            typeof(JsonValueReaderWriter).GetMethod(
+                nameof(JsonValueReaderWriter.ToJsonString), 0, [typeof(object), typeof(JsonWriterOptions)]));
 
         public override HashSet<MethodInfo> NotAnnotatedMethods { get; } = MethodSet(
             typeof(DbContext).GetMethod(nameof(DbContext.OnConfiguring), AnyInstance),

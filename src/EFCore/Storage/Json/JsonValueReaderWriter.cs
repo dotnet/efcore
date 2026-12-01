@@ -77,16 +77,16 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, object? existingObject = null)
-        => FromJsonString(json, default, existingObject);
+        => FromJsonString(json, existingObject, default);
 
     /// <summary>
     ///     Reads the value from JSON in a string using the given reader options.
     /// </summary>
     /// <param name="json">The JSON to parse.</param>
-    /// <param name="options">The JSON reader options.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <param name="options">The JSON reader options.</param>
     /// <returns>The read value.</returns>
-    public object FromJsonString(string json, JsonReaderOptions options, object? existingObject)
+    public object FromJsonString(string json, object? existingObject, JsonReaderOptions options)
     {
         if (string.IsNullOrWhiteSpace(json))
         {

@@ -79,7 +79,7 @@ public class JsonValueReaderWriterTest
             new List<int> { 1, 2 },
             readerWriter.FromJsonString(
                 json,
-                new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip },
-                existingObject: null));
+                existingObject: null,
+                options: new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }));
     }
 }
