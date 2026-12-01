@@ -108,6 +108,13 @@ FROM root c
 """);
             });
 
+    public override async Task Include_complex_property(bool async)
+    {
+        await base.Include_complex_property(async);
+
+        AssertSql();
+    }
+
     public override Task Complex_type_equals_complex_type(bool async)
         => CosmosTestHelpers.Instance.NoSyncTest(
             async, async async =>
@@ -176,6 +183,9 @@ WHERE (c["ShippingAddress"] = @entity_equality_address)
     public override Task Union_entity_type_containing_complex_property(bool async)
         => AssertTranslationFailedWithDetails(
             () => base.Union_entity_type_containing_complex_property(async), CosmosStrings.NonCorrelatedSubqueriesNotSupported);
+
+    public override Task Union_complex_type_with_different_identifiers_in_collection_projection(bool async)
+        => AssertTranslationFailed(() => base.Union_complex_type_with_different_identifiers_in_collection_projection(async));
 
     public override Task Union_complex_type(bool async)
         => AssertTranslationFailedWithDetails(() => base.Union_complex_type(async), CosmosStrings.NonCorrelatedSubqueriesNotSupported);

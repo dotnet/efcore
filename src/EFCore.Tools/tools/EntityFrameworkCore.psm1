@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 
 #
 # Add-Migration
@@ -22,7 +22,7 @@ Register-TabExpansion Add-Migration @{
     The name of the migration.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Defaults to "Migrations".
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Defaults to "Migrations".
 
 .PARAMETER Context
     The DbContext to use.
@@ -525,6 +525,12 @@ Register-TabExpansion Optimize-DbContext @{
 .PARAMETER Context
     The DbContext to use.
 
+.PARAMETER PrecompileQueries
+    Generate precompiled queries.
+
+.PARAMETER NativeAot
+    Generate additional code in the compiled model required for NativeAOT compilation and precompiled queries (experimental).
+
 .PARAMETER Project
     The project to use.
 
@@ -544,6 +550,8 @@ function Optimize-DbContext
         [string] $OutputDir,
         [string] $Namespace,
         [string] $Context,
+        [switch] $PrecompileQueries,
+        [switch] $NativeAot,
         [string] $Project,
         [string] $StartupProject,
         [string] $Args)
@@ -566,6 +574,16 @@ function Optimize-DbContext
     if ($Context)
     {
         $params += '--context', $Context
+    }
+
+    if ($PrecompileQueries)
+    {
+        $params += '--precompile-queries'
+    }
+
+    if ($NativeAot)
+    {
+        $params += '--nativeaot'
     }
 
     EF $dteProject $dteStartupProject $params $Args
@@ -959,7 +977,7 @@ Register-TabExpansion Update-Database @{
     Create a new migration with the given name and apply it immediately.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Requires -Add.
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Requires -Add.
 
 .PARAMETER Namespace
     The namespace to use for the migration. Matches the directory by default. Requires -Add.
@@ -1262,17 +1280,103 @@ function EF($project, $startupProject, $params, $applicationArgs, [switch] $skip
 
     if (!$skipBuild)
     {
-        Write-Host 'Build started...'
+        $projectsToRevert = @()
 
-        # TODO: Only build startup project. Don't use BuildProject, you can't specify platform
-        $solutionBuild = $DTE.Solution.SolutionBuild
-        $solutionBuild.Build(<# WaitForBuildToFinish: #> $true)
-        if ($solutionBuild.LastBuildInfo)
+        try
         {
-            throw 'Build failed.'
-        }
+            $projectsToAdjust = @()
+            try
+            {
+                $projectsToAdjust = GetSolutionProjects
+            }
+            catch
+            {
+            }
 
-        Write-Host 'Build succeeded.'
+            if (!$projectsToAdjust -or $projectsToAdjust.Count -eq 0)
+            {
+                $projectsToAdjust = @($startupProject, $project)
+            }
+
+            foreach ($p in $projectsToAdjust)
+            {
+                try
+                {
+                    if ($p -and (IsCpsProject $p))
+                    {
+                        $publishAot = GetCpsProperty $p 'PublishAot'
+                        if ($publishAot -and [string]::Equals($publishAot.Trim(), 'true', [StringComparison]::OrdinalIgnoreCase))
+                        {
+                            $unevaluated = GetUnevaluatedCpsProperty $p 'PublishAot'
+                            SetCpsProperty $p 'PublishAot' 'false'
+                            $projectsToRevert += [pscustomobject]@{
+                                Project = $p
+                                OriginalValue = $unevaluated
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    Write-Verbose "Unable to set PublishAot=false on project '$($p.ProjectName)': $_"
+                }
+            }
+
+            Write-Host 'Build started...'
+
+            # TODO: Only build startup project. Don't use BuildProject, you can't specify platform
+            $solutionBuild = $DTE.Solution.SolutionBuild
+            $solutionBuild.Build(<# WaitForBuildToFinish: #> $true)
+            if ($solutionBuild.LastBuildInfo)
+            {
+                throw 'Build failed.'
+            }
+
+            Write-Host 'Build succeeded.'
+        }
+        finally
+        {
+            $restorationErrors = @()
+            foreach ($item in $projectsToRevert)
+            {
+                $restored = $false
+                for ($attempt = 1; $attempt -le 2; $attempt++)
+                {
+                    try
+                    {
+                        if (![string]::IsNullOrEmpty($item.OriginalValue))
+                        {
+                            SetCpsProperty $item.Project 'PublishAot' $item.OriginalValue
+                        }
+                        else
+                        {
+                            SetCpsProperty $item.Project 'PublishAot' $null
+                        }
+
+                        $restored = $true
+                        break
+                    }
+                    catch
+                    {
+                        if ($attempt -eq 1)
+                        {
+                            Start-Sleep -Milliseconds 100
+                        }
+                        else
+                        {
+                            $msg = "Unable to restore original PublishAot property on project '$($item.Project.ProjectName)'. Please verify PublishAot in your project file. Error: $_"
+                            Write-Warning $msg
+                            $restorationErrors += $msg
+                        }
+                    }
+                }
+            }
+
+            if ($restorationErrors.Count -gt 0)
+            {
+                Write-Verbose ($restorationErrors -join "`n")
+            }
+        }
     }
 
     $activeConfiguration = $startupProject.ConfigurationManager.ActiveConfiguration
@@ -1329,6 +1433,15 @@ function EF($project, $startupProject, $params, $applicationArgs, [switch] $skip
 
         $dotnetParams = 'exec', '--depsfile', $depsFile
 
+        # `migrations bundle` launches a child ef.dll to discover the DbContext, and needs the same host
+        # context to start it. Only that command understands these options; the others reject unknown ones.
+        $isBundle = $params.Count -ge 2 -and $params[0] -eq 'migrations' -and $params[1] -eq 'bundle'
+        $bundleHostParams = @()
+        if ($isBundle -and [IO.File]::Exists($depsFile))
+        {
+            $bundleHostParams += '--deps-file', $depsFile
+        }
+
         if ($projectAssetsFile)
         {
             # NB: Don't use Get-Content. It doesn't handle UTF-8 without a signature
@@ -1336,21 +1449,33 @@ function EF($project, $startupProject, $params, $applicationArgs, [switch] $skip
             $projectAssets = [IO.File]::ReadAllText($projectAssetsFile) | ConvertFrom-Json
             $projectAssets.packageFolders.psobject.Properties.Name | %{
                 $dotnetParams += '--additionalprobingpath', $_.TrimEnd('\')
+                if ($isBundle)
+                {
+                    $bundleHostParams += '--additional-probing-path', $_.TrimEnd('\')
+                }
             }
         }
 
         if ([IO.File]::Exists($runtimeConfig))
         {
             $dotnetParams += '--runtimeconfig', $runtimeConfig
+            if ($isBundle)
+            {
+                $bundleHostParams += '--runtime-config', $runtimeConfig
+            }
         }
         elseif ($runtimeFrameworkVersion)
         {
             $dotnetParams += '--fx-version', $runtimeFrameworkVersion
+            if ($isBundle)
+            {
+                $bundleHostParams += '--runtime-framework-version', $runtimeFrameworkVersion
+            }
         }
 
         $dotnetParams += $efPath
 
-        $params = $dotnetParams + $params
+        $params = $dotnetParams + $params + $bundleHostParams
     }
     elseif ($targetFramework -eq '.NETStandard')
     {
@@ -1633,14 +1758,71 @@ function GetProperty($properties, $propertyName)
     }
 }
 
+function GetCpsCommonProperties($project)
+{
+    try
+    {
+        $browseObjectContext = Get-Interface $project 'Microsoft.VisualStudio.ProjectSystem.Properties.IVsBrowseObjectContext'
+        if (!$browseObjectContext)
+        {
+            return $null
+        }
+
+        $unconfiguredProject = $browseObjectContext.UnconfiguredProject
+        $configuredProject = $unconfiguredProject.GetSuggestedConfiguredProjectAsync().Result
+        return $configuredProject.Services.ProjectPropertiesProvider.GetCommonProperties()
+    }
+    catch
+    {
+        return $null
+    }
+}
+
 function GetCpsProperty($project, $propertyName)
 {
-    $browseObjectContext = Get-Interface $project 'Microsoft.VisualStudio.ProjectSystem.Properties.IVsBrowseObjectContext'
-    $unconfiguredProject = $browseObjectContext.UnconfiguredProject
-    $configuredProject = $unconfiguredProject.GetSuggestedConfiguredProjectAsync().Result
-    $properties = $configuredProject.Services.ProjectPropertiesProvider.GetCommonProperties()
+    $properties = GetCpsCommonProperties $project
+    if (!$properties)
+    {
+        return $null
+    }
 
     return $properties.GetEvaluatedPropertyValueAsync($propertyName).Result
+}
+
+function GetUnevaluatedCpsProperty($project, $propertyName)
+{
+    $properties = GetCpsCommonProperties $project
+    if (!$properties)
+    {
+        return $null
+    }
+
+    return $properties.GetUnevaluatedPropertyValueAsync($propertyName).Result
+}
+
+function SetCpsProperty($project, $propertyName, $value)
+{
+    $properties = GetCpsCommonProperties $project
+    if (!$properties)
+    {
+        return
+    }
+
+    if ($value -ne $null)
+    {
+        $properties.SetPropertyValueAsync($propertyName, $value, $null).GetAwaiter().GetResult()
+    }
+    else
+    {
+        try
+        {
+            $properties.DeletePropertyAsync($propertyName, $null).GetAwaiter().GetResult()
+        }
+        catch
+        {
+            $properties.SetPropertyValueAsync($propertyName, '', $null).GetAwaiter().GetResult()
+        }
+    }
 }
 
 function GetMSBuildProperty($project, $propertyName)

@@ -264,6 +264,13 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
 
+        // Marking a detached entry as Modified snapshots the original values. If tracking then fails, the entry
+        // stays detached and must not keep them, since its values can still change before it is tracked again.
+        var clearOriginalValuesOnFailure = oldState == EntityState.Detached
+            && newState == EntityState.Modified
+            && modifyProperties
+            && _originalValues.IsEmpty;
+
         // The entity state can be Modified even if some properties are not modified so always
         // set all properties to modified if the entity state is explicitly set to Modified.
         if (newState == EntityState.Modified
@@ -331,7 +338,20 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         EntityState = oldState;
 
-        OnStateChanging(newState);
+        try
+        {
+            OnStateChanging(newState);
+        }
+        catch
+        {
+            if (clearOriginalValuesOnFailure)
+            {
+                _originalValues.Clear();
+                _stateData.FlagAllProperties(StructuralType.PropertyCount, PropertyFlag.Modified, flagged: false);
+            }
+
+            throw;
+        }
 
         if (newState == EntityState.Unchanged
             && EntityState == EntityState.Modified)
@@ -1714,6 +1734,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
                 && IsLoaded(property)
                 && GetCurrentValue(property) == null
                 && (property.DeclaringType is not IComplexType complexType
+                    // A collection element has its own entry; its containing property lives on the parent's entry
+                    || complexType.ComplexProperty.IsCollection
                     || GetCurrentValue(complexType.ComplexProperty) != null))
             {
                 throw new InvalidOperationException(
@@ -1725,10 +1747,17 @@ public abstract partial class InternalEntryBase : IInternalEntry
         {
             foreach (var complexProperty in structuralType.GetFlattenedComplexProperties())
             {
+                Check.DebugAssert(
+                    complexProperty.DeclaringType is not IComplexType { ComplexProperty.IsCollection: true }
+                    || complexProperty.DeclaringType == structuralType,
+                    "Properties of a complex collection element type are only flattened into the element's own entry");
+
                 if (!complexProperty.IsNullable
                     && this[complexProperty] == null
                     && complexProperty.ComplexType.GetProperties().Any(p => !p.IsNullable)
                     && (complexProperty.DeclaringType is not IComplexType complexType
+                        // A collection element has its own entry; its containing property lives on the parent's entry
+                        || complexType.ComplexProperty.IsCollection
                         || GetCurrentValue(complexType.ComplexProperty) != null))
                 {
                     throw new InvalidOperationException(
