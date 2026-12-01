@@ -901,13 +901,17 @@ public class RelationalScaffoldingModelFactoryTest
     [InlineData("decimal(10, 0)", "int", "int", "decimal")]
     [InlineData("decimal(2, 0)", "tinyint", "byte", "decimal")]
     [InlineData("decimal(5, 0)", "smallint", "short", "decimal")]
+    [InlineData("decimal(18, 2)", "bigint", "long", "decimal", false)]
+    [InlineData("decimal(19, 0)", "bigint", "long", "decimal", false)]
     public void Foreign_key_with_unsafe_mismatched_types_is_skipped(
         string principalStoreType,
         string dependentStoreType,
         string dependentClrType,
-        string principalClrType)
+        string principalClrType,
+        bool constrained = true)
     {
         var (parent, children, foreignKey) = CreateForeignKey(principalStoreType, dependentStoreType);
+        foreignKey.IsConstrained = constrained;
 
         var model = Scaffold(parent, children);
 
@@ -920,24 +924,34 @@ public class RelationalScaffoldingModelFactoryTest
     }
 
     [Theory]
-    [InlineData("decimal(18, 0)", "bigint")]
-    [InlineData("decimal(18)", "bigint")]
-    [InlineData("numeric(18,0)", "bigint")]
-    [InlineData("decimal", "bigint")] // The default is decimal(18, 0) on SQL Server
-    [InlineData("decimal(9, 0)", "int")]
-    [InlineData("decimal(4, 0)", "smallint")]
-    [InlineData("decimal(2, 0)", "int")]
+    [InlineData("decimal(18, 0)", "bigint", true)]
+    [InlineData("decimal(18)", "bigint", true)]
+    [InlineData("numeric(18,0)", "bigint", true)]
+    [InlineData("decimal", "bigint", true)] // The default is decimal(18, 0) on SQL Server
+    [InlineData("decimal(9, 0)", "int", true)]
+    [InlineData("decimal(4, 0)", "smallint", true)]
+    [InlineData("decimal(2, 0)", "int", true)]
+    [InlineData("decimal(18, 0)", "bigint", false)]
+    [InlineData("decimal(18)", "bigint", false)]
+    [InlineData("numeric(18,0)", "bigint", false)]
+    [InlineData("decimal", "bigint", false)]
+    [InlineData("decimal(9, 0)", "int", false)]
+    [InlineData("decimal(4, 0)", "smallint", false)]
+    [InlineData("decimal(2, 0)", "int", false)]
     public void Foreign_key_to_decimal_principal_with_integer_values_that_fit_uses_principal_clr_type(
         string principalStoreType,
-        string dependentStoreType)
+        string dependentStoreType,
+        bool constrained)
     {
-        var (parent, children, _) = CreateForeignKey(principalStoreType, dependentStoreType);
+        var (parent, children, foreignKey) = CreateForeignKey(principalStoreType, dependentStoreType);
+        foreignKey.IsConstrained = constrained;
 
         var model = Scaffold(parent, children);
 
         Assert.Empty(_reporter.Messages);
 
         var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(constrained, fk.IsConstrained);
         AssertProperty(Assert.Single(fk.Properties), typeof(decimal), dependentStoreType);
     }
 
@@ -1172,22 +1186,126 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Single(parentType.GetKeys());
     }
 
-    [Fact]
-    public void Foreign_keys_from_same_column_to_principals_with_same_clr_type_use_principal_clr_type()
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Foreign_keys_from_same_column_to_principals_with_same_clr_type_use_principal_clr_type(
+        bool firstConstrained,
+        bool secondConstrained)
     {
         var parent = CreateTable("Parent", [Column("Id", "int")]);
         var otherParent = CreateTable("OtherParent", [Column("Id", "int")]);
         var children = CreateTable("Children", [Column("Id", "int"), Column("ParentId", "bigint")]);
-        AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[0]], "FK_Parent");
-        AddForeignKey(children, otherParent, [children.Columns[1]], [otherParent.Columns[0]], "FK_OtherParent");
+        AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[0]], "FK_Parent").IsConstrained = firstConstrained;
+        AddForeignKey(children, otherParent, [children.Columns[1]], [otherParent.Columns[0]], "FK_OtherParent").IsConstrained =
+            secondConstrained;
 
         var model = Scaffold(parent, otherParent, children);
 
         Assert.Empty(_reporter.Messages);
 
         var entityType = model.FindEntityType("Children")!;
-        Assert.Equal(2, entityType.GetForeignKeys().Count());
+        var foreignKeys = entityType.GetForeignKeys().ToDictionary(fk => fk.PrincipalEntityType.Name);
+        Assert.Equal(2, foreignKeys.Count);
+        Assert.Equal(firstConstrained, foreignKeys["Parent"].IsConstrained);
+        Assert.Equal(secondConstrained, foreignKeys["OtherParent"].IsConstrained);
         AssertProperty(entityType.FindProperty("ParentId")!, typeof(int), "bigint");
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void Composite_foreign_key_does_not_veto_narrowing_guaranteed_by_another_foreign_key(
+        bool constrained,
+        bool nullable)
+    {
+        var parent = CreateCompositeParent("Parent");
+        var otherParent = CreateTable("OtherParent", [Column("Id", "int")]);
+        var children = CreateTable(
+            "Children", [Column("Id", "int"), Column("ParentId1", "bigint"), Column("ParentId2", "int", nullable)]);
+        AddForeignKey(children, parent, [children.Columns[1], children.Columns[2]], [.. parent.Columns]).IsConstrained = constrained;
+        AddForeignKey(children, otherParent, [children.Columns[1]], [otherParent.Columns[0]], "FK_OtherParent");
+
+        var model = Scaffold(parent, otherParent, children);
+
+        Assert.Empty(_reporter.Messages);
+        var entityType = model.FindEntityType("Children")!;
+        Assert.Equal(2, entityType.GetForeignKeys().Count());
+        AssertProperty(entityType.FindProperty("ParentId1")!, typeof(int), "bigint");
+        AssertProperty(entityType.FindProperty("ParentId2")!, nullable ? typeof(int?) : typeof(int), "int");
+    }
+
+    [Theory]
+    [InlineData("int", true, true)]
+    [InlineData("int", true, false)]
+    [InlineData("int", false, true)]
+    [InlineData("int", false, false)]
+    [InlineData("bigint", true, false)]
+    [InlineData("bigint", false, true)]
+    public void Duplicate_foreign_keys_prefer_constrained_relationship(
+        string dependentStoreType,
+        bool firstConstrained,
+        bool secondConstrained)
+    {
+        var (parent, children, first) = CreateForeignKey("int", dependentStoreType);
+        first.IsConstrained = firstConstrained;
+        first.OnDelete = firstConstrained ? ReferentialAction.Cascade : ReferentialAction.NoAction;
+        var second = AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[0]], "FK_Duplicate");
+        second.IsConstrained = secondConstrained;
+        second.OnDelete = secondConstrained ? ReferentialAction.Cascade : ReferentialAction.NoAction;
+
+        var model = Scaffold(parent, children);
+
+        var retained = firstConstrained || !secondConstrained ? first : second;
+        var ignored = retained == first ? second : first;
+        var foreignKey = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(retained.IsConstrained, foreignKey.IsConstrained);
+        Assert.Equal(retained.Name, foreignKey[RelationalAnnotationNames.Name]);
+        Assert.Equal(retained.IsConstrained ? DeleteBehavior.Cascade : DeleteBehavior.ClientSetNull, foreignKey.DeleteBehavior);
+        AssertProperty(Assert.Single(foreignKey.Properties), typeof(int), dependentStoreType);
+
+        var (level, message) = Assert.Single(_reporter.Messages);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Equal(DesignStrings.ForeignKeyWithSameFacetsExists(ignored.DisplayName(), retained.Name), message);
+    }
+
+    [Fact]
+    public void Duplicate_composite_foreign_keys_do_not_hide_different_column_pairings()
+    {
+        var parent = CreateCompositeParent("Parent");
+        parent.UniqueConstraints.Add(
+            new DatabaseUniqueConstraint
+            {
+                Table = parent,
+                Name = "AK_Parent",
+                Columns = { parent.Columns[1], parent.Columns[0] }
+            });
+        var children = CreateTable("Children", [Column("Id", "int"), Column("A", "int"), Column("B", "int")]);
+        var ignored = AddForeignKey(children, parent, [children.Columns[1], children.Columns[2]], [.. parent.Columns]);
+        ignored.IsConstrained = false;
+        AddForeignKey(children, parent, [children.Columns[1], children.Columns[2]], [.. parent.Columns], "FK_Constrained");
+        AddForeignKey(
+            children, parent, [children.Columns[1], children.Columns[2]], [parent.Columns[1], parent.Columns[0]], "FK_Swapped");
+
+        var model = Scaffold(parent, children);
+
+        var foreignKeys = model.FindEntityType("Children")!.GetForeignKeys().OrderBy(fk => fk.GetConstraintName(), StringComparer.Ordinal);
+        Assert.Collection(
+            foreignKeys,
+            fk =>
+            {
+                Assert.Equal("FK_Constrained", fk.GetConstraintName());
+                Assert.Equal(["Id1", "Id2"], fk.PrincipalKey.Properties.Select(p => p.Name));
+            },
+            fk =>
+            {
+                Assert.Equal("FK_Swapped", fk.GetConstraintName());
+                Assert.Equal(["Id2", "Id1"], fk.PrincipalKey.Properties.Select(p => p.Name));
+            });
+        var (level, message) = Assert.Single(_reporter.Messages);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Equal(DesignStrings.ForeignKeyWithSameFacetsExists(ignored.DisplayName(), "FK_Constrained"), message);
     }
 
     [Fact]

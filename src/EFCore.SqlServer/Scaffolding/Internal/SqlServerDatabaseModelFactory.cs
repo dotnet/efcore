@@ -1522,7 +1522,9 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     PrincipalTableName: c.GetValueOrDefault<string>("principal_table_name"),
                     OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc"),
                     IsDisabled: c.GetFieldValue<bool>("is_disabled"),
-                    IsNotTrusted: c.GetFieldValue<bool>("is_not_trusted")));
+                    IsNotTrusted: c.GetFieldValue<bool>("is_not_trusted")))
+                .OrderBy(g => g.Key.IsDisabled)
+                .ThenBy(g => g.Key.IsNotTrusted);
 
             foreach (var foreignKeyGroup in foreignKeyGroups)
             {
