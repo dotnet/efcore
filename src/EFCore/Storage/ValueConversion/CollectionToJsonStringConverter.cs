@@ -21,7 +21,7 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
 
     private static readonly MethodInfo FromJsonStringMethod
         = typeof(JsonValueReaderWriter).GetMethod(
-            nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(JsonReaderOptions), typeof(object)])!;
+            nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(object), typeof(JsonReaderOptions)])!;
 
     /// <summary>
     ///     Creates a new instance of this converter.
@@ -79,8 +79,8 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
                     collectionJsonReaderWriter.ConstructorExpression,
                     FromJsonStringMethod,
                     prm,
-                    CreateReaderOptionsExpression(options),
-                    Constant(null, typeof(object))),
+                    Constant(null, typeof(object)),
+                    CreateReaderOptionsExpression(options)),
                 typeof(IEnumerable<TElement>)),
             prm);
     }

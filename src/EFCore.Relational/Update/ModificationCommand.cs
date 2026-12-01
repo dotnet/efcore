@@ -961,8 +961,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 }
                 else
                 {
-                    var stream = new MemoryStream();
-                    var writer = new Utf8JsonWriter(stream, JsonWriterOptions);
+                    using var stream = new MemoryStream();
+                    using var writer = new Utf8JsonWriter(stream, JsonWriterOptions);
                     if (finalUpdatePathElement is { Ordinal: not null, ElementEntry: { } elementEntry })
                     {
                         // The ordinal identifies the element in the stored JSON array, so write the entry that owns that
