@@ -890,6 +890,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 
         var newForeignKey = dependentEntityType.AddForeignKey(
             dependentProperties, principalKey, principalEntityType);
+        newForeignKey.IsConstrained = foreignKey.IsConstrained;
 
         var dependentKey = dependentEntityType.FindKey(dependentProperties);
         var dependentIndexes = dependentEntityType.GetIndexes()
@@ -1091,7 +1092,8 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
     // column is scaffolded with the CLR type of the principal column and keeps its own store type.
     // It is safe when the principal CLR type can represent every value that can be written to the column:
     //   - the column has a wider integral type than the principal, since non-null values must exist in the principal.
-    //     This does not hold for a composite foreign key with a nullable column, which doesn't constrain the other columns.
+    //     This does not hold for unconstrained foreign keys or for a composite foreign key with a nullable column,
+    //     which doesn't constrain the other columns.
     //   - the column is decimal and the principal is integral.
     //   - the column is integral and the principal is a decimal with a scale of 0 that fits in the column. Converting
     //     other decimal values to an integral type truncates them or throws.
@@ -1121,8 +1123,9 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 
             foreignKeys.Add(foreignKey);
 
-            if (foreignKey.Columns.Count > 1
-                && foreignKey.Columns.Any(c => c.IsNullable))
+            if (!foreignKey.IsConstrained
+                || (foreignKey.Columns.Count > 1
+                    && foreignKey.Columns.Any(c => c.IsNullable)))
             {
                 unconstrainedColumns.UnionWith(foreignKey.Columns);
             }

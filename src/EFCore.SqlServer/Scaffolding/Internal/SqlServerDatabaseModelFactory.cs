@@ -1490,6 +1490,8 @@ SELECT
 	SCHEMA_NAME(tab2.[schema_id]) AS [principal_table_schema],
 	[tab2].name AS [principal_table_name],
 	[f].[delete_referential_action_desc],
+    [f].[is_disabled],
+	[f].[is_not_trusted],
     [col1].[name] AS [column_name],
     [col2].[name] AS [referenced_column_name]
 FROM [sys].[foreign_keys] AS [f]
@@ -1518,7 +1520,9 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 .GroupBy(c => (Name: c.GetValueOrDefault<string>("name"),
                     PrincipalTableSchema: c.GetValueOrDefault<string>("principal_table_schema"),
                     PrincipalTableName: c.GetValueOrDefault<string>("principal_table_name"),
-                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc")));
+                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc"),
+                    IsDisabled: c.GetFieldValue<bool>("is_disabled"),
+                    IsNotTrusted: c.GetFieldValue<bool>("is_not_trusted")));
 
             foreach (var foreignKeyGroup in foreignKeyGroups)
             {
@@ -1562,7 +1566,8 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     Table = table,
                     Name = fkName,
                     PrincipalTable = principalTable,
-                    OnDelete = ConvertToReferentialAction(onDeleteAction)
+                    OnDelete = ConvertToReferentialAction(onDeleteAction),
+                    IsConstrained = !foreignKeyGroup.Key.IsDisabled && !foreignKeyGroup.Key.IsNotTrusted
                 };
 
                 var invalid = false;

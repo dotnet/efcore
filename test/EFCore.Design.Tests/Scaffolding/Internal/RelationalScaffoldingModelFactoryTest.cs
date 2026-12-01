@@ -812,8 +812,10 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Equal(0, entityType.GetKeys().Count(k => !k.IsPrimaryKey()));
     }
 
-    [Fact]
-    public void Foreign_key()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Foreign_key(bool constrained)
     {
         var parentTable = new DatabaseTable
         {
@@ -847,7 +849,8 @@ public class RelationalScaffoldingModelFactoryTest
                 Columns = { childrenTable.Columns.ElementAt(1) },
                 PrincipalTable = parentTable,
                 PrincipalColumns = { parentTable.Columns.ElementAt(0) },
-                OnDelete = ReferentialAction.Cascade
+                OnDelete = ReferentialAction.Cascade,
+                IsConstrained = constrained
             });
 
         var model = _factory.Create(
@@ -861,6 +864,7 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.NotEmpty(parent.GetReferencingForeignKeys());
         var fk = Assert.Single(children.GetForeignKeys());
         Assert.False(fk.IsUnique);
+        Assert.Equal(constrained, fk.IsConstrained);
         Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
 
         var principalKey = fk.PrincipalKey;
@@ -896,6 +900,48 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Equal("Parent", fk.PrincipalEntityType.Name);
         AssertProperty(Assert.Single(fk.Properties), expectedClrType, dependentStoreType);
         AssertProperty(Assert.Single(fk.PrincipalKey.Properties), expectedClrType.UnwrapNullableType(), principalStoreType);
+    }
+
+    [Theory]
+    [InlineData("int", "bigint", typeof(int), typeof(long), false)]
+    [InlineData("int", "bigint", typeof(int), typeof(long?), true)]
+    [InlineData("tinyint", "decimal(3,0)", typeof(byte), typeof(decimal), false)]
+    public void Unconstrained_foreign_key_with_wider_dependent_type_is_not_narrowed(
+        string principalStoreType,
+        string dependentStoreType,
+        Type principalClrType,
+        Type dependentClrType,
+        bool dependentNullable)
+    {
+        var (parent, children, foreignKey) = CreateForeignKey(principalStoreType, dependentStoreType, dependentNullable);
+        foreignKey.IsConstrained = false;
+
+        var model = Scaffold(parent, children);
+
+        AssertTypeMismatchWarning(
+            foreignKey, $"{{'ParentId' : {dependentClrType.ShortDisplayName()}}}", $"{{'Id' : {principalClrType.ShortDisplayName()}}}");
+
+        var entityType = model.FindEntityType("Children")!;
+        Assert.Empty(entityType.GetForeignKeys());
+        AssertProperty(entityType.FindProperty("ParentId")!, dependentClrType, dependentStoreType);
+    }
+
+    [Fact]
+    public void Unconstrained_composite_foreign_key_does_not_narrow_any_columns()
+    {
+        var parent = CreateCompositeParent("Parent");
+        var children = CreateTable("Children", [Column("Id", "int"), Column("ParentId1", "bigint"), Column("ParentId2", "int")]);
+        var foreignKey = AddForeignKey(children, parent, [children.Columns[1], children.Columns[2]], [.. parent.Columns]);
+        foreignKey.IsConstrained = false;
+
+        var model = Scaffold(parent, children);
+
+        AssertTypeMismatchWarning(foreignKey, "{'ParentId1' : long, 'ParentId2' : int}", "{'Id1' : int, 'Id2' : int}");
+
+        var entityType = model.FindEntityType("Children")!;
+        Assert.Empty(entityType.GetForeignKeys());
+        AssertProperty(entityType.FindProperty("ParentId1")!, typeof(long), "bigint");
+        AssertProperty(entityType.FindProperty("ParentId2")!, typeof(int), "int");
     }
 
     [Theory]
@@ -1579,15 +1625,15 @@ public class RelationalScaffoldingModelFactoryTest
         }
     }
 
-    [Fact]
-    public void Sqlite_foreign_key_from_column_with_clr_type_hint_uses_principal_clr_type()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Sqlite_foreign_key_from_column_with_clr_type_hint_uses_principal_clr_type(bool constrained)
     {
-        // The hint is derived from the data in the column, and the store types are the same, so any value
-        // in the principal column can be held by the foreign key column.
+        // Widening the hint to the store CLR type is safe even when the foreign key is unconstrained.
         var parent = CreateTable("Parent", [Column("Id", "INTEGER")]);
         var children = CreateTable("Children", [Column("Id", "INTEGER"), Column("ParentId", "INTEGER")]);
         children.Columns[1][ScaffoldingAnnotationNames.ClrType] = typeof(int);
-        AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[0]]);
+        var foreignKey = AddForeignKey(children, parent, [children.Columns[1]], [parent.Columns[0]]);
+        foreignKey.IsConstrained = constrained;
 
         var (factory, reporter) = CreateFactory("Microsoft.EntityFrameworkCore.Sqlite");
         var model = ScaffoldUsing(factory, parent, children);
@@ -1595,6 +1641,7 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Empty(reporter.Messages);
 
         var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(constrained, fk.IsConstrained);
         AssertProperty(Assert.Single(fk.Properties), typeof(long), "INTEGER");
     }
 
