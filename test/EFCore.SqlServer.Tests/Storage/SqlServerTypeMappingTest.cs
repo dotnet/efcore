@@ -30,6 +30,14 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         Assert.True(mapping.ProviderValueComparer.Equals(1L, 11L));
     }
 
+    [Theory]
+    [InlineData("nvarchar(max)", "{\"a\":\"\u503C'\"}", "N'{\"a\":\"\u503C''\"}'")]
+    [InlineData("json", "{\"a\":\"\u503C'\"}", "CAST(N'{\"a\":\"\u503C''\"}' AS json)")]
+    [InlineData("nvarchar(max)", "{\"a\":\"ascii\"}", "N'{\"a\":\"ascii\"}'")]
+    [InlineData("json", "{\"a\":\"ascii\"}", "CAST(N'{\"a\":\"ascii\"}' AS json)")]
+    public void Structural_json_literals_preserve_unicode(string storeType, string json, string expected)
+        => Assert.Equal(expected, new SqlServerStructuralJsonTypeMapping(storeType).GenerateSqlLiteral(json));
+
     [Theory, InlineData(nameof(ChangeTracker.DetectChanges), false), InlineData(nameof(PropertyEntry.CurrentValue), false),
      InlineData(nameof(PropertyEntry.OriginalValue), false), InlineData(nameof(ChangeTracker.DetectChanges), true),
      InlineData(nameof(PropertyEntry.CurrentValue), true), InlineData(nameof(PropertyEntry.OriginalValue), true)]

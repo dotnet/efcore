@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Microsoft.EntityFrameworkCore.Storage.Json;
@@ -14,6 +15,11 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 /// </remarks>
 public abstract class JsonValueReaderWriter
 {
+    internal static JsonWriterOptions DefaultWriterOptions { get; } = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
     /// </summary>
@@ -71,13 +77,23 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, object? existingObject = null)
+        => FromJsonString(json, default, existingObject);
+
+    /// <summary>
+    ///     Reads the value from JSON in a string using the given reader options.
+    /// </summary>
+    /// <param name="json">The JSON to parse.</param>
+    /// <param name="options">The JSON reader options.</param>
+    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <returns>The read value.</returns>
+    public object FromJsonString(string json, JsonReaderOptions options, object? existingObject)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             throw new InvalidOperationException(CoreStrings.EmptyJsonString);
         }
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json), options), null);
         readerManager.MoveNext();
         return FromJson(ref readerManager, existingObject);
     }
@@ -85,12 +101,24 @@ public abstract class JsonValueReaderWriter
     /// <summary>
     ///     Writes the value to a JSON string.
     /// </summary>
+    /// <remarks>
+    ///     Uses relaxed JSON escaping by default. JSON produced with relaxed escaping should not be embedded directly in HTML.
+    /// </remarks>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value)
+        => ToJsonString(value, DefaultWriterOptions);
+
+    /// <summary>
+    ///     Writes the value to a JSON string using the given writer options.
+    /// </summary>
+    /// <param name="value">The value to write.</param>
+    /// <param name="options">The JSON writer options.</param>
+    /// <returns>The JSON representation of the given value.</returns>
+    public string ToJsonString(object? value, JsonWriterOptions options)
     {
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var writer = new Utf8JsonWriter(stream, options);
 
         ToJson(writer, value);
 
@@ -102,15 +130,28 @@ public abstract class JsonValueReaderWriter
     /// <summary>
     ///     Returns a string containg a JSON object whith the specified property and value.
     /// </summary>
+    /// <remarks>
+    ///     Uses the same character escaping policy as <see cref="ToJsonString(object)" />, including for the property name.
+    /// </remarks>
     /// <param name="propertyName">The property name.</param>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of a JSON object whith the specified property and value.</returns>
     public virtual string ToJsonObjectString(string propertyName, object? value)
+        => ToJsonObjectString(propertyName, value, DefaultWriterOptions);
+
+    /// <summary>
+    ///     Writes a JSON object with the specified property and value using the given writer options.
+    /// </summary>
+    /// <param name="propertyName">The property name.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="options">The JSON writer options.</param>
+    /// <returns>The JSON representation of the object.</returns>
+    public virtual string ToJsonObjectString(string propertyName, object? value, JsonWriterOptions options)
     {
         Check.NotNull(propertyName);
 
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var writer = new Utf8JsonWriter(stream, options);
 
         writer.WriteStartObject();
         writer.WritePropertyName(propertyName);

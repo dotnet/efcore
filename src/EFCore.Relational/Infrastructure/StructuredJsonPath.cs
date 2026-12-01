@@ -74,6 +74,12 @@ public class StructuredJsonPath
     /// </param>
     /// <returns>The same <see cref="StringBuilder" /> for chaining.</returns>
     public virtual StringBuilder AppendTo(StringBuilder builder, char? wildcardForNullIndex = null)
+        => AppendTo(builder, wildcardForNullIndex, propertyNameFormatter: null);
+
+    internal StringBuilder AppendTo(
+        StringBuilder builder,
+        char? wildcardForNullIndex,
+        Func<string, string>? propertyNameFormatter)
     {
         builder.Append('$');
 
@@ -103,7 +109,7 @@ public class StructuredJsonPath
             else
             {
                 builder.Append('.');
-                builder.Append(segment.PropertyName);
+                builder.Append(propertyNameFormatter?.Invoke(segment.PropertyName!) ?? segment.PropertyName);
             }
         }
 

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
@@ -51,10 +52,28 @@ public sealed record TypeMappingSourceDependencies
         IValueConverterSelector valueConverterSelector,
         IJsonValueReaderWriterSource jsonValueReaderWriterSource,
         IEnumerable<ITypeMappingSourcePlugin> plugins)
+        : this(valueConverterSelector, jsonValueReaderWriterSource, plugins, new CoreSingletonOptions())
+    {
+    }
+
+    /// <summary>
+    ///     Creates the dependencies for a type mapping source.
+    /// </summary>
+    /// <param name="valueConverterSelector">The value converter selector.</param>
+    /// <param name="jsonValueReaderWriterSource">The JSON reader/writer source.</param>
+    /// <param name="plugins">The type mapping plugins.</param>
+    /// <param name="coreOptions">The core singleton options.</param>
+    [EntityFrameworkInternal]
+    public TypeMappingSourceDependencies(
+        IValueConverterSelector valueConverterSelector,
+        IJsonValueReaderWriterSource jsonValueReaderWriterSource,
+        IEnumerable<ITypeMappingSourcePlugin> plugins,
+        ICoreSingletonOptions coreOptions)
     {
         ValueConverterSelector = valueConverterSelector;
         JsonValueReaderWriterSource = jsonValueReaderWriterSource;
         Plugins = plugins;
+        CoreOptions = coreOptions;
     }
 
     /// <summary>
@@ -71,4 +90,9 @@ public sealed record TypeMappingSourceDependencies
     ///     Gets the plugins.
     /// </summary>
     public IEnumerable<ITypeMappingSourcePlugin> Plugins { get; init; }
+
+    /// <summary>
+    ///     The core singleton options.
+    /// </summary>
+    public ICoreSingletonOptions CoreOptions { get; init; }
 }

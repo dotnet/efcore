@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -53,11 +52,7 @@ public sealed class SqliteJsonDateTimeOffsetReaderWriter : JsonValueReaderWriter
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public override void ToJsonTyped(Utf8JsonWriter writer, DateTimeOffset value)
-        // We use UnsafeRelaxedJsonEscaping to prevent the DateTimeOffset plus (+) sign from getting escaped
-        => writer.WriteStringValue(
-            JsonEncodedText.Encode(
-                string.Format(CultureInfo.InvariantCulture, DateTimeOffsetFormatConst, value),
-                JavaScriptEncoder.UnsafeRelaxedJsonEscaping));
+        => writer.WriteStringValue(string.Format(CultureInfo.InvariantCulture, DateTimeOffsetFormatConst, value));
 
     /// <inheritdoc />
     public override Expression ConstructorExpression

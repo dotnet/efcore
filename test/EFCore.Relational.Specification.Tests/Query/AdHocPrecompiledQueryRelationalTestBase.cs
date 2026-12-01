@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
@@ -15,6 +17,61 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
     public AdHocPrecompiledQueryRelationalTestBase(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => TestOutputHelper = testOutputHelper;
+
+    [Fact]
+    public virtual async Task Json_options_are_used_by_precompiled_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonOptionsContext>(
+            onConfiguring: b => b
+                .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true })
+                .UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true }),
+            seed: async context =>
+            {
+                context.Add(
+                    new JsonOptionsEntity
+                    {
+                        Value = new JsonOptionsValue { Text = "\u503C" },
+                        Values = ["\u503C"]
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonOptionsContext(dbContextOptions);
+var entity = await context.Entities.SingleAsync();
+Assert.Equal("\u503C", entity.Value.Text);
+Assert.Equal(new[] { "\u503C" }, entity.Values);
+var values = await context.Entities.Select(e => e.Values).SingleAsync();
+Assert.Equal(new[] { "\u503C" }, values);
+""",
+            typeof(JsonOptionsContext),
+            contextFactory.GetOptions());
+    }
+
+    public class JsonOptionsContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<JsonOptionsEntity> Entities => Set<JsonOptionsEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonOptionsEntity>(e =>
+            {
+                e.UsePropertyAccessMode(PropertyAccessMode.Property);
+                e.ComplexProperty(x => x.Value, b => b.ToJson());
+            });
+    }
+
+    public class JsonOptionsEntity
+    {
+        public int Id { get; set; }
+        public JsonOptionsValue Value { get; set; } = null!;
+        public List<string> Values { get; set; } = [];
+    }
+
+    public class JsonOptionsValue
+    {
+        public string Text { get; set; } = null!;
+    }
 
     [Theory]
     [InlineData(false, false, false)]

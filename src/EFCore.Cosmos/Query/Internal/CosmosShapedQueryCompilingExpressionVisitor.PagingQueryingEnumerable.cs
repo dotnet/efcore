@@ -204,7 +204,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                         var data = CosmosResponseStreamHelper.ExtractContentAsMemory(responseMessage.Content);
 
-                        data = ShaperProcessingExpressionVisitor.ExtractDocuments(data);
+                        data = ShaperProcessingExpressionVisitor.ExtractDocuments(data, _cosmosQueryContext.JsonReaderOptions);
 
                         while (ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
                                    _cosmosQueryContext, data,

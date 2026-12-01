@@ -6319,6 +6319,9 @@
           "Member": "string GenerateCreateSavepointStatement(string name);"
         },
         {
+          "Member": "string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
           "Member": "string GenerateParameterName(string name);"
         },
         {
@@ -8255,6 +8258,9 @@
           "Member": "virtual bool IsOptionalSplitFragmentRowAssumedAbsent { get; }"
         },
         {
+          "Member": "virtual System.Text.Json.JsonWriterOptions JsonWriterOptions { get; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IColumnBase? RowsAffectedColumn { get; private set; }"
         },
         {
@@ -8370,6 +8376,9 @@
         },
         {
           "Member": "System.Func<string>? GenerateParameterName { get; init; }"
+        },
+        {
+          "Member": "System.Text.Json.JsonWriterOptions JsonWriterOptions { get; init; }"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update>? Logger { get; init; }"
@@ -15139,6 +15148,9 @@
           "Member": "virtual string GenerateCreateSavepointStatement(string name);"
         },
         {
+          "Member": "virtual string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
           "Member": "virtual string GenerateParameterName(string name);"
         },
         {
@@ -15192,6 +15204,11 @@
         },
         {
           "Member": "static bool operator !=(Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? left, Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? right);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Infrastructure.ICoreSingletonOptions CoreOptions { get; init; }"
         }
       ]
     },

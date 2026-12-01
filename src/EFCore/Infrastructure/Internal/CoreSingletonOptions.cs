@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
+
 namespace Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 
 /// <summary>
@@ -24,6 +27,8 @@ public class CoreSingletonOptions : ICoreSingletonOptions
         AreDetailedErrorsEnabled = coreOptions.DetailedErrorsEnabled;
         AreThreadSafetyChecksEnabled = coreOptions.ThreadSafetyChecksEnabled;
         RootApplicationServiceProvider = coreOptions.RootApplicationServiceProvider;
+        JsonReaderOptions = coreOptions.JsonReaderOptions;
+        JsonWriterOptions = coreOptions.JsonWriterOptions;
     }
 
     /// <summary>
@@ -35,6 +40,22 @@ public class CoreSingletonOptions : ICoreSingletonOptions
     public virtual void Validate(IDbContextOptions options)
     {
         var coreOptions = options.FindExtension<CoreOptionsExtension>() ?? new CoreOptionsExtension();
+
+        if (!JsonReaderOptions.Equals(coreOptions.JsonReaderOptions))
+        {
+            throw new InvalidOperationException(
+                CoreStrings.SingletonOptionChanged(
+                    nameof(DbContextOptionsBuilder.UseJsonReaderOptions),
+                    nameof(DbContextOptionsBuilder.UseInternalServiceProvider)));
+        }
+
+        if (!JsonWriterOptions.Equals(coreOptions.JsonWriterOptions))
+        {
+            throw new InvalidOperationException(
+                CoreStrings.SingletonOptionChanged(
+                    nameof(DbContextOptionsBuilder.UseJsonWriterOptions),
+                    nameof(DbContextOptionsBuilder.UseInternalServiceProvider)));
+        }
 
         if (AreDetailedErrorsEnabled != coreOptions.DetailedErrorsEnabled)
         {
@@ -88,4 +109,10 @@ public class CoreSingletonOptions : ICoreSingletonOptions
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual IServiceProvider? RootApplicationServiceProvider { get; private set; }
+
+    /// <inheritdoc />
+    public virtual JsonReaderOptions JsonReaderOptions { get; private set; }
+
+    /// <inheritdoc />
+    public virtual JsonWriterOptions JsonWriterOptions { get; private set; } = JsonValueReaderWriter.DefaultWriterOptions;
 }

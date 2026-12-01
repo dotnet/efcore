@@ -409,6 +409,25 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
                 parameters,
                 codeHelper);
 
+            if (converter.GetType().IsGenericType
+                && converter.GetType().GetGenericTypeDefinition() == typeof(CollectionToJsonStringConverter<>)
+                && converter.ConstructorExpressionWithoutMappingHints is NewExpression { Arguments.Count: 3 } converterExpression)
+            {
+                var missingUnsafeAccessors = new HashSet<string>();
+                foreach (var argument in converterExpression.Arguments.Skip(1))
+                {
+                    mainBuilder
+                        .AppendLine(",")
+                        .AppendLines(
+                            codeHelper.Expression(argument, parameters.Namespaces, missingUnsafeAccessors),
+                            skipFinalNewline: true);
+                }
+
+                Check.DebugAssert(
+                    missingUnsafeAccessors.Count == 0,
+                    "Generated unsafe accessors not handled: " + string.Join(Environment.NewLine, missingUnsafeAccessors));
+            }
+
             mainBuilder
                 .Append(")");
         }

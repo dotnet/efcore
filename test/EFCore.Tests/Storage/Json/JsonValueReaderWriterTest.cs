@@ -1,0 +1,85 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Microsoft.EntityFrameworkCore.Storage.Json;
+
+public class JsonValueReaderWriterTest
+{
+    [Theory]
+    [InlineData("\u6D4B\u8BD5", "\"\u6D4B\u8BD5\"", "\"\\u6D4B\\u8BD5\"")]
+    [InlineData("<>&'+", "\"<>&'+\"", "\"\\u003C\\u003E\\u0026\\u0027\\u002B\"")]
+    [InlineData("\"\\\n", "\"\\\"\\\\\\n\"", "\"\\u0022\\\\\\n\"")]
+    public void Strings_use_configured_escaping(string value, string relaxedJson, string escapedJson)
+    {
+        Assert.Equal(relaxedJson, JsonStringReaderWriter.Instance.ToJsonString(value));
+        var json = JsonStringReaderWriter.Instance.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+        Assert.Equal(escapedJson, json);
+        Assert.Equal(value, JsonStringReaderWriter.Instance.FromJsonString(json));
+    }
+
+    [Fact]
+    public void Property_names_use_configured_escaping()
+    {
+        var json = JsonStringReaderWriter.Instance.ToJsonObjectString(
+            "\u540D'\"", "\u503C", new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+
+        Assert.Equal("""{"\u540D\u0027\u0022":"\u503C"}""", json);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("\u503C", document.RootElement.GetProperty("\u540D'\"").GetString());
+    }
+
+    [Fact]
+    public void Characters_and_collections_use_configured_escaping()
+    {
+        var readerWriter = new JsonCollectionOfStructsReaderWriter<List<char>, char>(JsonCharReaderWriter.Instance);
+        List<char> value = ['\u540D', '+', '"'];
+        var json = readerWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+
+        Assert.Equal("""["\u540D","\u002B","\u0022"]""", json);
+        Assert.Equal(value, readerWriter.FromJsonString(json));
+    }
+
+    [Fact]
+    public void Converted_values_use_configured_escaping()
+    {
+        var readerWriter = new JsonConvertedValueReaderWriter<int, string>(
+            JsonStringReaderWriter.Instance,
+            new ValueConverter<int, string>(v => "\u503C" + v, v => int.Parse(v.Substring(1))));
+        var json = readerWriter.ToJsonString(1, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+
+        Assert.Equal("\"\\u503C1\"", json);
+        Assert.Equal(1, readerWriter.FromJsonString(json));
+    }
+
+    [Fact]
+    public void Caller_supplied_writer_controls_escaping()
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            JsonStringReaderWriter.Instance.ToJsonTyped(writer, "\u503C");
+        }
+
+        Assert.Equal("\"\\u503C\"", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void FromJsonString_uses_reader_options()
+    {
+        var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance);
+        const string json = "[1, /* comment */ 2,]";
+
+        Assert.ThrowsAny<JsonException>(() => readerWriter.FromJsonString(json));
+        Assert.Equal(
+            new List<int> { 1, 2 },
+            readerWriter.FromJsonString(
+                json,
+                new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip },
+                existingObject: null));
+    }
+}

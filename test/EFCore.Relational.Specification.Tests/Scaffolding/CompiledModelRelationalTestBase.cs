@@ -5,6 +5,8 @@
 
 using System.Data;
 using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Scaffolding;
@@ -15,8 +17,21 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
     public virtual Task BigModel_with_JSON_columns()
         => Test(
             modelBuilder => BuildBigModel(modelBuilder, jsonColumns: true),
-            model => AssertBigModel(model, jsonColumns: true),
+            model =>
+            {
+                AssertBigModel(model, jsonColumns: true);
+
+                var converter = model.FindEntityType(typeof(ManyTypes))!.FindProperty(nameof(ManyTypes.StringArray))!
+                    .GetTypeMapping().Converter!;
+                var json = (string)converter.ConvertToProvider(new[] { "\u503C" })!;
+                Assert.Contains("\"\\u503C\"", json);
+                Assert.Contains('\n', json);
+                Assert.Equal(new[] { "value" }, (string[])converter.ConvertFromProvider("""["value", /* comment */]""")!);
+            },
             context => UseBigModel(context, jsonColumns: true),
+            onConfiguring: b => b
+                .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })
+                .UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true }),
             options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = true });
 
     protected override void BuildBigModel(ModelBuilder modelBuilder, bool jsonColumns)

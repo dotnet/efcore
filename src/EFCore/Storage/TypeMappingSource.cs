@@ -184,7 +184,7 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
                 .WithComposedConverter(
                     (ValueConverter)Activator.CreateInstance(
                         typeof(CollectionToJsonStringConverter<>).MakeGenericType(modelType.TryGetElementType(typeof(IEnumerable<>))!),
-                        collectionReaderWriter!)!,
+                        collectionReaderWriter!, Dependencies.CoreOptions.JsonReaderOptions, Dependencies.CoreOptions.JsonWriterOptions)!,
                     comparer,
                     comparer,
                     elementMapping,

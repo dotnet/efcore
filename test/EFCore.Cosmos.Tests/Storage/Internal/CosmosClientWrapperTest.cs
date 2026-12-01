@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.Azure.Cosmos;
 
 // ReSharper disable ClassNeverInstantiated.Local
@@ -12,6 +15,68 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 public class CosmosClientWrapperTest
 {
     private const string PlaceholderDatabaseName = "_";
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Json_options_apply_to_documents_query_literals_and_parameters(bool escapeCharacters)
+    {
+        var options = new DbContextOptionsBuilder()
+            .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, PlaceholderDatabaseName)
+            .UseJsonWriterOptions(
+                new JsonWriterOptions
+                {
+                    Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                })
+            .Options;
+        using var context = new JsonOptionsContext(options);
+        var root = new Root
+        {
+            Id = "id",
+            PartitionKey = "partition",
+            Name = "\u503C",
+            Owner = new Sub { Name = "\u540D" },
+            Items = [new Sub { Name = "\u540D" }]
+        };
+        var serializer = context.GetService<ICosmosStructuralTypeSerializerProvider>().Get(context.Model.FindEntityType(typeof(Root))!);
+        var expected = escapeCharacters ? "\"\\u503C\"" : "\"\u503C\"";
+
+        Assert.Contains(expected, Encoding.UTF8.GetString(serializer.Serialize(root).Span));
+        Assert.Contains(expected, Encoding.UTF8.GetString(serializer.Serialize(context.Entry(root).GetInfrastructure()).Span));
+        Assert.Contains(expected, context.Set<Root>().Where(r => r.Name == "\u503C").ToQueryString());
+        var value = "\u503C";
+        Assert.StartsWith($"-- @value='{expected[1..^1]}'", context.Set<Root>().Where(r => r.Name == value).ToQueryString());
+
+        using var otherContext = new JsonOptionsContext(
+            new DbContextOptionsBuilder(options)
+                .UseModel(context.Model)
+                .UseJsonWriterOptions(
+                    new JsonWriterOptions
+                    {
+                        Encoder = escapeCharacters ? JavaScriptEncoder.UnsafeRelaxedJsonEscaping : JavaScriptEncoder.Default
+                    })
+                .Options);
+        var otherSerializer = otherContext.GetService<ICosmosStructuralTypeSerializerProvider>()
+            .Get(otherContext.Model.FindEntityType(typeof(Root))!);
+        Assert.Contains(
+            escapeCharacters ? "\"\u503C\"" : "\"\\u503C\"",
+            Encoding.UTF8.GetString(otherSerializer.Serialize(root).Span));
+    }
+
+    [Fact]
+    public void Sdk_serializer_uses_reader_and_writer_options()
+    {
+        var serializer = new JsonCosmosSerializer(
+            new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip },
+            new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true });
+        using var written = serializer.ToStream(new Dictionary<string, string> { ["\u540D"] = "\u503C" });
+        using var textReader = new StreamReader(written);
+        var json = textReader.ReadToEnd();
+        Assert.Contains("\"\\u540D\"", json);
+        Assert.Contains("\"\\u503C\"", json);
+        Assert.Contains('\n', json);
+
+        using var input = new MemoryStream("""{"Name":"value", /* comment */}"""u8.ToArray());
+        Assert.Equal("value", serializer.FromStream<Dictionary<string, string>>(input)["Name"]);
+    }
 
     [Fact]
     public async Task ToPageAsync_retries_with_new_feed_iterator_from_last_successful_continuation_token()
@@ -297,6 +362,17 @@ public class CosmosClientWrapperTest
     {
         public DbSet<Root> Roots
             => Set<Root>();
+    }
+
+    private sealed class JsonOptionsContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Root>(e =>
+            {
+                e.HasPartitionKey(r => r.PartitionKey);
+                e.ComplexProperty(r => r.Owner);
+                e.ComplexCollection(r => r.Items);
+            });
     }
 
     private class Root

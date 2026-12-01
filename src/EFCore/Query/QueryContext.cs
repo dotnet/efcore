@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -36,12 +37,25 @@ public abstract class QueryContext
     {
         Dependencies = dependencies;
         Context = dependencies.CurrentContext.Context;
+        var coreOptions = Context.GetService<ICoreSingletonOptions>();
+        JsonReaderOptions = coreOptions.JsonReaderOptions;
+        JsonWriterOptions = coreOptions.JsonWriterOptions;
     }
 
     /// <summary>
     ///     The current <see cref="DbContext" /> in using while executing the query.
     /// </summary>
     public virtual DbContext Context { get; }
+
+    /// <summary>
+    ///     The options used to read JSON values.
+    /// </summary>
+    public virtual JsonReaderOptions JsonReaderOptions { get; }
+
+    /// <summary>
+    ///     The options used to write JSON values.
+    /// </summary>
+    public virtual JsonWriterOptions JsonWriterOptions { get; }
 
     /// <summary>
     ///     The query parameter used in the query.

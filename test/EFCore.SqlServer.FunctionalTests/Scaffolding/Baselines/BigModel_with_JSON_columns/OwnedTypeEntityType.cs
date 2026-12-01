@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
@@ -200,7 +202,24 @@ public partial class OwnedTypeEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
@@ -263,7 +282,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
@@ -318,7 +354,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
@@ -375,7 +428,24 @@ public partial class OwnedTypeEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
@@ -438,7 +508,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<DateTime>(new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
-                JsonDateTimeReaderWriter.Instance)),
+                JsonDateTimeReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 JsonDateTimeReaderWriter.Instance),
@@ -488,7 +575,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<byte>(new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
@@ -538,7 +642,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<byte>(new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
@@ -588,7 +709,24 @@ public partial class OwnedTypeEntityType
                 unicode: true,
                 dbType: System.Data.DbType.String),
             converter: new CollectionToJsonStringConverter<short>(new JsonCollectionOfStructsReaderWriter<List<short>, short>(
-                JsonInt16ReaderWriter.Instance)),
+                JsonInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<short>, short>(
                 JsonInt16ReaderWriter.Instance),

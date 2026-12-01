@@ -204,7 +204,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                         _data = _enumerator.Current;
 
-                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(_data.Value);
+                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(_data.Value, _cosmosQueryContext.JsonReaderOptions);
                     }
 
                     if (!ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(

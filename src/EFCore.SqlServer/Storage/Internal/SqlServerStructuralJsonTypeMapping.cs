@@ -121,8 +121,8 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
     protected override string GenerateNonNullSqlLiteral(object value)
         => StoreTypeNameBase switch
         {
-            "json" => $"CAST('{EscapeSqlLiteral((string)value)}' AS json)",
-            "nvarchar" => $"'{EscapeSqlLiteral((string)value)}'",
+            "json" => $"CAST(N'{EscapeSqlLiteral((string)value)}' AS json)",
+            "nvarchar" => $"N'{EscapeSqlLiteral((string)value)}'",
 
             _ => throw new UnreachableException()
         };

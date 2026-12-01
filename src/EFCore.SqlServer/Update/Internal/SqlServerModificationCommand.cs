@@ -83,7 +83,7 @@ public class SqlServerModificationCommand : ModificationCommand
             if (property.IsPrimitiveCollection)
             {
                 // This is a JSON array, so send with the original type mapping, which may indicate the column type is JSON.
-                parameters = parameters with { Value = jsonValueReaderWriter.ToJsonString(value) };
+                parameters = parameters with { Value = jsonValueReaderWriter.ToJsonString(value, JsonWriterOptions) };
 
                 return;
             }
@@ -91,7 +91,7 @@ public class SqlServerModificationCommand : ModificationCommand
             // Otherwise, wrap the value in a simple JSON object to avoid double escaping.
             parameters = parameters with
             {
-                Value = jsonValueReaderWriter.ToJsonObjectString("", value),
+                Value = jsonValueReaderWriter.ToJsonObjectString("", value, JsonWriterOptions),
                 TypeMapping = parameters.TypeMapping is SqlServerStructuralJsonTypeMapping
                     ? parameters.TypeMapping
                     : SqlServerStructuralJsonTypeMapping.Default

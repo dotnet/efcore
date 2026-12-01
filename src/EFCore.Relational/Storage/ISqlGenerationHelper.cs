@@ -126,6 +126,13 @@ public interface ISqlGenerationHelper
     public string DelimitJsonPathElement(string pathElement);
 
     /// <summary>
+    ///     Generates a SQL string literal for the given JSON path.
+    /// </summary>
+    /// <param name="path">The JSON path.</param>
+    /// <returns>The generated SQL string literal.</returns>
+    string GenerateJsonPath(StructuredJsonPath path);
+
+    /// <summary>
     ///     Generates a SQL comment.
     /// </summary>
     /// <param name="text">The comment text.</param>

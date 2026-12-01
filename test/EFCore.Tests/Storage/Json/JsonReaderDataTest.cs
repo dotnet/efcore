@@ -7,6 +7,29 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 
 public class JsonReaderDataTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void Reader_options_survive_state_capture_and_stream_refills(bool buffered)
+    {
+        var json = Encoding.UTF8.GetBytes($"[{string.Join(",", Enumerable.Range(0, 300))}, /* comment */]");
+        using Stream stream = buffered
+            ? new MemoryStream(json)
+            : new PartialReadStream(json, 17);
+        var data = new JsonReaderData(
+            stream, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        var manager = new Utf8JsonReaderManager(data, queryLogger: null);
+        Assert.Equal(JsonTokenType.StartArray, manager.MoveNext());
+
+        for (var i = 0; i < 300; i++)
+        {
+            Assert.Equal(JsonTokenType.Number, manager.MoveNext());
+            Assert.Equal(i, manager.CurrentReader.GetInt32());
+            manager.CaptureState();
+            manager = new Utf8JsonReaderManager(data, queryLogger: null);
+        }
+
+        Assert.Equal(JsonTokenType.EndArray, manager.MoveNext());
+    }
+
     [Fact]
     public void BytesConsumed_is_updated_when_state_is_captured_for_buffer()
     {

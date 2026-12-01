@@ -993,7 +993,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             string? json,
             JsonValueReaderWriter readerWriter,
             bool nullable,
-            string propertyName)
+            string propertyName,
+            JsonReaderOptions readerOptions)
         {
             if (json == null)
             {
@@ -1011,7 +1012,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // JsonValueReaderWriter (which doesn't handle the 'null' token). The stored value may be a JSON 'null'
             // token (e.g. the literal string "null"), which must be materialized as null for an optional property,
             // rather than letting the reader/writer throw. See issues #34881 and #38454.
-            var manager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
+            var manager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json), readerOptions), null);
             manager.MoveNext();
 
             return manager.CurrentReader.TokenType == JsonTokenType.Null
