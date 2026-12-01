@@ -50,6 +50,9 @@ public static class RelationalBatchNonQueryCapture
         ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
         public bool ThreadSafetyChecksEnabled { get; set; }
+
+        // The slot of the enclosing capture scope, if any; restored when this scope ends.
+        internal Slot? Previous { get; init; }
     }
 
     /// <summary>
@@ -60,7 +63,9 @@ public static class RelationalBatchNonQueryCapture
     /// </summary>
     public static Slot Begin()
     {
-        var slot = new Slot();
+        // Scopes nest: code running while an operation is being captured (e.g. an interceptor, or a method called to
+        // produce the operation's source) may itself execute a batch on this thread.
+        var slot = new Slot { Previous = _current };
         _current = slot;
 
         return slot;
@@ -73,7 +78,7 @@ public static class RelationalBatchNonQueryCapture
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public static void End()
-        => _current = null;
+        => _current = _current?.Previous;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

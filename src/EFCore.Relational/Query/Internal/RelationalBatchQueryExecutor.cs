@@ -38,7 +38,7 @@ public static class RelationalBatchQueryExecutor
             static (_, state) => state.command.ExecuteReader(state.parameterObject),
             null);
 
-        return new BatchResultsReader(elements, dataReader);
+        return new BatchResultsReader(elements, dataReader, concurrencyDetector);
     }
 
     /// <summary>
@@ -68,7 +68,7 @@ public static class RelationalBatchQueryExecutor
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return new BatchResultsReader(elements, dataReader, cancellationToken);
+        return new BatchResultsReader(elements, dataReader, concurrencyDetector, cancellationToken);
     }
 
     private static (IRelationalCommand Command, RelationalCommandParameterObject ParameterObject, IConcurrencyDetector? ConcurrencyDetector)
@@ -146,9 +146,10 @@ public static class RelationalBatchQueryExecutor
         }
 
         // A batch consisting only of non-queries has no compiled reader columns to go by, so it buffers whenever the
-        // execution strategy retries. Rows-affected result sets are buffered with a synthetic single-int column.
+        // execution strategy retries, looking at the strategy currently executing first, as query compilation does.
+        // Rows-affected result sets are buffered with a synthetic single-int column.
         var buffering = queryCount == 0
-            ? firstQueryContext.ExecutionStrategy.RetriesOnFailure
+            ? ExecutionStrategy.Current?.RetriesOnFailure ?? firstQueryContext.ExecutionStrategy.RetriesOnFailure
             : bufferingCount > 0;
 
         IReadOnlyList<ReaderColumn?>? readerColumns = null;

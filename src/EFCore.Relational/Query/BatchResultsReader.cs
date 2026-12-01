@@ -26,6 +26,7 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
 {
     private readonly IReadOnlyList<RelationalBatchElement> _elements;
     private readonly RelationalDataReader _dataReader;
+    private readonly IConcurrencyDetector? _concurrencyDetector;
     private readonly CancellationToken _cancellationToken;
 
     private int _nextResultSet;
@@ -42,10 +43,12 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     public BatchResultsReader(
         IReadOnlyList<RelationalBatchElement> elements,
         RelationalDataReader dataReader,
+        IConcurrencyDetector? concurrencyDetector,
         CancellationToken cancellationToken = default)
     {
         _elements = elements;
         _dataReader = dataReader;
+        _concurrencyDetector = concurrencyDetector;
         _cancellationToken = cancellationToken;
     }
 
@@ -102,6 +105,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     {
         CheckDisposed();
 
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
+
         var index = ReserveNextResultSet();
         var element = _elements[index];
 
@@ -121,6 +126,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     public virtual IAsyncEnumerable<T> NextAsAsyncEnumerable<T>()
     {
         CheckDisposed();
+
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
 
         var index = ReserveNextResultSet();
         var element = _elements[index];
@@ -236,6 +243,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     {
         CheckDisposed();
 
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
+
         var index = ReserveNextResultSet();
         if (!_elements[index].IsNonQuery)
         {
@@ -244,11 +253,10 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
 
         Position(index);
 
-        var dbDataReader = _dataReader.DbDataReader;
-        var hasRow = dbDataReader.Read();
+        var hasRow = _dataReader.Read();
         Check.DebugAssert(hasRow, "Rows-affected result set contained no rows");
 
-        return hasRow ? dbDataReader.GetInt32(0) : -1;
+        return hasRow ? _dataReader.DbDataReader.GetInt32(0) : -1;
     }
 
     /// <summary>
@@ -265,6 +273,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     {
         CheckDisposed();
 
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
+
         var index = ReserveNextResultSet();
         if (!_elements[index].IsNonQuery)
         {
@@ -274,16 +284,17 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
         var effectiveCancellationToken = cancellationToken == default ? _cancellationToken : cancellationToken;
         await PositionAsync(index, effectiveCancellationToken).ConfigureAwait(false);
 
-        var dbDataReader = _dataReader.DbDataReader;
-        var hasRow = await dbDataReader.ReadAsync(effectiveCancellationToken).ConfigureAwait(false);
+        var hasRow = await _dataReader.ReadAsync(effectiveCancellationToken).ConfigureAwait(false);
         Check.DebugAssert(hasRow, "Rows-affected result set contained no rows");
 
-        return hasRow ? dbDataReader.GetInt32(0) : -1;
+        return hasRow ? _dataReader.DbDataReader.GetInt32(0) : -1;
     }
 
     private IEnumerator<T> NextEnumerator<T>()
     {
         CheckDisposed();
+
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
 
         var index = ReserveNextResultSet();
 
@@ -303,6 +314,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
     {
         CheckDisposed();
 
+        using var _ = _concurrencyDetector?.EnterCriticalSection();
+
         var index = ReserveNextResultSet();
         var effectiveCancellationToken = cancellationToken == default ? _cancellationToken : cancellationToken;
         var enumerator = _elements[index].MaterializeResultSetAsync<T>(_dataReader, effectiveCancellationToken);
@@ -319,12 +332,13 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
 
     // Enumerators read from the data reader shared by all result sets of the batch; once the reader has been advanced
     // to a later result set, an enumerator bound to an earlier one must not keep reading (it would shape the rows of
-    // the wrong result set).
+    // the wrong result set). A later result set that has been requested but not read yet invalidates it just the same,
+    // so that what an enumerator may do does not depend on when a lazy enumerable happens to be enumerated.
     private void EnsureCurrentResultSet(int index)
     {
         CheckDisposed();
 
-        if (_readerResultSet != index)
+        if (_readerResultSet != index || _nextResultSet != index + 1)
         {
             throw new InvalidOperationException(RelationalStrings.BatchQueryResultSetInvalidated);
         }
@@ -339,7 +353,7 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
 
         while (_readerResultSet < index)
         {
-            if (!_dataReader.DbDataReader.NextResult())
+            if (!_dataReader.NextResult())
             {
                 throw new InvalidOperationException(RelationalStrings.BatchQueryNoMoreResultSets(_elements.Count));
             }
@@ -357,7 +371,7 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
 
         while (_readerResultSet < index)
         {
-            if (!await _dataReader.DbDataReader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            if (!await _dataReader.NextResultAsync(cancellationToken).ConfigureAwait(false))
             {
                 throw new InvalidOperationException(RelationalStrings.BatchQueryNoMoreResultSets(_elements.Count));
             }
@@ -415,6 +429,8 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
             _used = true;
 
             reader.CheckDisposed();
+
+            using var _ = reader._concurrencyDetector?.EnterCriticalSection();
 
             return reader.CreateEnumerator<T>(element, index);
         }
@@ -484,7 +500,10 @@ public class BatchResultsReader : IDisposable, IAsyncDisposable
             var enumerator = element.MaterializeResultSetAsync<T>(reader._dataReader, effectiveCancellationToken);
             await using var _ = enumerator.ConfigureAwait(false);
 
-            await reader.PositionAsync(index, effectiveCancellationToken).ConfigureAwait(false);
+            using (reader._concurrencyDetector?.EnterCriticalSection())
+            {
+                await reader.PositionAsync(index, effectiveCancellationToken).ConfigureAwait(false);
+            }
 
             while (true)
             {
