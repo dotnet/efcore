@@ -23,11 +23,10 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly Stack<InternalEntityEntry> _deleteFixupStack = [];
+    private readonly Stack<InternalEntityEntry?> _deleteFixupStack = [];
     private readonly HashSet<InternalEntityEntry> _deleteFixupEntries = [];
     private bool _inFixup;
     private bool _inAttachGraph;
-    private bool _processingDeleteFixup;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -711,26 +710,34 @@ public class NavigationFixer : INavigationFixer
             return;
         }
 
+        var process = _deleteFixupStack.Count == 0;
+        if (process)
+        {
+            // A null entry marks the active traversal so reentrant calls only enqueue work.
+            _deleteFixupStack.Push(null);
+        }
+
         _deleteFixupStack.Push(entry);
 
-        if (_processingDeleteFixup)
+        if (!process)
         {
             return;
         }
 
-        _processingDeleteFixup = true;
         try
         {
             while (_deleteFixupStack.TryPop(out var current))
             {
-                DeleteFixupCore(current);
+                if (current != null)
+                {
+                    DeleteFixupCore(current);
+                }
             }
         }
         finally
         {
             _deleteFixupStack.Clear();
             _deleteFixupEntries.Clear();
-            _processingDeleteFixup = false;
         }
     }
 
