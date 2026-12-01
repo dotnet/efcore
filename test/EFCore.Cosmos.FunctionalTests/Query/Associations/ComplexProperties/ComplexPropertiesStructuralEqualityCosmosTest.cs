@@ -249,6 +249,7 @@ WHERE EXISTS (
     public override async Task Contains_with_operators_composed_on_the_collection()
     {
         CosmosTestEnvironment.SkipOnLinuxEmulator();
+        CosmosTestEnvironment.SkipOnWindowsEmulator("https://github.com/dotnet/efcore/issues/39809");
 
         await base.Contains_with_operators_composed_on_the_collection();
 
@@ -270,6 +271,7 @@ WHERE EXISTS (
     public override async Task Contains_with_nested_and_composed_operators()
     {
         CosmosTestEnvironment.SkipOnLinuxEmulator();
+        CosmosTestEnvironment.SkipOnWindowsEmulator("https://github.com/dotnet/efcore/issues/39809");
 
         await base.Contains_with_nested_and_composed_operators();
 

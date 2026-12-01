@@ -171,6 +171,9 @@ public static class CosmosTestEnvironment
         => IsEmulator
             && EmulatorType.Equals("linux", StringComparison.OrdinalIgnoreCase);
 
+    public static bool IsWindowsEmulator
+        => IsEmulator && !IsLinuxEmulator;
+
     public static bool IsAvailable
         => CosmosTestStore.IsConnectionAvailableAsync().AsTask().GetAwaiter().GetResult();
 
@@ -193,6 +196,17 @@ public static class CosmosTestEnvironment
     public static void SkipOnLinuxEmulator(string reason = "Not supported on the Linux Cosmos emulator")
     {
         if (IsLinuxEmulator)
+        {
+            throw SkipException.ForSkip(reason);
+        }
+    }
+
+    /// <summary>
+    ///     Throws <see cref="SkipException" /> when running on the Windows Cosmos emulator.
+    /// </summary>
+    public static void SkipOnWindowsEmulator(string reason = "Not supported on the Windows Cosmos emulator")
+    {
+        if (IsWindowsEmulator)
         {
             throw SkipException.ForSkip(reason);
         }
