@@ -283,8 +283,8 @@ public class ModelAsserter
             () => Assert.Equal(expected.GetPropertyAccessMode(), actual.GetPropertyAccessMode()),
             () => AssertEqual(
                 expected.ComplexType, actual.ComplexType,
-                compareMemberAnnotations ? expected.GetAnnotations() : [],
-                compareMemberAnnotations ? actual.GetAnnotations() : [],
+                compareMemberAnnotations ? expected.ComplexType.GetAnnotations() : [],
+                compareMemberAnnotations ? actual.ComplexType.GetAnnotations() : [],
                 compareBackreferences: false,
                 compareMemberAnnotations: compareMemberAnnotations),
             () =>
