@@ -522,6 +522,38 @@ public class CollectionEntryTest
         Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Setting_IsModified_to_false_restores_the_saved_collection_of_an_unchanged_owner(bool removeElements)
+    {
+        using var context = new NullableCollectionNavigationContext();
+        var original = removeElements ? new List<NullableCollectionChild> { new() { Id = 2 } } : [];
+        var parent = new NullableCollectionParent { Id = 1, Children = original };
+        context.Add(parent);
+        context.SaveChanges();
+
+        // Replacing the collection doesn't modify the owner, so saving only accepts the change of the elements
+        var replacement = removeElements ? [] : new List<NullableCollectionChild> { new() { Id = 2 } };
+        parent.Children = replacement;
+        context.ChangeTracker.DetectChanges();
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+        context.SaveChanges();
+
+        parent.Children = null;
+        context.ChangeTracker.DetectChanges();
+        context.Entry(parent).Collection(p => p.Children!).IsModified = false;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Same(replacement, parent.Children);
+        Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
+
+        context.SaveChanges();
+
+        Assert.Equal(removeElements ? 1 : 2, context.ChangeTracker.Entries().Count());
+        Assert.All(context.ChangeTracker.Entries(), e => Assert.Equal(EntityState.Unchanged, e.State));
+    }
+
     [Fact]
     public void Setting_IsModified_to_false_does_not_revert_a_replacement_that_is_not_a_nullness_change()
     {

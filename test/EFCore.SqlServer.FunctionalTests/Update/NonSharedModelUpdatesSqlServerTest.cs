@@ -905,6 +905,105 @@ ORDER BY [n].[Name]
 """);
     }
 
+    public override async Task Comparing_a_nullable_json_collection_to_null_compares_the_collection(bool async)
+    {
+        await base.Comparing_a_nullable_json_collection_to_null_compares_the_collection(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":null,"Inner":null}]' (Nullable = false) (Size = 28)
+@p1='{"Name":null,"Items":null}' (Nullable = false) (Size = 26)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='NullableJsonParent' (Nullable = false) (Size = 34)
+@p4='Null' (Size = 4000)
+@p5=NULL (Size = 4000)
+@p6='[{"Name":null,"Inner":[]}]' (Nullable = false) (Size = 26)
+@p7='{"Name":null,"Items":[]}' (Nullable = false) (Size = 24)
+@p8='[]' (Nullable = false) (Size = 2)
+@p9='[]' (Nullable = false) (Size = 2)
+@p10='NullableJsonParent' (Nullable = false) (Size = 34)
+@p11='Empty' (Size = 4000)
+@p12=NULL (Size = 4000)
+
+SET NOCOUNT ON;
+INSERT INTO [NullableJsonParent] ([Outer], [Reference], [InitializedChildren], [Discriminator], [Name], [Token])
+OUTPUT INSERTED.[Id]
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5);
+INSERT INTO [NullableJsonParent] ([Outer], [Reference], [Children], [InitializedChildren], [Discriminator], [Name], [Token])
+OUTPUT INSERTED.[Id]
+VALUES (@p6, @p7, @p8, @p9, @p10, @p11, @p12);
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE [n].[Children] IS NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE [n].[Children] IS NOT NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE JSON_QUERY([n].[Reference], '$.Items') IS NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE JSON_QUERY([n].[Reference], '$.Items') IS NOT NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([n].[Outer], '$') WITH ([Inner] nvarchar(max) '$.Inner' AS JSON) AS [o]
+    WHERE [o].[Inner] IS NULL)
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([n].[Outer], '$') WITH ([Inner] nvarchar(max) '$.Inner' AS JSON) AS [o]
+    WHERE [o].[Inner] IS NOT NULL)
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE [n].[Children] IS NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE [n].[Children] IS NULL
+""",
+            //
+            """
+SELECT [n].[Name]
+FROM [NullableJsonParent] AS [n]
+WHERE [n].[Outer] IS NULL
+""",
+            //
+            """
+SELECT CASE
+    WHEN [n].[Children] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [NullableJsonParent] AS [n]
+ORDER BY [n].[Name]
+""");
+    }
+
     public override async Task Nullable_json_collection_stored_as_null_or_empty_is_loaded_as_null_or_empty(
         bool async,
         NullableJsonCollectionQuery queryKind)

@@ -603,6 +603,38 @@ public class InternalEntrySubscriberTest
         Assert.Equal(EntityState.Detached, context.Entry(child).State);
     }
 
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)]
+    public void Entry_subscribes_to_INotifyCollectionChanged_of_a_nullable_collection_created_by_fixup(ChangeTrackingStrategy strategy)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = null };
+        context.Attach(parent);
+
+        // Attaching the first child by its foreign key makes fixup create the collection, which doesn't notify the parent
+        var firstChild = new NotifyingNullableCollectionChild { Id = 10 };
+        var childEntry = context.GetService<IStateManager>().GetOrCreateEntry(
+            firstChild,
+            context.Model.FindEntityType(typeof(NotifyingNullableCollectionParent))!
+                .FindNavigation(nameof(NotifyingNullableCollectionParent.Children))!.TargetEntityType);
+        childEntry[childEntry.EntityType.FindPrimaryKey()!.Properties[0]] = 1;
+        childEntry.SetEntityState(EntityState.Unchanged);
+
+        Assert.Same(firstChild, Assert.Single(parent.Children!));
+
+        var addedChild = new NotifyingNullableCollectionChild();
+        parent.Children!.Add(addedChild);
+
+        Assert.Equal(EntityState.Added, context.Entry(addedChild).State);
+
+        parent.Children.Remove(addedChild);
+
+        Assert.Equal(EntityState.Detached, context.Entry(addedChild).State);
+        Assert.Single(parent.Children);
+    }
+
     [Fact]
     public void Collection_restored_by_unmodifying_a_nullable_collection_navigation_of_a_ChangedNotifications_entity_is_tracked_once()
     {
