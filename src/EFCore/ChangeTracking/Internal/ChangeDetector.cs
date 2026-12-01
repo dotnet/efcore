@@ -16,6 +16,7 @@ public class ChangeDetector : IChangeDetector
 {
     private readonly IDiagnosticsLogger<DbLoggerCategory.ChangeTracking> _logger;
     private readonly ILoggingOptions _loggingOptions;
+    private readonly Stack<(InternalEntityEntry Entry, IEnumerator<IForeignKey> ForeignKeys)> _pendingPrincipalEntries = [];
     private bool _inCascadeDelete;
 
     /// <summary>
@@ -227,16 +228,48 @@ public class ChangeDetector : IChangeDetector
         {
             var principalEntry = entry.StateManager.FindPrincipal(entry, foreignKey);
 
-            if (principalEntry != null
-                && !visited.Contains(principalEntry))
+            if (principalEntry != null && visited.Add(principalEntry))
             {
-                visited.Add(principalEntry);
-
-                DetectChanges(principalEntry, visited);
+                // Principal graphs can contain arbitrarily long self-referencing chains, so traverse them iteratively.
+                DetectChangesIterative(principalEntry, visited);
             }
         }
 
         LocalDetectChanges(entry);
+    }
+
+    private void DetectChangesIterative(InternalEntityEntry entry, HashSet<InternalEntityEntry> visited)
+    {
+        _pendingPrincipalEntries.Push((entry, entry.EntityType.GetForeignKeys().GetEnumerator()));
+
+        try
+        {
+            while (_pendingPrincipalEntries.TryPeek(out var current))
+            {
+                if (current.ForeignKeys.MoveNext())
+                {
+                    var principalEntry = current.Entry.StateManager.FindPrincipal(current.Entry, current.ForeignKeys.Current);
+                    if (principalEntry != null
+                        && visited.Add(principalEntry)
+                        && principalEntry.EntityState != EntityState.Detached)
+                    {
+                        _pendingPrincipalEntries.Push((principalEntry, principalEntry.EntityType.GetForeignKeys().GetEnumerator()));
+                    }
+                }
+                else
+                {
+                    _pendingPrincipalEntries.Pop().ForeignKeys.Dispose();
+                    LocalDetectChanges(current.Entry);
+                }
+            }
+        }
+        finally
+        {
+            while (_pendingPrincipalEntries.TryPop(out var current))
+            {
+                current.ForeignKeys.Dispose();
+            }
+        }
     }
 
     private bool LocalDetectChanges(InternalEntityEntry entry)
