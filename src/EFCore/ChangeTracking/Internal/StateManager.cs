@@ -17,7 +17,10 @@ public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
     private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
+    private readonly Stack<InternalEntityEntry> _deferredCascadeDeleteEntries = [];
 
+    private List<(InternalEntityEntry Entry, EntityState OldState, EntityState NewState)>? _deferredStateChangedEntries;
+    private int _stateChangedDeferralCount;
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
     private IIdentityMap? _identityMap1;
@@ -1363,6 +1366,49 @@ public class StateManager : IStateManager
         }
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal void AddCascadeDeleteEntry(InternalEntityEntry entry)
+        => _deferredCascadeDeleteEntries.Push(entry);
+
+    void IStateManager.AddCascadeDeleteEntry(InternalEntityEntry entry)
+        => AddCascadeDeleteEntry(entry);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal bool CascadeDeleteDeferredEntries()
+    {
+        if (_deferredCascadeDeleteEntries.Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            while (_deferredCascadeDeleteEntries.TryPop(out var entry))
+            {
+                CascadeDelete(entry, force: false);
+            }
+        }
+        finally
+        {
+            _deferredCascadeDeleteEntries.Clear();
+        }
+
+        return true;
+    }
+
+    bool IStateManager.CascadeDeleteDeferredEntries()
+        => CascadeDeleteDeferredEntries();
+
     private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
         InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
     {
@@ -1769,8 +1815,19 @@ public class StateManager : IStateManager
     /// </summary>
     public virtual void OnStateChanged(InternalEntityEntry internalEntityEntry, EntityState oldState)
     {
-        var @event = StateChanged;
         var newState = internalEntityEntry.EntityState;
+        if (_stateChangedDeferralCount > 0)
+        {
+            (_deferredStateChangedEntries ??= []).Add((internalEntityEntry, oldState, newState));
+            return;
+        }
+
+        NotifyStateChanged(internalEntityEntry, oldState, newState);
+    }
+
+    private void NotifyStateChanged(InternalEntityEntry internalEntityEntry, EntityState oldState, EntityState newState)
+    {
+        var @event = StateChanged;
 
         if (SensitiveLoggingEnabled)
         {
@@ -1783,4 +1840,39 @@ public class StateManager : IStateManager
 
         @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal void BeginStateChangedDeferral()
+        => _stateChangedDeferralCount++;
+
+    void IStateManager.BeginStateChangedDeferral()
+        => BeginStateChangedDeferral();
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal void EndStateChangedDeferral()
+    {
+        if (--_stateChangedDeferralCount == 0
+            && _deferredStateChangedEntries is { } entries)
+        {
+            _deferredStateChangedEntries = null;
+
+            for (var i = entries.Count - 1; i >= 0; i--)
+            {
+                NotifyStateChanged(entries[i].Entry, entries[i].OldState, entries[i].NewState);
+            }
+        }
+    }
+
+    void IStateManager.EndStateChangedDeferral()
+        => EndStateChangedDeferral();
 }
