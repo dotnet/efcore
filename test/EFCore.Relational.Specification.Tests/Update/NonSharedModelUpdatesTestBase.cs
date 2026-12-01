@@ -1212,6 +1212,52 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             });
     }
 
+    [Theory, InlineData(false), InlineData(true)] // Issue #33452
+    public virtual async Task Comparing_a_nullable_json_collection_to_null_compares_the_collection(bool async)
+    {
+        var contextFactory = await InitializeNullableJsonCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new NullableJsonParent
+                    {
+                        Name = "Null",
+                        Children = null,
+                        Reference = new JsonReference { Items = null },
+                        Outer = [new JsonOuterItem { Inner = null }]
+                    });
+                context.Add(
+                    new NullableJsonParent
+                    {
+                        Name = "Empty",
+                        Children = [],
+                        Reference = new JsonReference { Items = [] },
+                        Outer = [new JsonOuterItem { Inner = [] }]
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var set = context.Set<NullableJsonParent>();
+
+                Assert.Equal(["Null"], await QueryList(set.Where(p => p.Children == null).Select(p => p.Name), async));
+                Assert.Equal(["Empty"], await QueryList(set.Where(p => p.Children != null).Select(p => p.Name), async));
+                Assert.Equal(["Null"], await QueryList(set.Where(p => p.Reference!.Items == null).Select(p => p.Name), async));
+                Assert.Equal(["Empty"], await QueryList(set.Where(p => p.Reference!.Items != null).Select(p => p.Name), async));
+                Assert.Equal(["Null"], await QueryList(set.Where(p => p.Outer!.Any(o => o.Inner == null)).Select(p => p.Name), async));
+                Assert.Equal(["Empty"], await QueryList(set.Where(p => p.Outer!.Any(o => o.Inner != null)).Select(p => p.Name), async));
+                Assert.Equal(["Null"], await QueryList(set.Where(p => null == p.Children).Select(p => p.Name), async));
+                Assert.Equal(["Null"], await QueryList(set.Where(p => Equals(p.Children, null)).Select(p => p.Name), async));
+                // The elements of this collection have a nested collection
+                Assert.Empty(await QueryList(set.Where(p => p.Outer == null).Select(p => p.Name), async));
+                Assert.Equal(
+                    [false, true], await QueryList(set.OrderBy(p => p.Name).Select(p => p.Children == null), async));
+            });
+    }
+
     public static readonly IEnumerable<object[]> IsAsyncAndQueryKindData =
         from a in new[] { false, true }
         from queryKind in Enum.GetValues<NullableJsonCollectionQuery>()

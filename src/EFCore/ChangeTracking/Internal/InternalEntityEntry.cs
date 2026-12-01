@@ -663,6 +663,12 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     {
         var currentState = EntityState;
 
+        // This must happen while the entry is still tracked, since a deleted entry is detached
+        if (currentState is EntityState.Added or EntityState.Deleted)
+        {
+            AcceptOwnerCollectionReference();
+        }
+
         base.AcceptChanges();
 
         switch (currentState)
@@ -670,6 +676,27 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             case EntityState.Modified:
                 SharedIdentityEntry?.AcceptChanges();
                 break;
+        }
+    }
+
+    // Replacing a nullable collection with another one doesn't modify the owner, so accepting the changes of the elements is when
+    // the new collection becomes the original one. Otherwise, reverting a later change to null would restore the old collection.
+    private void AcceptOwnerCollectionReference()
+    {
+        var ownership = EntityType.FindOwnership();
+        if (ownership?.PrincipalToDependent is not { IsCollection: true, IsNullable: true } navigation
+            || navigation.GetOriginalValueIndex() < 0
+            || StateManager.FindPrincipal(this, ownership) is not { EntityState: EntityState.Unchanged } owner)
+        {
+            return;
+        }
+
+        // A change between null and a collection is not accepted here, since it modifies the owner
+        var currentValue = owner[navigation];
+        if (currentValue != null
+            && owner.GetOriginalValue(navigation) != null)
+        {
+            owner.SetOriginalValue(navigation, currentValue, skipChangeDetection: true);
         }
     }
 
@@ -825,7 +852,22 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         var collectionAccessor = navigationBase.GetCollectionAccessor()!;
         if (!navigationBase.IsShadowProperty())
         {
-            return collectionAccessor.Add(EntityEntry.Entity, value, forMaterialization);
+            // A null nullable collection is not subscribed to, and creating it here doesn't raise a notification
+            var createsNullableCollection = navigationBase is INavigation { IsNullable: true } && this[navigationBase] == null;
+
+            var added = collectionAccessor.Add(EntityEntry.Entity, value, forMaterialization);
+
+            if (createsNullableCollection
+                && EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot)
+            {
+                var subscriber = StateManager.Dependencies.InternalEntityEntrySubscriber;
+
+                // Unsubscribing first avoids subscribing twice
+                subscriber.UnsubscribeCollectionChanged(this, navigationBase);
+                subscriber.SubscribeCollectionChanged(this, navigationBase);
+            }
+
+            return added;
         }
 
         var collection = GetOrCreateShadowCollection(navigationBase);

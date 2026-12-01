@@ -746,6 +746,111 @@ ORDER BY "n"."Name"
 """);
     }
 
+    public override async Task Comparing_a_nullable_json_collection_to_null_compares_the_collection(bool async)
+    {
+        await base.Comparing_a_nullable_json_collection_to_null_compares_the_collection(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":null,"Inner":null}]' (Nullable = false) (Size = 28)
+@p1='{"Name":null,"Items":null}' (Nullable = false) (Size = 26)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='NullableJsonParent' (Nullable = false) (Size = 18)
+@p4='Null' (Size = 4)
+@p5=NULL
+
+INSERT INTO "NullableJsonParent" ("Outer", "Reference", "InitializedChildren", "Discriminator", "Name", "Token")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='[{"Name":null,"Inner":[]}]' (Nullable = false) (Size = 26)
+@p1='{"Name":null,"Items":[]}' (Nullable = false) (Size = 24)
+@p2='[]' (Nullable = false) (Size = 2)
+@p3='[]' (Nullable = false) (Size = 2)
+@p4='NullableJsonParent' (Nullable = false) (Size = 18)
+@p5='Empty' (Size = 5)
+@p6=NULL
+
+INSERT INTO "NullableJsonParent" ("Outer", "Reference", "Children", "InitializedChildren", "Discriminator", "Name", "Token")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Children" IS NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Children" IS NOT NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Reference" ->> 'Items' IS NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Reference" ->> 'Items' IS NOT NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value" ->> 'Inner' AS "Inner"
+        FROM json_each("n"."Outer", '$') AS "o"
+    ) AS "o0"
+    WHERE "o0"."Inner" IS NULL)
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value" ->> 'Inner' AS "Inner"
+        FROM json_each("n"."Outer", '$') AS "o"
+    ) AS "o0"
+    WHERE "o0"."Inner" IS NOT NULL)
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Children" IS NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Children" IS NULL
+""",
+            //
+            """
+SELECT "n"."Name"
+FROM "NullableJsonParent" AS "n"
+WHERE "n"."Outer" IS NULL
+""",
+            //
+            """
+SELECT "n"."Children" IS NULL
+FROM "NullableJsonParent" AS "n"
+ORDER BY "n"."Name"
+""");
+    }
+
     public override async Task Nullable_json_collection_stored_as_null_or_empty_is_loaded_as_null_or_empty(
         bool async,
         NullableJsonCollectionQuery queryKind)
