@@ -3,6 +3,7 @@
 
 using System.Text;
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Migrations.Design;
@@ -142,7 +143,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
             }
         }
 
-        var modelSnapshot = Dependencies.MigrationsAssembly.ModelSnapshot;
+        var modelSnapshot = GetModelSnapshot();
         var lastModel = Dependencies.SnapshotModelProcessor.Process(modelSnapshot?.Model)?.GetRelationalModel();
         var upOperations = Dependencies.MigrationsModelDiffer
             .GetDifferences(lastModel, Dependencies.Model.GetRelationalModel());
@@ -250,7 +251,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     {
         var files = new MigrationFiles();
 
-        var modelSnapshot = Dependencies.MigrationsAssembly.ModelSnapshot;
+        var modelSnapshot = GetModelSnapshot();
         if (modelSnapshot == null)
         {
             throw new OperationException(DesignStrings.NoSnapshot);
@@ -410,13 +411,25 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <returns>The saved migrations files.</returns>
     public virtual MigrationFiles Save(string projectDir, ScaffoldedMigration migration, string? outputDir, bool dryRun)
     {
+        if (outputDir != null)
+        {
+            outputDir = Path.GetFullPath(Path.Combine(projectDir, outputDir));
+        }
+
         var lastMigrationFileName = migration.PreviousMigrationId + migration.FileExtension;
         var migrationDirectory = outputDir ?? GetDirectory(projectDir, lastMigrationFileName, migration.MigrationSubNamespace);
         var migrationFile = Path.Combine(migrationDirectory, migration.MigrationId + migration.FileExtension);
         var migrationMetadataFile = Path.Combine(migrationDirectory, migration.MigrationId + ".Designer" + migration.FileExtension);
         var modelSnapshotFileName = migration.SnapshotName + migration.FileExtension;
-        var modelSnapshotDirectory = GetDirectory(projectDir, modelSnapshotFileName, migration.SnapshotSubnamespace);
+        var modelSnapshotDirectory = outputDir ?? GetDirectory(projectDir, modelSnapshotFileName, migration.SnapshotSubnamespace);
         var modelSnapshotFile = Path.Combine(modelSnapshotDirectory, modelSnapshotFileName);
+
+        // Snapshot file names are not unique across contexts, so don't overwrite a file that can't be this context's snapshot.
+        if (File.Exists(modelSnapshotFile)
+            && Dependencies.MigrationsAssembly.ModelSnapshot == null)
+        {
+            throw new OperationException(DesignStrings.SnapshotFileBelongsToAnotherType(modelSnapshotFile, migration.SnapshotName));
+        }
 
         Dependencies.OperationReporter.WriteVerbose(DesignStrings.WritingMigration(migrationFile));
 
@@ -505,6 +518,20 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         => Directory.Exists(projectDir)
             ? Directory.EnumerateFiles(projectDir, fileName, SearchOption.AllDirectories).FirstOrDefault()
             : null;
+
+    // The snapshot instance is cached on the context's IMigrationsAssembly and shared with its IMigrator, whose
+    // HasPendingModelChanges() and Migrate() finalize its model. ISnapshotModelProcessor returns null for a finalized
+    // model, which made the scaffolder diff against no model at all (#36016), so process a new instance instead.
+    // IMigrationsAssembly is a public contract, so a snapshot that can't be re-created without arguments (its model may
+    // depend on constructor state) is used as supplied.
+    private ModelSnapshot? GetModelSnapshot()
+    {
+        var modelSnapshot = Dependencies.MigrationsAssembly.ModelSnapshot;
+        return modelSnapshot?.Model is Model { IsReadOnly: true }
+            && modelSnapshot.GetType().GetConstructor(Type.EmptyTypes) != null
+                ? (ModelSnapshot)Activator.CreateInstance(modelSnapshot.GetType())!
+                : modelSnapshot;
+    }
 
     private bool ContainsForeignMigrations(string migrationsNamespace)
         => (from t in Dependencies.MigrationsAssembly.Assembly.GetConstructibleTypes()
