@@ -2176,6 +2176,7 @@ DROP DATABASE TransactionSuppressed");
                 .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
                 .Options;
             await using var context = new SuppressedContext(options);
+            context.Database.SetConnectionString(connection.ConnectionString);
             await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
             try
             {
@@ -2639,6 +2640,8 @@ DROP DATABASE TransactionSuppressed");
 
         public class SuppressedContext(DbContextOptions options, Action? beforeLock = null) : DbContext(options)
         {
+            public int? SeparateConnectionCommandTimeout { get; set; }
+
             public void BeforeLock()
                 => beforeLock?.Invoke();
         }
@@ -2852,6 +2855,11 @@ DROP DATABASE TransactionSuppressed");
             {
                 if (Dependencies.CurrentContext.Context is SuppressedContext suppressedContext)
                 {
+                    if (!ReferenceEquals(Dependencies.Connection.DbConnection, suppressedContext.Database.GetDbConnection()))
+                    {
+                        suppressedContext.SeparateConnectionCommandTimeout = Dependencies.Connection.CommandTimeout;
+                    }
+
                     suppressedContext.BeforeLock();
                 }
 
@@ -2873,6 +2881,11 @@ DROP DATABASE TransactionSuppressed");
             {
                 if (Dependencies.CurrentContext.Context is SuppressedContext suppressedContext)
                 {
+                    if (!ReferenceEquals(Dependencies.Connection.DbConnection, suppressedContext.Database.GetDbConnection()))
+                    {
+                        suppressedContext.SeparateConnectionCommandTimeout = Dependencies.Connection.CommandTimeout;
+                    }
+
                     suppressedContext.BeforeLock();
                 }
 
@@ -2905,6 +2918,138 @@ DROP DATABASE TransactionSuppressed");
             public IHistoryRepository HistoryRepository => history;
             public void Dispose() { }
             public ValueTask DisposeAsync() => default;
+        }
+    }
+}
+
+namespace Microsoft.EntityFrameworkCore.Migrations
+{
+    public class TransactionLockExecutionSqlServerTest
+    {
+        [ConditionalTheory(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsNotAzureSql)),
+         InlineData(false), InlineData(true)]
+        public async Task Seeder_is_retried_when_final_migration_transaction_commit_fails(bool async)
+        {
+            await using var store = SqlServerTestStore.Create(nameof(TransactionLockExecutionSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var interceptor = new FailSeedCommitInterceptor();
+            var seedingCalls = 0;
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(
+                    store.ConnectionString,
+                    b => b.CommandTimeout(20).ExecutionStrategy(d => new RetryOnceStrategy(d)))
+                .ReplaceService<IHistoryRepository, MigrationsInfrastructureSqlServerTest.TransactionLockHistoryRepository>()
+                .AddInterceptors(interceptor)
+                .UseSeeding((context, _) => Seed(context))
+                .UseAsyncSeeding((context, _, cancellationToken) => SeedAsync(context, cancellationToken))
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new MigrationsInfrastructureSqlServerTest.SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+
+            try
+            {
+                if (async)
+                {
+                    await context.Database.MigrateAsync();
+                }
+                else
+                {
+                    context.Database.Migrate();
+                }
+
+                Assert.Equal(2, seedingCalls);
+                Assert.Equal(1, interceptor.Failures);
+                Assert.Equal(
+                    [1, 2, 3, 4],
+                    await context.Database.SqlQueryRaw<int>("SELECT [Id] AS [Value] FROM [Entries] ORDER BY [Id]").ToListAsync());
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+
+            void Seed(DbContext dbContext)
+            {
+                Interlocked.Increment(ref seedingCalls);
+                dbContext.Database.ExecuteSqlRaw("INSERT INTO [Entries] ([Id]) VALUES (4);");
+                interceptor.SeedingStarted = true;
+            }
+
+            async Task SeedAsync(DbContext dbContext, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref seedingCalls);
+                await dbContext.Database.ExecuteSqlRawAsync(
+                    "INSERT INTO [Entries] ([Id]) VALUES (4);", cancellationToken);
+                interceptor.SeedingStarted = true;
+            }
+        }
+
+        [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsNotAzureSql))]
+        public async Task Runtime_command_timeout_is_applied_to_the_separate_lock_connection()
+        {
+            await using var store = SqlServerTestStore.Create(nameof(TransactionLockExecutionSqlServerTest) + Guid.NewGuid().ToString("N"));
+            var options = new DbContextOptionsBuilder()
+                .UseSqlServer(store.ConnectionString, b => b.CommandTimeout(20))
+                .ReplaceService<IHistoryRepository, MigrationsInfrastructureSqlServerTest.TransactionLockHistoryRepository>()
+                .ConfigureWarnings(w => w.Log(RelationalEventId.NonTransactionalMigrationOperationWarning))
+                .Options;
+            await using var context = new MigrationsInfrastructureSqlServerTest.SuppressedContext(options);
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+            context.Database.SetCommandTimeout(73);
+
+            try
+            {
+                await context.Database.MigrateAsync();
+
+                Assert.Equal(73, context.SeparateConnectionCommandTimeout);
+            }
+            finally
+            {
+                await context.Database.EnsureDeletedAsync();
+            }
+        }
+
+        private sealed class RetryOnceStrategy(ExecutionStrategyDependencies dependencies)
+            : ExecutionStrategy(dependencies, 1, TimeSpan.Zero)
+        {
+            protected override bool ShouldRetryOn(Exception exception)
+                => exception is SimulatedTransientException;
+        }
+
+        private sealed class SimulatedTransientException : Exception;
+
+        private sealed class FailSeedCommitInterceptor : DbTransactionInterceptor
+        {
+            public bool SeedingStarted { get; set; }
+            public int Failures { get; private set; }
+
+            public override InterceptionResult TransactionCommitting(
+                DbTransaction transaction,
+                TransactionEventData eventData,
+                InterceptionResult result)
+            {
+                FailIfNeeded();
+                return result;
+            }
+
+            public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+                DbTransaction transaction,
+                TransactionEventData eventData,
+                InterceptionResult result,
+                CancellationToken cancellationToken = default)
+            {
+                FailIfNeeded();
+                return ValueTask.FromResult(result);
+            }
+
+            private void FailIfNeeded()
+            {
+                if (SeedingStarted && Failures == 0)
+                {
+                    Failures++;
+                    throw new SimulatedTransientException();
+                }
+            }
         }
     }
 }

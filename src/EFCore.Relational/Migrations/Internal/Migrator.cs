@@ -233,12 +233,13 @@ public class Migrator : IMigrator
                 ?? new CoreOptionsExtension();
 
             var seed = coreOptionsExtension.Seeder;
+            var seeded = false;
             if (seed != null)
             {
                 if (!state.SeedingCompleted)
                 {
                     seed(context, state.AnyOperationPerformed);
-                    state.SeedingCompleted = true;
+                    seeded = true;
                 }
             }
             else if (coreOptionsExtension.AsyncSeeder != null)
@@ -247,6 +248,7 @@ public class Migrator : IMigrator
             }
 
             state.Transaction?.Commit();
+            state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
         finally
@@ -422,12 +424,13 @@ public class Migrator : IMigrator
                 ?? new CoreOptionsExtension();
 
             var seedAsync = coreOptionsExtension.AsyncSeeder;
+            var seeded = false;
             if (seedAsync != null)
             {
                 if (!state.SeedingCompleted)
                 {
                     await seedAsync(context, state.AnyOperationPerformed, cancellationToken).ConfigureAwait(false);
-                    state.SeedingCompleted = true;
+                    seeded = true;
                 }
             }
             else if (coreOptionsExtension.Seeder != null)
@@ -440,6 +443,7 @@ public class Migrator : IMigrator
                 await state.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
         finally
@@ -586,6 +590,7 @@ public class Migrator : IMigrator
                 throw new InvalidOperationException(RelationalStrings.TransactionSuppressedMigrationLockConnectionUnavailable);
             }
 
+            connection.CommandTimeout = _connection.CommandTimeout;
             return scope;
         }
         catch
