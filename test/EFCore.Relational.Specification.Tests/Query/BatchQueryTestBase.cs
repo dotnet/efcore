@@ -3,6 +3,7 @@
 
 using System.Data;
 using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
 // ReSharper disable InconsistentNaming
@@ -732,6 +733,302 @@ public abstract class BatchQueryTestBase<TFixture> : QueryTestBase<TFixture>
                     .OrderBy(c => c.CustomerID))).Message;
 
         Assert.Equal(RelationalStrings.BatchQueryUnsupportedParameter("RawRelationalParameter"), message);
+    }
+
+    [Fact]
+    public virtual void Batch_with_bulk_operation_whose_source_runs_a_nested_batch()
+    {
+        using var context = CreateContext();
+        context.Database.CreateExecutionStrategy().Execute(
+            () =>
+            {
+                using var transaction = context.Database.BeginTransaction();
+
+                var nestedRowsAffected = new List<int>();
+
+                // The nested batch runs while the outer bulk operation is being captured, and must not disturb that capture
+                using var batch = context.Batch(
+                    ctx => RunNestedBatch(ctx, nestedRowsAffected).ExecuteDelete(),
+                    ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248 || od.OrderID == 10249));
+
+                var rowsAffected = batch.NextAsRowsAffected();
+                var remainingDetails = batch.NextAsList<OrderDetail>();
+
+                Assert.Equal([2], nestedRowsAffected);
+                Assert.Equal(3, rowsAffected);
+                Assert.Empty(remainingDetails);
+            });
+    }
+
+    private static IQueryable<OrderDetail> RunNestedBatch(NorthwindContext context, List<int> nestedRowsAffected)
+    {
+        using var nestedBatch = context.Batch(
+            ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10249).ExecuteDelete());
+
+        nestedRowsAffected.Add(nestedBatch.NextAsRowsAffected());
+
+        return context.Set<OrderDetail>().Where(od => od.OrderID == 10248);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Batch_with_only_non_queries_buffers_inside_retrying_strategy_scope(bool async)
+    {
+        using var context = CreateContext();
+
+        // The strategy is not the one configured on the context; only ExecutionStrategy.Current reveals that it retries
+        await new TestRetryingExecutionStrategy(context).ExecuteAsync(
+            async () =>
+            {
+                await using var transaction = async
+                    ? await context.Database.BeginTransactionAsync()
+                    : context.Database.BeginTransaction();
+
+                using var batch = async
+                    ? await context.BatchAsync(
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete(),
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10249).ExecuteDelete())
+                    : context.Batch(
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete(),
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10249).ExecuteDelete());
+
+                var dataReader = (RelationalDataReader)typeof(BatchResultsReader)
+                    .GetField("_dataReader", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .GetValue(batch)!;
+
+                Assert.IsType<BufferedDataReader>(dataReader.DbDataReader);
+
+                Assert.Equal(3, async ? await batch.NextAsRowsAffectedAsync() : batch.NextAsRowsAffected());
+                Assert.Equal(2, async ? await batch.NextAsRowsAffectedAsync() : batch.NextAsRowsAffected());
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Batch_rows_affected_detects_concurrent_use(bool async)
+    {
+        using var context = CreateContext();
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                await using var transaction = async
+                    ? await context.Database.BeginTransactionAsync()
+                    : context.Database.BeginTransaction();
+
+                using var batch = async
+                    ? await context.BatchAsync(
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete())
+                    : context.Batch(
+                        ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete());
+
+                await WhileContextIsInUseElsewhere(
+                    context, async () =>
+                    {
+                        var exception = async
+                            ? await Assert.ThrowsAsync<InvalidOperationException>(() => batch.NextAsRowsAffectedAsync())
+                            : Assert.Throws<InvalidOperationException>(() => batch.NextAsRowsAffected());
+
+                        Assert.Equal(CoreStrings.ConcurrentMethodInvocation, exception.Message);
+                    });
+
+                // The rejected call did not consume the result
+                Assert.Equal(3, async ? await batch.NextAsRowsAffectedAsync() : batch.NextAsRowsAffected());
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Batch_does_not_advance_reader_on_concurrent_use(bool async)
+    {
+        using var context = CreateContext();
+
+        using var batch = async
+            ? await context.BatchAsync(
+                ctx => ctx.Set<Customer>().Where(c => c.City == "London"),
+                ctx => ctx.Set<Employee>().Where(e => e.City == "London"))
+            : context.Batch(
+                ctx => ctx.Set<Customer>().Where(c => c.City == "London"),
+                ctx => ctx.Set<Employee>().Where(e => e.City == "London"));
+
+        Assert.Equal(6, (async ? await batch.NextAsListAsync<Customer>() : batch.NextAsList<Customer>()).Count);
+
+        await WhileContextIsInUseElsewhere(
+            context, async () =>
+            {
+                var exception = async
+                    ? await Assert.ThrowsAsync<InvalidOperationException>(() => batch.NextAsListAsync<Employee>())
+                    : Assert.Throws<InvalidOperationException>(() => batch.NextAsList<Employee>());
+
+                Assert.Equal(CoreStrings.ConcurrentMethodInvocation, exception.Message);
+            });
+
+        // The rejected call neither reserved the result set nor moved the reader to it
+        Assert.Equal(4, (async ? await batch.NextAsListAsync<Employee>() : batch.NextAsList<Employee>()).Count);
+    }
+
+    [Fact]
+    public virtual void Batch_invalidates_enumerator_when_later_enumerable_is_requested()
+    {
+        using var context = CreateContext();
+
+        using var batch = context.Batch(
+            ctx => ctx.Set<Customer>().Where(c => c.City == "London"),
+            ctx => ctx.Set<Employee>().Where(e => e.City == "London"));
+
+        using var customers = batch.NextAsEnumerable<Customer>().GetEnumerator();
+        Assert.True(customers.MoveNext());
+
+        // Requesting the next result set invalidates the previous one, even though nothing has been read from it yet
+        var employees = batch.NextAsEnumerable<Employee>();
+
+        Assert.Equal(
+            RelationalStrings.BatchQueryResultSetInvalidated,
+            Assert.Throws<InvalidOperationException>(() => customers.MoveNext()).Message);
+
+        Assert.Equal(4, employees.Count());
+    }
+
+    [Fact]
+    public virtual async Task Batch_invalidates_async_enumerator_when_later_enumerable_is_requested()
+    {
+        using var context = CreateContext();
+
+        await using var batch = await context.BatchAsync(
+            ctx => ctx.Set<Customer>().Where(c => c.City == "London"),
+            ctx => ctx.Set<Employee>().Where(e => e.City == "London"));
+
+        await using var customers = batch.NextAsAsyncEnumerable<Customer>().GetAsyncEnumerator();
+        Assert.True(await customers.MoveNextAsync());
+
+        var employees = batch.NextAsAsyncEnumerable<Employee>();
+
+        Assert.Equal(
+            RelationalStrings.BatchQueryResultSetInvalidated,
+            (await Assert.ThrowsAsync<InvalidOperationException>(async () => await customers.MoveNextAsync())).Message);
+
+        var count = 0;
+        await foreach (var _ in employees)
+        {
+            count++;
+        }
+
+        Assert.Equal(4, count);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Batch_rows_affected_reads_are_counted_by_data_reader(bool async)
+    {
+        using var context = CreateContext();
+        using var observer = new DataReaderReadCountObserver(context);
+
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                observer.ReadCounts.Clear();
+
+                await using var transaction = async
+                    ? await context.Database.BeginTransactionAsync()
+                    : context.Database.BeginTransaction();
+
+                using (var batch = async
+                           ? await context.BatchAsync(
+                               ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete(),
+                               ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10249).ExecuteDelete())
+                           : context.Batch(
+                               ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10248).ExecuteDelete(),
+                               ctx => ctx.Set<OrderDetail>().Where(od => od.OrderID == 10249).ExecuteDelete()))
+                {
+                    Assert.Equal(3, async ? await batch.NextAsRowsAffectedAsync() : batch.NextAsRowsAffected());
+                    Assert.Equal(2, async ? await batch.NextAsRowsAffectedAsync() : batch.NextAsRowsAffected());
+                }
+
+                Assert.Equal([2], observer.ReadCounts);
+            });
+    }
+
+    // Runs the given action while the context's concurrency detector is held by a different logical flow, the way it is
+    // while another operation on the same context is in progress.
+    private static async Task WhileContextIsInUseElsewhere(DbContext context, Func<Task> action)
+    {
+        var concurrencyDetector = context.GetService<IConcurrencyDetector>();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+
+        var otherOperation = Task.Run(
+            () =>
+            {
+                using (concurrencyDetector.EnterCriticalSection())
+                {
+                    entered.Set();
+                    release.Wait();
+                }
+            });
+
+        entered.Wait();
+
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            release.Set();
+            await otherOperation;
+        }
+    }
+
+    private sealed class TestRetryingExecutionStrategy(DbContext context) : ExecutionStrategy(context, 1, TimeSpan.Zero)
+    {
+        protected override bool ShouldRetryOn(Exception exception)
+            => false;
+    }
+
+    private sealed class DataReaderReadCountObserver : IObserver<DiagnosticListener>, IObserver<KeyValuePair<string, object?>>, IDisposable
+    {
+        private readonly DbContext _context;
+        private readonly List<IDisposable> _subscriptions = [];
+
+        public DataReaderReadCountObserver(DbContext context)
+        {
+            _context = context;
+            _subscriptions.Add(DiagnosticListener.AllListeners.Subscribe(this));
+        }
+
+        public List<int> ReadCounts { get; } = [];
+
+        public void OnNext(DiagnosticListener listener)
+        {
+            if (listener.Name == DbLoggerCategory.Name)
+            {
+                lock (_subscriptions)
+                {
+                    _subscriptions.Add(listener.Subscribe(this));
+                }
+            }
+        }
+
+        public void OnNext(KeyValuePair<string, object?> diagnosticEvent)
+        {
+            if (diagnosticEvent.Value is DataReaderDisposingEventData eventData
+                && ReferenceEquals(eventData.Context, _context))
+            {
+                ReadCounts.Add(eventData.ReadCount);
+            }
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+
+        public void Dispose()
+        {
+            lock (_subscriptions)
+            {
+                _subscriptions.ForEach(s => s.Dispose());
+                _subscriptions.Clear();
+            }
+        }
     }
 
     protected abstract DbParameter CreateDbParameter(string name, object value);
