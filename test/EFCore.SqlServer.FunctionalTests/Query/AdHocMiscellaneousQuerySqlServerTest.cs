@@ -3001,6 +3001,52 @@ WHERE [s].[Code] IN (
         Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_unsized_store_types(
+        string storeType,
+        string expectedStoreType,
+        ParameterTranslationMode mode)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<Context32735.SampleItem>();
+                entity.Ignore(e => e.Value);
+                entity.Property(e => e.Code).HasColumnType(storeType);
+            },
+            onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+            seed: async c =>
+            {
+                c.AddRange(
+                    new Context32735.SampleItem { Code = "I" },
+                    new Context32735.SampleItem { Code = "A" });
+                await c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = mode == ParameterTranslationMode.MultipleParameters
+            ? Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("A").ToArray()
+            : new[] { "INVALID", "A" };
+        var items = await context.Set<Context32735.SampleItem>()
+            .Where(x => codes.Contains(x.Code))
+            .Select(x => x.Code)
+            .ToListAsync();
+
+        Assert.Equal(["A"], items);
+
+        var sql = TestSqlLoggerFactory.SqlStatements.Single();
+        Assert.Contains("FROM OPENJSON(@codes) WITH", sql, StringComparison.Ordinal);
+        Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Contains_does_not_match_values_that_do_not_fit_supported_string_type_synonyms()
     {
