@@ -630,8 +630,8 @@ public class Migrator : IMigrator
                     && commands[state.LastCommittedCommandIndex].TransactionSuppressed
                     && !commands[state.LastCommittedCommandIndex].AffectsHistory)
                 || commands.Take(state.LastCommittedCommandIndex).Any(c => !c.AffectsHistory))
-                ? RelationalStrings.MigrationFailedWithPartialChanges(state.CurrentMigrationId)
-                : null;
+                    ? RelationalStrings.MigrationFailedWithPartialChanges(state.CurrentMigrationId)
+                    : null;
 
     private void ValidateMigrations(bool useTransaction, string? targetMigration)
     {

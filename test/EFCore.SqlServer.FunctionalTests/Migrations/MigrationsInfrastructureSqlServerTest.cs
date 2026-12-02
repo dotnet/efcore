@@ -2767,82 +2767,82 @@ DROP DATABASE TransactionSuppressed");
         [DbContext(typeof(ConcurrentContext)), Migration("20260101000001_First")]
         public class First : Migration
         {
-            protected override void Up(MigrationBuilder builder)
-                => builder.Sql("CREATE TABLE [ConcurrentEntries] ([Id] int NOT NULL);");
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("CREATE TABLE [ConcurrentEntries] ([Id] int NOT NULL);");
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("DROP TABLE [ConcurrentEntries];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("DROP TABLE [ConcurrentEntries];");
         }
 
         [DbContext(typeof(ConcurrentContext)), Migration("20260101000002_Second")]
         public class Second : Migration
         {
-            protected override void Up(MigrationBuilder builder)
-                => builder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Second] int NULL;");
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Second] int NULL;");
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Second];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Second];");
         }
 
         [DbContext(typeof(ConcurrentContext)), Migration("20260101000003_Third")]
         public class Third : Migration
         {
-            protected override void Up(MigrationBuilder builder)
-                => builder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Third] int NULL;");
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("ALTER TABLE [ConcurrentEntries] ADD [Third] int NULL;");
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Third];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("ALTER TABLE [ConcurrentEntries] DROP COLUMN [Third];");
         }
 
         [DbContext(typeof(SuppressedContext)), Migration("20260201000001_Create")]
         public class Create : Migration
         {
-            protected override void Up(MigrationBuilder builder)
-                => builder.Sql("CREATE TABLE [Entries] ([Id] int NOT NULL PRIMARY KEY);");
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("CREATE TABLE [Entries] ([Id] int NOT NULL PRIMARY KEY);");
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("DROP TABLE [Entries];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("DROP TABLE [Entries];");
         }
 
         [DbContext(typeof(SuppressedContext)), Migration("20260201000002_Insert")]
         public class Insert : Migration
         {
-            protected override void Up(MigrationBuilder builder)
+            protected override void Up(MigrationBuilder migrationBuilder)
             {
-                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (1);");
-                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (2);", suppressTransaction: true);
-                builder.Sql("INSERT INTO [Entries] ([Id]) VALUES (3);");
+                migrationBuilder.Sql("INSERT INTO [Entries] ([Id]) VALUES (1);");
+                migrationBuilder.Sql("INSERT INTO [Entries] ([Id]) VALUES (2);", suppressTransaction: true);
+                migrationBuilder.Sql("INSERT INTO [Entries] ([Id]) VALUES (3);");
             }
 
-            protected override void Down(MigrationBuilder builder)
+            protected override void Down(MigrationBuilder migrationBuilder)
             {
-                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 3;");
-                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 2;", suppressTransaction: true);
-                builder.Sql("DELETE FROM [Entries] WHERE [Id] = 1;");
+                migrationBuilder.Sql("DELETE FROM [Entries] WHERE [Id] = 3;");
+                migrationBuilder.Sql("DELETE FROM [Entries] WHERE [Id] = 2;", suppressTransaction: true);
+                migrationBuilder.Sql("DELETE FROM [Entries] WHERE [Id] = 1;");
             }
         }
 
         [DbContext(typeof(FailingSuppressedContext)), Migration("20260301000001_PartialFailure")]
         public class PartialFailure : Migration
         {
-            protected override void Up(MigrationBuilder builder)
-                => builder.Sql("INSERT INTO [Entries] VALUES (1); THROW 50000, 'Failure after insert', 1;", suppressTransaction: true);
+            protected override void Up(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("INSERT INTO [Entries] VALUES (1); THROW 50000, 'Failure after insert', 1;", suppressTransaction: true);
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("DELETE FROM [Entries];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("DELETE FROM [Entries];");
         }
 
         [DbContext(typeof(FailingTransactionalContext)), Migration("20260401000001_TransactionalFailure")]
         public class TransactionalFailure : Migration
         {
-            protected override void Up(MigrationBuilder builder)
+            protected override void Up(MigrationBuilder migrationBuilder)
             {
-                builder.Sql("INSERT INTO [Entries] VALUES (1);");
-                builder.Sql("THROW 50000, 'Failure after insert', 1;");
+                migrationBuilder.Sql("INSERT INTO [Entries] VALUES (1);");
+                migrationBuilder.Sql("THROW 50000, 'Failure after insert', 1;");
             }
 
-            protected override void Down(MigrationBuilder builder)
-                => builder.Sql("DELETE FROM [Entries];");
+            protected override void Down(MigrationBuilder migrationBuilder)
+                => migrationBuilder.Sql("DELETE FROM [Entries];");
         }
 
 #pragma warning disable EF1001 // Internal EF Core API usage.
