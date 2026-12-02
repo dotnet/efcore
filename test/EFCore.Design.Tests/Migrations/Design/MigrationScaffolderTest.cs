@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Migrations.Design.@event;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Design.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
@@ -239,6 +240,63 @@ public class MigrationsScaffolderTest
     }
 
     [Fact]
+    public void RemoveMigration_does_not_revert_the_database_when_no_files_are_found()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", SecondMigrationFileName);
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>(
+            out _, appliedMigrations: [new HistoryRow("20200102000000_Second", "1.0")]);
+
+        // The migration is applied, so removing it with force would revert it. That must not happen if the files can't be removed.
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(project, "WebApplication1", force: true, language: null, offline: false));
+
+        Assert.Equal(
+            DesignStrings.RemoveMigrationFilesNotFound(SecondMigrationFileName, ContextWithMigrationsSnapshotFileName),
+            ex.Message);
+        Assert.True(File.Exists(migrationFile));
+        Assert.True(File.Exists(snapshotFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_finds_snapshot_declared_in_a_namespace_with_escaped_identifiers()
+    {
+        using var project = new TempDirectory();
+        var snapshotFile = Path.Combine(project, nameof(EscapedNamespaceContextModelSnapshot) + ".cs");
+        File.WriteAllText(
+            snapshotFile,
+            $"namespace {typeof(EscapedNamespaceContextModelSnapshot).Namespace!.Replace(".event", ".@event")};"
+            + $"{Environment.NewLine}class {nameof(EscapedNamespaceContextModelSnapshot)} {{ }}");
+        var scaffolder = CreateMigrationScaffolder<EscapedNamespaceContext>();
+
+        var files = scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, dryRun: true, offline: true);
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+    }
+
+    [Fact]
+    public void RemoveMigration_finds_files_by_name_for_code_generators_of_other_languages()
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", "20200102000000_Second.vb");
+        var snapshotFile = CreateFile(project, "Migrations", nameof(ContextWithMigrationsModelSnapshot) + ".vb");
+        File.WriteAllText(snapshotFile, $"Partial Class {nameof(ContextWithMigrationsModelSnapshot)}{Environment.NewLine}End Class");
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var files = scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: "VB", dryRun: false, offline: true);
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.False(File.Exists(migrationFile));
+
+        // The snapshot is reverted in place, not written to a new file
+        Assert.DoesNotContain("Partial Class", File.ReadAllText(snapshotFile));
+        Assert.Equal(snapshotFile, Assert.Single(Directory.EnumerateFiles(project, "*Snapshot*", SearchOption.AllDirectories)));
+    }
+
+    [Fact]
     public void RemoveMigration_finds_migration_and_snapshot_through_output_dir_outside_project()
     {
         using var root = new TempDirectory();
@@ -331,7 +389,8 @@ public class MigrationsScaffolderTest
     private IMigrationsScaffolder CreateMigrationScaffolder<TContext>(
         out IMigrationsAssembly migrationsAssembly,
         Func<IMigrationsAssembly, IMigrationsAssembly>? decorateMigrationsAssembly = null,
-        TestOperationReporter? reporter = null)
+        TestOperationReporter? reporter = null,
+        IReadOnlyList<HistoryRow>? appliedMigrations = null)
         where TContext : DbContext, new()
     {
         var currentContext = new CurrentDbContext(new TContext());
@@ -352,7 +411,7 @@ public class MigrationsScaffolderTest
                 new FakeDiagnosticsLogger<DbLoggerCategory.Migrations>());
         migrationsAssembly = decorateMigrationsAssembly?.Invoke(migrationAssembly) ?? migrationAssembly;
         var scaffolderMigrationsAssembly = migrationsAssembly;
-        var historyRepository = new MockHistoryRepository();
+        var historyRepository = new MockHistoryRepository(appliedMigrations);
 
         var services = FakeRelationalTestHelpers.Instance.CreateContextServices();
         var model = new Model().FinalizeModel();
@@ -378,6 +437,17 @@ public class MigrationsScaffolderTest
                 new MigrationsCodeGeneratorSelector(
                 [
                     new CSharpMigrationsGenerator(
+                        new MigrationsCodeGeneratorDependencies(
+                            sqlServerAnnotationCodeGenerator),
+                        new CSharpMigrationsGeneratorDependencies(
+                            code,
+                            new CSharpMigrationOperationGenerator(
+                                new CSharpMigrationOperationGeneratorDependencies(
+                                    code)),
+                            new CSharpSnapshotGenerator(
+                                new CSharpSnapshotGeneratorDependencies(
+                                    code, sqlServerTypeMappingSource, sqlServerAnnotationCodeGenerator)))),
+                    new VisualBasicTestMigrationsGenerator(
                         new MigrationsCodeGeneratorDependencies(
                             sqlServerAnnotationCodeGenerator),
                         new CSharpMigrationsGeneratorDependencies(
@@ -523,7 +593,20 @@ public class MigrationsScaffolderTest
             => throw new NotSupportedException();
     }
 
-    private class MockHistoryRepository : IHistoryRepository
+    // Generates C# code, but pretends to be a generator for another language, with the file extension of that language
+    private class VisualBasicTestMigrationsGenerator(
+        MigrationsCodeGeneratorDependencies dependencies,
+        CSharpMigrationsGeneratorDependencies csharpDependencies)
+        : CSharpMigrationsGenerator(dependencies, csharpDependencies)
+    {
+        public override string Language
+            => "VB";
+
+        public override string FileExtension
+            => ".vb";
+    }
+
+    private class MockHistoryRepository(IReadOnlyList<HistoryRow>? appliedMigrations = null) : IHistoryRepository
     {
         public virtual LockReleaseBehavior LockReleaseBehavior
             => LockReleaseBehavior.Explicit;
@@ -550,10 +633,10 @@ public class MigrationsScaffolderTest
             => Task.FromResult(false);
 
         public IReadOnlyList<HistoryRow> GetAppliedMigrations()
-            => null!;
+            => appliedMigrations!;
 
         public Task<IReadOnlyList<HistoryRow>> GetAppliedMigrationsAsync(CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<HistoryRow>>(null!);
+            => Task.FromResult<IReadOnlyList<HistoryRow>>(appliedMigrations!);
 
         public string GetDeleteScript(string migrationId)
             => null!;

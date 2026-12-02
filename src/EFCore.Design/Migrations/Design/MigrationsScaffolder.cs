@@ -310,6 +310,15 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                     model.GetRelationalModel(),
                     Dependencies.SnapshotModelProcessor.Process(modelSnapshot.Model, resetVersion: true).GetRelationalModel()))
             {
+                // Look for the files before anything is reverted, so that nothing is rolled back if the removal can't be completed.
+                var migrationFileName = migration.GetId() + codeGenerator.FileExtension;
+                var migrationFile = TryFindFile(projectDir, outputDir, migrationFileName);
+                if (migrationFile == null && modelSnapshotFile == null)
+                {
+                    // Nothing can be removed or restored safely; most likely the files are outside the project directory.
+                    throw new OperationException(DesignStrings.RemoveMigrationFilesNotFound(migrationFileName, modelSnapshotFileName));
+                }
+
                 var applied = false;
 
                 if (!offline)
@@ -340,14 +349,6 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                     {
                         throw new OperationException(DesignStrings.RevertMigration(migration.GetId()));
                     }
-                }
-
-                var migrationFileName = migration.GetId() + codeGenerator.FileExtension;
-                var migrationFile = TryFindFile(projectDir, outputDir, migrationFileName);
-                if (migrationFile == null && modelSnapshotFile == null)
-                {
-                    // Nothing can be removed or restored safely; most likely the files are outside the project directory.
-                    throw new OperationException(DesignStrings.RemoveMigrationFilesNotFound(migrationFileName, modelSnapshotFileName));
                 }
 
                 if (migrationFile != null)
@@ -569,16 +570,25 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     }
 
     // Namespaces and class names are matched textually; scaffolded snapshots always declare one flat namespace.
+    // The declaration syntax is only known for C#; for other languages the file name has to be enough.
     private static bool DeclaresSnapshot(string file, string? namespace1, string? namespace2, string className)
     {
+        if (!string.Equals(Path.GetExtension(file), ".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         var classDeclaration = new Regex(@"\bclass\s+@?" + Regex.Escape(className) + @"\b");
         var namespaces = new[] { namespace1, namespace2 }.Where(n => n != null).Distinct().ToList();
+        // Each identifier of a namespace may be escaped with @ (as in "namespace App.@event;")
+        static string NamespacePattern(string n)
+            => string.Join(@"\.", n.Split('.').Select(identifier => "@?" + Regex.Escape(identifier)));
         var lines = File.ReadLines(file).ToList();
 
         return lines.Any(l => classDeclaration.IsMatch(l))
             && (namespaces.Count == 0
                 || namespaces.Any(
-                    n => lines.Any(l => Regex.IsMatch(l, @"^\s*namespace\s+" + Regex.Escape(n!) + @"\s*(;|\{|$)"))));
+                    n => lines.Any(l => Regex.IsMatch(l, @"^\s*namespace\s+" + NamespacePattern(n!) + @"\s*(;|\{|$)"))));
     }
 
     /// <summary>
