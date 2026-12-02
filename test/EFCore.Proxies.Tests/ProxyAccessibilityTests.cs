@@ -360,6 +360,97 @@ public class ProxyAccessibilityTests
         AssertThrowsNotVisible(context, types, "setter");
     }
 
+    // With both kinds of proxy, the getter is validated for lazy-loading and the setter for change-tracking.
+    [Fact]
+    public void Lazy_loading_and_change_tracking_throw_for_the_setter_if_only_the_setter_is_not_visible()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Public, MethodAttributes.Assembly, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        AssertThrowsNotVisible(context, types, "setter");
+    }
+
+    [Fact]
+    public void Lazy_loading_and_change_tracking_throw_for_the_getter_if_only_the_getter_is_not_visible()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Assembly, MethodAttributes.Public, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        AssertThrowsNotVisible(context, types, "getter");
+    }
+
+    [Fact]
+    public void Lazy_loading_and_change_tracking_accept_visible_getter_and_setter()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Assembly, MethodAttributes.Assembly, grantInternalsToProxies: true);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        AssertNavigationMapped(context, types);
+    }
+
+    // The exemption of self-notifying entity types is only for the setter, which is what the notification interceptors override.
+    [Fact]
+    public void Lazy_loading_throws_if_navigation_getter_is_not_visible_on_self_notifying_entity_type()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Assembly, MethodAttributes.Assembly, grantInternalsToProxies: false, principalBase: typeof(SelfNotifyingBase));
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        AssertThrowsNotVisible(context, types, "getter");
+    }
+
+    // Disabling lazy-loading for a navigation doesn't stop it from being change-tracked.
+    [Fact]
+    public void Change_tracking_throws_if_navigation_setter_is_not_visible_even_if_lazy_loading_is_disabled_for_it()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Public, MethodAttributes.Assembly, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(
+            types,
+            useLazyLoading: true,
+            useChangeDetection: true,
+            configure: b => b.Entity(types.Principal).Navigation(EntityFactory.NavigationName).EnableLazyLoading(false));
+
+        AssertThrowsNotVisible(context, types, "setter");
+    }
+
+    // Entities of a keyless entity type are never tracked, so their setters are never intercepted for change tracking.
+    [Fact]
+    public void Change_tracking_does_not_validate_navigation_setter_visibility_of_keyless_entity_types()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Public, MethodAttributes.Assembly, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(
+            types, useChangeDetection: true, configure: b => b.Entity(types.Principal).HasNoKey());
+
+        AssertNavigationMapped(context, types);
+    }
+
+    // Owned navigations are never lazy-loaded, so their getter doesn't need to be overridden, but their setter is still intercepted.
+    [Fact]
+    public void Lazy_loading_does_not_validate_getter_of_owned_navigation()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Assembly, MethodAttributes.Public, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, ownedNavigation: true);
+
+        AssertNavigationMapped(context, types);
+    }
+
+    [Fact]
+    public void Change_tracking_throws_if_setter_of_owned_navigation_is_not_visible()
+    {
+        var types = EntityFactory.Create(MethodAttributes.Public, MethodAttributes.Assembly, grantInternalsToProxies: false);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true, ownedNavigation: true);
+
+        AssertThrowsNotVisible(context, types, "setter");
+    }
+
     public abstract class SelfNotifyingBase : INotifyPropertyChanged, INotifyPropertyChanging
     {
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -481,7 +572,8 @@ public class ProxyAccessibilityTests
         bool ignoreNonVirtualNavigations = false,
         string? databaseName = null,
         Action<ModelBuilder>? configure = null,
-        bool skipNavigation = false)
+        bool skipNavigation = false,
+        bool ownedNavigation = false)
         : DbContext
     {
         private static readonly InMemoryDatabaseRoot _dbRoot = new();
@@ -527,7 +619,11 @@ public class ProxyAccessibilityTests
             // Non-public navigations are not found by convention, so they are always configured explicitly.
             var entityTypeBuilder = modelBuilder.Entity(types.Principal);
 
-            if (skipNavigation)
+            if (ownedNavigation)
+            {
+                entityTypeBuilder.OwnsOne(types.Dependent, EntityFactory.NavigationName);
+            }
+            else if (skipNavigation)
             {
                 entityTypeBuilder.HasMany(types.Dependent, EntityFactory.NavigationName).WithMany();
             }
