@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -62,20 +64,40 @@ public static class RelationalExpressionQuotingUtilities
     ///     Quotes a relational type mapping.
     /// </summary>
     public static Expression QuoteTypeMapping(RelationalTypeMapping? typeMapping)
-        => typeMapping is null
-            ? Constant(null, typeof(RelationalTypeMapping))
-            : Call(
-                RelationalTypeMappingSourceParameter,
-                RelationalTypeMappingSourceFindMappingMethod,
-                Constant(typeMapping.ClrType, typeof(Type)),
-                Constant(typeMapping.StoreType, typeof(string)),
-                Constant(false), // TODO: keyOrIndex not accessible
-                Constant(typeMapping.IsUnicode, typeof(bool?)),
-                Constant(typeMapping.Size, typeof(int?)),
-                Constant(false, typeof(bool?)), // TODO: rowversion not accessible
-                Constant(typeMapping.IsFixedLength, typeof(bool?)),
-                Constant(typeMapping.Precision, typeof(int?)),
-                Constant(typeMapping.Scale, typeof(int?)));
+    {
+        if (typeMapping is null)
+        {
+            return Constant(null, typeof(RelationalTypeMapping));
+        }
+
+        var converter = typeMapping.Converter;
+        var mapping = Call(
+            RelationalTypeMappingSourceParameter,
+            RelationalTypeMappingSourceFindMappingMethod,
+            Constant(converter?.ProviderClrType ?? typeMapping.ClrType, typeof(Type)),
+            Constant(typeMapping.StoreType, typeof(string)),
+            Constant(false), // TODO: keyOrIndex not accessible
+            Constant(typeMapping.IsUnicode, typeof(bool?)),
+            Constant(typeMapping.Size, typeof(int?)),
+            Constant(false, typeof(bool?)), // TODO: rowversion not accessible
+            Constant(typeMapping.IsFixedLength, typeof(bool?)),
+            Constant(typeMapping.Precision, typeof(int?)),
+            Constant(typeMapping.Scale, typeof(int?)));
+
+        return converter == null
+            ? mapping
+            : Convert(
+                Call(
+                    mapping,
+                    nameof(CoreTypeMapping.WithComposedConverter),
+                    Type.EmptyTypes,
+                    converter.ConstructorExpression,
+                    Constant(null, typeof(ValueComparer)),
+                    Constant(null, typeof(ValueComparer)),
+                    Constant(null, typeof(CoreTypeMapping)),
+                    Constant(null, typeof(JsonValueReaderWriter))),
+                typeof(RelationalTypeMapping));
+    }
 
     /// <summary>
     ///     Quotes an <see cref="ITableBase" />.

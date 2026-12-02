@@ -2048,6 +2048,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 includeExpression, type);
 
         /// <summary>
+        ///     Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.
+        /// </summary>
+        public static string InvalidValueConverterExpression
+            => GetString("InvalidValueConverterExpression");
+
+        /// <summary>
         ///     A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.
         /// </summary>
         public static string InvalidUseService(object? useService, object? useInternalServiceProvider, object? service)

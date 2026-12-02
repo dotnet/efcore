@@ -10,7 +10,7 @@ public class BytesToStringConverterTest
     [Fact]
     public void Can_convert_strings_to_bytes()
     {
-        var converter = _bytesToStringConverter.ConvertToProviderExpression.Compile();
+        var converter = _bytesToStringConverter.ConvertToProviderExpression.Compile().WithoutContext();
         Assert.False(_bytesToStringConverter.ConvertsNulls);
 
         Assert.Equal("U3DEsW7MiGFsIFRhcA==", converter([83, 112, 196, 177, 110, 204, 136, 97, 108, 32, 84, 97, 112]));
@@ -20,7 +20,7 @@ public class BytesToStringConverterTest
     [Fact]
     public void Can_convert_bytes_to_strings()
     {
-        var converter = _bytesToStringConverter.ConvertFromProviderExpression.Compile();
+        var converter = _bytesToStringConverter.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new byte[] { 83, 112, 196, 177, 110, 204, 136, 97, 108, 32, 84, 97, 112 }, converter("U3DEsW7MiGFsIFRhcA=="));
         Assert.Equal(new byte[0], converter(""));
@@ -29,7 +29,7 @@ public class BytesToStringConverterTest
     [Fact]
     public void Can_convert_strings_to_long_non_char_bytes()
     {
-        var converter = _bytesToStringConverter.ConvertToProviderExpression.Compile();
+        var converter = _bytesToStringConverter.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(CreateLongBytesString(), converter(CreateLongBytes()));
     }
@@ -37,7 +37,7 @@ public class BytesToStringConverterTest
     [Fact]
     public void Can_convert_long_non_char_bytes_to_strings()
     {
-        var converter = _bytesToStringConverter.ConvertFromProviderExpression.Compile();
+        var converter = _bytesToStringConverter.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(CreateLongBytes(), converter(CreateLongBytesString()));
     }

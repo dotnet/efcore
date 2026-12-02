@@ -6022,6 +6022,12 @@
         },
         {
           "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context);"
         }
       ],
       "Properties": [

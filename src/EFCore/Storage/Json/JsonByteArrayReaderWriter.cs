@@ -22,11 +22,11 @@ public sealed class JsonByteArrayReaderWriter : JsonValueReaderWriter<byte[]>
     }
 
     /// <inheritdoc />
-    public override byte[] FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override byte[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetBytesFromBase64();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, byte[] value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, byte[] value, DbContext? context = null)
         => writer.WriteBase64StringValue(value);
 
     /// <inheritdoc />

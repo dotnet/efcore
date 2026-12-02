@@ -192,7 +192,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor(
     private static PartitionKey GeneratePartitionKey(
         IEntityType rootEntityType,
         List<Expression> partitionKeyPropertyValues,
-        IReadOnlyDictionary<string, object?> parameterValues)
+        IReadOnlyDictionary<string, object?> parameterValues,
+        DbContext context)
     {
         if (partitionKeyPropertyValues.Count == 0)
         {
@@ -210,7 +211,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor(
             switch (partitionKeyPropertyValues[i])
             {
                 case SqlConstantExpression constant:
-                    builder.Add(constant.Value, property);
+                    builder.Add(constant.Value, property, context);
                     continue;
 
                 case SqlParameterExpression parameter:
@@ -219,7 +220,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor(
                         parameterValues.TryGetValue(parameter.Name, out var value)
                             ? value
                             : throw new UnreachableException("Couldn't find partition key parameter value"),
-                        property);
+                        property,
+                        context);
                     continue;
                 }
 

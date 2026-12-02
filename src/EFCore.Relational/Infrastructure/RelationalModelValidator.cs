@@ -2000,7 +2000,7 @@ public class RelationalModelValidator(
         var converter = property.FindRelationalTypeMapping(storeObject)?.Converter;
 
         return converter != null
-            ? converter.ConvertToProvider(value)
+            ? converter.ConvertToProvider(value, null)
             : value;
     }
 

@@ -94,7 +94,7 @@ public class CompiledModelCosmosTest(NonSharedFixture fixture) : CompiledModelTe
                 Assert.Equal("PartitionId", partitionId.GetJsonPropertyName());
                 Assert.Null(partitionId.GetValueGeneratorFactory());
                 Assert.Null(partitionId.GetValueConverter());
-                Assert.Equal("1", partitionId.FindTypeMapping()!.Converter!.ConvertToProvider(1));
+                Assert.Equal("1", partitionId.FindTypeMapping()!.Converter!.ConvertToProvider(1, null));
                 Assert.NotNull(partitionId.GetValueComparer());
                 Assert.NotNull(partitionId.GetKeyValueComparer());
 

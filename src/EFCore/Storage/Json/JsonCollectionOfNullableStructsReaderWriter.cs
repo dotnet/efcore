@@ -33,7 +33,13 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
         => _elementReaderWriter = elementReaderWriter;
 
     /// <inheritdoc />
-    public override IEnumerable<TElement?> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override IEnumerable<TElement?> FromJsonTyped(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null)
+        => Read(ref manager, existingObject, context);
+
+    private IEnumerable<TElement?> Read(ref Utf8JsonReaderManager manager, object? existingObject, DbContext? context)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -73,10 +79,10 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
                 case JsonTokenType.Number:
                 case JsonTokenType.True:
                 case JsonTokenType.False:
-                    collection.Add(
-                        _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
-                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager)
-                            : _elementReaderWriter.FromJsonTyped(ref manager));
+                    var elementReaderWriter = _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
+                        ? ((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter
+                        : _elementReaderWriter;
+                    collection.Add((TElement?)elementReaderWriter.FromJson(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(null);
@@ -103,14 +109,17 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context = null)
+        => Write(writer, value, context);
+
+    private void Write(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context)
     {
         writer.WriteStartArray();
         foreach (var element in value)
         {
             if (element.HasValue)
             {
-                _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
             }
             else
             {
