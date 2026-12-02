@@ -10,10 +10,10 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// <remarks>
 ///     <para>
 ///         An index with a filter only includes some of the rows in the table, so it cannot be used in place of the
-///         index on the foreign key properties that would otherwise be created by convention. The exception is an index on
-///         exactly the foreign key properties, which is always the foreign key's index, whatever its filter. The filter can't be
-///         interpreted, and the model can't hold a second unnamed index on the same properties, so a separate index would be
-///         created that has the same columns as the one the user configured.
+///         index on the foreign key properties that would otherwise be created by convention. The exception is an unnamed index on
+///         exactly the foreign key properties, which is always the foreign key's index, whatever its filter, since the model can't
+///         hold a second unnamed index on the same properties. A named index on exactly the foreign key properties is partial like
+///         any other, and the foreign key gets its own index as well.
 ///     </para>
 ///     <para>
 ///         Providers that add filters to indexes by convention can override <see cref="IsPartial" /> to say which of those
@@ -64,10 +64,11 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
 
     /// <inheritdoc />
     /// <remarks>
-    ///     An index with a filter is partial, unless it is on exactly the given properties. The filter is read from the index
-    ///     itself, so a filter that only applies to a specific table because of table sharing is not taken into account.
+    ///     An index with a filter is partial, unless it is an unnamed index on exactly the given properties. The filter is read from
+    ///     the index itself, so a filter that only applies to a specific table because of table sharing is not taken into account.
     /// </remarks>
     protected override bool IsPartial(IConventionIndex index, IReadOnlyList<IConventionPropertyBase> properties)
         => index.GetFilter() != null
-            && index.Properties.Count != properties.Count;
+            && (index.Properties.Count != properties.Count
+                || index.Name != null);
 }
