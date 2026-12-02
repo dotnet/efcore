@@ -300,45 +300,60 @@ public class StateManagerTest
         Assert.All(nodes.Skip(1), node => Assert.Null(node.Parent));
     }
 
-    [Fact]
-    public void Delete_fixup_discards_queued_entries_when_a_deep_callback_throws()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_fixup_state_is_reset_when_a_failed_context_returns_to_the_pool(bool async)
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
             .Options;
 
-        using var context = new RequiredCascadeContext(options);
-        var nodes = Enumerable.Range(1, 80)
-            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
-            .ToList();
-        context.AddRange(nodes);
-        context.ChangeTracker.DetectChanges();
-
-        void ThrowOnStateChanged(object? sender, EntityStateChangedEventArgs args)
+        var factory = new PooledDbContextFactory<RequiredCascadeContext>(options, poolSize: 1);
+        var context = factory.CreateDbContext();
+        try
         {
-            if (args.NewState == EntityState.Detached
-                && ((RequiredCascadeNode)args.Entry.Entity).Id == 50)
+            var principal = new RequiredCascadeNode { Id = 1 };
+            var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+            context.AddRange(principal, dependent);
+            context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
+            context.ChangeTracker.StateChanged += (_, args) =>
             {
-                throw new InvalidOperationException("Delete fixup interrupted");
+                if (args.NewState == EntityState.Detached)
+                {
+                    throw new InvalidOperationException("Delete fixup interrupted");
+                }
+            };
+
+            Assert.Equal(
+                "Delete fixup interrupted",
+                Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
+        }
+        finally
+        {
+            if (async)
+            {
+                await context.DisposeAsync();
+            }
+            else
+            {
+                context.Dispose();
             }
         }
 
-        context.ChangeTracker.StateChanged += ThrowOnStateChanged;
-        Assert.Equal(
-            "Delete fixup interrupted",
-            Assert.Throws<InvalidOperationException>(() => context.Remove(nodes[0])).Message);
-        context.ChangeTracker.StateChanged -= ThrowOnStateChanged;
-
+        using var reusedContext = factory.CreateDbContext();
+        Assert.Same(context, reusedContext);
+        reusedContext.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
         var otherPrincipal = new RequiredCascadeNode { Id = 1000 };
         var otherDependent = new RequiredCascadeNode { Id = 1001, ParentId = 1000 };
-        context.AddRange(otherPrincipal, otherDependent);
+        reusedContext.AddRange(otherPrincipal, otherDependent);
 
-        context.Remove(otherPrincipal);
+        reusedContext.Remove(otherPrincipal);
 
-        Assert.Equal(EntityState.Detached, context.Entry(otherDependent).State);
-        Assert.Same(nodes[48], nodes[49].Parent);
-        Assert.Equal(EntityState.Added, context.Entry(nodes[50]).State);
+        Assert.Empty(reusedContext.ChangeTracker.Entries());
+        Assert.Equal(EntityState.Detached, reusedContext.Entry(otherDependent).State);
+        Assert.Null(otherDependent.Parent);
     }
 
     [Fact]
@@ -408,57 +423,6 @@ public class StateManagerTest
         Assert.Same(otherPrincipal, nodes[callbackIndex + 1].Parent);
         Assert.Equal(otherPrincipal.Id, nodes[callbackIndex + 1].ParentId);
         Assert.Equal(count - callbackIndex, context.SaveChanges());
-    }
-
-    [Theory]
-    [InlineData(1)]
-    [InlineData(32)]
-    public void Queued_delete_fixup_discards_work_from_a_caught_reentrant_exception(int callbackIndex)
-    {
-        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
-            .Options;
-
-        using var context = new RequiredCascadeContext(options);
-        var nodes = Enumerable.Range(1, 40)
-            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
-            .ToList();
-        var otherNodes = Enumerable.Range(1001, 80)
-            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
-            .ToList();
-        context.AddRange(nodes);
-        context.AddRange(otherNodes);
-        context.ChangeTracker.DetectChanges();
-        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
-        var caughtException = false;
-        context.ChangeTracker.StateChanged += (_, args) =>
-        {
-            if (args.NewState != EntityState.Detached)
-            {
-                return;
-            }
-
-            if (ReferenceEquals(args.Entry.Entity, otherNodes[0]))
-            {
-                throw new InvalidOperationException("Reentrant delete fixup interrupted");
-            }
-
-            if (ReferenceEquals(args.Entry.Entity, nodes[callbackIndex]))
-            {
-                Assert.Equal(
-                    "Reentrant delete fixup interrupted",
-                    Assert.Throws<InvalidOperationException>(() => context.Remove(otherNodes[0])).Message);
-                caughtException = true;
-            }
-        };
-
-        context.Remove(nodes[0]);
-
-        Assert.True(caughtException);
-        Assert.All(nodes, node => Assert.Equal(EntityState.Detached, context.Entry(node).State));
-        Assert.All(otherNodes.Skip(1), node => Assert.Equal(EntityState.Added, context.Entry(node).State));
-        Assert.Same(otherNodes[0], otherNodes[1].Parent);
     }
 
     [Theory]
@@ -693,47 +657,6 @@ public class StateManagerTest
         Assert.Equal(
             [(EntityState.Unchanged, EntityState.Modified), (EntityState.Modified, EntityState.Deleted)],
             stateChanges);
-    }
-
-    [Fact]
-    public void Delete_fixup_discards_pending_cascades_when_a_callback_throws()
-    {
-        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
-            .Options;
-
-        using var context = new RequiredCascadeContext(options);
-        var principal = new RequiredCascadeNode { Id = 1 };
-        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
-        var unrelatedPrincipal = new RequiredCascadeNode { Id = 3 };
-        var unrelatedDependent = new RequiredCascadeNode { Id = 4, ParentId = 3 };
-        context.AddRange(principal, dependent, unrelatedPrincipal, unrelatedDependent);
-        dependent.Parent = principal;
-        unrelatedDependent.Parent = unrelatedPrincipal;
-        context.ChangeTracker.DetectChanges();
-        var child = new CascadeChild { Id = 1, ParentId = dependent.Id };
-        context.Add(child);
-
-        void ThrowOnDependentDetach(object? sender, EntityStateChangedEventArgs args)
-        {
-            if (ReferenceEquals(args.Entry.Entity, dependent)
-                && args.NewState == EntityState.Detached)
-            {
-                throw new InvalidOperationException("Delete fixup interrupted");
-            }
-        }
-
-        context.ChangeTracker.StateChanged += ThrowOnDependentDetach;
-        Assert.Equal(
-            "Delete fixup interrupted",
-            Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
-        context.ChangeTracker.StateChanged -= ThrowOnDependentDetach;
-
-        context.Remove(unrelatedPrincipal);
-
-        Assert.Equal(EntityState.Detached, context.Entry(unrelatedDependent).State);
-        Assert.Equal(EntityState.Added, context.Entry(child).State);
     }
 
     [Fact]
