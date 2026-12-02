@@ -250,7 +250,8 @@ public class ForeignKeyIndexConvention :
     ///     would include, and so cannot be used in place of such an index. For example, an index with a filter.
     /// </summary>
     /// <remarks>
-    ///     This is always <see langword="false" /> by default. Relational providers override this to account for index filters.
+    ///     This is always <see langword="false" /> by default. Providers override this to account for what makes their indexes partial, for example
+    ///     index filters.
     /// </remarks>
     /// <param name="index">The index.</param>
     /// <param name="properties">
