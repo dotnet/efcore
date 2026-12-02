@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
@@ -718,6 +719,7 @@ public class NavigationFixer : INavigationFixer
             return;
         }
 
+        var completed = false;
         try
         {
             DeleteFixupCore(entry);
@@ -736,17 +738,12 @@ public class NavigationFixer : INavigationFixer
                     _deleteFixupEntries.RemoveAt(pendingIndex);
                 }
             }
+
+            completed = true;
         }
         finally
         {
-            if (index == 0)
-            {
-                _deleteFixupEntries.Clear();
-            }
-            else
-            {
-                _deleteFixupEntries.RemoveAt(index);
-            }
+            _deleteFixupEntries.RemoveRange(index, completed ? 1 : _deleteFixupEntries.Count - index);
         }
     }
 
@@ -754,6 +751,11 @@ public class NavigationFixer : INavigationFixer
     {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
+        var changeDetector = fromQueue
+            && stateManager.Context.ChangeTracker.AutoDetectChangesEnabled
+            && !((IRuntimeModel)stateManager.Model).SkipDetectChanges
+                ? stateManager.Context.GetDependencies().ChangeDetector
+                : null;
 
         foreach (var foreignKey in entityType.GetForeignKeys())
         {
@@ -766,7 +768,17 @@ public class NavigationFixer : INavigationFixer
                 && stateManager.TryGetEntry(principalEntity, foreignKey.PrincipalEntityType)?.EntityState
                     is null or EntityState.Detached)
             {
-                SetNavigation(entry, navigation, null, fromQuery: false);
+                for (var i = _deleteFixupEntries.Count - 1; i >= 0; i--)
+                {
+                    var principalEntry = _deleteFixupEntries[i];
+                    if (principalEntry.EntityState == EntityState.Detached
+                        && ReferenceEquals(principalEntry.Entity, principalEntity)
+                        && foreignKey.PrincipalEntityType.IsAssignableFrom(principalEntry.EntityType))
+                    {
+                        SetNavigation(entry, navigation, null, fromQuery: false);
+                        break;
+                    }
+                }
             }
 
             var principalToDependent = foreignKey.PrincipalToDependent;
@@ -819,6 +831,8 @@ public class NavigationFixer : INavigationFixer
             var dependentEntries = stateManager.GetDependents(entry, foreignKey);
             foreach (InternalEntityEntry dependentEntry in dependentEntries.ToList())
             {
+                changeDetector?.DetectChanges(dependentEntry);
+
                 if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction)
                 {
                     ConditionallyNullForeignKeyProperties(dependentEntry, entry, foreignKey);
