@@ -18,7 +18,8 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 ///     </para>
 ///     <para>
 ///         The filter is recognized by its value and the nullability of the columns, not by how it was configured, so the same
-///         filter set explicitly is treated in the same way.
+///         filter set explicitly is treated in the same way. The value can also be in the form that SQL Server returns for the
+///         filter of an existing index, which has the filter in parentheses and is what scaffolding generates.
 ///     </para>
 ///     <para>
 ///         See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see>, and
@@ -53,8 +54,15 @@ public class SqlServerForeignKeyIndexConvention : RelationalForeignKeyIndexConve
 
         if (!index.IsUnique
             || index.IsClustered() == true
-            || SqlServerIndexConvention.GetNullableColumns(index) is not { Count: > 0 } nullableColumns
-            || index.GetFilter() != SqlServerIndexConvention.CreateIndexFilter(_sqlGenerationHelper, nullableColumns))
+            || SqlServerIndexConvention.GetNullableColumns(index) is not { Count: > 0 } nullableColumns)
+        {
+            return true;
+        }
+
+        // SQL Server returns the filter of an existing index in parentheses, and that is what scaffolding generates
+        var generatedFilter = SqlServerIndexConvention.CreateIndexFilter(_sqlGenerationHelper, nullableColumns);
+        if (index.GetFilter() != generatedFilter
+            && index.GetFilter() != "(" + generatedFilter + ")")
         {
             return true;
         }
