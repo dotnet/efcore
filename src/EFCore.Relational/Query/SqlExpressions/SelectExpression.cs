@@ -583,7 +583,10 @@ public sealed partial class SelectExpression : TableExpressionBase
                     relationalGroupByShaperExpression.KeySelector,
                     innerShaperExpression,
                     relationalGroupByShaperExpression.GroupingEnumerable,
-                    relationalGroupByShaperExpression.ResultSelector);
+                    relationalGroupByShaperExpression.ResultSelector)
+                {
+                    OwningSelectExpression = relationalGroupByShaperExpression.OwningSelectExpression
+                };
             }
 
             // Convert GroupBy to OrderBy
@@ -1935,7 +1938,7 @@ public sealed partial class SelectExpression : TableExpressionBase
         return new RelationalGroupByShaperExpression(
             keySelector,
             shaperExpression,
-            new ShapedQueryExpression(clonedSelectExpression, rebuiltShaperExpression));
+            new ShapedQueryExpression(clonedSelectExpression, rebuiltShaperExpression)) { OwningSelectExpression = this };
     }
 
     // A collection's rows are told apart on the client by their identifier values. The database told them apart by their provider
@@ -2168,6 +2171,60 @@ public sealed partial class SelectExpression : TableExpressionBase
     public void ClearOrdering()
         => _orderings.Clear();
 
+    internal void TryApplyExtremalKeyLookup(ISqlExpressionFactory sqlExpressionFactory, SqlExpression limit)
+    {
+        if (this is
+            {
+                IsDistinct: false, Limit: null, Offset: null, GroupBy: [], Having: null,
+                Tables: [TableExpression { Table: ITable } table],
+                Orderings: [
+                    { IsAscending: true, Expression: SqlBinaryExpression
+                        { OperatorType: ExpressionType.Equal, Left: ColumnExpression key, Right: SqlConstantExpression { Value: null } } },
+                    var keyOrdering, ..]
+            }
+            && key.Equals(keyOrdering.Expression)
+            && IsStoredColumn(key, table)
+            && IsRepeatable(Predicate, table)
+            && Orderings.Skip(2).All(o => IsStoredColumn(o.Expression, table)))
+        {
+            // The scalar lookup ignores null keys. If all are null, select the first null in source order.
+            // Only repeat a filtered base table; paging, volatile expressions and joins must retain a single source.
+            var extremal = Clone();
+            var innerOrdering = extremal.Orderings[1];
+            extremal.ApplyPredicate(sqlExpressionFactory.IsNotNull(innerOrdering.Expression));
+            extremal.ApplyOrdering(innerOrdering);
+            extremal.ReplaceProjection([innerOrdering.Expression]);
+            extremal.ApplyLimit(limit);
+            extremal.ApplyProjection();
+            var scalar = new ScalarSubqueryExpression(extremal);
+            // INTERSECT compares singleton keys with nulls equal, including under relational null semantics.
+            var left = new SelectExpression(key, _sqlAliasManager);
+            var right = new SelectExpression(scalar, _sqlAliasManager);
+            left.ApplyIntersect(right, distinct: true);
+            left.ApplyProjection();
+            ApplyPredicate(sqlExpressionFactory.Exists(left));
+            _orderings.RemoveRange(0, 2);
+        }
+    }
+
+    private static bool IsStoredColumn(SqlExpression expression, TableExpression table)
+        => expression is ColumnExpression { Column: IColumn { ComputedColumnSql: null } column } c
+            && c.TableAlias == table.Alias && column.Table == table.Table;
+
+    private static bool IsRepeatable(SqlExpression? expression, TableExpression table)
+        => expression switch
+        {
+            null or SqlConstantExpression or SqlParameterExpression => true,
+            ColumnExpression => IsStoredColumn(expression, table),
+            SqlUnaryExpression { OperatorType: ExpressionType.Equal or ExpressionType.NotEqual } unary
+                => IsRepeatable(unary.Operand, table),
+            SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse or ExpressionType.Equal
+                or ExpressionType.NotEqual or ExpressionType.GreaterThan or ExpressionType.LessThan
+                or ExpressionType.GreaterThanOrEqual or ExpressionType.LessThanOrEqual } binary
+                => IsRepeatable(binary.Left, table) && IsRepeatable(binary.Right, table),
+            _ => false
+        };
+
     /// <summary>
     ///     Applies limit to the <see cref="SelectExpression" /> to limit the number of rows returned in the result set.
     /// </summary>
@@ -2275,6 +2332,9 @@ public sealed partial class SelectExpression : TableExpressionBase
         var outerIdentifiers = select1._identifier.Count == select2._identifier.Count
             ? new ColumnExpression?[select1._identifier.Count]
             : [];
+        // A distinct set operation's result is uniquely identified by all its projected columns, so they can serve as the identifier
+        // even when the identifiers of the two sides can't be matched (e.g. they have different counts).
+        var canIdentifyByProjection = distinct && select1._identifier.Count > 0 && select2._identifier.Count > 0;
         var entityProjectionIdentifiers = new List<ColumnExpression>();
         var entityProjectionValueComparers = new List<ValueComparer>();
         var otherExpressions = new List<(SqlExpression Expression, ValueComparer Comparer)>();
@@ -2350,6 +2410,14 @@ public sealed partial class SelectExpression : TableExpressionBase
             select2._projection.Add(innerProjection2);
             var outerProjection = CreateColumnExpression(innerProjection1, setOperationAlias);
 
+            // The first source may not have a type mapping yet, e.g. an inline or parameter collection (VALUES, OPENJSON...), whose
+            // type mapping gets inferred from the other source later. Take the type mapping from the other source in that case.
+            if (outerProjection.TypeMapping is null
+                && innerProjection2.Expression.TypeMapping is { } typeMapping2)
+            {
+                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(typeMapping2);
+            }
+
             if (IsNullableProjection(innerProjection1)
                 || IsNullableProjection(innerProjection2))
             {
@@ -2378,7 +2446,10 @@ public sealed partial class SelectExpression : TableExpressionBase
                         outerIdentifiers = [];
                     }
                 }
+            }
 
+            if (outerIdentifiers.Length > 0 || canIdentifyByProjection)
+            {
                 // we need comparer (that we get from type mapping) for identifiers
                 // it may happen that one side of the set operation comes from collection parameter
                 // and therefore doesn't have type mapping (yet - we infer those after the translation is complete)
@@ -2413,11 +2484,10 @@ public sealed partial class SelectExpression : TableExpressionBase
         select2.IsMutable = false;
 
         // We should apply _identifiers only when it is distinct and actual select expression had identifiers.
-        if (distinct
-            && outerIdentifiers.Length > 0)
+        if (canIdentifyByProjection)
         {
             // If we find matching identifier in outer level then we just use them.
-            if (outerIdentifiers.All(e => e != null))
+            if (outerIdentifiers.Length > 0 && outerIdentifiers.All(e => e != null))
             {
                 _identifier.AddRange(outerIdentifiers.Zip(select1._identifier, (c, i) => (c!, i.Comparer)));
             }
@@ -2499,20 +2569,23 @@ public sealed partial class SelectExpression : TableExpressionBase
                                 outerIdentifiers = [];
                             }
                         }
-                        // If the top-level projection - not the current nested one - is a complex type and not an entity type, then add
-                        // all its columns to the "otherExpressions" list (i.e. columns not part of a an entity primary key). This is
-                        // the same as with a non-structural type projection.
-                        else if (projection1.StructuralType is IComplexType)
-                        {
-                            var outerTypeMapping = column1.TypeMapping ?? column1.TypeMapping;
-                            if (outerTypeMapping == null)
-                            {
-                                throw new InvalidOperationException(
-                                    RelationalStrings.SetOperationsRequireAtLeastOneSideWithValidTypeMapping(setOperationType));
-                            }
+                    }
 
-                            otherExpressions.Add((outerColumn, outerTypeMapping.KeyComparer));
+                    // If the top-level projection - not the current nested one - is a complex type and not an entity type, then add
+                    // all its columns to the "otherExpressions" list (i.e. columns not part of a an entity primary key). This is
+                    // the same as with a non-structural type projection. Identifier columns are included too, since this list is
+                    // only used when the outer identifiers couldn't all be matched.
+                    if ((outerIdentifiers.Length > 0 || canIdentifyByProjection)
+                        && projection1.StructuralType is IComplexType)
+                    {
+                        var outerTypeMapping = column1.TypeMapping ?? column2.TypeMapping;
+                        if (outerTypeMapping == null)
+                        {
+                            throw new InvalidOperationException(
+                                RelationalStrings.SetOperationsRequireAtLeastOneSideWithValidTypeMapping(setOperationType));
                         }
+
+                        otherExpressions.Add((outerColumn, outerTypeMapping.KeyComparer));
                     }
                 }
 
@@ -2625,7 +2698,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                     type, propertyExpressions, complexPropertyCache, nullable: false, discriminatorExpression,
                     structuralProjection1.TableMap);
 
-                if (outerIdentifiers.Length > 0 && outerProjection is { StructuralType: IEntityType entityType })
+                if (canIdentifyByProjection && outerProjection is { StructuralType: IEntityType entityType })
                 {
                     var primaryKey = entityType.FindPrimaryKey();
 

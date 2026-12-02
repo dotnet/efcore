@@ -192,31 +192,26 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
 
         var anonymousType = ResolveType(constructorSymbol.ContainingType);
 
-        var parameters = constructorSymbol.Parameters.ToArray();
+        var parameters = constructorSymbol.Parameters;
 
         var parameterInfos = new ParameterInfo[parameters.Length];
         var memberInfos = new MemberInfo[parameters.Length];
         var arguments = new Expression[parameters.Length];
 
-        foreach (var initializer in anonymousObjectCreation.Initializers)
-        {
-            // If the initializer's name isn't explicitly specified, infer it from the initializer's expression like the compiler does
-            var name = initializer.NameEquals is not null
-                ? initializer.NameEquals.Name.Identifier.Text
-                : initializer.Expression is MemberAccessExpressionSyntax memberAccess
-                    ? memberAccess.Name.Identifier.Text
-                    : throw new InvalidOperationException(
-                        $"AnonymousObjectCreation: unnamed initializer with non-MemberAccess expression: {initializer.Expression}");
+        // The anonymous type's constructor parameters are in the same order as the initializers, and are named after its members,
+        // whether the name is explicit (Foo = b.Name) or inferred by the compiler (b.Name, b, a captured variable...).
+        Check.DebugAssert(parameters.Length == anonymousObjectCreation.Initializers.Count);
 
-            var position = Array.FindIndex(parameters, p => p.Name == name);
-            var parameter = parameters[position];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = parameters[i];
             var parameterType = ResolveType(parameter.Type)
                 ?? throw new InvalidOperationException(
                     "Could not resolve type symbol for: " + parameter.Type);
 
-            parameterInfos[position] = new FakeParameterInfo(name, parameterType, position);
-            arguments[position] = Visit(initializer.Expression);
-            memberInfos[position] = anonymousType.GetProperty(parameter.Name)!;
+            parameterInfos[i] = new FakeParameterInfo(parameter.Name, parameterType, i);
+            arguments[i] = Visit(anonymousObjectCreation.Initializers[i].Expression);
+            memberInfos[i] = anonymousType.GetProperty(parameter.Name)!;
         }
 
         return New(

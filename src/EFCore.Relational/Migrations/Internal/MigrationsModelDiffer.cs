@@ -1305,8 +1305,8 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         {
             throw new InvalidOperationException(
                 RelationalStrings.ComputedColumnSqlUnspecified(
-                    column.Name,
-                    column.Table.SchemaQualifiedName));
+                    column.Table.SchemaQualifiedName,
+                    column.Name));
         }
 
         var property = column.PropertyMappings.First().Property;
@@ -1480,6 +1480,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && s.PrincipalColumns.Select(c => c.Name).SequenceEqual(
                     t.PrincipalColumns.Select(c => context.FindSource(c)?.Name))
                 && s.OnDeleteAction == t.OnDeleteAction
+                && s.Deferrability == t.Deferrability
                 && !HasDifferences(s.GetAnnotations(), t.GetAnnotations()));
 
     /// <summary>

@@ -648,7 +648,7 @@ public static partial class RelationalEntityTypeBuilderExtensions
         string? schema,
         bool fromDataAnnotation = false)
     {
-        if (!entityTypeBuilder.CanSetSchema(schema, fromDataAnnotation))
+        if (!entityTypeBuilder.CanSetViewSchema(schema, fromDataAnnotation))
         {
             return null;
         }

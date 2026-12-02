@@ -22,7 +22,7 @@ Register-TabExpansion Add-Migration @{
     The name of the migration.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Defaults to "Migrations".
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Defaults to "Migrations".
 
 .PARAMETER Context
     The DbContext to use.
@@ -977,7 +977,7 @@ Register-TabExpansion Update-Database @{
     Create a new migration with the given name and apply it immediately.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Requires -Add.
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Requires -Add.
 
 .PARAMETER Namespace
     The namespace to use for the migration. Matches the directory by default. Requires -Add.
@@ -1433,6 +1433,15 @@ function EF($project, $startupProject, $params, $applicationArgs, [switch] $skip
 
         $dotnetParams = 'exec', '--depsfile', $depsFile
 
+        # `migrations bundle` launches a child ef.dll to discover the DbContext, and needs the same host
+        # context to start it. Only that command understands these options; the others reject unknown ones.
+        $isBundle = $params.Count -ge 2 -and $params[0] -eq 'migrations' -and $params[1] -eq 'bundle'
+        $bundleHostParams = @()
+        if ($isBundle -and [IO.File]::Exists($depsFile))
+        {
+            $bundleHostParams += '--deps-file', $depsFile
+        }
+
         if ($projectAssetsFile)
         {
             # NB: Don't use Get-Content. It doesn't handle UTF-8 without a signature
@@ -1440,21 +1449,33 @@ function EF($project, $startupProject, $params, $applicationArgs, [switch] $skip
             $projectAssets = [IO.File]::ReadAllText($projectAssetsFile) | ConvertFrom-Json
             $projectAssets.packageFolders.psobject.Properties.Name | %{
                 $dotnetParams += '--additionalprobingpath', $_.TrimEnd('\')
+                if ($isBundle)
+                {
+                    $bundleHostParams += '--additional-probing-path', $_.TrimEnd('\')
+                }
             }
         }
 
         if ([IO.File]::Exists($runtimeConfig))
         {
             $dotnetParams += '--runtimeconfig', $runtimeConfig
+            if ($isBundle)
+            {
+                $bundleHostParams += '--runtime-config', $runtimeConfig
+            }
         }
         elseif ($runtimeFrameworkVersion)
         {
             $dotnetParams += '--fx-version', $runtimeFrameworkVersion
+            if ($isBundle)
+            {
+                $bundleHostParams += '--runtime-framework-version', $runtimeFrameworkVersion
+            }
         }
 
         $dotnetParams += $efPath
 
-        $params = $dotnetParams + $params
+        $params = $dotnetParams + $params + $bundleHostParams
     }
     elseif ($targetFramework -eq '.NETStandard')
     {
