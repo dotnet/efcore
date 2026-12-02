@@ -411,6 +411,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 foreignKeyName, columnNames);
 
         /// <summary>
+        ///     Could not scaffold the foreign key '{foreignKeyName}'. The types of the foreign key properties {dependentProperties} do not match the types of the principal key properties {principalProperties}. Consider changing the types of the columns so that they match.
+        /// </summary>
+        public static string ForeignKeyScaffoldErrorTypeMismatch(object? foreignKeyName, object? dependentProperties, object? principalProperties)
+            => string.Format(
+                GetString("ForeignKeyScaffoldErrorTypeMismatch", nameof(foreignKeyName), nameof(dependentProperties), nameof(principalProperties)),
+                foreignKeyName, dependentProperties, principalProperties);
+
+        /// <summary>
         ///     Could not scaffold the foreign key '{foreignKeyName}'. Foreign key '{existingForeignKey}' is defined on same columns targeting same key on principal table.
         /// </summary>
         public static string ForeignKeyWithSameFacetsExists(object? foreignKeyName, object? existingForeignKey)
@@ -838,6 +846,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
             => string.Format(
                 GetString("ServiceProviderContextDiscoveryFailed", nameof(rootException)),
                 rootException);
+
+        /// <summary>
+        ///     The file '{file}' already exists and this DbContext has no model snapshot to replace, so '{snapshotName}' was not written to it. The file probably belongs to a different DbContext. Use a different output directory.
+        /// </summary>
+        public static string SnapshotFileBelongsToAnotherType(object? file, object? snapshotName)
+            => string.Format(
+                GetString("SnapshotFileBelongsToAnotherType", nameof(file), nameof(snapshotName)),
+                file, snapshotName);
 
         /// <summary>
         ///     Unable to generate entity type for table '{tableName}' since its primary key could not be scaffolded.

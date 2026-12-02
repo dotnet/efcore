@@ -636,6 +636,30 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_parameter();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_captured_variable();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT @id AS [id], [b].[Name]
+FROM [Blogs] AS [b]
+""");
+    }
+
     public override async Task Include_single()
     {
         await base.Include_single();
@@ -2038,6 +2062,81 @@ FROM (
     WHERE [p0].[Id] < 21
 ) AS [u]
 ORDER BY [u].[Id]
+""");
+    }
+
+    public override async Task MinMaxBy_nullable_keys()
+    {
+        await base.MinMaxBy_nullable_keys();
+
+        AssertSql(
+            """
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE EXISTS (
+    SELECT [b].[Name]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [b0].[Name]
+        FROM [Blogs] AS [b0]
+        WHERE [b0].[Name] IS NOT NULL
+        ORDER BY [b0].[Name]) AS [Name])
+ORDER BY [b].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+WHERE EXISTS (
+    SELECT [b].[Name]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [b0].[Name]
+        FROM [Blogs] AS [b0]
+        WHERE [b0].[Name] IS NOT NULL
+        ORDER BY [b0].[Name] DESC) AS [Name])
+ORDER BY [b].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Id], [p].[BlogId], [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title]) AS [Title])
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Id], [p].[BlogId], [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title] DESC) AS [Title])
+ORDER BY [p].[Id]
+""",
+            //
+            """
+SELECT TOP(1) [p].[Title]
+FROM [Posts] AS [p]
+WHERE EXISTS (
+    SELECT [p].[Title]
+    INTERSECT
+    SELECT (
+        SELECT TOP(1) [p0].[Title]
+        FROM [Posts] AS [p0]
+        WHERE [p0].[Title] IS NOT NULL
+        ORDER BY [p0].[Title]) AS [Title])
 """);
     }
 
