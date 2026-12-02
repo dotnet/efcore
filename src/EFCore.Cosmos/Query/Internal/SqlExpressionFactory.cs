@@ -351,7 +351,7 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
         }
 
         // Parameters must use the compared member's element mapping, including its JSON formatter.
-        if (arrayMapping is null || arrayExpression is SqlParameterExpression)
+        if (arrayMapping is null || array is SqlParameterExpression)
         {
             // Get a type mapping for the array from the item.
             // If the array CLR type is anything but an object[], just use that CLR type.
