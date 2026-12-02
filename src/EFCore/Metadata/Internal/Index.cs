@@ -51,7 +51,7 @@ public class Index : ConventionAnnotatable, IMutableIndex, IConventionIndex, IIn
 
             if ((property.DeclaringType is EntityType
                     ? declaringEntityType.FindProperty(property.Name) != property
-                    && declaringEntityType.FindComplexProperty(property.Name) != property
+                        && declaringEntityType.FindComplexProperty(property.Name) != property
                     : !property.DeclaringType.ContainingEntityType.IsAssignableFrom(declaringEntityType))
                 || !property.IsInModel)
             {
