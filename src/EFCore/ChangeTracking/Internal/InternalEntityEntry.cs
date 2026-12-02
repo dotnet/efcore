@@ -854,17 +854,42 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         {
             // A null nullable collection is not subscribed to, and creating it here doesn't raise a notification
             var createsNullableCollection = navigationBase is INavigation { IsNullable: true } && this[navigationBase] == null;
+            var notifies = EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot;
+
+            // Creating the collection is a change from null that the entity doesn't notify about, and that isn't found by change
+            // detection for entities with notifications. It isn't one if the collection is being materialized by a query.
+            var changesNullness = createsNullableCollection
+                && notifies
+                && !forMaterialization
+                && EntityState is EntityState.Unchanged or EntityState.Modified;
+            var nullableCollection = createsNullableCollection ? (INavigation)navigationBase : null;
+            var hasOriginalValue = nullableCollection?.GetOriginalValueIndex() >= 0;
+            if (changesNullness
+                && hasOriginalValue)
+            {
+                // The original null-ness has to be captured before the collection is created
+                EnsureOriginalValues();
+            }
 
             var added = collectionAccessor.Add(EntityEntry.Entity, value, forMaterialization);
 
             if (createsNullableCollection
-                && EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot)
+                && notifies)
             {
-                var subscriber = StateManager.Dependencies.InternalEntityEntrySubscriber;
+                StateManager.Dependencies.InternalEntityEntrySubscriber.SubscribeCollectionChanged(this, navigationBase);
+            }
 
-                // Unsubscribing first avoids subscribing twice
-                subscriber.UnsubscribeCollectionChanged(this, navigationBase);
-                subscriber.SubscribeCollectionChanged(this, navigationBase);
+            if (changesNullness)
+            {
+                if (hasOriginalValue)
+                {
+                    (StateManager as StateManager)?.ChangeDetector.DetectCollectionNullnessChange(this, nullableCollection!);
+                }
+                else
+                {
+                    // No original value is kept, so, like for properties, any change marks the collection as modified
+                    SetNavigationModified(nullableCollection!);
+                }
             }
 
             return added;

@@ -635,6 +635,39 @@ public class InternalEntrySubscriberTest
         Assert.Single(parent.Children);
     }
 
+    [Theory]
+    [InlineData(ChangeTrackingStrategy.ChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotifications)]
+    [InlineData(ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues)]
+    public void Creating_a_nullable_collection_by_fixup_marks_it_as_modified_even_if_the_element_is_removed(ChangeTrackingStrategy strategy)
+    {
+        using var context = NotifyingNullableCollectionContext.Create(strategy);
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = null };
+        context.Attach(parent);
+        var collectionEntry = context.Entry(parent).Collection(p => p.Children!);
+        Assert.False(collectionEntry.IsModified);
+
+        var child = new NotifyingNullableCollectionChild { Id = 10 };
+        var childEntry = context.GetService<IStateManager>().GetOrCreateEntry(
+            child,
+            context.Model.FindEntityType(typeof(NotifyingNullableCollectionParent))!
+                .FindNavigation(nameof(NotifyingNullableCollectionParent.Children))!.TargetEntityType);
+        childEntry[childEntry.EntityType.FindPrimaryKey()!.Properties[0]] = 1;
+        childEntry.SetEntityState(EntityState.Added);
+
+        // Fixup created the collection, which the parent doesn't notify about and which change detection doesn't see
+        Assert.Same(child, Assert.Single(parent.Children!));
+        Assert.True(collectionEntry.IsModified);
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+
+        // The collection is still not null when it's empty, so the change from null remains
+        parent.Children!.Remove(child);
+
+        Assert.Empty(parent.Children);
+        Assert.True(collectionEntry.IsModified);
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+    }
+
     [Fact]
     public void Collection_restored_by_unmodifying_a_nullable_collection_navigation_of_a_ChangedNotifications_entity_is_tracked_once()
     {

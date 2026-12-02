@@ -97,6 +97,9 @@ public class InternalEntrySubscriber : IInternalEntrySubscriber
         var collection = AsINotifyCollectionChanged(entry, navigation, entry.EntityType, entry.EntityType.GetChangeTrackingStrategy());
         if (collection != null)
         {
+            // Unsubscribing first makes sure that the entry is never subscribed twice, which would leave it subscribed after
+            // unsubscribing once
+            collection.CollectionChanged -= entry.HandleINotifyCollectionChanged;
             collection.CollectionChanged += entry.HandleINotifyCollectionChanged;
         }
     }
