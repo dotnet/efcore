@@ -1018,6 +1018,13 @@ ORDER BY "b"."Id"
         AssertSql();
     }
 
+    public override async Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
+    {
+        await base.When_matched_collated_conditional_branch_with_other_converter_throws(async);
+
+        AssertSql();
+    }
+
     public override async Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
     {
         await base.When_matched_conditional_else_branch_with_other_converter_throws(async);
@@ -1673,6 +1680,31 @@ ON CONFLICT ("UserId", "Day") DO UPDATE SET
 SELECT "v"."UserId", "v"."Day", "v"."Visits"
 FROM "Visits" AS "v"
 ORDER BY "v"."UserId"
+""");
+    }
+
+    public override async Task Explicit_source_members_of_entity_source_read_backing_fields(bool async)
+    {
+        await base.Explicit_source_members_of_entity_source_read_backing_fields(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='new' (Size = 3)
+@p3='2'
+@p4='b' (Size = 1)
+
+INSERT INTO "Ticket" ("Id", "Name")
+VALUES (@p1, @p2),
+(@p3, @p4)
+ON CONFLICT ("Id") DO UPDATE SET
+"Name" = excluded."Name";
+""",
+            //
+            """
+SELECT "t"."Id", "t"."Name"
+FROM "Ticket" AS "t"
+ORDER BY "t"."Id"
 """);
     }
 

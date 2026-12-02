@@ -262,6 +262,16 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => EF.Functions.Collate(t.Id == 1 ? t.Value : t.ConvertedValue, "BINARY")))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
         => AssertMergeThrows(
             context => Merge(
@@ -863,6 +873,32 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Explicit_source_members_of_entity_source_read_backing_fields(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<TicketContext>(
+            seed: context =>
+            {
+                context.Add(new Ticket { Id = 1, Name = "old" });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        var affected = await Merge(
+            async, context.Set<Ticket>(),
+            [new Ticket { Id = 1, Name = "new" }, new Ticket { Id = 2, Name = "b" }],
+            merge => merge
+                .Match(t => t.Id, s => s.Id)
+                .WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => s.Name))
+                .WhenNotMatched(insert => insert
+                    .SetProperty(t => t.Id, s => s.Id)
+                    .SetProperty(t => t.Name, s => s.Name)));
+
+        Assert.Equal(2, affected);
+        var tickets = await context.Set<Ticket>().OrderBy(t => t.Id).ToListAsync();
+        Assert.Equal(["new", "b"], tickets.Select(t => t.Name));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Nullable_value_type_property(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<StarredContext>(
@@ -1107,6 +1143,27 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
         public int Id { get; set; }
         public int? ExternalId { get; set; }
         public int? Balance { get; set; }
+    }
+
+    protected class TicketContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ticket>(
+                b => b.Property(e => e.Id).HasField("_id").UsePropertyAccessMode(PropertyAccessMode.Field).ValueGeneratedNever());
+    }
+
+    // The getter doesn't return the stored key, so source rows must be read through the backing field.
+    protected class Ticket
+    {
+        private int _id;
+
+        public int Id
+        {
+            get => _id + 100;
+            set => _id = value;
+        }
+
+        public string Name { get; set; } = null!;
     }
 
     protected class TokenContext(DbContextOptions options) : DbContext(options)

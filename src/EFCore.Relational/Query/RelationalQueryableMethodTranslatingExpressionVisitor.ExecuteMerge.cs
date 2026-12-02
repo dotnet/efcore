@@ -165,15 +165,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 LambdaExpression valueSelector => WithSourcePath(
                     TranslateMergeValue(
                         source, valueSelector.Body, targetParam: null, valueSelector.Parameters[0], property, column, entityType,
-                        targetTable.Alias, isInsert: true)),
+                        targetTable.Alias, isInsert: true),
+                    entityType),
 
                 // A constant from the SetProperty(property, value) overload, usually funcletized to a query parameter.
                 not null => WithSourcePath(
                     TranslateMergeValue(
                         source, valueExpression, targetParam: null, sourceParam: null, property, column, entityType, targetTable.Alias,
-                        isInsert: true)),
+                        isInsert: true),
+                    entityType),
 
-                null when conflicts.Find(c => c.Property == property) is { Value: { } conflictValue } => WithSourcePath(conflictValue),
+                null when conflicts.Find(c => c.Property == property) is { Value: { } conflictValue }
+                    => WithSourcePath(conflictValue, entityType),
 
                 // Read the same-named member off the source row. The source type may differ from the target entity (e.g. a DTO), so we
                 // can't use the target property's getter here — look the member up on the actual source type instead. It may be read
@@ -235,7 +238,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
                     if (sourceParam is not null)
                     {
-                        value = (SqlExpression)new MergeExcludedColumnBinder(sourceParam.Print(), column, property, insertedColumns)
+                        value = (SqlExpression)new MergeExcludedColumnBinder(
+                                sourceParam.Print(), column, property, entityType, insertedColumns)
                             .Visit(value);
                     }
                 }
@@ -270,11 +274,17 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     // SourcePath is set when the column is inserted with a source value unchanged, e.g. "Address.City" for s.Address.City.
     private readonly record struct MergeInsertedColumn(IColumnBase Column, IProperty Property, SqlExpression Value, string? SourcePath);
 
-    private static string GetSourcePath(MergeSourceMemberExpression sourceMember)
-        => string.Join(".", sourceMember.Members.Select(m => m.Name));
+    // An entity source's member may be read through a backing field, so it's identified by its property name.
+    private static string GetSourcePath(MergeSourceMemberExpression sourceMember, IEntityType entityType)
+    {
+        var first = sourceMember.Members[0];
+        var firstName = entityType.GetProperties().FirstOrDefault(p => p.FieldInfo == first)?.Name ?? first.Name;
 
-    private static (SqlExpression Value, string? SourcePath) WithSourcePath(SqlExpression value)
-        => (value, value is MergeSourceMemberExpression sourceMember ? GetSourcePath(sourceMember) : null);
+        return string.Join(".", sourceMember.Members.Skip(1).Select(m => m.Name).Prepend(firstName));
+    }
+
+    private static (SqlExpression Value, string? SourcePath) WithSourcePath(SqlExpression value, IEntityType entityType)
+        => (value, value is MergeSourceMemberExpression sourceMember ? GetSourcePath(sourceMember, entityType) : null);
 
     private SqlExpression CreateDefaultInsertValue(Type sourceType, IProperty property, IColumnBase column, IEntityType entityType)
     {
@@ -331,8 +341,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             value.Print(), value.Type.ShortDisplayName(), property.Name, property.ClrType.ShortDisplayName()));
         }
 
-        var translation = TranslateMergeExpression(
-                target, value, targetParam, sourceParam, targetAlias, column.Table, applyDefaultTypeMapping: false, valueExpression)
+        if (sourceParam is not null)
+        {
+            value = new MergeSourceMemberBinder(this, sourceParam, entityType, valueExpression).Visit(value);
+        }
+
+        var translation = TranslateMergeExpression(target, value, targetParam, targetAlias, column.Table, applyDefaultTypeMapping: false)
             ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(valueExpression.Print()));
 
         // The column's mapping (and converter) is only pushed down to values passed through as-is, not into computed operands.
@@ -363,6 +377,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 .Concat(caseExpression.ElseResult is { } elseResult ? [elseResult] : [])
                 .SelectMany(GetResultBranches),
             SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE", Arguments: { } arguments } => arguments.SelectMany(GetResultBranches),
+            CollateExpression collateExpression => GetResultBranches(collateExpression.Operand),
             _ => [expression]
         };
 
@@ -372,17 +387,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         ShapedQueryExpression target,
         Expression expression,
         ParameterExpression? targetParam,
-        ParameterExpression? sourceParam,
         string targetAlias,
         ITableBase targetTable,
-        bool applyDefaultTypeMapping,
-        Expression originalExpression)
+        bool applyDefaultTypeMapping)
     {
-        if (sourceParam is not null)
-        {
-            expression = new MergeSourceMemberBinder(this, sourceParam, originalExpression).Visit(expression);
-        }
-
         if (targetParam is not null)
         {
             expression = ReplacingExpressionVisitor.Replace(targetParam, target.ShaperExpression, expression);
@@ -453,6 +461,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     private sealed class MergeSourceMemberBinder(
         RelationalQueryableMethodTranslatingExpressionVisitor visitor,
         ParameterExpression sourceParam,
+        IEntityType entityType,
         Expression originalExpression) : ExpressionVisitor
     {
         protected override Expression VisitMember(MemberExpression node)
@@ -480,8 +489,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 cut = chain.Count - 1;
             }
 
-            Expression bound = new MergeSourceMemberExpression(
-                chain.Take(cut + 1).Select(m => m.Member).ToArray(), chain[cut].Type, typeMapping: null);
+            var members = chain.Take(cut + 1).Select(m => m.Member).ToArray();
+
+            // As in the default insert, entity source rows are read through the model (e.g. through a backing field).
+            if (entityType.ClrType.IsAssignableFrom(sourceParam.Type)
+                && entityType.FindProperty(members[0].Name) is { } property
+                && !property.IsShadowProperty()
+                && !property.IsIndexerProperty())
+            {
+                members[0] = property.GetMemberInfo(forMaterialization: false, forSet: false);
+            }
+
+            Expression bound = new MergeSourceMemberExpression(members, chain[cut].Type, typeMapping: null);
 
             // The SQL expression's type is never nullable; restore it so that e.g. .Value can be applied.
             if (bound.Type != chain[cut].Type)
@@ -536,6 +555,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         string sourceParamName,
         IColumnBase column,
         IProperty property,
+        IEntityType entityType,
         IReadOnlyList<MergeInsertedColumn> insertedColumns) : ExpressionVisitor
     {
         protected override Expression VisitExtension(Expression node)
@@ -545,7 +565,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 return base.VisitExtension(node);
             }
 
-            var path = GetSourcePath(sourceMember);
+            var path = GetSourcePath(sourceMember, entityType);
             var printedMember = $"{sourceParamName}.{path}";
             var candidates = insertedColumns.Where(c => c.SourcePath == path).ToList();
             if (candidates.Count == 0)
@@ -711,8 +731,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 return base.Visit(node);
             }
 
-            if (visitor.TranslateMergeExpression(
-                    target, node, targetParam, sourceParam: null, targetAlias, targetTable, applyDefaultTypeMapping: true, node)
+            if (visitor.TranslateMergeExpression(target, node, targetParam, targetAlias, targetTable, applyDefaultTypeMapping: true)
                 is { } translation)
             {
                 return ReadValue(visitor.ApplyDefaultTypeMappingsToLeaves(translation), node.Type);
