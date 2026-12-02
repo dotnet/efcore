@@ -911,7 +911,12 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         Assert.Equal("PIX", alternateIndex.GetDatabaseName());
         Assert.Equal("AlternateId <> NULL", alternateIndex.GetFilter());
 
-        Assert.Equal([alternateIndex], principalBaseId.GetContainingIndexes());
+        // The filter excludes rows that a lookup on the foreign key needs, so the foreign key also has an index of its own
+        var foreignKeyIndex = Assert.Single(principalBaseId.GetContainingIndexes(), i => i != alternateIndex);
+        Assert.Same(principalBaseId, foreignKeyIndex.Properties.Single());
+        Assert.Null(foreignKeyIndex.Name);
+        Assert.Null(foreignKeyIndex.GetFilter());
+        Assert.Equal([foreignKeyIndex, alternateIndex], principalBaseId.GetContainingIndexes());
 
         var insertSproc = principalBase.GetInsertStoredProcedure()!;
         Assert.Equal("PrincipalBase_Insert", insertSproc.Name);
