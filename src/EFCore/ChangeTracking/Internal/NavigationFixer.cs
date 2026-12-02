@@ -97,6 +97,7 @@ public class NavigationFixer : INavigationFixer
     {
         _inAttachGraph = false;
         _danglingJoinEntities?.Clear();
+        _deleteFixupEntries.Clear();
     }
 
     /// <summary>
@@ -716,55 +717,20 @@ public class NavigationFixer : INavigationFixer
         }
 
         _deleteFixupEntries.Add(entry);
-        try
+        DeleteFixupCore(entry);
+        while (_deleteFixupEntries.Count > 1)
         {
-            DeleteFixupCore(entry);
-            while (_deleteFixupEntries.Count > 1)
+            var pendingIndex = _deleteFixupEntries.Count - 1;
+            var pendingEntry = _deleteFixupEntries[pendingIndex];
+            if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
             {
-                var pendingIndex = _deleteFixupEntries.Count - 1;
-                var pendingEntry = _deleteFixupEntries[pendingIndex];
-                if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
-                {
-                    DeleteFixupCore(pendingEntry, fromQueue: true);
-                }
-
-                _deleteFixupEntries.RemoveAt(pendingIndex);
+                DeleteFixupCore(pendingEntry, fromQueue: true);
             }
-        }
-        finally
-        {
-            _deleteFixupEntries.Clear();
-        }
-    }
 
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal int GetDeleteFixupRollbackIndex(InternalEntityEntry entry, EntityState oldState)
-    {
-        var index = entry.EntityState == EntityState.Detached
-            && oldState is EntityState.Added or EntityState.Deleted
-                ? _deleteFixupEntries.LastIndexOf(entry)
-                : -1;
-
-        return index > 0 ? index : _deleteFixupEntries.Count;
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal void AbortDeleteFixup(int index)
-    {
-        if (index < _deleteFixupEntries.Count)
-        {
-            _deleteFixupEntries.RemoveRange(index, _deleteFixupEntries.Count - index);
+            _deleteFixupEntries.RemoveAt(pendingIndex);
         }
+
+        _deleteFixupEntries.Clear();
     }
 
     private void DeleteFixupCore(InternalEntityEntry entry, bool fromQueue = false)

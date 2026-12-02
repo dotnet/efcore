@@ -1775,26 +1775,16 @@ public class StateManager : IStateManager
     {
         var @event = StateChanged;
         var newState = internalEntityEntry.EntityState;
-        var navigationFixer = Dependencies.NavigationFixer as NavigationFixer;
-        var deleteFixupIndex = navigationFixer?.GetDeleteFixupRollbackIndex(internalEntityEntry, oldState) ?? 0;
 
-        try
+        if (SensitiveLoggingEnabled)
         {
-            if (SensitiveLoggingEnabled)
-            {
-                _changeTrackingLogger.StateChangedSensitive(internalEntityEntry, oldState, newState);
-            }
-            else
-            {
-                _changeTrackingLogger.StateChanged(internalEntityEntry, oldState, newState);
-            }
+            _changeTrackingLogger.StateChangedSensitive(internalEntityEntry, oldState, newState);
+        }
+        else
+        {
+            _changeTrackingLogger.StateChanged(internalEntityEntry, oldState, newState);
+        }
 
-            @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
-        }
-        catch
-        {
-            navigationFixer?.AbortDeleteFixup(deleteFixupIndex);
-            throw;
-        }
+        @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
     }
 }
