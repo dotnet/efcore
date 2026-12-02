@@ -245,6 +245,12 @@ internal sealed partial class OrderedDictionary<TKey, TValue> : IDictionary<TKey
     {
         if (Count > 0)
         {
+            if (Count == 1)
+            {
+                RemoveAt(0);
+                return;
+            }
+
             Array.Clear(_buckets, 0, _buckets.Length);
             Array.Clear(_entries, 0, Count);
             Count = 0;

@@ -734,7 +734,7 @@ public class NavigationFixer : INavigationFixer
             }
         }
 
-        _deleteFixupEntries.Clear();
+        _deleteFixupEntries.RemoveAt(0);
     }
 
     private void DeleteFixupCore(InternalEntityEntry entry, bool fromQueue = false)
