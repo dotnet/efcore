@@ -5,6 +5,115 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        await base.Partial_json_update_uses_executing_context(property, async);
+
+        switch (property)
+        {
+            case "Text":
+                AssertSql(
+                    """
+@p0='updated:B' (Nullable = false) (Size = 9)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Text', @p0)
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Flag":
+                AssertSql(
+                    """
+@p0='true' (Nullable = false) (Size = 4)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Flag', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Identifier":
+                AssertSql(
+                    """
+@p0='00000000-0000-0000-0000-00000000000B' (Nullable = false) (Size = 36)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Identifier', @p0)
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Values":
+                AssertSql(
+                    """
+@p0='["updated:B"]' (Nullable = false) (Size = 13)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Values', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Tracking_query_preserves_replaced_owned_reference(bool json)
     {

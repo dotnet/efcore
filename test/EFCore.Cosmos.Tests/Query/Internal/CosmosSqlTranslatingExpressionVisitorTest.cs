@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Query.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Cosmos;
 
 public class CosmosSqlTranslatingExpressionVisitorTest
@@ -32,6 +34,11 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
 """,
                 query.ToQueryString(),
                 ignoreLineEndingDifferences: true);
+
+            var queryContext = context.GetService<IQueryContextFactory>().Create();
+            var executor = context.GetService<IQueryCompiler>().CreateCompiledQuery<IEnumerable<Entity>>(query.Expression);
+            _ = executor(queryContext);
+            Assert.Empty(queryContext.Parameters);
         }
     }
 
@@ -53,6 +60,18 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
 
             Assert.Contains($$"""{"Value":"parameter:{{context.Marker}}"}""", sql);
             Assert.DoesNotContain("context_constant", sql);
+
+            var queryContext = context.GetService<IQueryContextFactory>().Create();
+            var expression = ((QueryCompiler)context.GetService<IQueryCompiler>()).ExtractParameters(
+                query.Expression, queryContext.Parameters, context.GetService<IDiagnosticsLogger<DbLoggerCategory.Query>>());
+            _ = context.GetService<IDatabase>().CompileQuery<IEnumerable<Entity>>(expression, async: false)(queryContext);
+            Assert.Equal(2, queryContext.Parameters.Count);
+            Assert.DoesNotContain(queryContext.Parameters.Values, v => v is DbContext);
+            Assert.Contains(
+                queryContext.Parameters.Values,
+                v => v is ReadOnlyMemory<byte> json
+                    && System.Text.Encoding.UTF8.GetString(json.Span)
+                        .Contains($$"""{"Value":"parameter:{{context.Marker}}"}""", StringComparison.Ordinal));
         }
     }
 

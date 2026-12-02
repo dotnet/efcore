@@ -55,6 +55,47 @@ public class JsonCollectionReaderWriterTest
     }
 
     [Fact]
+    public void Reading_nullable_structs_does_not_allocate_per_element()
+    {
+        var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(JsonInt32ReaderWriter.Instance);
+        var data = new JsonReaderData("[1,2,null,3,4,5,6,7,8,9,10]"u8.ToArray());
+        var values = new List<int?>(11);
+        Read();
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            Read();
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < 1024, $"Allocated {allocated} bytes while reusing the collection.");
+        Assert.Equal([1, 2, null, 3, 4, 5, 6, 7, 8, 9, 10], values);
+
+        void Read()
+        {
+            var manager = new Utf8JsonReaderManager(data, null);
+            readerWriter.FromJsonTyped(ref manager, context: null, existingObject: values);
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Nullable_collection_uses_context_aware_typed_methods(bool castReader)
+    {
+        using var context = new DbContext(new DbContextOptions<DbContext>());
+        var elementReaderWriter = new ContextAwareIntReaderWriter();
+        var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(
+            castReader ? new JsonCastValueReaderWriter<int>(elementReaderWriter) : elementReaderWriter);
+
+        Assert.Equal("[123,null]", readerWriter.ToJsonString(new int?[] { 123, null }, context));
+        Assert.Same(context, elementReaderWriter.LastContext);
+        Assert.Equal([123, null], (IEnumerable<int?>)readerWriter.FromJsonString("[123,null]", context));
+        Assert.Same(context, elementReaderWriter.LastContext);
+        Assert.Equal(1, elementReaderWriter.ReadCount);
+        Assert.Equal(1, elementReaderWriter.WriteCount);
+    }
+
+    [Fact]
     public void Legacy_typed_methods_forward_to_context_aware_implementations()
     {
         var readerWriter = new ContextAwareIntReaderWriter();
