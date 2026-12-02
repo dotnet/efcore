@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
@@ -103,10 +104,10 @@ public partial class SelfReferentialEntityEntityType
         collection.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<CompiledModelInMemoryTest.SelfReferentialProperty>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(string (CompiledModelInMemoryTest.SelfReferentialProperty v) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.ToProvider(v), CompiledModelInMemoryTest.SelfReferentialProperty (string v) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.FromProvider(v)),
+            converter: new ValueConverter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(string (CompiledModelInMemoryTest.SelfReferentialProperty v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.ToProvider(v), CompiledModelInMemoryTest.SelfReferentialProperty (string v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.FromProvider(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(string (CompiledModelInMemoryTest.SelfReferentialProperty v) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.ToProvider(v), CompiledModelInMemoryTest.SelfReferentialProperty (string v) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.FromProvider(v))));
+                new ValueConverter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(string (CompiledModelInMemoryTest.SelfReferentialProperty v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.ToProvider(v), CompiledModelInMemoryTest.SelfReferentialProperty (string v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.FromProvider(v))));
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
