@@ -254,6 +254,29 @@ public class StateManagerTest
     }
 
     [Fact]
+    public void Delete_fixup_handles_an_added_required_cycle()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var first = new RequiredCascadeNode { Id = 1, ParentId = 2 };
+        var second = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        context.AddRange(first, second);
+        first.Parent = second;
+        second.Parent = first;
+        context.ChangeTracker.DetectChanges();
+
+        context.Remove(first);
+
+        Assert.Equal(EntityState.Detached, context.Entry(first).State);
+        Assert.Equal(EntityState.Detached, context.Entry(second).State);
+        Assert.Null(second.Parent);
+    }
+
+    [Fact]
     public void Delete_fixup_completes_descendant_work_before_state_changed_callbacks()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
@@ -327,6 +350,33 @@ public class StateManagerTest
     }
 
     [Fact]
+    public void Delete_fixup_does_not_cascade_root_before_its_state_changed_callback()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var child = new CascadeChild { Id = 1, ParentId = 1 };
+        context.AddRange(principal, child);
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Entry.Entity, principal)
+                && args.NewState == EntityState.Detached)
+            {
+                context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+            }
+        };
+
+        context.Remove(principal);
+
+        Assert.Equal(EntityState.Detached, context.Entry(principal).State);
+        Assert.Equal(EntityState.Added, context.Entry(child).State);
+    }
+
+    [Fact]
     public void Delete_fixup_processes_siblings_after_state_changed_callbacks()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
@@ -359,6 +409,44 @@ public class StateManagerTest
         Assert.Equal(EntityState.Detached, context.Entry(firstDependent).State);
         Assert.Equal(EntityState.Added, context.Entry(secondDependent).State);
         Assert.Same(newPrincipal, secondDependent.Parent);
+    }
+
+    [Fact]
+    public void Delete_fixup_notifies_each_subtree_before_the_next_sibling()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = new[]
+        {
+            new RequiredCascadeNode { Id = 1 },
+            new RequiredCascadeNode { Id = 2, ParentId = 1 },
+            new RequiredCascadeNode { Id = 3, ParentId = 1 },
+            new RequiredCascadeNode { Id = 4, ParentId = 2 },
+            new RequiredCascadeNode { Id = 5, ParentId = 3 }
+        };
+        context.AddRange(nodes);
+        nodes[1].Parent = nodes[0];
+        nodes[2].Parent = nodes[0];
+        nodes[3].Parent = nodes[1];
+        nodes[4].Parent = nodes[2];
+        context.ChangeTracker.DetectChanges();
+
+        var detached = new List<int>();
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState == EntityState.Detached)
+            {
+                detached.Add(((RequiredCascadeNode)args.Entry.Entity).Id);
+            }
+        };
+
+        context.Remove(nodes[0]);
+
+        Assert.Equal([4, 2, 5, 3, 1], detached);
     }
 
     [Fact]
