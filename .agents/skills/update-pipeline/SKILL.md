@@ -27,6 +27,7 @@ Command state describes the row operation, not every entry: an Added replacement
 
 ## Validation
 
+- Single-property JSON patches use `ColumnModificationParameters` without an `Entry`; obtain the executing context from the modification command's entries. Do not populate `Entry`, which changes how `ColumnModification.Value` is read.
 - `SaveChanges()` returns expected affected row count
 - Store-generated values propagate back to entities after INSERT/UPDATE
 - `DbUpdateConcurrencyException` thrown when expected for stale data

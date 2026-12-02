@@ -326,6 +326,28 @@ WHERE [e].[Value] = @value
 """,
             //
             """
+@values='["xA"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@values='["xB"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
 @complex_type_p='00000000-0000-0000-0000-00000000000a' (Size = 4000)
 
 SET NOCOUNT OFF;

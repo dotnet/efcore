@@ -1049,8 +1049,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         else
         {
             var jsonValueReaderWriter = mapping.JsonValueReaderWriter;
-            value = jsonValueReaderWriter?.ToJsonString(value, parameters.Entry?.Context)[1..^1]
-                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value, parameters.Entry?.Context));
+            value = jsonValueReaderWriter?.ToJsonString(value, _entries[0].Context)[1..^1]
+                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value, _entries[0].Context));
 
             parameters = parameters with { Value = value };
         }

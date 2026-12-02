@@ -79,10 +79,10 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
                 case JsonTokenType.Number:
                 case JsonTokenType.True:
                 case JsonTokenType.False:
-                    var elementReaderWriter = _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
-                        ? ((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter
-                        : _elementReaderWriter;
-                    collection.Add((TElement?)elementReaderWriter.FromJson(ref manager, context));
+                    collection.Add(
+                        _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
+                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager, context)
+                            : _elementReaderWriter.FromJsonTyped(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(null);

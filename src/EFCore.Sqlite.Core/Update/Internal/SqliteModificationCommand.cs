@@ -52,7 +52,7 @@ public class SqliteModificationCommand : ModificationCommand
         if (propertyProviderClrType == typeof(bool))
         {
             var value = property.GetTypeMapping().Converter is { } converter
-                ? converter.ConvertToProvider(parameters.Value, parameters.Entry?.Context)
+                ? converter.ConvertToProvider(parameters.Value, Entries[0].Context)
                 : parameters.Value;
 
             parameters = parameters with
