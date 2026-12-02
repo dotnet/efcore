@@ -95,54 +95,34 @@ public class SharedTableConvention : IModelFinalizingConvention
                 }
 
                 var storeObject = StoreObjectIdentifier.Table(tableName, schema);
-                var jsonTypes = new List<(IConventionTypeBase Type, string Name, bool CanRename)>();
                 var visitedJsonTypes = new HashSet<IConventionTypeBase>();
+                var reservedJsonColumnNames = columns.Keys.ToHashSet();
+                var occupiedJsonColumnNames = columns.Keys.ToHashSet();
+                var occupiedJsonTypes = new Dictionary<string, List<IConventionTypeBase>>();
 
                 foreach (var entityType in conventionEntityTypes)
                 {
-                    AddJsonTypes(entityType, entityType.IsMappedToJson());
                     UniquifyColumnNames(entityType, columns, storeObject, maxLength);
+                    reservedJsonColumnNames.UnionWith(columns.Keys);
+                    occupiedJsonColumnNames.Clear();
+                    occupiedJsonColumnNames.UnionWith(columns.Keys);
+                    occupiedJsonColumnNames.UnionWith(occupiedJsonTypes.Keys);
+                    UniquifyJsonColumnNames(
+                        entityType,
+                        conventionEntityTypes,
+                        columns,
+                        storeObject,
+                        maxLength,
+                        visitedJsonTypes,
+                        reservedJsonColumnNames,
+                        occupiedJsonColumnNames,
+                        occupiedJsonTypes);
                     UniquifyKeyNames(entityType, keys, storeObject, maxLength);
                     UniquifyForeignKeyNames(entityType, foreignKeys, storeObject, maxLength);
                     UniquifyIndexNames(entityType, indexes, storeObject, maxLength);
                     UniquifyCheckConstraintNames(entityType, checkConstraints, storeObject, maxLength);
                     UniquifyDefaultConstraintNames(entityType, defaultConstraints, storeObject, maxLength);
                     UniquifyTriggerNames(entityType, triggers, storeObject, maxLength);
-                }
-
-                UniquifyJsonColumnNames(jsonTypes, conventionEntityTypes, columns, storeObject, maxLength);
-
-                void AddJsonType(IConventionTypeBase type)
-                {
-                    var annotation = type.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
-                    if (annotation?.Value is string name
-                        && visitedJsonTypes.Add(type)
-                        && type.GetContainerColumnName(storeObject) is { Length: > 0 } columnName)
-                    {
-                        jsonTypes.Add((type, columnName, name.Length == 0 || annotation.GetConfigurationSource() == ConfigurationSource.Convention));
-                    }
-                }
-
-                void AddJsonTypes(IConventionTypeBase type, bool insideJson)
-                {
-                    if (type is IConventionEntityType entityType
-                        && entityType.IsMappedToJson()
-                        && entityType.FindOwnership()?.PrincipalEntityType.IsMappedToJson() != true)
-                    {
-                        AddJsonType(entityType);
-                    }
-
-                    foreach (var complexProperty in type.GetComplexProperties())
-                    {
-                        var complexTypeIsJson =
-                            complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName) != null;
-                        if (!insideJson && complexTypeIsJson)
-                        {
-                            AddJsonType(complexProperty.ComplexType);
-                        }
-
-                        AddJsonTypes(complexProperty.ComplexType, insideJson || complexTypeIsJson);
-                    }
                 }
             }
         }
@@ -391,65 +371,127 @@ public class SharedTableConvention : IModelFinalizingConvention
     }
 
     private static void UniquifyJsonColumnNames(
-        List<(IConventionTypeBase Type, string Name, bool CanRename)> jsonTypes,
+        IConventionEntityType entityType,
         List<IConventionEntityType> entityTypes,
         Dictionary<string, IConventionProperty> columns,
         in StoreObjectIdentifier storeObject,
-        int maxLength)
+        int maxLength,
+        HashSet<IConventionTypeBase> visitedJsonTypes,
+        HashSet<string> reservedNames,
+        HashSet<string> occupiedNames,
+        Dictionary<string, List<IConventionTypeBase>> occupiedJsonTypes)
     {
         var table = storeObject;
+        var jsonTypes = new List<(IConventionTypeBase Type, string Name, bool CanRename)>();
+        AddJsonTypes(entityType, entityType.IsMappedToJson());
 
-        var reservedNames = columns.Keys.ToHashSet();
         foreach (var (_, name, _) in jsonTypes)
         {
             reservedNames.Add(name);
         }
 
-        var occupiedNames = columns.Keys.ToHashSet();
-        var occupiedJsonTypes = new Dictionary<string, List<IConventionTypeBase>>();
         foreach (var (type, name, canRename) in jsonTypes.OrderBy(t => t.CanRename))
         {
-            var columnName = name;
-            if (!canRename)
+            UniquifyJsonColumnName(
+                type,
+                name,
+                canRename,
+                entityTypes,
+                columns,
+                storeObject,
+                maxLength,
+                reservedNames,
+                occupiedNames,
+                occupiedJsonTypes);
+        }
+
+        void AddJsonType(IConventionTypeBase type)
+        {
+            var annotation = type.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
+            if (annotation?.Value is string name
+                && visitedJsonTypes.Add(type)
+                && type.GetContainerColumnName(table) is { Length: > 0 } columnName)
             {
-                if (columns.TryGetValue(name, out var property)
-                    && property.Builder.CanSetColumnName(null)
-                    && property.Builder.CanSetColumnName(null, storeObject)
-                    && !property.IsPrimaryKey()
-                    && !property.IsConcurrencyToken
-                    && CountPropertiesWithColumn(name) == 1)
+                jsonTypes.Add((type, columnName, name.Length == 0 || annotation.GetConfigurationSource() == ConfigurationSource.Convention));
+            }
+        }
+
+        void AddJsonTypes(IConventionTypeBase type, bool insideJson)
+        {
+            if (type is IConventionEntityType entityType
+                && entityType.IsMappedToJson()
+                && entityType.FindOwnership()?.PrincipalEntityType.IsMappedToJson() != true)
+            {
+                AddJsonType(entityType);
+            }
+
+            foreach (var complexProperty in type.GetComplexProperties())
+            {
+                var complexTypeIsJson =
+                    complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName) != null;
+                if (!insideJson && complexTypeIsJson)
                 {
-                    var newName = Uniquifier.Uniquify(property.DeclaringType.ShortName() + "_" + name, reservedNames, maxLength);
-                    if (property.Builder.HasColumnName(newName, storeObject) != null)
-                    {
-                        columns.Remove(name);
-                        columns[newName] = property;
-                        occupiedNames.Remove(name);
-                        occupiedNames.Add(newName);
-                        reservedNames.Add(newName);
-                    }
+                    AddJsonType(complexProperty.ComplexType);
                 }
 
-                occupiedNames.Add(name);
+                AddJsonTypes(complexProperty.ComplexType, insideJson || complexTypeIsJson);
             }
-            else if (!occupiedNames.Add(name)
-                     && (columns.ContainsKey(name)
-                         || !occupiedJsonTypes.TryGetValue(name, out var existingTypes)
-                         || existingTypes.Any(existingType => !CanShareJsonColumn(type, existingType))))
-            {
-                columnName = Uniquifier.Uniquify(name, reservedNames, maxLength);
-                ((IMutableTypeBase)type).SetContainerColumnName(columnName);
-                reservedNames.Add(columnName);
-                occupiedNames.Add(columnName);
-            }
-
-            if (!occupiedJsonTypes.TryGetValue(columnName, out var types))
-            {
-                occupiedJsonTypes[columnName] = types = [];
-            }
-
-            types.Add(type);
         }
+    }
+
+    private static void UniquifyJsonColumnName(
+        IConventionTypeBase type,
+        string name,
+        bool canRename,
+        List<IConventionEntityType> entityTypes,
+        Dictionary<string, IConventionProperty> columns,
+        in StoreObjectIdentifier storeObject,
+        int maxLength,
+        HashSet<string> reservedNames,
+        HashSet<string> occupiedNames,
+        Dictionary<string, List<IConventionTypeBase>> occupiedJsonTypes)
+    {
+        var table = storeObject;
+        var columnName = name;
+        if (!canRename)
+        {
+            if (columns.TryGetValue(name, out var property)
+                && property.Builder.CanSetColumnName(null)
+                && property.Builder.CanSetColumnName(null, storeObject)
+                && !property.IsPrimaryKey()
+                && !property.IsConcurrencyToken
+                && CountPropertiesWithColumn(name) == 1)
+            {
+                var newName = Uniquifier.Uniquify(property.DeclaringType.ShortName() + "_" + name, reservedNames, maxLength);
+                if (property.Builder.HasColumnName(newName, storeObject) != null)
+                {
+                    columns.Remove(name);
+                    columns[newName] = property;
+                    occupiedNames.Remove(name);
+                    occupiedNames.Add(newName);
+                    reservedNames.Add(newName);
+                }
+            }
+
+            occupiedNames.Add(name);
+        }
+        else if (!occupiedNames.Add(name)
+                 && (columns.ContainsKey(name)
+                     || !occupiedJsonTypes.TryGetValue(name, out var existingTypes)
+                     || existingTypes.Any(existingType => !CanShareJsonColumn(type, existingType))))
+        {
+            columnName = Uniquifier.Uniquify(name, reservedNames, maxLength);
+            ((IMutableTypeBase)type).SetContainerColumnName(columnName);
+            reservedNames.Add(columnName);
+            occupiedNames.Add(columnName);
+        }
+
+        if (!occupiedJsonTypes.TryGetValue(columnName, out var types))
+        {
+            occupiedJsonTypes[columnName] = types = [];
+        }
+
+        types.Add(type);
 
         static bool CanShareJsonColumn(IConventionTypeBase first, IConventionTypeBase second)
         {
