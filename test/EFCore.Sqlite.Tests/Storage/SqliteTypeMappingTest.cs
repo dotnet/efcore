@@ -26,7 +26,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
             });
 
         Assert.Equal(escapeCharacters ? "\"2024-01-02 03:04:05\\u002B02:00\"" : "\"2024-01-02 03:04:05+02:00\"", json);
-        Assert.Equal(value, readerWriter.FromJsonString(json));
+        Assert.Equal(value, readerWriter.FromJsonString(json, null, default));
     }
 
     private class YouNoTinyContext(SqliteConnection connection) : DbContext

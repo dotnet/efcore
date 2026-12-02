@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -3092,10 +3093,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var readerWriter = context.Model.FindEntityType(typeof(NullableInt32CollectionType))!
             .GetProperty(nameof(NullableInt32CollectionType.Int32)).GetTypeMapping().JsonValueReaderWriter!;
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }));
+        Assert.Equal(
+            "[5,null,null,7]",
+            readerWriter.ToJsonString(
+                new List<int?> { 5, 0, null, 7 },
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var existing = existingCollection ? new List<int?> { 99 } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", existing, default);
         Assert.Equal(new int?[] { 5, null, null, 7 }, Assert.IsAssignableFrom<IEnumerable<int?>>(result));
         if (existingCollection)
         {
@@ -3107,7 +3112,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new int?[] { 5, null, null, 7 },
-            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", null, default)));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -3124,10 +3129,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var five = new DddId { Id = 5 };
         var seven = new DddId { Id = 7 };
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }));
+        Assert.Equal(
+            "[5,null,null,7]",
+            readerWriter.ToJsonString(
+                new List<DddId?> { five, new DddId { Id = 0 }, null, seven },
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var existing = existingCollection ? new List<DddId?> { new DddId { Id = 99 } } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", existing, default);
         Assert.Equal(new DddId?[] { five, null, null, seven }, Assert.IsAssignableFrom<IEnumerable<DddId?>>(result));
         if (existingCollection)
         {
@@ -3139,7 +3148,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new DddId?[] { five, null, null, seven },
-            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", null, default)));
     }
 
     [Fact]
@@ -3718,8 +3727,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var jsonReaderWriter = property.GetJsonValueReaderWriter()
             ?? property.GetTypeMapping().JsonValueReaderWriter!;
 
-        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value);
-        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject);
+        var toString = value == null
+            ? null
+            : jsonReaderWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject, default);
         Assert.Equal(value, fromString);
 
         var actual = ToJsonPropertyString(jsonReaderWriter, value);
@@ -3800,7 +3811,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     }
 
     protected string ToJsonPropertyString(JsonValueReaderWriter? jsonReaderWriter, object? value)
-        => value == null ? """{"Prop":null}""" : jsonReaderWriter!.ToJsonObjectString("Prop", value);
+        => value == null
+            ? """{"Prop":null}"""
+            : jsonReaderWriter!.ToJsonObjectString(
+                "Prop", value, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     protected object? FromJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, string value, object? existingValue = null)
     {

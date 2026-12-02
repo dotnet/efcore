@@ -16,10 +16,10 @@ public class JsonValueReaderWriterTest
     [InlineData("\"\\\n", "\"\\\"\\\\\\n\"", "\"\\u0022\\\\\\n\"")]
     public void Strings_use_configured_escaping(string value, string relaxedJson, string escapedJson)
     {
-        Assert.Equal(relaxedJson, JsonStringReaderWriter.Instance.ToJsonString(value));
+        Assert.Equal(relaxedJson, JsonStringReaderWriter.Instance.ToJsonString(value, JsonValueReaderWriter.DefaultWriterOptions));
         var json = JsonStringReaderWriter.Instance.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
         Assert.Equal(escapedJson, json);
-        Assert.Equal(value, JsonStringReaderWriter.Instance.FromJsonString(json));
+        Assert.Equal(value, JsonStringReaderWriter.Instance.FromJsonString(json, null, default));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class JsonValueReaderWriterTest
         var json = readerWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
         Assert.Equal("""["\u540D","\u002B","\u0022"]""", json);
-        Assert.Equal(value, readerWriter.FromJsonString(json));
+        Assert.Equal(value, readerWriter.FromJsonString(json, null, default));
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class JsonValueReaderWriterTest
         var json = readerWriter.ToJsonString(1, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
         Assert.Equal("\"\\u503C1\"", json);
-        Assert.Equal(1, readerWriter.FromJsonString(json));
+        Assert.Equal(1, readerWriter.FromJsonString(json, null, default));
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class JsonValueReaderWriterTest
         var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance);
         const string json = "[1, /* comment */ 2,]";
 
-        Assert.ThrowsAny<JsonException>(() => readerWriter.FromJsonString(json));
+        Assert.ThrowsAny<JsonException>(() => readerWriter.FromJsonString(json, null, default));
         Assert.Equal(
             new List<int> { 1, 2 },
             readerWriter.FromJsonString(

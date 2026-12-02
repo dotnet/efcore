@@ -76,6 +76,7 @@ public abstract class JsonValueReaderWriter
     /// <param name="json">The JSON to parse.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
+    [Obsolete("Use the overload that accepts JSON reader options instead.")]
     public object FromJsonString(string json, object? existingObject = null)
         => FromJsonString(json, existingObject, default);
 
@@ -106,6 +107,7 @@ public abstract class JsonValueReaderWriter
     /// </remarks>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of the given value.</returns>
+    [Obsolete("Use the overload that accepts JSON writer options instead.")]
     public string ToJsonString(object? value)
         => ToJsonString(value, DefaultWriterOptions);
 
@@ -130,12 +132,10 @@ public abstract class JsonValueReaderWriter
     /// <summary>
     ///     Returns a string containg a JSON object whith the specified property and value.
     /// </summary>
-    /// <remarks>
-    ///     Uses the same character escaping policy as <see cref="ToJsonString(object)" />, including for the property name.
-    /// </remarks>
     /// <param name="propertyName">The property name.</param>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of a JSON object whith the specified property and value.</returns>
+    [Obsolete("Use the overload that accepts JSON writer options instead.")]
     public virtual string ToJsonObjectString(string propertyName, object? value)
         => ToJsonObjectString(propertyName, value, DefaultWriterOptions);
 
