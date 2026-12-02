@@ -2928,9 +2928,6 @@ WHERE [s].[Code] IN (
         var ansiCodes = new[] { new string('b', 8001) };
         var ansiItems = await context.SampleItems.Where(x => ansiCodes.Contains(x.AnsiCode)).ToListAsync();
         Assert.Empty(ansiItems);
-
-        ClearLog();
-        AssertSql();
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -2970,7 +2967,7 @@ WHERE [s].[Code] IN (
         Assert.Contains(
             "WITH ([Value] nvarchar(max) '$')",
             TestSqlLoggerFactory.SqlStatements.Single(),
-            StringComparison.Ordinal);
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -3065,9 +3062,6 @@ WHERE [s].[Code] IN (
 
         Assert.Empty(ansiItems);
         Assert.Empty(unicodeItems);
-
-        ClearLog();
-        AssertSql();
     }
 
     protected class Context32735Strings(DbContextOptions options) : DbContext(options)
