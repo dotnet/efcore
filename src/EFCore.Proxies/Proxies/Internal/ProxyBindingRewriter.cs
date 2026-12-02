@@ -99,8 +99,9 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                             }
 
                             // An entity type that raises both notifications itself gets no notification interceptors,
-                            // so the proxy does not need to override the setter.
+                            // so the proxy does not need to override the setter. Entities of a keyless entity type are never tracked.
                             if (proxyNotifiesChanges
+                                && !entityType.IsKeyless
                                 && navigationBase.PropertyInfo.SetMethod is { } setMethod
                                 && !IsVisibleToProxies(setMethod))
                             {
