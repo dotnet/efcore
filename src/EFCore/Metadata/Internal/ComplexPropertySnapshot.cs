@@ -98,9 +98,11 @@ public class ComplexPropertySnapshot
         }
         else
         {
-            // Default names are derived from the declaring type, so regenerate them for the new one
+            // Default names are derived from the declaring type, so regenerate them for the new one.
+            // Also regenerate names still used by the original type, e.g. when copying an inherited complex property.
             var complexTypeName = ComplexType.Name ==
                 ComplexProperty.GetDefaultComplexTypeName(ComplexProperty.DeclaringType, ComplexProperty.Name, ComplexType.ClrType)
+                || typeBaseBuilder.Metadata.Model.FindComplexType(ComplexType.Name) != null
                     ? null
                     : ComplexType.Name;
 
