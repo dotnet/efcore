@@ -8,6 +8,9 @@ public class AdHocMiscellaneousQuerySqliteTest(NonSharedFixture fixture) : AdHoc
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 
+    protected override string CaseInsensitiveCollation
+        => "NOCASE";
+
     protected override DbContextOptionsBuilder SetParameterizedCollectionMode(
         DbContextOptionsBuilder optionsBuilder,
         ParameterTranslationMode parameterizedCollectionMode)
@@ -941,6 +944,63 @@ SELECT "c"."CountryId", "c"."Id", DENSE_RANK() OVER(ORDER BY "c"."CountryId", "c
 FROM "Companies" AS "c"
 ORDER BY "c"."CountryId", "c"."Id"
 """);
+    }
+
+    #endregion
+
+    #region 28002
+
+    // An int is stored as text when the column is configured as TEXT, without a value converter, so the database compares it as
+    // text: under an RTRIM collation, '1' and '1 ' are one group. Every row the SelectMany flattens out of it reads the one key the
+    // group has, spelled the same.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_SelectMany_Select_int_key_stored_as_text_under_RTRIM(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context28002_IntText>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Items
+            .GroupBy(i => i.Badge)
+            .SelectMany(g => g.Select(i => new { KeyText = g.Key.ToString(), i.Id }));
+        var rows = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows.Select(r => r.KeyText).Distinct(StringComparer.Ordinal));
+
+        AssertSql(
+            """
+SELECT COALESCE("i0"."Badge0", '') AS "KeyText", "i0"."Id"
+FROM (
+    SELECT "i"."Id", MIN("i"."Badge") OVER(PARTITION BY "i"."Badge") AS "Badge0"
+    FROM "Items" AS "i"
+) AS "i0"
+""");
+    }
+
+    protected class Context28002_IntText(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().Property(i => i.Badge).HasColumnType("TEXT").UseCollation("RTRIM");
+        }
+
+        public async Task SeedAsync()
+        {
+            AddRange(new Item { Id = 1, Badge = 1 }, new Item { Id = 2, Badge = 1 });
+            await SaveChangesAsync();
+
+            await Database.ExecuteSqlRawAsync("""UPDATE "Items" SET "Badge" = '1 ' WHERE "Id" = 2""");
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public int Badge { get; set; }
+        }
     }
 
     #endregion
