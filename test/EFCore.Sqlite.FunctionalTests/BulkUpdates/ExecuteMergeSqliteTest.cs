@@ -731,32 +731,342 @@ ORDER BY "g"."Id"
         AssertSql();
     }
 
-    public override async Task When_not_matched_with_computed_value_throws(bool async)
+    public override async Task When_not_matched_with_computed_values(bool async)
     {
-        await base.When_not_matched_with_computed_value_throws(async);
+        await base.When_not_matched_with_computed_values(async);
+
+        AssertSql(
+            """
+@p1='3'
+@prefix='INS-' (Size = 4)
+@p2='Blog3' (Size = 5)
+@p4='4'
+@p5='Blog4' (Size = 5)
+@p6='Note4' (Size = 5)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @prefix || upper(@p2), COALESCE(NULL, 'none')),
+(@p4, @prefix || upper(@p5), @p6)
+ON CONFLICT ("Id") DO NOTHING;
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" > 2
+ORDER BY "b"."Id"
+""");
+    }
+
+    public override async Task Match_with_computed_source_key(bool async)
+    {
+        await base.Match_with_computed_source_key(async);
+
+        AssertSql(
+            """
+@p1='-99'
+@offset='100'
+@p2='7'
+@p3='-99'
+@p4='2'
+@p5='8'
+@p6='2'
+
+INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
+VALUES (@p1 + @offset, @p2, @p3),
+(@p4 + @offset, @p5, @p6)
+ON CONFLICT ("Id") DO NOTHING;
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Balance", "a"."ExternalId"
+FROM "Accounts" AS "a"
+ORDER BY "a"."Id"
+""");
+    }
+
+    public override async Task When_matched_with_function(bool async)
+    {
+        await base.When_matched_with_function(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='x' (Size = 1)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL)
+ON CONFLICT ("Id") DO UPDATE SET
+"Name" = upper("Name");
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task When_matched_with_operator(bool async)
+    {
+        await base.When_matched_with_operator(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='mon' (Size = 3)
+@p3='3'
+@p4='2'
+@p5='tue' (Size = 3)
+@p6='7'
+
+INSERT INTO "Visits" ("UserId", "Day", "Visits")
+VALUES (@p1, @p2, @p3),
+(@p4, @p5, @p6)
+ON CONFLICT ("UserId", "Day") DO UPDATE SET
+"Visits" = "Visits" + excluded."Visits";
+""",
+            //
+            """
+SELECT "v"."UserId", "v"."Day", "v"."Visits"
+FROM "Visits" AS "v"
+ORDER BY "v"."UserId"
+""");
+    }
+
+    public override async Task When_matched_with_captured_variable_in_computed_value(bool async)
+    {
+        await base.When_matched_with_captured_variable_in_computed_value(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='20'
+@p3='10'
+@bonus='5'
+
+INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
+VALUES (@p1, @p2, @p3)
+ON CONFLICT ("Id") DO UPDATE SET
+"Balance" = "Balance" + excluded."Balance" * 2 + @bonus;
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Balance", "a"."ExternalId"
+FROM "Accounts" AS "a"
+LIMIT 2
+""");
+    }
+
+    public override async Task Nested_source_members(bool async)
+    {
+        await base.Nested_source_members(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='10'
+@p3='5'
+@p4='2'
+@p5='20'
+@p6='7'
+
+INSERT INTO "Accounts" ("Id", "ExternalId", "Balance")
+VALUES (@p1, @p2, @p3),
+(@p4, @p5, @p6)
+ON CONFLICT ("Id") DO UPDATE SET
+"Balance" = "Balance" + excluded."Balance";
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Balance", "a"."ExternalId"
+FROM "Accounts" AS "a"
+ORDER BY "a"."Id"
+""");
+    }
+
+    public override async Task Members_of_source_values(bool async)
+    {
+        await base.Members_of_source_values(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='mon' (Size = 3)
+@p3='3' (Nullable = true)
+@p4='2'
+@p5='tue' (Size = 3)
+@p6='7' (Nullable = true)
+
+INSERT INTO "Visits" ("UserId", "Day", "Visits")
+VALUES (@p1, @p2, @p3),
+(@p4, @p5, @p6)
+ON CONFLICT ("UserId", "Day") DO UPDATE SET
+"Visits" = "Visits" + length(excluded."Day");
+""",
+            //
+            """
+SELECT "v"."UserId", "v"."Day", "v"."Visits"
+FROM "Visits" AS "v"
+ORDER BY "v"."UserId"
+""");
+    }
+
+    public override async Task Source_member_of_type_mapped_by_value_converter(bool async)
+    {
+        await base.Source_member_of_type_mapped_by_value_converter(async);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='A1' (Nullable = false) (Size = 2)
+@p2='10'
+
+INSERT INTO "Shipments" ("Id", "Code", "Weight")
+VALUES (@p0, @p1, @p2);
+""",
+            //
+            """
+@p1='5'
+@p2='A1' (Nullable = false) (Size = 2)
+@p3='20'
+@p4='2'
+@p5='B2' (Nullable = false) (Size = 2)
+@p6='30'
+
+INSERT INTO "Shipments" ("Id", "Code", "Weight")
+VALUES (@p1, @p2, @p3),
+(@p4, @p5, @p6)
+ON CONFLICT ("Code") DO UPDATE SET
+"Weight" = "Weight" + excluded."Weight";
+""",
+            //
+            """
+SELECT "s"."Id", "s"."Code", "s"."Weight"
+FROM "Shipments" AS "s"
+ORDER BY "s"."Id"
+""");
+    }
+
+    public override async Task When_matched_uses_csharp_null_semantics(bool async)
+    {
+        await base.When_matched_uses_csharp_null_semantics(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='x' (Size = 1)
+@p4='2'
+@p5='y' (Size = 1)
+@p6='Other' (Size = 5)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL),
+(@p4, @p5, @p6)
+ON CONFLICT ("Id") DO UPDATE SET
+"Note" = CASE
+    WHEN "Note" = excluded."Note" OR ("Note" IS NULL AND excluded."Note" IS NULL) THEN 'same'
+    ELSE 'different'
+END;
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+ORDER BY "b"."Id"
+""");
+    }
+
+    public override async Task When_matched_value_with_other_converter_throws(bool async)
+    {
+        await base.When_matched_value_with_other_converter_throws(async);
 
         AssertSql();
     }
 
-    public override async Task Match_with_computed_source_key_throws(bool async)
+    public override async Task When_matched_source_member_in_computed_value_not_inserted_unchanged_throws(bool async)
     {
-        await base.Match_with_computed_source_key_throws(async);
+        await base.When_matched_source_member_in_computed_value_not_inserted_unchanged_throws(async);
 
         AssertSql();
     }
 
-    public override async Task When_matched_unsupported_expression_throws(bool async)
+    public override async Task Shadow_and_indexer_properties(bool async)
     {
-        await base.When_matched_unsupported_expression_throws(async);
+        await base.Shadow_and_indexer_properties(async);
 
-        AssertSql();
+        AssertSql(
+            """
+@p0='1'
+@p1='3'
+@p2='draft' (Size = 5)
+@p3='Doc1' (Nullable = false) (Size = 4)
+@p4='1'
+
+INSERT INTO "Documents" ("Id", "Revision", "Tag", "Title", "Version")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+@p21='1'
+@p22='Doc1' (Size = 4)
+@p23='0'
+@p='1'
+@p1='new' (Size = 3)
+@p24='2'
+@p25='Doc2' (Size = 4)
+@p26='0'
+
+INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
+VALUES (@p21, @p22, @p23, @p, @p1),
+(@p24, @p25, @p26, @p, @p1)
+ON CONFLICT ("Id") DO UPDATE SET
+"Revision" = "Revision" + 1,
+"Tag" = COALESCE("Tag", '') || '-updated';
+""",
+            //
+            """
+SELECT "d"."Revision", "d"."Tag"
+FROM "Documents" AS "d"
+ORDER BY "d"."Id"
+""");
     }
 
-    public override async Task When_matched_with_operator_throws(bool async)
+    public override async Task Concurrency_token_is_not_checked_and_can_be_set_explicitly(bool async)
     {
-        await base.When_matched_with_operator_throws(async);
+        await base.Concurrency_token_is_not_checked_and_can_be_set_explicitly(async);
 
-        AssertSql();
+        AssertSql(
+            """
+@p0='1'
+@p1='0'
+@p2=NULL
+@p3='Doc1' (Nullable = false) (Size = 4)
+@p4='5'
+
+INSERT INTO "Documents" ("Id", "Revision", "Tag", "Title", "Version")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+@p11='1'
+@p12='Doc1-updated' (Size = 12)
+@p13='1'
+@p='0'
+
+INSERT INTO "Documents" ("Id", "Title", "Version", "Revision")
+VALUES (@p11, @p12, @p13, @p)
+ON CONFLICT ("Id") DO UPDATE SET
+"Title" = excluded."Title",
+"Version" = "Version" + 1;
+""",
+            //
+            """
+SELECT "d"."Id", "d"."Revision", "d"."Tag", "d"."Title", "d"."Version"
+FROM "Documents" AS "d"
+LIMIT 2
+""");
     }
 
     public override async Task When_matched_constant_of_incompatible_type_is_not_inlined(bool async)
@@ -911,11 +1221,60 @@ LIMIT 2
         AssertSql();
     }
 
-    public override async Task Returning_selector_with_captured_variable_throws(bool async)
+    public override async Task Returning_selector_with_captured_variable(bool async)
     {
-        await base.Returning_selector_with_captured_variable_throws(async);
+        await base.Returning_selector_with_captured_variable(async);
 
-        AssertSql();
+        AssertSql(
+            """
+@p1='3'
+@p2='Blog3' (Size = 5)
+@prefix='Prefix-' (Size = 7)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL)
+ON CONFLICT ("Id") DO NOTHING
+RETURNING "Id", @prefix || "Name";
+""");
+    }
+
+    public override async Task Returning_with_translated_and_client_evaluated_values(bool async)
+    {
+        await base.Returning_with_translated_and_client_evaluated_values(async);
+
+        AssertSql(
+            """
+@p1='3'
+@p2='Blog3' (Size = 5)
+@p4='4'
+@p5='Blog4' (Size = 5)
+@p6='Note4' (Size = 5)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL),
+(@p4, @p5, @p6)
+ON CONFLICT ("Id") DO NOTHING
+RETURNING "Id", upper("Name"), "Id" + 1, "Note" IS NOT NULL, "Name";
+""");
+    }
+
+    public override async Task Returning_shadow_and_indexer_properties(bool async)
+    {
+        await base.Returning_shadow_and_indexer_properties(async);
+
+        AssertSql(
+            """
+@p21='1'
+@p22='Doc1' (Size = 4)
+@p23='1'
+@p='7'
+@p1='tagged' (Size = 6)
+
+INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
+VALUES (@p21, @p22, @p23, @p, @p1)
+ON CONFLICT ("Id") DO NOTHING
+RETURNING "Id", "Revision", "Tag";
+""");
     }
 
     public override async Task Null_source_throws(bool async)

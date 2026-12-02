@@ -11,6 +11,8 @@ public class ExecuteMergeContext(DbContextOptions options) : PoolableDbContext(o
     public DbSet<Gadget> Gadgets { get; set; } = null!;
     public DbSet<Keyless> Keyless { get; set; } = null!;
     public DbSet<Measurement> Measurements { get; set; } = null!;
+    public DbSet<Document> Documents { get; set; } = null!;
+    public DbSet<Shipment> Shipments { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -34,6 +36,21 @@ public class ExecuteMergeContext(DbContextOptions options) : PoolableDbContext(o
             {
                 b.Property(e => e.Id).ValueGeneratedNever();
                 b.Property(e => e.ConvertedValue).HasConversion(v => "#" + v, v => int.Parse(v.Substring(1)));
+            });
+        modelBuilder.Entity<Document>(
+            b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property(e => e.Version).IsConcurrencyToken();
+                b.Property<int>("Revision");
+                b.IndexerProperty<string>("Tag");
+            });
+        modelBuilder.Entity<Shipment>(
+            b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property(e => e.Code).HasConversion(c => c.Value, v => new TrackingCode(v));
+                b.HasIndex(e => e.Code).IsUnique();
             });
     }
 }
