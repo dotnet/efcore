@@ -126,11 +126,16 @@ public class SharedTableConventionTest
                 jsonType = entity.ComplexProperty<ColumnLeaf>("ComplexPayload").ToJson("Payload").Metadata.ComplexType;
             }
 
+            var index = entity.HasIndex(e => e.Details_Value).Metadata;
+            var otherIndex = entity.HasIndex(e => e.Id).HasDatabaseName("IX_Columns_JsonColumnEntity_Payload").Metadata;
+
             modelBuilder.Model.FinalizeModel();
 
             var table = StoreObjectIdentifier.Table("Columns");
             Assert.Equal("Payload", jsonType.GetContainerColumnName(table));
             Assert.Equal("JsonColumnEntity_Payload", scalar.GetColumnName(table));
+            Assert.Equal("IX_Columns_JsonColumnEntity_Payload1", index.GetDatabaseName(table));
+            Assert.Equal("IX_Columns_JsonColumnEntity_Payload", otherIndex.GetDatabaseName(table));
         }
     }
 
@@ -206,8 +211,45 @@ public class SharedTableConventionTest
         }
     }
 
-    [Fact]
-    public virtual void Default_json_columns_are_uniquified_against_derived_scalar_columns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Shared_json_columns_are_uniquified_against_sibling_scalar_columns(bool explicitJson)
+    {
+        var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
+        using (context)
+        {
+            modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy").HasKey(e => e.Id);
+            var first = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
+                .ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var second = modelBuilder.Entity<JsonHierarchySecond>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
+                .ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var scalar = modelBuilder.Entity<JsonHierarchyThird>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
+                .Property<int>("Collision").Metadata;
+            if (explicitJson)
+            {
+                first.SetContainerColumnName("Payload");
+                second.SetContainerColumnName("Payload");
+                ((IConventionProperty)scalar).Builder.HasColumnName("Payload");
+            }
+            else
+            {
+                scalar.SetColumnName("Payload");
+            }
+
+            modelBuilder.Model.FinalizeModel();
+
+            var table = StoreObjectIdentifier.Table("Hierarchy");
+            Assert.Equal(explicitJson ? "Payload" : "Payload1", first.GetContainerColumnName(table));
+            Assert.Equal(explicitJson ? "Payload" : "Payload2", second.GetContainerColumnName(table));
+            Assert.Equal(explicitJson ? "JsonHierarchyThird_Payload" : "Payload", scalar.GetColumnName(table));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Default_json_columns_are_uniquified_against_derived_scalar_columns(bool reserveSuffix)
     {
         var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
         using (context)
@@ -217,12 +259,90 @@ public class SharedTableConventionTest
             var jsonType = baseEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
             var derivedEntity = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
             var scalar = derivedEntity.Property<int>("Collision").HasColumnName("Payload").Metadata;
+            if (reserveSuffix)
+            {
+                derivedEntity.Property<int>("Reserved").HasColumnName("Payload1");
+            }
 
             modelBuilder.Model.FinalizeModel();
 
             var table = StoreObjectIdentifier.Table("Hierarchy");
-            Assert.Equal("Payload1", jsonType.GetContainerColumnName(table));
+            Assert.Equal(reserveSuffix ? "Payload2" : "Payload1", jsonType.GetContainerColumnName(table));
             Assert.Equal("Payload", scalar.GetColumnName(table));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Explicit_json_column_name_takes_precedence_over_inherited_default_json_name(bool owned)
+    {
+        var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
+        using (context)
+        {
+            var baseEntity = modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy");
+            baseEntity.HasKey(e => e.Id);
+            var defaultJsonType = baseEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var derivedEntity = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
+            IMutableTypeBase explicitJsonType;
+            if (owned)
+            {
+                var builder = derivedEntity.OwnsOne<ColumnLeaf>("OtherPayload");
+                builder.Property<int>("OwnerId");
+                builder.HasKey("OwnerId");
+                builder.ToTable("Hierarchy");
+                explicitJsonType = builder.ToJson("Payload").OwnedEntityType;
+            }
+            else
+            {
+                explicitJsonType = derivedEntity.ComplexProperty<ColumnLeaf>("OtherPayload").ToJson("Payload").Metadata.ComplexType;
+            }
+
+            modelBuilder.Model.FinalizeModel();
+
+            var table = StoreObjectIdentifier.Table("Hierarchy");
+            Assert.Equal("Payload1", defaultJsonType.GetContainerColumnName(table));
+            Assert.Equal("Payload", explicitJsonType.GetContainerColumnName(table));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Explicit_json_column_name_takes_precedence_over_derived_convention_scalar_name(bool owned)
+    {
+        var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
+        using (context)
+        {
+            var baseEntity = modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy");
+            baseEntity.HasKey(e => e.Id);
+            IMutableTypeBase jsonType;
+            if (owned)
+            {
+                var builder = baseEntity.OwnsOne<ColumnLeaf>("OwnedPayload");
+                builder.Property<int>("OwnerId");
+                builder.HasKey("OwnerId");
+                builder.ToTable("Hierarchy");
+                jsonType = builder.ToJson("Payload").OwnedEntityType;
+            }
+            else
+            {
+                jsonType = baseEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson("Payload").Metadata.ComplexType;
+            }
+
+            var derivedEntity = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
+            var scalar = derivedEntity.Property<int>("Collision").Metadata;
+            ((IConventionProperty)scalar).Builder.HasColumnName("Payload");
+            var index = derivedEntity.HasIndex("Collision").Metadata;
+            var otherIndex = derivedEntity.HasIndex("Id").HasDatabaseName("IX_Hierarchy_JsonHierarchyFirst_Payload").Metadata;
+
+            modelBuilder.Model.FinalizeModel();
+
+            var table = StoreObjectIdentifier.Table("Hierarchy");
+            Assert.Equal("Payload", jsonType.GetContainerColumnName(table));
+            Assert.Equal("JsonHierarchyFirst_Payload", scalar.GetColumnName(table));
+            Assert.Equal("IX_Hierarchy_JsonHierarchyFirst_Payload1", index.GetDatabaseName(table));
+            Assert.Equal("IX_Hierarchy_JsonHierarchyFirst_Payload", otherIndex.GetDatabaseName(table));
         }
     }
 
@@ -372,10 +492,16 @@ public class SharedTableConventionTest
     private abstract class JsonHierarchyBase
     {
         public int Id { get; set; }
+        public ColumnLeaf OwnedPayload { get; set; } = null!;
     }
 
-    private class JsonHierarchyFirst : JsonHierarchyBase;
+    private class JsonHierarchyFirst : JsonHierarchyBase
+    {
+        public ColumnLeaf OtherPayload { get; set; } = null!;
+    }
+
     private class JsonHierarchySecond : JsonHierarchyBase;
+    private class JsonHierarchyThird : JsonHierarchyBase;
 
     private class ColumnEntity
     {
