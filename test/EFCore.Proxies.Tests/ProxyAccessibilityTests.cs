@@ -564,6 +564,145 @@ public class ProxyAccessibilityTests
             Assert.Throws<InvalidOperationException>(() => context.Model).Message);
     }
 
+    // Entities of a keyless entity type are never tracked, and a property that is never saved, like a computed column or a row
+    // version, is never changed by the application, so the visibility of their setters doesn't matter.
+    [Fact]
+    public void Change_tracking_does_not_validate_property_setter_visibility_of_keyless_entity_types()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types, useChangeDetection: true, configure: b => b.Entity(types.Principal).HasNoKey());
+
+        AssertPropertyMapped(context, types);
+    }
+
+    [Fact]
+    public void Change_tracking_does_not_validate_indexer_setter_visibility_of_keyless_entity_types()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, indexerSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types, useChangeDetection: true, configure: b => b.Entity(types.Principal).HasNoKey());
+
+        AssertIndexerMapped(context, types);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Change_tracking_does_not_validate_setter_visibility_of_properties_that_are_never_saved(bool computed)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types,
+            useChangeDetection: true,
+            configure: b =>
+            {
+                var property = b.Entity(types.Principal).Property(EntityFactory.PropertyName);
+                if (computed)
+                {
+                    property.ValueGeneratedOnAddOrUpdate();
+                }
+                else
+                {
+                    property.IsRowVersion();
+                }
+            });
+
+        AssertPropertyMapped(context, types);
+    }
+
+    // A property that is saved on update only, or on insert only, can still be changed by the application.
+    [Theory]
+    [InlineData(PropertySaveBehavior.Ignore, PropertySaveBehavior.Save)]
+    [InlineData(PropertySaveBehavior.Save, PropertySaveBehavior.Ignore)]
+    public void Change_tracking_throws_if_property_setter_is_not_visible_and_the_property_is_saved_at_some_point(
+        PropertySaveBehavior beforeSave, PropertySaveBehavior afterSave)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types,
+            useChangeDetection: true,
+            configure: b =>
+            {
+                var property = b.Entity(types.Principal).Property(EntityFactory.PropertyName).Metadata;
+                property.SetBeforeSaveBehavior(beforeSave);
+                property.SetAfterSaveBehavior(afterSave);
+            });
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(EntityFactory.PropertyName, types.Principal.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    // Both kinds of proxy together: lazy-loading does not intercept scalar properties, but change-tracking still does.
+    [Fact]
+    public void Lazy_loading_and_change_tracking_throw_if_property_setter_is_not_visible()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(EntityFactory.PropertyName, types.Principal.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    // The members of abstract entity types aren't validated yet. See https://github.com/dotnet/efcore/issues/39906
+    [Fact]
+    public void Change_tracking_does_not_yet_validate_property_setter_visibility_of_abstract_entity_types()
+    {
+        var types = EntityFactory.CreateWithBase(abstractBase: true, MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        Assert.NotNull(context.Model.FindEntityType(types.MappedBase!));
+    }
+
+    // The error for a property declared on a base entity type names the base entity type.
+    [Fact]
+    public void Change_tracking_throws_for_property_setter_declared_on_a_non_abstract_base_entity_type()
+    {
+        var types = EntityFactory.CreateWithBase(abstractBase: false, MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(EntityFactory.PropertyName, types.MappedBase!.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    [Fact]
+    public void Change_tracking_accepts_property_setter_declared_on_a_non_abstract_base_entity_type_if_visible()
+    {
+        var types = EntityFactory.CreateWithBase(abstractBase: false, MethodAttributes.Family);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        Assert.NotNull(context.Model.FindEntityType(types.Principal)!.FindProperty(EntityFactory.PropertyName));
+    }
+
+    // The same combination of options for the self-notifying entity types: only lazy-loading getters are checked for them.
+    [Fact]
+    public void Lazy_loading_and_change_tracking_accept_invisible_property_setter_on_self_notifying_entity_type()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, principalBase: typeof(SelfNotifyingBase),
+            scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(types, useLazyLoading: true, useChangeDetection: true);
+
+        AssertPropertyMapped(context, types);
+    }
+
     // Lazy-loading proxies do not intercept scalar properties, so their visibility is irrelevant.
     [Theory]
     [InlineData(MethodAttributes.Assembly)]
@@ -583,7 +722,9 @@ public class ProxyAccessibilityTests
     // https://github.com/dotnet/efcore/issues/39589 when the setter is not visible.
     [Theory]
     [InlineData(MethodAttributes.Assembly)]
+    [InlineData(MethodAttributes.FamANDAssem)]
     [InlineData(MethodAttributes.FamORAssem)]
+    [InlineData(MethodAttributes.Family)]
     [InlineData(MethodAttributes.Public)]
     public void Change_tracking_detects_property_change_when_setter_is_visible_to_proxies(MethodAttributes setter)
     {
@@ -851,6 +992,11 @@ public class ProxyAccessibilityTests
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            if (types.MappedBase != null)
+            {
+                modelBuilder.Entity(types.MappedBase);
+            }
+
             // Non-public navigations are not found by convention, so they are always configured explicitly.
             var entityTypeBuilder = modelBuilder.Entity(types.Principal);
 
@@ -862,7 +1008,11 @@ public class ProxyAccessibilityTests
                 entityTypeBuilder.IndexerProperty(typeof(int), EntityFactory.IndexerPropertyName);
             }
 
-            if (ownedNavigation)
+            if (!types.HasNavigation)
+            {
+                // Only the properties are mapped
+            }
+            else if (ownedNavigation)
             {
                 entityTypeBuilder.OwnsOne(types.Dependent, EntityFactory.NavigationName);
             }
@@ -889,7 +1039,32 @@ public class ProxyAccessibilityTests
         public const string PropertyName = "Name";
         public const string IndexerPropertyName = "Snoopy";
 
-        public sealed record Types(Type Principal, Type Dependent, bool IsCollection, bool HasIndexer);
+        public sealed record Types(
+            Type Principal, Type Dependent, bool IsCollection, bool HasIndexer, Type? MappedBase = null, bool HasNavigation = true);
+
+        // The property is declared on a mapped base entity type, in the same assembly as the entity type.
+        public static Types CreateWithBase(bool abstractBase, MethodAttributes scalarSetter)
+        {
+            var module = DefineModule(grantInternalsToProxies: false);
+
+            var dependent = module.DefineType("Dependent", TypeAttributes.Public | TypeAttributes.Class);
+            dependent.DefineDefaultConstructor(MethodAttributes.Public);
+            DefineProperty(dependent, "Id", typeof(int), MethodAttributes.Public, MethodAttributes.Public);
+            var dependentType = dependent.CreateType();
+
+            var baseAttributes = TypeAttributes.Public | TypeAttributes.Class | (abstractBase ? TypeAttributes.Abstract : 0);
+            var principalBase = module.DefineType("PrincipalBase", baseAttributes);
+            principalBase.DefineDefaultConstructor(MethodAttributes.Public);
+            DefineProperty(principalBase, "Id", typeof(int), MethodAttributes.Public, MethodAttributes.Public);
+            DefineProperty(principalBase, PropertyName, typeof(string), MethodAttributes.Public, scalarSetter);
+            var principalBaseType = principalBase.CreateType();
+
+            var principal = module.DefineType("Principal", TypeAttributes.Public | TypeAttributes.Class, principalBaseType);
+            principal.DefineDefaultConstructor(MethodAttributes.Public);
+
+            return new Types(
+                principal.CreateType(), dependentType, IsCollection: false, HasIndexer: false, principalBaseType, HasNavigation: false);
+        }
 
         public static Types Create(
             MethodAttributes getter,
