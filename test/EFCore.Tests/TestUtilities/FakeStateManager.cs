@@ -71,22 +71,6 @@ public class FakeStateManager : IStateManager
 
     public int ChangedCount { get; set; }
 
-    public void BeginStateChangedDeferral()
-    {
-    }
-
-    public void EndStateChangedDeferral()
-    {
-    }
-
-    public void FlushStateChanged(InternalEntityEntry entry)
-    {
-    }
-
-    public void FlushStateChanged()
-    {
-    }
-
     public int Count
         => throw new NotImplementedException();
 
