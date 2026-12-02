@@ -68,7 +68,7 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 property, entityType);
 
         /// <summary>
-        ///     Property '{1_entityType}.{0_property}' cannot be lazy-loaded because its getter cannot be overridden by a proxy: the getter is not visible to the proxy assembly. Make it public, protected or protected internal, add '[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]' to the assembly that declares the property (a strong-named assembly must specify the proxy assembly's public key), or stop it being lazy-loaded by calling 'EnableLazyLoading(false)' on the navigation or 'IgnoreNonVirtualNavigations' on the lazy-loading proxy options.
+        ///     Property '{1_entityType}.{0_property}' cannot be lazy-loaded because its getter cannot be overridden by a proxy: the getter is not visible to the proxy assembly. Make the property public, protected or protected internal, add '[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]' to the assembly that declares the property (a strong-named assembly must specify the proxy assembly's public key), or stop it being lazy-loaded by calling 'EnableLazyLoading(false)' on the navigation or 'IgnoreNonVirtualNavigations' on the lazy-loading proxy options.
         /// </summary>
         public static string NonVisibleGetter(object? property, object? entityType)
             => string.Format(
@@ -76,7 +76,7 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 property, entityType);
 
         /// <summary>
-        ///     Property '{1_entityType}.{0_property}' cannot be change-tracked because its setter cannot be overridden by a proxy: the setter is not visible to the proxy assembly. Make it public, protected or protected internal, or add '[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]' to the assembly that declares the property (a strong-named assembly must specify the proxy assembly's public key).
+        ///     Property '{1_entityType}.{0_property}' cannot be change-tracked because its setter cannot be overridden by a proxy: the setter is not visible to the proxy assembly. Make the property public, protected or protected internal, add '[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]' to the assembly that declares the property (a strong-named assembly must specify the proxy assembly's public key), or implement 'INotifyPropertyChanged' and 'INotifyPropertyChanging' on the entity type.
         /// </summary>
         public static string NonVisibleSetter(object? property, object? entityType)
             => string.Format(
