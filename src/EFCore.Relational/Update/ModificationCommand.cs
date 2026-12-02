@@ -1344,7 +1344,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 columnModification.Property is not null, "No property when propagating results to a readable column modification");
 
             columnModification.Value =
-                columnModification.Property.GetReaderFieldValue(relationalReader, readerIndex, _detailedErrorsEnabled);
+                columnModification.Property.GetReaderFieldValue(
+                    relationalReader, readerIndex, _detailedErrorsEnabled, columnModification.Entry?.Context);
         }
     }
 
