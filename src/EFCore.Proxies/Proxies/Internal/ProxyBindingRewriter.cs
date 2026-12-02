@@ -66,6 +66,7 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
             foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
             {
                 var clrType = entityType.ClrType;
+                // The members of abstract entity types aren't validated. See https://github.com/dotnet/efcore/issues/39906
                 if (clrType.IsAbstract)
                 {
                     continue;
@@ -211,6 +212,7 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                     }
                                 }
                                 else if (proxyNotifiesChanges
+                                         && !entityType.IsKeyless
                                          && !IsVisibleToProxies(property.PropertyInfo.SetMethod!))
                                 {
                                     throw new InvalidOperationException(
@@ -233,8 +235,11 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                             }
 
                             // An entity type that raises both notifications itself gets no notification interceptors,
-                            // so the proxy does not need to override the setter.
+                            // so the proxy does not need to override the setter. Entities of a keyless entity type are never
+                            // tracked, and neither is a change to a property that is never saved, like a computed column or a row version.
                             if (proxyNotifiesChanges
+                                && !entityType.IsKeyless
+                                && !IsNeverSaved(property)
                                 && property.PropertyInfo.SetMethod is { } propertySetMethod
                                 && !IsVisibleToProxies(propertySetMethod))
                             {
@@ -247,6 +252,10 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
             }
         }
     }
+
+    private static bool IsNeverSaved(IConventionProperty property)
+        => property.GetBeforeSaveBehavior() != PropertySaveBehavior.Save
+            && property.GetAfterSaveBehavior() != PropertySaveBehavior.Save;
 
     // Defer to Castle so that the rules match exactly what the proxy generator can override, including
     // [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]. Castle also requires the declaring type itself to be accessible,
