@@ -13,12 +13,11 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 public class StateManagerTest
 {
     [Theory]
-    [InlineData(false, CascadeTiming.Immediate)]
-    [InlineData(true, CascadeTiming.Immediate)]
-    [InlineData(true, CascadeTiming.OnSaveChanges)]
-    public void Cascade_delete_of_a_deep_tracked_chain_throws_a_catchable_exception(bool autoDetectChanges, CascadeTiming timing)
+    [InlineData(30000, false, CascadeTiming.Immediate)]
+    [InlineData(1000, true, CascadeTiming.Immediate)]
+    [InlineData(1000, true, CascadeTiming.OnSaveChanges)]
+    public void Cascade_delete_continues_through_a_long_tracked_chain(int count, bool autoDetectChanges, CascadeTiming timing)
     {
-        const int count = 30000;
         var options = new DbContextOptionsBuilder<CascadeWithoutNavigationContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
@@ -33,29 +32,37 @@ public class StateManagerTest
 
         using var queryContext = new CascadeWithoutNavigationContext(options);
         var nodes = queryContext.Set<CascadeNode>().OrderBy(e => e.Id).ToList();
+        _ = queryContext.Entry(nodes[^1]);
+        var entries = queryContext.ChangeTracker.Entries<CascadeNode>().OrderBy(e => e.Entity.Id).ToList();
         queryContext.ChangeTracker.AutoDetectChangesEnabled = autoDetectChanges;
         queryContext.ChangeTracker.CascadeDeleteTiming = timing;
+        queryContext.Remove(nodes[0]);
 
-        if (timing == CascadeTiming.Immediate)
-        {
-            Assert.Throws<InsufficientExecutionStackException>(() => queryContext.Remove(nodes[0]));
-        }
-        else
-        {
-            queryContext.Remove(nodes[0]);
-            Assert.Throws<InsufficientExecutionStackException>(() => queryContext.SaveChanges());
-        }
+        Assert.Equal(count, nodes.Count);
+        Assert.All(
+            entries.Skip(1),
+            entry => Assert.Equal(
+                timing == CascadeTiming.Immediate ? EntityState.Deleted : EntityState.Unchanged,
+                entry.State));
+
+        Assert.Equal(count, queryContext.SaveChanges());
+        Assert.Empty(queryContext.ChangeTracker.Entries());
+        Assert.Empty(queryContext.Set<CascadeNode>());
     }
 
     [Fact]
-    public void Detecting_changes_on_a_deep_dependent_throws_a_catchable_exception()
+    public void Detecting_changes_on_a_deep_dependent_processes_principals_first()
     {
         using var context = new CascadeContext(CreateCascadeOptions());
         var nodes = TrackCascadeChain(context, 1, 30000);
         context.ChangeTracker.AutoDetectChangesEnabled = false;
         var entry = context.Entry(nodes[^1]);
+        var detected = new List<int>();
+        context.ChangeTracker.DetectingEntityChanges += (_, args) => detected.Add(((CascadeNode)args.Entry.Entity).Id);
 
-        Assert.Throws<InsufficientExecutionStackException>(() => entry.DetectChanges());
+        entry.DetectChanges();
+
+        Assert.Equal(Enumerable.Range(1, nodes.Count), detected);
     }
 
     [Fact]
@@ -232,7 +239,7 @@ public class StateManagerTest
     }
 
     [Fact]
-    public void Delete_fixup_of_a_deep_added_required_bidirectional_chain_throws_a_catchable_exception()
+    public void Delete_fixup_limits_deep_added_required_bidirectional_chains()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -253,6 +260,15 @@ public class StateManagerTest
         context.ChangeTracker.DetectChanges();
 
         Assert.Throws<InsufficientExecutionStackException>(() => context.Remove(nodes[0]));
+
+        var otherPrincipal = new RequiredCascadeNode { Id = nodes.Count + 1 };
+        var otherDependent = new RequiredCascadeNode { Id = nodes.Count + 2, ParentId = otherPrincipal.Id };
+        context.AddRange(otherPrincipal, otherDependent);
+
+        context.Remove(otherPrincipal);
+
+        Assert.Equal(EntityState.Detached, context.Entry(otherPrincipal).State);
+        Assert.Equal(EntityState.Detached, context.Entry(otherDependent).State);
     }
 
     [Fact]
