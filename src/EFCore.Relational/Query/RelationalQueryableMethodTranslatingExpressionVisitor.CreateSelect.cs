@@ -796,7 +796,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 ?? throw new UnreachableException(
                     $"JSON-mapped entity type '{targetEntityType.DisplayName()}' without a container column name.");
             var (containerColumn, tableAlias) = tableMap
-                .Select(kvp => (Column: kvp.Key.FindColumn(containerColumnName), TableAlias: kvp.Value))
+                .Select(kvp => (Column: kvp.Key.FindColumn(ownedJsonNavigation), TableAlias: kvp.Value))
                 .SingleOrDefault(c => c.Column is not null);
 
             Check.DebugAssert(
@@ -809,7 +809,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 || ownedJsonNavigation.IsCollection;
 
             var column = new ColumnExpression(
-                containerColumnName,
+                containerColumn.Name,
                 tableAlias,
                 containerColumn,
                 containerColumnTypeMapping.ClrType,

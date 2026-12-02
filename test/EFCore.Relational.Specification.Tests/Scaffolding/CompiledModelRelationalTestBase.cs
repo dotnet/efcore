@@ -1216,6 +1216,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         => Test(
             modelBuilder => modelBuilder.Entity<OwnerWithComplex>(eb =>
             {
+                eb.Property<string>("Collision").HasColumnName("JsonOwned");
                 eb.OwnsOne(
                     e => e.Owned, ob =>
                     {
@@ -1245,6 +1246,9 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
 
                 var jsonOwned = owner.FindNavigation(nameof(OwnerWithComplex.JsonOwned))!.TargetEntityType;
                 Assert.Equal("JsonOwned", jsonOwned.GetContainerColumnName());
+                Assert.Equal(
+                    "JsonOwned1",
+                    owner.GetTableMappings().Single().Table.FindColumn(owner.FindNavigation(nameof(OwnerWithComplex.JsonOwned))!)!.Name);
                 Assert.Equal(
                     "JsonOwned",
                     jsonOwned.FindComplexProperty(nameof(OwnedWithComplex.Location))!.ComplexType.GetContainerColumnName());

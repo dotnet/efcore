@@ -646,7 +646,7 @@ public partial class OwnedTypeEntityType
             shadowCount: 2,
             relationshipCount: 2,
             storeGeneratedCount: 2));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "Owned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

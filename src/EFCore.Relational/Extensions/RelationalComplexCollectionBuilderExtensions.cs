@@ -15,14 +15,23 @@ public static class RelationalComplexCollectionBuilderExtensions
     ///     Configures the complex collection to be stored as a JSON column.
     /// </summary>
     /// <param name="complexCollectionBuilder">The builder for the complex collection being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex collection name is used.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     /// <remarks>
-    ///     If the complex collection is declared on an owned type that shares a table or view with its owner and the column name
-    ///     is not specified, the name is prefixed in that table or view with the names of the ownership navigations.
-    ///     For example, a complex collection <c>Locations</c> on the owned <c>Order.ShippingAddress</c> is mapped to the
-    ///     <c>ShippingAddress_Locations</c> column.
+    ///     The default column name is the complex collection name, prefixed with ownership navigation names when the declaring
+    ///     owned type shares a table or view with its owner.
     /// </remarks>
+    public static ComplexCollectionBuilder ToJson(this ComplexCollectionBuilder complexCollectionBuilder)
+    {
+        complexCollectionBuilder.Metadata.ComplexType.SetContainerColumnName(string.Empty);
+        return complexCollectionBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the complex collection to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexCollectionBuilder">The builder for the complex collection being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexCollectionBuilder ToJson(
         this ComplexCollectionBuilder complexCollectionBuilder,
         string? jsonColumnName = null)
@@ -31,8 +40,7 @@ public static class RelationalComplexCollectionBuilderExtensions
 
         var complexProperty = complexCollectionBuilder.Metadata;
 
-        // An empty name stands for the default one, see GetContainerColumnName
-        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName ?? string.Empty);
+        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName);
 
         return complexCollectionBuilder;
     }
@@ -41,14 +49,22 @@ public static class RelationalComplexCollectionBuilderExtensions
     ///     Configures the complex collection to be stored as a JSON column.
     /// </summary>
     /// <param name="complexCollectionBuilder">The builder for the complex collection being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex collection name is used.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     /// <remarks>
-    ///     If the complex collection is declared on an owned type that shares a table or view with its owner and the column name
-    ///     is not specified, the name is prefixed in that table or view with the names of the ownership navigations.
-    ///     For example, a complex collection <c>Locations</c> on the owned <c>Order.ShippingAddress</c> is mapped to the
-    ///     <c>ShippingAddress_Locations</c> column.
+    ///     The default column name is the complex collection name, prefixed with ownership navigation names when the declaring
+    ///     owned type shares a table or view with its owner.
     /// </remarks>
+    public static ComplexCollectionBuilder<TComplex> ToJson<TComplex>(
+        this ComplexCollectionBuilder<TComplex> complexCollectionBuilder)
+        where TComplex : notnull
+        => (ComplexCollectionBuilder<TComplex>)((ComplexCollectionBuilder)complexCollectionBuilder).ToJson();
+
+    /// <summary>
+    ///     Configures the complex collection to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexCollectionBuilder">The builder for the complex collection being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexCollectionBuilder<TComplex> ToJson<TComplex>(
         this ComplexCollectionBuilder<TComplex> complexCollectionBuilder,
         string? jsonColumnName = null)

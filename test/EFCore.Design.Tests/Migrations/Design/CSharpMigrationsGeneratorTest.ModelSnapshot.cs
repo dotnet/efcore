@@ -4692,7 +4692,7 @@ partial class Snapshot : ModelSnapshot
                         b1.ToTable("EntityWithOneProperty", "DefaultSchema");
 
                         b1
-                            .ToJson("EntityWithTwoProperties")
+                            .ToJson()
                             .HasColumnType("nvarchar(max)");
 
                         b1.WithOwner("EntityWithOneProperty")
@@ -4847,7 +4847,7 @@ partial class Snapshot : ModelSnapshot
                         b1.ToTable("EntityWithOneProperty", "DefaultSchema");
 
                         b1
-                            .ToJson("EntityWithTwoProperties")
+                            .ToJson()
                             .HasColumnType("json");
 
                         b1.WithOwner("EntityWithOneProperty")
@@ -4871,6 +4871,57 @@ partial class Snapshot : ModelSnapshot
                 Assert.Equal("EntityWithTwoProperties", ownedType1.GetContainerColumnName());
                 Assert.Equal("json", ownedType1.GetContainerColumnType());
             });
+
+    [Fact]
+    public virtual void Uniquified_owned_json_column_is_preserved_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithOneProperty>(b =>
+            {
+                b.Property<int>("Other").HasColumnName(nameof(EntityWithOneProperty.EntityWithTwoProperties));
+                b.OwnsOne(
+                    x => x.EntityWithTwoProperties, bb =>
+                    {
+                        bb.ToJson();
+                        bb.Ignore(x => x.Id);
+                        bb.Ignore(x => x.EntityWithOneProperty);
+                    });
+            }),
+            """.ToJson("EntityWithTwoProperties1")""",
+            o =>
+            {
+                var owned = o.FindEntityType(typeof(EntityWithOneProperty))!
+                    .FindNavigation(nameof(EntityWithOneProperty.EntityWithTwoProperties))!.TargetEntityType;
+                Assert.Equal(
+                    "EntityWithTwoProperties1",
+                    owned.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithOneProperty), "DefaultSchema")));
+            },
+            fullSnapshot: false);
+
+    [Fact]
+    public virtual void Uniquified_complex_json_column_is_preserved_in_snapshot()
+        => Test(
+            builder => builder.Entity<EntityWithTwoProperties>(b =>
+            {
+                b.Ignore(x => x.EntityWithOneProperty);
+                b.Property<int>("Other").HasColumnName(nameof(EntityWithTwoProperties.Coordinates));
+                b.ComplexProperty(
+                    x => x.Coordinates, cb =>
+                    {
+                        cb.Property(c => c.Latitude);
+                        cb.Property(c => c.Longitude);
+                        cb.ToJson();
+                    });
+            }),
+            """.ToJson("Coordinates1")""",
+            o =>
+            {
+                var complex = o.FindEntityType(typeof(EntityWithTwoProperties))!
+                    .FindComplexProperty(nameof(EntityWithTwoProperties.Coordinates))!.ComplexType;
+                Assert.Equal(
+                    "Coordinates1",
+                    complex.GetContainerColumnName(StoreObjectIdentifier.Table(nameof(EntityWithTwoProperties), "DefaultSchema")));
+            },
+            fullSnapshot: false);
 
     [Fact]
     public virtual void Complex_properties_on_owned_types_are_stored_in_snapshot()

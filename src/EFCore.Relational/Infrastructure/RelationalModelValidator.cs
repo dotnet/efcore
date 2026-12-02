@@ -1102,7 +1102,7 @@ public class RelationalModelValidator(
 
                 if (!entityType.FindOwnership()!.PrincipalEntityType.IsMappedToJson())
                 {
-                    Validate(entityType, entityType.GetContainerColumnName()!, jsonColumns, table);
+                    Validate(entityType, entityType.GetContainerColumnName(table)!, jsonColumns, table);
                 }
 
                 continue;

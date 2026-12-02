@@ -1364,7 +1364,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && ct.ComplexProperty.IsCollection
                 && !ct.ComplexProperty.DeclaringType.IsMappedToJson())
             || jsonColumn.Table.EntityTypeMappings.Any(m => m.TypeBase is IEntityType et
-                && et.GetContainerColumnName() == jsonColumn.Name
+                && et.GetContainerColumnName(StoreObjectIdentifier.Table(jsonColumn.Table.Name, jsonColumn.Table.Schema)) == jsonColumn.Name
                 && et.FindOwnership() is { IsUnique: false, PrincipalEntityType: var principal }
                 && !principal.IsMappedToJson());
 
