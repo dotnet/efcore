@@ -582,7 +582,7 @@ public class ContextValueConverterSqliteTest
     {
         public int Id { get; set; }
         public string Value { get; set; } = "";
-        public string GeneratedValue { get; set; } = null!;
+        public string GeneratedValue { get; set; } = "";
         public string ConstantValue { get; set; } = "x";
         public List<string> Values { get; set; } = [];
     }
