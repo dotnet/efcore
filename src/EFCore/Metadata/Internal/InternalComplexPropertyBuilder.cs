@@ -126,13 +126,14 @@ public class InternalComplexPropertyBuilder
         }
 
         List<InternalIndexBuilder>? detachedIndexes = null;
-        foreach (var indexToBeDetached in complexType.ContainingEntityType.GetDeclaredIndexes().ToList())
+        var indexesToDetach = complexProperty.GetContainingIndexes()
+            .Concat(
+                complexType.ContainingEntityType.GetDeclaredIndexes()
+                    .Where(i => i.Properties.Any(p => p.DeclaringType == complexType)))
+            .Distinct()
+            .ToList();
+        foreach (var indexToBeDetached in indexesToDetach)
         {
-            if (!indexToBeDetached.Properties.Any(p => p.DeclaringType == complexType))
-            {
-                continue;
-            }
-
             detachedIndexes ??= [];
 
             var detachedIndex = InternalEntityTypeBuilder.DetachIndex(indexToBeDetached);

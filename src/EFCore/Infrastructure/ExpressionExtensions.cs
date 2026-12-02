@@ -317,6 +317,9 @@ public static class ExpressionExtensions
                                 target, p, makeNullable, useComplexPropertyChain: true),
                             typeof(object))));
 
+    internal static Expression CreateKeyPropertyExpression(Expression target, IReadOnlyProperty property, bool makeNullable)
+        => InternalExpressionExtensions.CreateEFPropertyExpression(target, property, makeNullable, useComplexPropertyChain: true);
+
     /// <summary>
     ///     <para>
     ///         Creates an <see cref="Expression" /> tree representing EF property access on given expression.

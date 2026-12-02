@@ -49,7 +49,10 @@ public class Index : ConventionAnnotatable, IMutableIndex, IConventionIndex, IIn
                 }
             }
 
-            if ((property.DeclaringType is EntityType ? declaringEntityType.FindProperty(property.Name) != property && declaringEntityType.FindComplexProperty(property.Name) != property : property.DeclaringType.ContainingEntityType != declaringEntityType)
+            if ((property.DeclaringType is EntityType
+                    ? declaringEntityType.FindProperty(property.Name) != property
+                    && declaringEntityType.FindComplexProperty(property.Name) != property
+                    : !property.DeclaringType.ContainingEntityType.IsAssignableFrom(declaringEntityType))
                 || !property.IsInModel)
             {
                 throw new InvalidOperationException(
@@ -60,6 +63,10 @@ public class Index : ConventionAnnotatable, IMutableIndex, IConventionIndex, IIn
         Properties = properties;
         DeclaringEntityType = declaringEntityType;
         _configurationSource = configurationSource;
+        foreach (var property in properties)
+        {
+            property.UpdateConfigurationSource(configurationSource);
+        }
 
         _builder = new InternalIndexBuilder(this, declaringEntityType.Model.Builder);
     }
@@ -236,7 +243,13 @@ public class Index : ConventionAnnotatable, IMutableIndex, IConventionIndex, IIn
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual void UpdateConfigurationSource(ConfigurationSource configurationSource)
-        => _configurationSource = configurationSource.Max(_configurationSource);
+    {
+        _configurationSource = configurationSource.Max(_configurationSource);
+        foreach (var property in Properties)
+        {
+            property.UpdateConfigurationSource(configurationSource);
+        }
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
