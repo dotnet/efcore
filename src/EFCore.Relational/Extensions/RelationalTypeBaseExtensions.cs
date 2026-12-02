@@ -397,10 +397,6 @@ public static class RelationalTypeBaseExtensions
     ///     The container column name to which the type is mapped, or <see langword="null" /> if the type is not mapped
     ///     to a container column in the given store object.
     /// </returns>
-    /// <remarks>
-    ///     For a JSON-mapped property or owned navigation declared on an owned type sharing the table or view with its owner,
-    ///     the default container column name is prefixed with the ownership navigation names.
-    /// </remarks>
     public static string? GetContainerColumnName(this IReadOnlyTypeBase typeBase, in StoreObjectIdentifier storeObject)
     {
         var annotation = typeBase.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);

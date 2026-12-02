@@ -18,8 +18,6 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     This method should only be specified for the outer-most owned entity in the given ownership structure.
     ///     All entities owned by this will be automatically mapped to the same JSON column.
     ///     The ownerships must still be explicitly defined.
-    ///     The navigation name is used as the JSON column name, prefixed with ownership navigation names when the declaring
-    ///     owned type shares a table or view with its owner.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
@@ -36,8 +34,6 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     This method should only be specified for the outer-most owned entity in the given ownership structure.
     ///     All entities owned by this will be automatically mapped to the same JSON column.
     ///     The ownerships must still be explicitly defined.
-    ///     The navigation name is used as the JSON column name, prefixed with ownership navigation names when the declaring
-    ///     owned type shares a table or view with its owner.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>

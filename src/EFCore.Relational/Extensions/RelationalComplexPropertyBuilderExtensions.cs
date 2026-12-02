@@ -16,10 +16,6 @@ public static class RelationalComplexPropertyBuilderExtensions
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
-    /// <remarks>
-    ///     The default column name is the complex property name, prefixed with ownership navigation names when the declaring
-    ///     owned type shares a table or view with its owner.
-    /// </remarks>
     public static ComplexPropertyBuilder ToJson(this ComplexPropertyBuilder complexPropertyBuilder)
     {
         complexPropertyBuilder.Metadata.ComplexType.SetContainerColumnName(string.Empty);
@@ -50,10 +46,6 @@ public static class RelationalComplexPropertyBuilderExtensions
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
-    /// <remarks>
-    ///     The default column name is the complex property name, prefixed with ownership navigation names when the declaring
-    ///     owned type shares a table or view with its owner.
-    /// </remarks>
     public static ComplexPropertyBuilder<TComplex> ToJson<TComplex>(
         this ComplexPropertyBuilder<TComplex> complexPropertyBuilder)
         where TComplex : class
