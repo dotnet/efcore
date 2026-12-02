@@ -101,6 +101,10 @@ public class SharedTableConvention : IModelFinalizingConvention
                 foreach (var entityType in conventionEntityTypes)
                 {
                     UniquifyColumnNames(entityType, columns, storeObject, maxLength);
+                }
+
+                foreach (var entityType in conventionEntityTypes)
+                {
                     UniquifyJsonColumnNames(
                         entityType,
                         conventionEntityTypes,
@@ -109,6 +113,10 @@ public class SharedTableConvention : IModelFinalizingConvention
                         maxLength,
                         visitedJsonTypes,
                         occupiedJsonTypes);
+                }
+
+                foreach (var entityType in conventionEntityTypes)
+                {
                     UniquifyKeyNames(entityType, keys, storeObject, maxLength);
                     UniquifyForeignKeyNames(entityType, foreignKeys, storeObject, maxLength);
                     UniquifyIndexNames(entityType, indexes, storeObject, maxLength);

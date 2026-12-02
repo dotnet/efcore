@@ -207,6 +207,26 @@ public class SharedTableConventionTest
     }
 
     [Fact]
+    public virtual void Default_json_columns_are_uniquified_against_derived_scalar_columns()
+    {
+        var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
+        using (context)
+        {
+            var baseEntity = modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy");
+            baseEntity.HasKey(e => e.Id);
+            var jsonType = baseEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var derivedEntity = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
+            var scalar = derivedEntity.Property<int>("Collision").HasColumnName("Payload").Metadata;
+
+            modelBuilder.Model.FinalizeModel();
+
+            var table = StoreObjectIdentifier.Table("Hierarchy");
+            Assert.Equal("Payload1", jsonType.GetContainerColumnName(table));
+            Assert.Equal("Payload", scalar.GetColumnName(table));
+        }
+    }
+
+    [Fact]
     public virtual void Json_column_uniquification_is_specific_to_the_table_in_tpc()
     {
         var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
