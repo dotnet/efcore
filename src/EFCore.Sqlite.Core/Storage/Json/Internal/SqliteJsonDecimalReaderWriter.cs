@@ -41,7 +41,7 @@ public sealed class SqliteJsonDecimalReaderWriter : JsonValueReaderWriter<decima
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => decimal.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -50,7 +50,7 @@ public sealed class SqliteJsonDecimalReaderWriter : JsonValueReaderWriter<decima
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value, DbContext? context = null)
         => writer.WriteStringValue(string.Format(CultureInfo.InvariantCulture, DecimalFormatConst, value));
 
     /// <inheritdoc />

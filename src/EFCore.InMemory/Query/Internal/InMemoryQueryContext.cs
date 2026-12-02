@@ -27,7 +27,7 @@ public class InMemoryQueryContext : QueryContext
         if (!_valueBuffersCache.TryGetValue(entityType, out var valueBuffers))
         {
             valueBuffers = Store
-                .GetTables(entityType)
+                .GetTables(entityType, Context)
                 .SelectMany(t => t.Rows.Select(vs => new ValueBuffer(vs)))
                 .ToList();
 

@@ -23,12 +23,10 @@ public class CosmosStructuralTypeSerializer
 {
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    ///     the same compatibility standards as public APIs.
     /// </summary>
     public static readonly MethodInfo SerializeInstanceMethod
-        = typeof(CosmosStructuralTypeSerializer).GetMethod(nameof(Serialize), [typeof(object), typeof(bool)])
+        = typeof(CosmosStructuralTypeSerializer).GetMethod(nameof(Serialize), [typeof(object), typeof(bool), typeof(DbContext)])
         ?? throw new UnreachableException();
 
     private readonly ITypeBase _structuralType;
@@ -113,7 +111,7 @@ public class CosmosStructuralTypeSerializer
     public virtual string GetJsonId(IUpdateEntry entry)
     {
         var property = _jsonIdProperty ?? throw new UnreachableException("Can not get json id for non root document type");
-        return property.SerializeJsonId(entry.GetCurrentProviderValue(property));
+        return property.SerializeJsonId(entry.GetCurrentProviderValue(property), entry.Context);
     }
 
     /// <summary>
@@ -141,7 +139,10 @@ public class CosmosStructuralTypeSerializer
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual ReadOnlyMemory<byte> Serialize(object? instance, bool collection = false)
+    public virtual ReadOnlyMemory<byte> Serialize(object? instance, bool collection = false, DbContext? context = null)
+        => SerializeCore(instance, collection, context);
+
+    private ReadOnlyMemory<byte> SerializeCore(object? instance, bool collection, DbContext? dbContext)
     {
         var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
@@ -157,7 +158,7 @@ public class CosmosStructuralTypeSerializer
                     writer.WriteStartArray();
                     foreach (var item in (IEnumerable)instance)
                     {
-                        var context = new InstanceSerializationContext(item);
+                        var context = new InstanceSerializationContext(item, dbContext);
                         WriteStructuralType(writer, context);
                     }
 
@@ -166,7 +167,7 @@ public class CosmosStructuralTypeSerializer
             }
             else
             {
-                var context = new InstanceSerializationContext(instance);
+                var context = new InstanceSerializationContext(instance, dbContext);
                 WriteStructuralType(writer, context);
             }
         }
@@ -297,7 +298,7 @@ public class CosmosStructuralTypeSerializer
 
         if (value is not null || jsonValueReaderWriter.HandlesNullWrites)
         {
-            jsonValueReaderWriter.ToJson(writer, value!);
+            jsonValueReaderWriter.ToJson(writer, value!, context.Context);
         }
         else
         {
@@ -310,6 +311,7 @@ public class CosmosStructuralTypeSerializer
         where TContext : struct, ISerializationContext<TContext>
     {
         public bool IsNull { get; }
+        public DbContext? Context { get; }
         public object? GetValue(IPropertyBase property);
         public object? GetDiscriminatorValue(IProperty discriminatorProperty, ITypeBase structuralType);
         public void SetOrdinal(IProperty ordinalKeyProperty, int? ordinal);
@@ -328,6 +330,9 @@ public class CosmosStructuralTypeSerializer
 
     private readonly struct EntrySerializationContext(IInternalEntry entry) : ISerializationContext<EntrySerializationContext>
     {
+        public DbContext? Context
+            => entry.Context;
+
         public bool IsNull
             => false;
 
@@ -398,8 +403,11 @@ public class CosmosStructuralTypeSerializer
         }
     }
 
-    private readonly struct InstanceSerializationContext(object? instance) : ISerializationContext<InstanceSerializationContext>
+    private readonly struct InstanceSerializationContext(object? instance, DbContext? context) : ISerializationContext<InstanceSerializationContext>
     {
+        public DbContext? Context
+            => context;
+
         public bool IsNull
             => instance is null;
 
@@ -456,9 +464,9 @@ public class CosmosStructuralTypeSerializer
             IComplexProperty complexProperty,
             object? value,
             int? ordinal)
-            => new(value);
+            => new(value, context);
 
         public InstanceSerializationContext CreateNestedContext(INavigation navigation, object? value)
-            => new(value);
+            => new(value, context);
     }
 }

@@ -12,10 +12,11 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumerable<TElement>, string>
 {
     private static readonly MethodInfo ToJsonStringMethod
-        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object)])!;
+        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.ToJsonString), [typeof(object), typeof(DbContext)])!;
 
     private static readonly MethodInfo FromJsonStringMethod
-        = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(object)])!;
+        = typeof(JsonValueReaderWriter).GetMethod(
+            nameof(JsonValueReaderWriter.FromJsonString), [typeof(string), typeof(DbContext), typeof(object)])!;
 
     /// <summary>
     ///     Creates a new instance of this converter.
@@ -28,33 +29,43 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
         : base(
             ToJsonString(collectionJsonReaderWriter),
             FromJsonString(collectionJsonReaderWriter))
-        => JsonReaderWriter = collectionJsonReaderWriter;
-
-    private static Expression<Func<IEnumerable<TElement>, string>> ToJsonString(JsonValueReaderWriter collectionJsonReaderWriter)
     {
-        var prm = Parameter(typeof(IEnumerable<TElement>), "v");
-
-        return Lambda<Func<IEnumerable<TElement>, string>>(
-            Call(
-                collectionJsonReaderWriter.ConstructorExpression,
-                ToJsonStringMethod,
-                prm),
-            prm);
+        JsonReaderWriter = collectionJsonReaderWriter;
     }
 
-    private static Expression<Func<string, IEnumerable<TElement>>> FromJsonString(JsonValueReaderWriter collectionJsonReaderWriter)
-    {
-        var prm = Parameter(typeof(string), "v");
+    /// <inheritdoc />
+    public override Expression ConstructorExpression
+        => New(
+            typeof(CollectionToJsonStringConverter<TElement>).GetConstructor([typeof(JsonValueReaderWriter)])!,
+            JsonReaderWriter.ConstructorExpression);
 
-        return Lambda<Func<string, IEnumerable<TElement>>>(
+    /// <inheritdoc />
+    public override Expression ConstructorExpressionWithoutMappingHints
+        => ConstructorExpression;
+
+    private static Expression<Func<IEnumerable<TElement>, DbContext?, string>> ToJsonString(JsonValueReaderWriter jsonReaderWriter)
+    {
+        var value = Parameter(typeof(IEnumerable<TElement>), "v");
+        var context = Parameter(typeof(DbContext), "context");
+        return Lambda<Func<IEnumerable<TElement>, DbContext?, string>>(
+            Call(jsonReaderWriter.ConstructorExpression, ToJsonStringMethod, value, context),
+            value, context);
+    }
+
+    private static Expression<Func<string, DbContext?, IEnumerable<TElement>>> FromJsonString(JsonValueReaderWriter jsonReaderWriter)
+    {
+        var value = Parameter(typeof(string), "v");
+        var context = Parameter(typeof(DbContext), "context");
+        return Lambda<Func<string, DbContext?, IEnumerable<TElement>>>(
             Convert(
                 Call(
-                    collectionJsonReaderWriter.ConstructorExpression,
+                    jsonReaderWriter.ConstructorExpression,
                     FromJsonStringMethod,
-                    prm,
+                    value,
+                    context,
                     Constant(null, typeof(object))),
                 typeof(IEnumerable<TElement>)),
-            prm);
+            value, context);
     }
 
     /// <summary>

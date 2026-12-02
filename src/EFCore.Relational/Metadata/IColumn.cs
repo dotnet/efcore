@@ -101,7 +101,7 @@ public interface IColumn : IColumnBase
             var converter = mapping.TypeMapping.Converter;
             if (converter != null)
             {
-                defaultValue = converter.ConvertToProvider(defaultValue);
+                defaultValue = converter.ConvertToProvider(defaultValue, null);
             }
 
             return true;

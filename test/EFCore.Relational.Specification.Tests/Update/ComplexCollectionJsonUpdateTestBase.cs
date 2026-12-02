@@ -1301,10 +1301,10 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
         public override Expression ConstructorExpression
             => Expression.New(Constructor);
 
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetInt32();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteNumberValue(value);
     }
 

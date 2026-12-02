@@ -3079,10 +3079,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var readerWriter = context.Model.FindEntityType(typeof(NullableInt32CollectionType))!
             .GetProperty(nameof(NullableInt32CollectionType.Int32)).GetTypeMapping().JsonValueReaderWriter!;
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }));
+        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }, context));
 
         var existing = existingCollection ? new List<int?> { 99 } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", context, existing);
         Assert.Equal(new int?[] { 5, null, null, 7 }, Assert.IsAssignableFrom<IEnumerable<int?>>(result));
         if (existingCollection)
         {
@@ -3094,7 +3094,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new int?[] { 5, null, null, 7 },
-            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", context)));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -3111,10 +3111,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var five = new DddId { Id = 5 };
         var seven = new DddId { Id = 7 };
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }));
+        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }, context));
 
         var existing = existingCollection ? new List<DddId?> { new DddId { Id = 99 } } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", context, existing);
         Assert.Equal(new DddId?[] { five, null, null, seven }, Assert.IsAssignableFrom<IEnumerable<DddId?>>(result));
         if (existingCollection)
         {
@@ -3126,7 +3126,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new DddId?[] { five, null, null, seven },
-            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", context)));
     }
 
     [Fact]
@@ -3720,14 +3720,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
         var jsonReaderWriter = property.GetTypeMapping().JsonValueReaderWriter!;
 
-        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value);
-        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject);
+        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value, context);
+        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, context, existingObject);
         Assert.Equal(value, fromString);
 
-        var actual = ToJsonPropertyString(jsonReaderWriter, value);
+        var actual = ToJsonPropertyString(jsonReaderWriter, value, context);
         Assert.Equal(json, actual);
 
-        var fromJson = FromJsonPropertyString(jsonReaderWriter, actual, existingObject);
+        var fromJson = FromJsonPropertyString(jsonReaderWriter, actual, existingObject, context);
         if (existingObject != null)
         {
             Assert.Same(fromJson, existingObject);
@@ -3772,7 +3772,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 Assert.True(
                     comparer.Equals(
                         item, FromJsonPropertyString(
-                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item))));
+                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item, context), context)));
             }
 
             AssertElementFacets(element, facets);
@@ -3801,7 +3801,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             => facets?.TryGetValue(facetName, out var facet) == true ? facet : null;
     }
 
-    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value)
+    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value, DbContext? context = null)
     {
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream);
@@ -3814,7 +3814,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         }
         else
         {
-            jsonReaderWriter.ToJson(writer, value);
+            jsonReaderWriter.ToJson(writer, value, context);
         }
 
         writer.WriteEndObject();
@@ -3823,7 +3823,11 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    protected object? FromJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, string value, object? existingValue = null)
+    protected object? FromJsonPropertyString(
+        JsonValueReaderWriter jsonReaderWriter,
+        string value,
+        object? existingValue = null,
+        DbContext? context = null)
     {
         var buffer = Encoding.UTF8.GetBytes(value);
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer), null);
@@ -3833,7 +3837,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
         return readerManager.CurrentReader.TokenType == JsonTokenType.Null
             ? null
-            : jsonReaderWriter.FromJson(ref readerManager, existingValue);
+            : jsonReaderWriter.FromJson(ref readerManager, context, existingValue);
     }
 
     protected readonly struct DddId
@@ -3926,7 +3930,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         {
         }
 
-        public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         {
             var builder = new StringBuilder();
             var depth = 0;
@@ -3998,7 +4002,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             return serializer.Deserialize<Geometry>(jsonReader)!;
         }
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value, DbContext? context = null)
         {
             var serializer = GeoJsonSerializer.Create();
             using var stringWriter = new StringWriter();

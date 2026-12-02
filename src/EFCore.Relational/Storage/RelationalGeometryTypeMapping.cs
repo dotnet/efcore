@@ -92,14 +92,14 @@ public abstract class RelationalGeometryTypeMapping<TGeometry, TProvider> : Rela
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value);
+            value = Converter.ConvertToProvider(value, null);
         }
 
         parameter.Value = value is null
             ? DBNull.Value
             : SpatialConverter is null
                 ? value
-                : SpatialConverter.ConvertToProvider(value);
+                : SpatialConverter.ConvertToProvider(value, null);
 
         if (nullable.HasValue)
         {

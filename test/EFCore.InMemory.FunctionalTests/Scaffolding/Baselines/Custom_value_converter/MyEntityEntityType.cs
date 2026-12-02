@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
@@ -91,10 +92,10 @@ public partial class MyEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int, string>(string (int i) => JsonSerializer.Serialize(i, (JsonSerializerOptions)(null)), int (string i) => JsonSerializer.Deserialize<int>(i, (JsonSerializerOptions)(null))),
+            converter: new ValueConverter<int, string>(string (int i, DbContext context) => JsonSerializer.Serialize(i, (JsonSerializerOptions)(null)), int (string i, DbContext context) => JsonSerializer.Deserialize<int>(i, (JsonSerializerOptions)(null))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<int, string>(string (int i) => JsonSerializer.Serialize(i, (JsonSerializerOptions)(null)), int (string i) => JsonSerializer.Deserialize<int>(i, (JsonSerializerOptions)(null)))));
+                new ValueConverter<int, string>(string (int i, DbContext context) => JsonSerializer.Serialize(i, (JsonSerializerOptions)(null)), int (string i, DbContext context) => JsonSerializer.Deserialize<int>(i, (JsonSerializerOptions)(null)))));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
 
         var key = runtimeEntityType.AddKey(

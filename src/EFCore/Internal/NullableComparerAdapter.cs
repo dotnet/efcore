@@ -38,8 +38,8 @@ public sealed class NullableComparerAdapter<TNullableKey> : IEqualityComparer<TN
             || (x is not null
                 && y is not null
                 && _comparer.Equals(
-                    _valueConverter == null ? x : _valueConverter.ConvertToProvider(x),
-                    _valueConverter == null ? y : _valueConverter.ConvertToProvider(y)));
+                    _valueConverter == null ? x : _valueConverter.ConvertToProvider(x, null),
+                    _valueConverter == null ? y : _valueConverter.ConvertToProvider(y, null)));
 
     /// <inheritdoc />
     public int GetHashCode(TNullableKey obj)
@@ -48,5 +48,5 @@ public sealed class NullableComparerAdapter<TNullableKey> : IEqualityComparer<TN
             : _comparer.GetHashCode(
                 (_valueConverter == null
                     ? obj
-                    : _valueConverter.ConvertToProvider(obj))!);
+                    : _valueConverter.ConvertToProvider(obj, null))!);
 }

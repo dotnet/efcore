@@ -180,7 +180,7 @@ public static class PropertyExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static object? ConvertToProviderValue(this IProperty property, object? value)
+    public static object? ConvertToProviderValue(this IProperty property, object? value, DbContext? context = null)
     {
         var typeMapping = property.GetTypeMapping();
         value = value?.GetType().IsInteger() == true && typeMapping.ClrType.UnwrapNullableType().IsEnum
@@ -190,7 +190,7 @@ public static class PropertyExtensions
         var converter = typeMapping.Converter;
         if (converter != null)
         {
-            value = converter.ConvertToProvider(value);
+            value = converter.ConvertToProvider(value, context);
         }
 
         return value;

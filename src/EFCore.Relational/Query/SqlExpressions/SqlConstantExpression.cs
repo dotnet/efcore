@@ -105,7 +105,8 @@ public class SqlConstantExpression : SqlExpression
         => Print(Value, expressionPrinter);
 
     private void Print(object? value, ExpressionPrinter expressionPrinter)
-        => expressionPrinter.Append(TypeMapping?.GenerateSqlLiteral(value) ?? Value?.ToString() ?? "NULL");
+        => expressionPrinter.Append(
+            (TypeMapping?.Converter == null ? TypeMapping?.GenerateSqlLiteral(value) : null) ?? value?.ToString() ?? "NULL");
 
     /// <inheritdoc />
     public override bool Equals(object? obj)

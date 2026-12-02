@@ -12,7 +12,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ulongs()
     {
-        var converter = _naturalStringToUlong.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToUlong.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(ulong.MaxValue, converter("18446744073709551615"));
         Assert.Equal((ulong)77, converter("77"));
@@ -26,7 +26,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ulongs_object()
     {
-        var converter = _naturalStringToUlong.ConvertToProvider;
+        var converter = _naturalStringToUlong.ConvertToProvider.WithoutContext();
 
         Assert.Equal(ulong.MaxValue, converter("18446744073709551615"));
         Assert.Equal((ulong)77, converter("77"));
@@ -40,7 +40,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ulongs_to_natural_strings()
     {
-        var converter = _naturalStringToUlong.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToUlong.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("18446744073709551615", converter(ulong.MaxValue));
         Assert.Equal("77", converter(77));
@@ -50,7 +50,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ulongs_to_natural_strings_object()
     {
-        var converter = _naturalStringToUlong.ConvertFromProvider;
+        var converter = _naturalStringToUlong.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("18446744073709551615", converter(ulong.MaxValue));
         Assert.Equal("77", converter(77));
@@ -64,7 +64,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_longs()
     {
-        var converter = _naturalStringToLong.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToLong.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(long.MaxValue, converter("9223372036854775807"));
         Assert.Equal(long.MinValue, converter("-9223372036854775808"));
@@ -81,7 +81,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_longs_object()
     {
-        var converter = _naturalStringToLong.ConvertToProvider;
+        var converter = _naturalStringToLong.ConvertToProvider.WithoutContext();
 
         Assert.Equal(long.MaxValue, converter("9223372036854775807"));
         Assert.Equal(long.MinValue, converter("-9223372036854775808"));
@@ -98,7 +98,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_longs_to_natural_strings()
     {
-        var converter = _naturalStringToLong.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToLong.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("9223372036854775807", converter(long.MaxValue));
         Assert.Equal("-9223372036854775808", converter(long.MinValue));
@@ -110,7 +110,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_longs_to_natural_strings_object()
     {
-        var converter = _naturalStringToLong.ConvertFromProvider;
+        var converter = _naturalStringToLong.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("9223372036854775807", converter(long.MaxValue));
         Assert.Equal("-9223372036854775808", converter(long.MinValue));
@@ -126,7 +126,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_uints()
     {
-        var converter = _naturalStringToUint.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToUint.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(uint.MaxValue, converter("4294967295"));
         Assert.Equal((uint)77, converter("77"));
@@ -141,7 +141,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_uints_object()
     {
-        var converter = _naturalStringToUint.ConvertToProvider;
+        var converter = _naturalStringToUint.ConvertToProvider.WithoutContext();
 
         Assert.Equal(uint.MaxValue, converter("4294967295"));
         Assert.Equal((uint)77, converter("77"));
@@ -156,7 +156,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_uints_to_natural_strings()
     {
-        var converter = _naturalStringToUint.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToUint.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("4294967295", converter(uint.MaxValue));
         Assert.Equal("77", converter(77));
@@ -166,7 +166,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_uints_to_natural_strings_object()
     {
-        var converter = _naturalStringToUint.ConvertFromProvider;
+        var converter = _naturalStringToUint.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("4294967295", converter(uint.MaxValue));
         Assert.Equal("77", converter(77));
@@ -180,7 +180,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ints()
     {
-        var converter = _naturalStringToInt.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToInt.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(int.MaxValue, converter("2147483647"));
         Assert.Equal(int.MinValue, converter("-2147483648"));
@@ -197,7 +197,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ints_object()
     {
-        var converter = _naturalStringToInt.ConvertToProvider;
+        var converter = _naturalStringToInt.ConvertToProvider.WithoutContext();
 
         Assert.Equal(int.MaxValue, converter("2147483647"));
         Assert.Equal(int.MinValue, converter("-2147483648"));
@@ -213,7 +213,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ints_to_natural_strings()
     {
-        var converter = _naturalStringToInt.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToInt.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("2147483647", converter(int.MaxValue));
         Assert.Equal("-2147483648", converter(int.MinValue));
@@ -225,7 +225,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ints_to_natural_strings_object()
     {
-        var converter = _naturalStringToInt.ConvertFromProvider;
+        var converter = _naturalStringToInt.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("2147483647", converter(int.MaxValue));
         Assert.Equal("-2147483648", converter(int.MinValue));
@@ -241,7 +241,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ushorts()
     {
-        var converter = _naturalStringToUshort.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToUshort.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(ushort.MaxValue, converter("65535"));
         Assert.Equal((ushort)77, converter("77"));
@@ -256,7 +256,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_ushorts_object()
     {
-        var converter = _naturalStringToUshort.ConvertToProvider;
+        var converter = _naturalStringToUshort.ConvertToProvider.WithoutContext();
 
         Assert.Equal(ushort.MaxValue, converter("65535"));
         Assert.Equal((ushort)77, converter("77"));
@@ -271,7 +271,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ushorts_to_natural_strings()
     {
-        var converter = _naturalStringToUshort.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToUshort.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("65535", converter(ushort.MaxValue));
         Assert.Equal("77", converter(77));
@@ -281,7 +281,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_ushorts_to_natural_strings_object()
     {
-        var converter = _naturalStringToUshort.ConvertFromProvider;
+        var converter = _naturalStringToUshort.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("65535", converter(ushort.MaxValue));
         Assert.Equal("77", converter(77));
@@ -295,7 +295,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_shorts()
     {
-        var converter = _naturalStringToShort.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToShort.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(short.MaxValue, converter("32767"));
         Assert.Equal(short.MinValue, converter("-32768"));
@@ -312,7 +312,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_shorts_object()
     {
-        var converter = _naturalStringToShort.ConvertToProvider;
+        var converter = _naturalStringToShort.ConvertToProvider.WithoutContext();
 
         Assert.Equal(short.MaxValue, converter("32767"));
         Assert.Equal(short.MinValue, converter("-32768"));
@@ -329,7 +329,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_shorts_to_natural_strings()
     {
-        var converter = _naturalStringToShort.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToShort.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("32767", converter(short.MaxValue));
         Assert.Equal("-32768", converter(short.MinValue));
@@ -341,7 +341,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_shorts_to_natural_strings_object()
     {
-        var converter = _naturalStringToShort.ConvertFromProvider;
+        var converter = _naturalStringToShort.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("32767", converter(short.MaxValue));
         Assert.Equal("-32768", converter(short.MinValue));
@@ -357,7 +357,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_bytes()
     {
-        var converter = _naturalStringToByte.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToByte.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(byte.MaxValue, converter("255"));
         Assert.Equal((byte)77, converter("77"));
@@ -371,7 +371,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_bytes_object()
     {
-        var converter = _naturalStringToByte.ConvertToProvider;
+        var converter = _naturalStringToByte.ConvertToProvider.WithoutContext();
 
         Assert.Equal(byte.MaxValue, converter("255"));
         Assert.Equal((byte)77, converter("77"));
@@ -385,7 +385,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_bytes_to_natural_strings()
     {
-        var converter = _naturalStringToByte.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToByte.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("255", converter(byte.MaxValue));
         Assert.Equal("77", converter(77));
@@ -395,7 +395,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_bytes_to_natural_strings_object()
     {
-        var converter = _naturalStringToByte.ConvertFromProvider;
+        var converter = _naturalStringToByte.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("255", converter(byte.MaxValue));
         Assert.Equal("77", converter(77));
@@ -409,7 +409,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_sbytes()
     {
-        var converter = _naturalStringToSbyte.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToSbyte.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(sbyte.MaxValue, converter("127"));
         Assert.Equal(sbyte.MinValue, converter("-128"));
@@ -426,7 +426,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_sbytes_object()
     {
-        var converter = _naturalStringToSbyte.ConvertToProvider;
+        var converter = _naturalStringToSbyte.ConvertToProvider.WithoutContext();
 
         Assert.Equal(sbyte.MaxValue, converter("127"));
         Assert.Equal(sbyte.MinValue, converter("-128"));
@@ -443,7 +443,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_sbytes_to_natural_strings()
     {
-        var converter = _naturalStringToSbyte.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToSbyte.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("127", converter(sbyte.MaxValue));
         Assert.Equal("-128", converter(sbyte.MinValue));
@@ -455,7 +455,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_sbytes_to_natural_strings_object()
     {
-        var converter = _naturalStringToSbyte.ConvertFromProvider;
+        var converter = _naturalStringToSbyte.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("127", converter(sbyte.MaxValue));
         Assert.Equal("-128", converter(sbyte.MinValue));
@@ -471,7 +471,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_decimals()
     {
-        var converter = _naturalStringToDecimal.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToDecimal.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(decimal.MaxValue, converter("79228162514264337593543950335"));
         Assert.Equal(decimal.MinValue, converter("-79228162514264337593543950335"));
@@ -489,7 +489,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_decimals_to_natural_strings()
     {
-        var converter = _naturalStringToDecimal.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToDecimal.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("79228162514264337593543950335", converter(decimal.MaxValue));
         Assert.Equal("-79228162514264337593543950335", converter(decimal.MinValue));
@@ -504,7 +504,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_doubles()
     {
-        var converter = _naturalStringToDouble.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToDouble.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(double.MaxValue, converter("1.7976931348623157E+308"));
         Assert.Equal(double.MinValue, converter("-1.7976931348623157E+308"));
@@ -522,7 +522,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_doubles_to_natural_strings()
     {
-        var converter = _naturalStringToDouble.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToDouble.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("1.7976931348623157E+308", converter(double.MaxValue));
         Assert.Equal("-1.7976931348623157E+308", converter(double.MinValue));
@@ -537,7 +537,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_floats()
     {
-        var converter = _naturalStringToFloat.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToFloat.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(float.MaxValue, converter("3.40282347E+38"));
         Assert.Equal(float.MinValue, converter("-3.40282347E+38"));
@@ -555,7 +555,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_floats_to_natural_strings()
     {
-        var converter = _naturalStringToFloat.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToFloat.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("3.4028235E+38", converter(float.MaxValue));
         Assert.Equal("-3.4028235E+38", converter(float.MinValue));
@@ -570,7 +570,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_nullable_sbytes()
     {
-        var converter = _naturalStringToNullableSbyte.ConvertToProviderExpression.Compile();
+        var converter = _naturalStringToNullableSbyte.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(sbyte.MaxValue, converter("127"));
         Assert.Equal(sbyte.MinValue, converter("-128"));
@@ -587,7 +587,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_natural_strings_to_nullable_sbytes_object()
     {
-        var converter = _naturalStringToNullableSbyte.ConvertToProvider;
+        var converter = _naturalStringToNullableSbyte.ConvertToProvider.WithoutContext();
 
         Assert.Equal(sbyte.MaxValue, converter("127"));
         Assert.Equal(sbyte.MinValue, converter("-128"));
@@ -604,7 +604,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_nullable_sbytes_to_natural_strings()
     {
-        var converter = _naturalStringToNullableSbyte.ConvertFromProviderExpression.Compile();
+        var converter = _naturalStringToNullableSbyte.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("127", converter(sbyte.MaxValue));
         Assert.Equal("-128", converter(sbyte.MinValue));
@@ -617,7 +617,7 @@ public class StringToNumberConverterTest
     [Fact]
     public void Can_convert_nullable_sbytes_to_natural_strings_object()
     {
-        var converter = _naturalStringToNullableSbyte.ConvertFromProvider;
+        var converter = _naturalStringToNullableSbyte.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("127", converter((sbyte?)sbyte.MaxValue));
         Assert.Equal("-128", converter((sbyte?)sbyte.MinValue));

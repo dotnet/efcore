@@ -13,7 +13,7 @@ public class CurrentProviderValueComparer<TModel, TProvider> : IComparer<IUpdate
 {
     private readonly IPropertyBase _property;
     private readonly IComparer<TProvider> _underlyingComparer;
-    private readonly Func<TModel, TProvider> _converter;
+    private readonly Func<TModel, DbContext?, TProvider> _converter;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -42,6 +42,9 @@ public class CurrentProviderValueComparer<TModel, TProvider> : IComparer<IUpdate
                 : y is null
                     ? 1
                     : _underlyingComparer.Compare(
-                        _converter(x.GetCurrentValue<TModel>(_property)),
-                        _converter(y.GetCurrentValue<TModel>(_property)));
+                        Convert(x),
+                        Convert(y));
+
+    private TProvider Convert(IUpdateEntry entry)
+        => _converter(entry.GetCurrentValue<TModel>(_property), entry.Context);
 }

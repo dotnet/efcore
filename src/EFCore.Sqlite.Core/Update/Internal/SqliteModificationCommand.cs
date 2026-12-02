@@ -46,7 +46,7 @@ public class SqliteModificationCommand : ModificationCommand
         {
             Value = parameters.Value is null && !readerWriter.HandlesNullWrites
                 ? "null"
-                : readerWriter.ToJsonString(parameters.Value)
+                : readerWriter.ToJsonString(parameters.Value, Entries[0].Context)
         };
     }
 }

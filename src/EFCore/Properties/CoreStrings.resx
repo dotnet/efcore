@@ -901,6 +901,9 @@
   <data name="InvalidTypeConversionWithInclude" xml:space="preserve">
     <value>Unable to include navigation chain '{includeExpression}' specified by 'Include' operation as the converted type '{type}' is not part of the model.</value>
   </data>
+  <data name="InvalidValueConverterExpression" xml:space="preserve">
+    <value>Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.</value>
+  </data>
   <data name="InvalidUseService" xml:space="preserve">
     <value>A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.</value>
   </data>
