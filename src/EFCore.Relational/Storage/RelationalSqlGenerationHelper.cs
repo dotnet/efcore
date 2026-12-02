@@ -190,7 +190,7 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
     /// <param name="identifier">The identifier to be escaped.</param>
     /// <returns>The generated string.</returns>
     public virtual string EscapeJsonPathElement(string identifier)
-        => JsonEncodedText.Encode(identifier).Value;
+        => JsonEncodedText.Encode(identifier, Dependencies.CoreOptions.JsonWriterOptions.Encoder).Value;
 
     /// <summary>
     ///     Writes the delimited SQL representation of an element in a JSON path.
@@ -208,6 +208,18 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
         }
 
         return pathElement;
+    }
+
+    /// <inheritdoc />
+    public virtual string GenerateJsonPath(StructuredJsonPath path)
+    {
+        var builder = new StringBuilder("'");
+        path.AppendTo(
+            builder,
+            wildcardForNullIndex: null,
+            propertyNameFormatter: name => DelimitJsonPathElement(name).Replace("'", "''"));
+
+        return builder.Append('\'').ToString();
     }
 
     /// <summary>

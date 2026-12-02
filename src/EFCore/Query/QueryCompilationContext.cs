@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 /// <summary>
@@ -105,6 +107,12 @@ public class QueryCompilationContext
     ///     The ContextOptions to use during query compilation.
     /// </summary>
     public virtual IDbContextOptions ContextOptions { get; }
+
+    /// <summary>
+    ///     The options used to write JSON values.
+    /// </summary>
+    public virtual JsonWriterOptions JsonWriterOptions
+        => (ContextOptions.FindExtension<CoreOptionsExtension>() ?? new()).JsonWriterOptions;
 
     /// <summary>
     ///     A value indicating <see cref="EntityFrameworkCore.QueryTrackingBehavior" /> of the query.

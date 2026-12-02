@@ -5,6 +5,9 @@
 
 using System.Data;
 using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Scaffolding;
@@ -12,11 +15,45 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding;
 public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) : CompiledModelTestBase(fixture)
 {
     [Fact]
+    public virtual Task Custom_JavaScript_encoder_for_primitive_collections()
+        => Test(
+            modelBuilder => modelBuilder.Entity<CustomEncoderEntity>(),
+            useContext: context =>
+            {
+                var converter = context.Model.FindEntityType(typeof(CustomEncoderEntity))!
+                    .FindProperty(nameof(CustomEncoderEntity.Values))!
+                    .GetTypeMapping().Converter!;
+                Assert.Equal("[\"\\u503C\"]", converter.ConvertToProvider(new[] { "\u503C" }));
+                return Task.CompletedTask;
+            },
+            onConfiguring: b => b.UseJsonWriterOptions(
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin), NewLine = "\r\n" }),
+            options: new CompiledModelCodeGenerationOptions { ForNativeAot = true });
+
+    [Fact]
     public virtual Task BigModel_with_JSON_columns()
         => Test(
             modelBuilder => BuildBigModel(modelBuilder, jsonColumns: true),
-            model => AssertBigModel(model, jsonColumns: true),
+            model =>
+            {
+                AssertBigModel(model, jsonColumns: true);
+
+                var converter = model.FindEntityType(typeof(ManyTypes))!.FindProperty(nameof(ManyTypes.StringArray))!
+                    .GetTypeMapping().Converter!;
+                var json = (string)converter.ConvertToProvider(new[] { "\u503C" })!;
+                Assert.Contains("\"\\u503C\"", json);
+                Assert.Contains('\n', json);
+                Assert.Equal(new[] { "value" }, (string[])converter.ConvertFromProvider("""["value", /* comment */]""")!);
+            },
             context => UseBigModel(context, jsonColumns: true),
+            onConfiguring: b => b
+                .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })
+                .UseJsonWriterOptions(new JsonWriterOptions
+                {
+                    Encoder = JavaScriptEncoder.Default,
+                    Indented = true,
+                    NewLine = "\r\n"
+                }),
             options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = true });
 
     protected override void BuildBigModel(ModelBuilder modelBuilder, bool jsonColumns)
@@ -1668,6 +1705,12 @@ public partial class DbContextModel
 }
 """)
             ]);
+
+    public class CustomEncoderEntity
+    {
+        public int Id { get; set; }
+        public string[] Values { get; set; } = [];
+    }
 
     public class SpatialTypes : AbstractBase;
 

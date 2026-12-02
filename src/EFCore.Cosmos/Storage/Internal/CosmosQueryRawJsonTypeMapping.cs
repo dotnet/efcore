@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
 /// <summary>
@@ -48,6 +50,6 @@ public class CosmosQueryRawJsonTypeMapping : CosmosTypeMapping
         => new CosmosQueryRawJsonTypeMapping(parameters);
 
     /// <inheritdoc />
-    public override SqlParameter CreateParameter(string name, object? value)
+    public override SqlParameter CreateParameter(string name, object? value, JsonWriterOptions writerOptions)
         => new SqlRawJsonParameter(name, (ReadOnlyMemory<byte>)value!);
 }

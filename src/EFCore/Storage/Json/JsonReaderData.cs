@@ -23,9 +23,20 @@ public class JsonReaderData
     /// </summary>
     /// <param name="buffer">The buffer containing UTF8 JSON bytes.</param>
     public JsonReaderData(ReadOnlyMemory<byte> buffer)
+        : this(buffer, default)
+    {
+    }
+
+    /// <summary>
+    ///     Creates a reader over the given buffer using the specified JSON reader options.
+    /// </summary>
+    /// <param name="buffer">The buffer containing UTF8 JSON bytes.</param>
+    /// <param name="options">The JSON reader options.</param>
+    public JsonReaderData(ReadOnlyMemory<byte> buffer, JsonReaderOptions options)
     {
         _buffer = buffer;
         _bytesAvailable = buffer.Length;
+        _readerState = new JsonReaderState(options);
     }
 
     /// <summary>
@@ -33,7 +44,18 @@ public class JsonReaderData
     /// </summary>
     /// <param name="stream">The stream providing UTF8 JSON bytes.</param>
     public JsonReaderData(Stream stream)
+        : this(stream, default)
     {
+    }
+
+    /// <summary>
+    ///     Creates a reader over the given stream using the specified JSON reader options.
+    /// </summary>
+    /// <param name="stream">The stream providing UTF8 JSON bytes.</param>
+    /// <param name="options">The JSON reader options.</param>
+    public JsonReaderData(Stream stream, JsonReaderOptions options)
+    {
+        _readerState = new JsonReaderState(options);
         if (stream is MemoryStream memoryStream && memoryStream.TryGetBuffer(out var segment))
         {
             _buffer = segment.AsMemory()[(int)memoryStream.Position..];
@@ -44,7 +66,7 @@ public class JsonReaderData
             _stream = stream;
             _mutableBuffer = new byte[256];
             _buffer = _mutableBuffer;
-            ReadBytes(0, default);
+            ReadBytes(0, _readerState);
         }
     }
 

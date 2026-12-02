@@ -404,7 +404,7 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
             switch (path[i])
             {
                 case { PropertyName: { } propertyName }:
-                    Sql.Append(".").Append(propertyName);
+                    Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName).Replace("'", "''"));
                     break;
 
                 case { ArrayIndex: { } arrayIndex }:
@@ -480,7 +480,7 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
                 case { PropertyName: { } propertyName }:
                     if (inJsonpathString)
                     {
-                        Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName));
+                        Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName).Replace("'", "''"));
                         continue;
                     }
 
@@ -493,11 +493,12 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
                     {
                         // A plain label is matched literally by SQLite, so a name that had to be quoted needs a full JSONPATH;
                         // otherwise the quotes become part of the key being looked up.
-                        Sql.Append(delimitedPropertyName == propertyName ? "'" : "'$.").Append(delimitedPropertyName).Append("'");
+                        Sql.Append(delimitedPropertyName == propertyName ? "'" : "'$.")
+                            .Append(delimitedPropertyName.Replace("'", "''")).Append("'");
                         continue;
                     }
 
-                    Sql.Append("'$.").Append(delimitedPropertyName);
+                    Sql.Append("'$.").Append(delimitedPropertyName.Replace("'", "''"));
                     inJsonpathString = true;
                     continue;
 

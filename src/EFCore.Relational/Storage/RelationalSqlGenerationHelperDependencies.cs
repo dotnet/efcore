@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
@@ -46,6 +48,22 @@ public sealed record RelationalSqlGenerationHelperDependencies
     /// </remarks>
     [EntityFrameworkInternal]
     public RelationalSqlGenerationHelperDependencies()
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        : this(new CoreSingletonOptions())
+#pragma warning restore EF1001 // Internal EF Core API usage.
     {
     }
+
+    /// <summary>
+    ///     Creates the SQL generation helper dependencies.
+    /// </summary>
+    /// <param name="coreOptions">The core singleton options.</param>
+    [EntityFrameworkInternal]
+    public RelationalSqlGenerationHelperDependencies(ICoreSingletonOptions coreOptions)
+        => CoreOptions = coreOptions;
+
+    /// <summary>
+    ///     The core singleton options.
+    /// </summary>
+    public ICoreSingletonOptions CoreOptions { get; init; }
 }

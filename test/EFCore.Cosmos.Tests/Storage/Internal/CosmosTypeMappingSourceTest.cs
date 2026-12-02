@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
@@ -177,8 +179,8 @@ public class CosmosTypeMappingSourceTest
 
         var value = new Dictionary<string, string[]> { { "1", ["1"] }, { "2", null! } };
 
-        var json = readerWriter.ToJsonString(value);
-        var result = Assert.IsType<Dictionary<string, string[]>>(readerWriter.FromJsonString(json));
+        var json = readerWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var result = Assert.IsType<Dictionary<string, string[]>>(readerWriter.FromJsonString(json, null, default));
 
         Assert.Equal(["1"], result["1"]);
         Assert.Null(result["2"]);
@@ -198,7 +200,10 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(comparerType, mapping.KeyComparer.GetType().ShortDisplayName());
         //Assert.Equal(comparerType, mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
-        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(
+            jsonValue,
+            mapping.JsonValueReaderWriter.ToJsonString(
+                value!, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
         readerManager.MoveNext();
@@ -219,7 +224,10 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal("ValueComparer<byte[]>", mapping.KeyComparer.GetType().ShortDisplayName());
         Assert.Equal("DefaultValueComparer<string>", mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<JsonConvertedValueReaderWriter<byte[], string>>(mapping.JsonValueReaderWriter);
-        Assert.Equal("\"AQIDBAU=\"", mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(
+            "\"AQIDBAU=\"",
+            mapping.JsonValueReaderWriter.ToJsonString(
+                value!, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes("\"AQIDBAU=\"")), null);
         readerManager.MoveNext();
@@ -331,7 +339,10 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(keyComparerType, mapping.KeyComparer.GetType().ShortDisplayName());
         Assert.Equal(providerComparerType, mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
-        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(
+            jsonValue,
+            mapping.JsonValueReaderWriter.ToJsonString(
+                value!, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
         readerManager.MoveNext();
         Assert.Equal(
@@ -355,7 +366,10 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal("DefaultValueComparer<string>", mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<JsonConvertedValueReaderWriter<Guid, string>>(mapping.JsonValueReaderWriter);
 
-        Assert.Equal("\"39e5debb-8826-4996-b68d-f9c05e687a86\"", mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(
+            "\"39e5debb-8826-4996-b68d-f9c05e687a86\"",
+            mapping.JsonValueReaderWriter.ToJsonString(
+                value!, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var readerManager = new Utf8JsonReaderManager(
             new JsonReaderData(Encoding.UTF8.GetBytes("\"39e5debb-8826-4996-b68d-f9c05e687a86\"")), null);

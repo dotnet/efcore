@@ -19,7 +19,7 @@ public class JsonCollectionReaderWriterTest
     public void Reading_non_array_throws(JsonValueReaderWriter readerWriter, string elementType)
         => Assert.Equal(
             CoreStrings.JsonCollectionExpectedArray(elementType, nameof(JsonTokenType.StartObject)),
-            Assert.Throws<InvalidOperationException>(() => readerWriter.FromJsonString("{}")).Message);
+            Assert.Throws<InvalidOperationException>(() => readerWriter.FromJsonString("{}", null, default)).Message);
 
     [Fact]
     public void Reading_object_element_in_collection_of_structs_throws()
@@ -27,7 +27,7 @@ public class JsonCollectionReaderWriterTest
             CoreStrings.JsonCollectionInvalidElement("int", nameof(JsonTokenType.StartObject)),
             Assert.Throws<InvalidOperationException>(
                 () => new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)
-                    .FromJsonString("[1,{}]")).Message);
+                    .FromJsonString("[1,{}]", null, default)).Message);
 
     [Fact]
     public void Reading_array_element_in_collection_of_nullable_structs_throws()
@@ -35,5 +35,5 @@ public class JsonCollectionReaderWriterTest
             CoreStrings.JsonCollectionInvalidElement("int", nameof(JsonTokenType.StartArray)),
             Assert.Throws<InvalidOperationException>(
                 () => new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(JsonInt32ReaderWriter.Instance)
-                    .FromJsonString("[null,[1]]")).Message);
+                    .FromJsonString("[null,[1]]", null, default)).Message);
 }

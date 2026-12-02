@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -229,7 +230,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     [Theory, InlineData("MinValue", """{"Prop":"MinValue"}"""), InlineData("MaxValue", """{"Prop":"MaxValue"}"""),
      InlineData("", """{"Prop":""}"""), InlineData(
          "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
-         @"{""Prop"":""\u2764\u2765\uC6C3\uC720\u264B\u262E\u270C\u260F\u2622\u2620\u2714\u2611\u265A\u25B2\u266A\u0E3F\u0189\u26CF\u2665\u2763\u2642\u2640\u263F\uD83D\uDC4D\u270D\u2709\u2623\u2624\u2718\u2612\u265B\u25BC\u266B\u2318\u231B\u00A1\u2661\u10E6\u30C4\u263C\u2601\u2745\u267E\uFE0F\u270E\u00A9\u00AE\u2122\u03A3\u272A\u272F\u262D\u27B3\u24B6\u271E\u2103\u2109\u00B0\u273F\u26A1\u2603\u2602\u2704\u00A2\u20AC\u00A3\u221E\u272B\u2605\u00BD\u262F\u2721\u262A""}")]
+         @"{""Prop"":""❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿\uD83D\uDC4D✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪""}")]
     public virtual Task Can_read_write_string_JSON_values(string value, string json)
         => Can_read_and_write_JSON_value<StringType, string>(nameof(StringType.String), value, json);
 
@@ -252,7 +253,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Theory, InlineData(
          "https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName",
-         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1\u0026q2=v2#FragmentName"}"""),
+         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName"}"""),
      InlineData("file:///C:/test/path/file.txt", """{"Prop":"file:///C:/test/path/file.txt"}""")]
     public virtual Task Can_read_write_URI_JSON_values(string value, string json)
         => Can_read_and_write_JSON_value<UriType, Uri>(nameof(UriType.Uri), new Uri(value), json);
@@ -585,7 +586,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     [Theory, InlineData("MinValue", """{"Prop":"MinValue"}"""), InlineData("MaxValue", """{"Prop":"MaxValue"}"""),
      InlineData("", """{"Prop":""}"""), InlineData(
          "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
-         @"{""Prop"":""\u2764\u2765\uC6C3\uC720\u264B\u262E\u270C\u260F\u2622\u2620\u2714\u2611\u265A\u25B2\u266A\u0E3F\u0189\u26CF\u2665\u2763\u2642\u2640\u263F\uD83D\uDC4D\u270D\u2709\u2623\u2624\u2718\u2612\u265B\u25BC\u266B\u2318\u231B\u00A1\u2661\u10E6\u30C4\u263C\u2601\u2745\u267E\uFE0F\u270E\u00A9\u00AE\u2122\u03A3\u272A\u272F\u262D\u27B3\u24B6\u271E\u2103\u2109\u00B0\u273F\u26A1\u2603\u2602\u2704\u00A2\u20AC\u00A3\u221E\u272B\u2605\u00BD\u262F\u2721\u262A""}"),
+         @"{""Prop"":""❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿\uD83D\uDC4D✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪""}"),
      InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_string_JSON_values(string? value, string json)
         => Can_read_and_write_JSON_value<NullableStringType, string?>(nameof(NullableStringType.String), value, json);
@@ -613,7 +614,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Theory, InlineData(
          "https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName",
-         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1\u0026q2=v2#FragmentName"}"""),
+         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName"}"""),
      InlineData("file:///C:/test/path/file.txt", """{"Prop":"file:///C:/test/path/file.txt"}"""), InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_URI_JSON_values(string? value, string json)
         => Can_read_and_write_JSON_value<NullableUriType, Uri?>(
@@ -811,16 +812,16 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             b => b.HasConversion<string>(),
             nameof(NullableUInt64Type.UInt64), value, json);
 
-    [Theory, InlineData(float.MinValue, """{"Prop":"-3.4028235E\u002B38"}"""),
-     InlineData(float.MaxValue, """{"Prop":"3.4028235E\u002B38"}"""), InlineData((float)0.0, """{"Prop":"0"}"""),
+    [Theory, InlineData(float.MinValue, """{"Prop":"-3.4028235E+38"}"""),
+     InlineData(float.MaxValue, """{"Prop":"3.4028235E+38"}"""), InlineData((float)0.0, """{"Prop":"0"}"""),
      InlineData((float)1.1, """{"Prop":"1.1"}"""), InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_float_as_string_JSON_values(float? value, string json)
         => Can_read_and_write_JSON_property_value<NullableFloatType, float?>(
             b => b.HasConversion<string>(),
             nameof(NullableFloatType.Float), value, json);
 
-    [Theory, InlineData(double.MinValue, """{"Prop":"-1.7976931348623157E\u002B308"}"""),
-     InlineData(double.MaxValue, """{"Prop":"1.7976931348623157E\u002B308"}"""), InlineData(0.0, """{"Prop":"0"}"""),
+    [Theory, InlineData(double.MinValue, """{"Prop":"-1.7976931348623157E+308"}"""),
+     InlineData(double.MaxValue, """{"Prop":"1.7976931348623157E+308"}"""), InlineData(0.0, """{"Prop":"0"}"""),
      InlineData(1.1, """{"Prop":"1.1"}"""), InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_double_as_string_JSON_values(double? value, string json)
         => Can_read_and_write_JSON_property_value<NullableDoubleType, double?>(
@@ -863,9 +864,9 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             value == null ? default(DateTime?) : DateTime.Parse(value, CultureInfo.InvariantCulture), json);
 
     [Theory, InlineData("0001-01-01T00:00:00.0000000-01:00", """{"Prop":"0001-01-01 00:00:00-01:00"}"""),
-     InlineData("9999-12-31T23:59:59.9999999+02:00", """{"Prop":"9999-12-31 23:59:59.9999999\u002B02:00"}"""),
+     InlineData("9999-12-31T23:59:59.9999999+02:00", """{"Prop":"9999-12-31 23:59:59.9999999+02:00"}"""),
      InlineData("0001-01-01T00:00:00.0000000-03:00", """{"Prop":"0001-01-01 00:00:00-03:00"}"""),
-     InlineData("2023-05-29T11:11:15.5672854+04:00", """{"Prop":"2023-05-29 11:11:15.5672854\u002B04:00"}"""),
+     InlineData("2023-05-29T11:11:15.5672854+04:00", """{"Prop":"2023-05-29 11:11:15.5672854+04:00"}"""),
      InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_DateTimeOffset_as_string_JSON_values(string? value, string json)
         => Can_read_and_write_JSON_property_value<NullableDateTimeOffsetType, DateTimeOffset?>(
@@ -908,7 +909,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     [Theory, InlineData("MinValue", """{"Prop":"MinValue"}"""), InlineData("MaxValue", """{"Prop":"MaxValue"}"""),
      InlineData("", """{"Prop":""}"""), InlineData(
          "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
-         @"{""Prop"":""\u2764\u2765\uC6C3\uC720\u264B\u262E\u270C\u260F\u2622\u2620\u2714\u2611\u265A\u25B2\u266A\u0E3F\u0189\u26CF\u2665\u2763\u2642\u2640\u263F\uD83D\uDC4D\u270D\u2709\u2623\u2624\u2718\u2612\u265B\u25BC\u266B\u2318\u231B\u00A1\u2661\u10E6\u30C4\u263C\u2601\u2745\u267E\uFE0F\u270E\u00A9\u00AE\u2122\u03A3\u272A\u272F\u262D\u27B3\u24B6\u271E\u2103\u2109\u00B0\u273F\u26A1\u2603\u2602\u2704\u00A2\u20AC\u00A3\u221E\u272B\u2605\u00BD\u262F\u2721\u262A""}"),
+         @"{""Prop"":""❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿\uD83D\uDC4D✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪""}"),
      InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_string_as_string_JSON_values(string? value, string json)
         => Can_read_and_write_JSON_property_value<NullableStringType, string?>(
@@ -929,7 +930,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Theory, InlineData(
          "https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName",
-         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1\u0026q2=v2#FragmentName"}"""),
+         """{"Prop":"https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName"}"""),
      InlineData("file:///C:/test/path/file.txt", """{"Prop":"file:///C:/test/path/file.txt"}"""), InlineData(null, """{"Prop":null}""")]
     public virtual Task Can_read_write_nullable_URI_as_string_JSON_values(string? value, string json)
         => Can_read_and_write_JSON_property_value<NullableUriType, Uri?>(
@@ -1786,7 +1787,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
                 "MaxValue"
             ],
-            """{"Prop":["MinValue","\u2764\u2765\uC6C3\uC720\u264B\u262E\u270C\u260F\u2622\u2620\u2714\u2611\u265A\u25B2\u266A\u0E3F\u0189\u26CF\u2665\u2763\u2642\u2640\u263F\uD83D\uDC4D\u270D\u2709\u2623\u2624\u2718\u2612\u265B\u25BC\u266B\u2318\u231B\u00A1\u2661\u10E6\u30C4\u263C\u2601\u2745\u267E\uFE0F\u270E\u00A9\u00AE\u2122\u03A3\u272A\u272F\u262D\u27B3\u24B6\u271E\u2103\u2109\u00B0\u273F\u26A1\u2603\u2602\u2704\u00A2\u20AC\u00A3\u221E\u272B\u2605\u00BD\u262F\u2721\u262A","MaxValue"]}""",
+            """{"Prop":["MinValue","❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿\uD83D\uDC4D✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪","MaxValue"]}""",
             mappedCollection: true);
 
     protected class StringCollectionType
@@ -1820,7 +1821,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 new Uri("https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName"),
                 new Uri("file:///C:/test/path/file.txt")
             ],
-            """{"Prop":["https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1\u0026q2=v2#FragmentName","file:///C:/test/path/file.txt"]}""",
+            """{"Prop":["https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName","file:///C:/test/path/file.txt"]}""",
             mappedCollection: true);
 
     protected class UriCollectionType
@@ -2378,7 +2379,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
                 "MaxValue"
             ],
-            """{"Prop":["MinValue",null,"\u2764\u2765\uC6C3\uC720\u264B\u262E\u270C\u260F\u2622\u2620\u2714\u2611\u265A\u25B2\u266A\u0E3F\u0189\u26CF\u2665\u2763\u2642\u2640\u263F\uD83D\uDC4D\u270D\u2709\u2623\u2624\u2718\u2612\u265B\u25BC\u266B\u2318\u231B\u00A1\u2661\u10E6\u30C4\u263C\u2601\u2745\u267E\uFE0F\u270E\u00A9\u00AE\u2122\u03A3\u272A\u272F\u262D\u27B3\u24B6\u271E\u2103\u2109\u00B0\u273F\u26A1\u2603\u2602\u2704\u00A2\u20AC\u00A3\u221E\u272B\u2605\u00BD\u262F\u2721\u262A","MaxValue"]}""",
+            """{"Prop":["MinValue",null,"❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿\uD83D\uDC4D✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪","MaxValue"]}""",
             mappedCollection: true);
 
     protected class NullableStringCollectionType
@@ -2414,7 +2415,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 null,
                 new Uri("file:///C:/test/path/file.txt")
             ],
-            """{"Prop":["https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1\u0026q2=v2#FragmentName",null,"file:///C:/test/path/file.txt"]}""",
+            """{"Prop":["https://user:password@www.contoso.com:80/Home/Index.htm?q1=v1&q2=v2#FragmentName",null,"file:///C:/test/path/file.txt"]}""",
             mappedCollection: true);
 
     protected class NullableUriCollectionType
@@ -2677,7 +2678,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             b => b.HasConversion<CustomCollectionConverter<double[], double>, CustomCollectionComparer<double[], double>>(),
             nameof(DoubleConvertedType.DoubleConverted),
             [double.MinValue, 0, double.MaxValue],
-            """{"Prop":"[-1.7976931348623157E\u002B308,0,1.7976931348623157E\u002B308]"}""");
+            """{"Prop":"[-1.7976931348623157E+308,0,1.7976931348623157E+308]"}""");
 
     protected class DoubleConvertedType
     {
@@ -2695,7 +2696,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 new(2023, 5, 29),
                 DateOnly.MaxValue
             ],
-            """{"Prop":"[\u00220001-01-01\u0022,\u00222023-05-29\u0022,\u00229999-12-31\u0022]"}""");
+            """{"Prop":"[\"0001-01-01\",\"2023-05-29\",\"9999-12-31\"]"}""");
 
     protected class DateOnlyConvertedType
     {
@@ -2713,7 +2714,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 new(2023, 5, 29, 10, 52, 47),
                 DateTime.MaxValue
             ],
-            """{"Prop":"[\u00220001-01-01T00:00:00\u0022,\u00222023-05-29T10:52:47\u0022,\u00229999-12-31T23:59:59.9999999\u0022]"}""");
+            """{"Prop":"[\"0001-01-01T00:00:00\",\"2023-05-29T10:52:47\",\"9999-12-31T23:59:59.9999999\"]"}""");
 
     protected class DateTimeConvertedType
     {
@@ -2743,7 +2744,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 'X',
                 char.MaxValue
             ],
-            """{"Prop":"[\u0022\\u0000\u0022,\u0022X\u0022,\u0022\\uFFFF\u0022]"}""");
+            """{"Prop":"[\"\\u0000\",\"X\",\"\\uFFFF\"]"}""");
 
     protected class CharacterConvertedType
     {
@@ -2760,7 +2761,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
                 "MaxValue"
             ],
-            """{"Prop":"[\u0022MinValue\u0022,\u0022\\u2764\\u2765\\uC6C3\\uC720\\u264B\\u262E\\u270C\\u260F\\u2622\\u2620\\u2714\\u2611\\u265A\\u25B2\\u266A\\u0E3F\\u0189\\u26CF\\u2665\\u2763\\u2642\\u2640\\u263F\\uD83D\\uDC4D\\u270D\\u2709\\u2623\\u2624\\u2718\\u2612\\u265B\\u25BC\\u266B\\u2318\\u231B\\u00A1\\u2661\\u10E6\\u30C4\\u263C\\u2601\\u2745\\u267E\\uFE0F\\u270E\\u00A9\\u00AE\\u2122\\u03A3\\u272A\\u272F\\u262D\\u27B3\\u24B6\\u271E\\u2103\\u2109\\u00B0\\u273F\\u26A1\\u2603\\u2602\\u2704\\u00A2\\u20AC\\u00A3\\u221E\\u272B\\u2605\\u00BD\\u262F\\u2721\\u262A\u0022,\u0022MaxValue\u0022]"}""");
+            """{"Prop":"[\"MinValue\",\"\\u2764\\u2765\\uC6C3\\uC720\\u264B\\u262E\\u270C\\u260F\\u2622\\u2620\\u2714\\u2611\\u265A\\u25B2\\u266A\\u0E3F\\u0189\\u26CF\\u2665\\u2763\\u2642\\u2640\\u263F\\uD83D\\uDC4D\\u270D\\u2709\\u2623\\u2624\\u2718\\u2612\\u265B\\u25BC\\u266B\\u2318\\u231B\\u00A1\\u2661\\u10E6\\u30C4\\u263C\\u2601\\u2745\\u267E\\uFE0F\\u270E\\u00A9\\u00AE\\u2122\\u03A3\\u272A\\u272F\\u262D\\u27B3\\u24B6\\u271E\\u2103\\u2109\\u00B0\\u273F\\u26A1\\u2603\\u2602\\u2704\\u00A2\\u20AC\\u00A3\\u221E\\u272B\\u2605\\u00BD\\u262F\\u2721\\u262A\",\"MaxValue\"]"}""");
 
     protected class StringConvertedType
     {
@@ -2778,7 +2779,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 Array.Empty<byte>(),
                 new byte[] { 1, 2, 3, 4 }
             ],
-            """{"Prop":"[\u0022AAAAAQ==\u0022,\u0022/////w==\u0022,\u0022\u0022,\u0022AQIDBA==\u0022]"}""");
+            """{"Prop":"[\"AAAAAQ==\",\"/////w==\",\"\",\"AQIDBA==\"]"}""");
 
     protected class BytesConvertedType
     {
@@ -2879,7 +2880,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             b => b.HasConversion<CustomCollectionConverter<double?[], double?>, CustomCollectionComparer<double?[], double?>>(),
             nameof(NullableDoubleConvertedType.DoubleConverted),
             [double.MinValue, null, 0, double.MaxValue],
-            """{"Prop":"[-1.7976931348623157E\u002B308,null,0,1.7976931348623157E\u002B308]"}""");
+            """{"Prop":"[-1.7976931348623157E+308,null,0,1.7976931348623157E+308]"}""");
 
     protected class NullableDoubleConvertedType
     {
@@ -2898,7 +2899,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 DateOnly.MaxValue,
                 null
             ],
-            """{"Prop":"[\u00220001-01-01\u0022,\u00222023-05-29\u0022,\u00229999-12-31\u0022,null]"}""");
+            """{"Prop":"[\"0001-01-01\",\"2023-05-29\",\"9999-12-31\",null]"}""");
 
     protected class NullableDateOnlyConvertedType
     {
@@ -2918,7 +2919,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 new DateTime(2023, 5, 29, 10, 52, 47),
                 DateTime.MaxValue
             ],
-            """{"Prop":"[\u00220001-01-01T00:00:00\u0022,null,\u00222023-05-29T10:52:47\u0022,\u00229999-12-31T23:59:59.9999999\u0022]"}""");
+            """{"Prop":"[\"0001-01-01T00:00:00\",null,\"2023-05-29T10:52:47\",\"9999-12-31T23:59:59.9999999\"]"}""");
 
     protected class NullableDateTimeConvertedType
     {
@@ -2953,7 +2954,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 char.MaxValue,
                 null
             ],
-            """{"Prop":"[\u0022\\u0000\u0022,\u0022X\u0022,\u0022\\uFFFF\u0022,null]"}""");
+            """{"Prop":"[\"\\u0000\",\"X\",\"\\uFFFF\",null]"}""");
 
     protected class NullableCharacterConvertedType
     {
@@ -2971,7 +2972,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 "❤❥웃유♋☮✌☏☢☠✔☑♚▲♪฿Ɖ⛏♥❣♂♀☿👍✍✉☣☤✘☒♛▼♫⌘⌛¡♡ღツ☼☁❅♾️✎©®™Σ✪✯☭➳Ⓐ✞℃℉°✿⚡☃☂✄¢€£∞✫★½☯✡☪",
                 "MaxValue"
             ],
-            """{"Prop":"[\u0022MinValue\u0022,null,\u0022\\u2764\\u2765\\uC6C3\\uC720\\u264B\\u262E\\u270C\\u260F\\u2622\\u2620\\u2714\\u2611\\u265A\\u25B2\\u266A\\u0E3F\\u0189\\u26CF\\u2665\\u2763\\u2642\\u2640\\u263F\\uD83D\\uDC4D\\u270D\\u2709\\u2623\\u2624\\u2718\\u2612\\u265B\\u25BC\\u266B\\u2318\\u231B\\u00A1\\u2661\\u10E6\\u30C4\\u263C\\u2601\\u2745\\u267E\\uFE0F\\u270E\\u00A9\\u00AE\\u2122\\u03A3\\u272A\\u272F\\u262D\\u27B3\\u24B6\\u271E\\u2103\\u2109\\u00B0\\u273F\\u26A1\\u2603\\u2602\\u2704\\u00A2\\u20AC\\u00A3\\u221E\\u272B\\u2605\\u00BD\\u262F\\u2721\\u262A\u0022,\u0022MaxValue\u0022]"}""");
+            """{"Prop":"[\"MinValue\",null,\"\\u2764\\u2765\\uC6C3\\uC720\\u264B\\u262E\\u270C\\u260F\\u2622\\u2620\\u2714\\u2611\\u265A\\u25B2\\u266A\\u0E3F\\u0189\\u26CF\\u2665\\u2763\\u2642\\u2640\\u263F\\uD83D\\uDC4D\\u270D\\u2709\\u2623\\u2624\\u2718\\u2612\\u265B\\u25BC\\u266B\\u2318\\u231B\\u00A1\\u2661\\u10E6\\u30C4\\u263C\\u2601\\u2745\\u267E\\uFE0F\\u270E\\u00A9\\u00AE\\u2122\\u03A3\\u272A\\u272F\\u262D\\u27B3\\u24B6\\u271E\\u2103\\u2109\\u00B0\\u273F\\u26A1\\u2603\\u2602\\u2704\\u00A2\\u20AC\\u00A3\\u221E\\u272B\\u2605\\u00BD\\u262F\\u2721\\u262A\",\"MaxValue\"]"}""");
 
     protected class NullableStringConvertedType
     {
@@ -2990,7 +2991,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 Array.Empty<byte>(),
                 new byte[] { 1, 2, 3, 4 }
             ],
-            """{"Prop":"[\u0022AAAAAQ==\u0022,null,\u0022/////w==\u0022,\u0022\u0022,\u0022AQIDBA==\u0022]"}""");
+            """{"Prop":"[\"AAAAAQ==\",null,\"/////w==\",\"\",\"AQIDBA==\"]"}""");
 
     protected class NullableBytesConvertedType
     {
@@ -3092,10 +3093,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var readerWriter = context.Model.FindEntityType(typeof(NullableInt32CollectionType))!
             .GetProperty(nameof(NullableInt32CollectionType.Int32)).GetTypeMapping().JsonValueReaderWriter!;
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }));
+        Assert.Equal(
+            "[5,null,null,7]",
+            readerWriter.ToJsonString(
+                new List<int?> { 5, 0, null, 7 },
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var existing = existingCollection ? new List<int?> { 99 } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", existing, default);
         Assert.Equal(new int?[] { 5, null, null, 7 }, Assert.IsAssignableFrom<IEnumerable<int?>>(result));
         if (existingCollection)
         {
@@ -3107,7 +3112,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new int?[] { 5, null, null, 7 },
-            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", null, default)));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -3124,10 +3129,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var five = new DddId { Id = 5 };
         var seven = new DddId { Id = 7 };
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }));
+        Assert.Equal(
+            "[5,null,null,7]",
+            readerWriter.ToJsonString(
+                new List<DddId?> { five, new DddId { Id = 0 }, null, seven },
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 
         var existing = existingCollection ? new List<DddId?> { new DddId { Id = 99 } } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", existing, default);
         Assert.Equal(new DddId?[] { five, null, null, seven }, Assert.IsAssignableFrom<IEnumerable<DddId?>>(result));
         if (existingCollection)
         {
@@ -3139,7 +3148,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new DddId?[] { five, null, null, seven },
-            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", null, default)));
     }
 
     [Fact]
@@ -3718,8 +3727,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var jsonReaderWriter = property.GetJsonValueReaderWriter()
             ?? property.GetTypeMapping().JsonValueReaderWriter!;
 
-        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value);
-        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject);
+        var toString = value == null
+            ? null
+            : jsonReaderWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject, default);
         Assert.Equal(value, fromString);
 
         var actual = ToJsonPropertyString(jsonReaderWriter, value);
@@ -3799,27 +3810,11 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             => facets?.TryGetValue(facetName, out var facet) == true ? facet : null;
     }
 
-    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value)
-    {
-        using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
-
-        writer.WriteStartObject();
-        writer.WritePropertyName("Prop");
-        if (value == null)
-        {
-            writer.WriteNullValue();
-        }
-        else
-        {
-            jsonReaderWriter.ToJson(writer, value);
-        }
-
-        writer.WriteEndObject();
-        writer.Flush();
-
-        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
-    }
+    protected string ToJsonPropertyString(JsonValueReaderWriter? jsonReaderWriter, object? value)
+        => value == null
+            ? """{"Prop":null}"""
+            : jsonReaderWriter!.ToJsonObjectString(
+                "Prop", value, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     protected object? FromJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, string value, object? existingValue = null)
     {

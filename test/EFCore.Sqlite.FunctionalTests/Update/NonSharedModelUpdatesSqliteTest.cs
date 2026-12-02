@@ -1,10 +1,75 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    [Fact]
+    public async Task Json_date_time_offset_uses_configured_encoder_for_scalar_updates()
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b => b.Entity<JsonDateTimeOffsetEntity>(e =>
+            {
+                e.Property(x => x.Id).ValueGeneratedNever();
+                e.ComplexProperty(x => x.Value, p => p.ToJson());
+            }),
+            onConfiguring: b => b.UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default }));
+
+        var initialValue = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.FromHours(2));
+        var saveChangesValue = initialValue.AddDays(1);
+        var executeUpdateValue = initialValue.AddDays(2);
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(
+                new JsonDateTimeOffsetEntity
+                {
+                    Id = 1,
+                    Value = new JsonDateTimeOffsetValue { Timestamp = initialValue }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var entity = await context.Set<JsonDateTimeOffsetEntity>().SingleAsync();
+            entity.Value.Timestamp = saveChangesValue;
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            Assert.Equal(
+                saveChangesValue,
+                (await context.Set<JsonDateTimeOffsetEntity>().SingleAsync()).Value.Timestamp);
+
+            await context.Set<JsonDateTimeOffsetEntity>()
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.Value.Timestamp, executeUpdateValue));
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            Assert.Equal(
+                executeUpdateValue,
+                (await context.Set<JsonDateTimeOffsetEntity>().SingleAsync()).Value.Timestamp);
+        }
+    }
+
+    public class JsonDateTimeOffsetEntity
+    {
+        public int Id { get; set; }
+        public JsonDateTimeOffsetValue Value { get; set; } = null!;
+    }
+
+    public class JsonDateTimeOffsetValue
+    {
+        public DateTimeOffset Timestamp { get; set; }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Tracking_query_preserves_replaced_owned_reference(bool json)
     {

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Update;
 
 /// <summary>
@@ -111,4 +113,9 @@ public readonly record struct ModificationCommandParameters
     ///     A <see cref="IDiagnosticsLogger{T}" /> for <see cref="DbLoggerCategory.Update" />.
     /// </summary>
     public IDiagnosticsLogger<DbLoggerCategory.Update>? Logger { get; init; }
+
+    /// <summary>
+    ///     The options used to write JSON values.
+    /// </summary>
+    public JsonWriterOptions JsonWriterOptions { get; init; } = new CoreOptionsExtension().JsonWriterOptions;
 }

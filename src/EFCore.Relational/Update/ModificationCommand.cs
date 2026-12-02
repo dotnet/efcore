@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using IColumnMapping = Microsoft.EntityFrameworkCore.Metadata.IColumnMapping;
 using ITableMapping = Microsoft.EntityFrameworkCore.Metadata.ITableMapping;
 
@@ -53,6 +54,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         _comparer = modificationCommandParameters.Comparer;
         _logger = modificationCommandParameters.Logger;
         EntityState = EntityState.Modified;
+        JsonWriterOptions = modificationCommandParameters.JsonWriterOptions;
     }
 
     /// <summary>
@@ -79,6 +81,11 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
     /// <inheritdoc />
     public virtual string? Schema { get; }
+
+    /// <summary>
+    ///     The options used to write JSON values.
+    /// </summary>
+    protected virtual JsonWriterOptions JsonWriterOptions { get; } = new CoreOptionsExtension().JsonWriterOptions;
 
     /// <inheritdoc />
     public virtual IReadOnlyList<IUpdateEntry> Entries
@@ -955,8 +962,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 }
                 else
                 {
-                    var stream = new MemoryStream();
-                    var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+                    using var stream = new MemoryStream();
+                    using var writer = new Utf8JsonWriter(stream, JsonWriterOptions);
                     if (finalUpdatePathElement is { Ordinal: not null, ElementEntry: { } elementEntry })
                     {
                         // The ordinal identifies the element in the stored JSON array, so write the entry that owns that
@@ -1055,8 +1062,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         else
         {
             var jsonValueReaderWriter = mapping.JsonValueReaderWriter;
-            value = jsonValueReaderWriter?.ToJsonString(value)[1..^1] // The JSON string contains enclosing quotes, remove these.
-                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value));
+            value = jsonValueReaderWriter != null
+                ? RelationalJsonUtilities.GetJsonValueForSqlParameter(jsonValueReaderWriter.ToJsonString(value, JsonWriterOptions))
+                : mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value);
 
             parameters = parameters with { Value = value };
         }

@@ -6,6 +6,8 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -153,7 +155,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<bool[], bool>(DefaultValueComparer<bool>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<bool>(new JsonCollectionOfStructsReaderWriter<bool[], bool>(
-                JsonBoolReaderWriter.Instance)),
+                JsonBoolReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<bool[], bool>(
                 JsonBoolReaderWriter.Instance),
             elementMapping: BoolTypeMapping.Default.Clone(
@@ -197,7 +216,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<List<bool>, bool>(DefaultValueComparer<bool>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<bool>(new JsonCollectionOfStructsReaderWriter<List<bool>, bool>(
-                JsonBoolReaderWriter.Instance)),
+                JsonBoolReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<bool>, bool>(
                 JsonBoolReaderWriter.Instance),
             elementMapping: BoolTypeMapping.Default.Clone(
@@ -402,7 +438,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfReferenceTypesComparer<byte[][], byte[]>(ValueComparer<byte[]>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte[]>(new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
-                SqliteJsonByteArrayReaderWriter.Instance)),
+                SqliteJsonByteArrayReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance),
             elementMapping: SqliteByteArrayTypeMapping.Default.Clone(
@@ -564,7 +617,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<char[], char>(DefaultValueComparer<char>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<char>(new JsonCollectionOfStructsReaderWriter<char[], char>(
-                JsonCharReaderWriter.Instance)),
+                JsonCharReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<char[], char>(
                 JsonCharReaderWriter.Instance),
             elementMapping: CharTypeMapping.Default.Clone(
@@ -685,7 +755,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<DateOnly[], DateOnly>(DefaultValueComparer<DateOnly>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<DateOnly>(new JsonCollectionOfStructsReaderWriter<DateOnly[], DateOnly>(
-                JsonDateOnlyReaderWriter.Instance)),
+                JsonDateOnlyReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateOnly[], DateOnly>(
                 JsonDateOnlyReaderWriter.Instance),
             elementMapping: SqliteDateOnlyTypeMapping.Default);
@@ -804,7 +891,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<DateTime[], DateTime>(DefaultValueComparer<DateTime>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<DateTime>(new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
-                SqliteJsonDateTimeReaderWriter.Instance)),
+                SqliteJsonDateTimeReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
             elementMapping: SqliteDateTimeTypeMapping.Default);
@@ -1129,7 +1233,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<decimal[], decimal>(DefaultValueComparer<decimal>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<decimal>(new JsonCollectionOfStructsReaderWriter<decimal[], decimal>(
-                SqliteJsonDecimalReaderWriter.Instance)),
+                SqliteJsonDecimalReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<decimal[], decimal>(
                 SqliteJsonDecimalReaderWriter.Instance),
             elementMapping: SqliteDecimalTypeMapping.Default);
@@ -1293,7 +1414,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<double[], double>(DefaultDoubleValueComparer.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<double>(new JsonCollectionOfStructsReaderWriter<double[], double>(
-                JsonDoubleReaderWriter.Instance)),
+                JsonDoubleReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<double[], double>(
                 JsonDoubleReaderWriter.Instance),
             elementMapping: DoubleTypeMapping.Default.Clone(
@@ -1467,7 +1605,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum16[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum16[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -1562,7 +1717,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum16[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum16[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
@@ -1615,7 +1787,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum16>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum16>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
@@ -1668,7 +1857,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum16>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum16>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -1764,7 +1970,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum32[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum32[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -1859,7 +2082,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum32[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum32[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
@@ -1912,7 +2152,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum32>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum32>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
@@ -1965,7 +2222,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum32>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum32>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -2061,7 +2335,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum64[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum64[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -2156,7 +2447,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum64[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum64[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
@@ -2209,7 +2517,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum64>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum64>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
@@ -2262,7 +2587,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum64>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum64>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -2358,7 +2700,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum8[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum8[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -2453,7 +2812,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum8[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.Enum8[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
@@ -2506,7 +2882,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum8>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum8>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
@@ -2559,7 +2952,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum8>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.Enum8>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -2739,7 +3149,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU16[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU16[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -2834,7 +3261,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU16[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU16[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
@@ -2887,7 +3331,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU16>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU16>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
@@ -2940,7 +3401,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU16>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU16>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -3036,7 +3514,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU32[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU32[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -3131,7 +3626,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU32[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU32[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
@@ -3184,7 +3696,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU32>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU32>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
@@ -3237,7 +3766,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU32>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU32>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -3331,7 +3877,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU64[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU64[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -3424,7 +3987,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU64[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU64[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
@@ -3477,7 +4057,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU64>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU64>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
@@ -3530,7 +4127,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU64>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU64>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -3624,7 +4238,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU8[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU8[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -3719,7 +4350,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8>(new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU8[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<CompiledModelTestBase.EnumU8[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
@@ -3772,7 +4420,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU8>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance))),
+                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU8>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
@@ -3825,7 +4490,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8>(new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU8>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<CompiledModelTestBase.EnumU8>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -3913,7 +4595,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<float[], float>(DefaultFloatValueComparer.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<float>(new JsonCollectionOfStructsReaderWriter<float[], float>(
-                JsonFloatReaderWriter.Instance)),
+                JsonFloatReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<float[], float>(
                 JsonFloatReaderWriter.Instance),
             elementMapping: FloatTypeMapping.Default.Clone(
@@ -3991,7 +4690,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<Guid[], Guid>(DefaultValueComparer<Guid>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<Guid>(new JsonCollectionOfStructsReaderWriter<Guid[], Guid>(
-                SqliteJsonGuidReaderWriter.Instance)),
+                SqliteJsonGuidReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<Guid[], Guid>(
                 SqliteJsonGuidReaderWriter.Instance),
             elementMapping: SqliteGuidTypeMapping.Default);
@@ -4162,7 +4878,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -4216,7 +4949,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -4389,7 +5139,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<short[], short>(DefaultValueComparer<short>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<short>(new JsonCollectionOfStructsReaderWriter<short[], short>(
-                JsonInt16ReaderWriter.Instance)),
+                JsonInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<short[], short>(
                 JsonInt16ReaderWriter.Instance),
             elementMapping: ShortTypeMapping.Default.Clone(
@@ -4469,7 +5236,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<int[], int>(DefaultValueComparer<int>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<int>(new JsonCollectionOfStructsReaderWriter<int[], int>(
-                JsonInt32ReaderWriter.Instance)),
+                JsonInt32ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<int[], int>(
                 JsonInt32ReaderWriter.Instance),
             elementMapping: IntTypeMapping.Default.Clone(
@@ -4513,7 +5297,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<List<int>, int>(DefaultValueComparer<int>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<int>(new JsonCollectionOfStructsReaderWriter<List<int>, int>(
-                JsonInt32ReaderWriter.Instance)),
+                JsonInt32ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<int>, int>(
                 JsonInt32ReaderWriter.Instance),
             elementMapping: IntTypeMapping.Default.Clone(
@@ -4593,7 +5394,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<long[], long>(DefaultValueComparer<long>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<long>(new JsonCollectionOfStructsReaderWriter<long[], long>(
-                JsonInt64ReaderWriter.Instance)),
+                JsonInt64ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<long[], long>(
                 JsonInt64ReaderWriter.Instance),
             elementMapping: LongTypeMapping.Default.Clone(
@@ -4673,7 +5491,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<sbyte[], sbyte>(DefaultValueComparer<sbyte>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<sbyte>(new JsonCollectionOfStructsReaderWriter<sbyte[], sbyte>(
-                JsonSByteReaderWriter.Instance)),
+                JsonSByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<sbyte[], sbyte>(
                 JsonSByteReaderWriter.Instance),
             elementMapping: SByteTypeMapping.Default.Clone(
@@ -4881,7 +5716,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<bool?[], bool>(new NullableValueComparer<bool>(DefaultValueComparer<bool>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<bool?>(new JsonCollectionOfNullableStructsReaderWriter<bool?[], bool>(
-                JsonBoolReaderWriter.Instance)),
+                JsonBoolReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<bool?[], bool>(
                 JsonBoolReaderWriter.Instance),
             elementMapping: BoolTypeMapping.Default.Clone(
@@ -4962,7 +5814,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfReferenceTypesComparer<byte[][], byte[]>(ValueComparer<byte[]>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte[]>(new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
-                SqliteJsonByteArrayReaderWriter.Instance)),
+                SqliteJsonByteArrayReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance),
             elementMapping: SqliteByteArrayTypeMapping.Default.Clone(
@@ -5043,7 +5912,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<char?[], char>(new NullableValueComparer<char>(DefaultValueComparer<char>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<char?>(new JsonCollectionOfNullableStructsReaderWriter<char?[], char>(
-                JsonCharReaderWriter.Instance)),
+                JsonCharReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<char?[], char>(
                 JsonCharReaderWriter.Instance),
             elementMapping: CharTypeMapping.Default.Clone(
@@ -5124,7 +6010,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<DateOnly?[], DateOnly>(new NullableValueComparer<DateOnly>(DefaultValueComparer<DateOnly>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<DateOnly?>(new JsonCollectionOfNullableStructsReaderWriter<DateOnly?[], DateOnly>(
-                JsonDateOnlyReaderWriter.Instance)),
+                JsonDateOnlyReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<DateOnly?[], DateOnly>(
                 JsonDateOnlyReaderWriter.Instance),
             elementMapping: SqliteDateOnlyTypeMapping.Default);
@@ -5203,7 +6106,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<DateTime?[], DateTime>(new NullableValueComparer<DateTime>(DefaultValueComparer<DateTime>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<DateTime?>(new JsonCollectionOfNullableStructsReaderWriter<DateTime?[], DateTime>(
-                SqliteJsonDateTimeReaderWriter.Instance)),
+                SqliteJsonDateTimeReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<DateTime?[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
             elementMapping: SqliteDateTimeTypeMapping.Default);
@@ -5282,7 +6202,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<decimal?[], decimal>(new NullableValueComparer<decimal>(DefaultValueComparer<decimal>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<decimal?>(new JsonCollectionOfNullableStructsReaderWriter<decimal?[], decimal>(
-                SqliteJsonDecimalReaderWriter.Instance)),
+                SqliteJsonDecimalReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<decimal?[], decimal>(
                 SqliteJsonDecimalReaderWriter.Instance),
             elementMapping: SqliteDecimalTypeMapping.Default);
@@ -5363,7 +6300,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<double?[], double>(new NullableValueComparer<double>(DefaultDoubleValueComparer.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<double?>(new JsonCollectionOfNullableStructsReaderWriter<double?[], double>(
-                JsonDoubleReaderWriter.Instance)),
+                JsonDoubleReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<double?[], double>(
                 JsonDoubleReaderWriter.Instance),
             elementMapping: DoubleTypeMapping.Default.Clone(
@@ -5454,7 +6408,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum16?[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum16?[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -5553,7 +6524,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum16?[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum16?[], CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -5609,7 +6597,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum16?>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum16?>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -5665,7 +6670,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum16?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum16?>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum16?>, CompiledModelTestBase.Enum16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
@@ -5764,7 +6786,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum32?[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum32?[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -5863,7 +6902,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum32?[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum32?[], CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -5919,7 +6975,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum32?>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum32?>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -5975,7 +7048,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum32?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum32?>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum32?>, CompiledModelTestBase.Enum32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
@@ -6074,7 +7164,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum64?[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum64?[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -6173,7 +7280,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum64?[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum64?[], CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -6229,7 +7353,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum64?>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum64?>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -6285,7 +7426,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum64?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum64?>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum64?>, CompiledModelTestBase.Enum64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
@@ -6384,7 +7542,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum8?[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum8?[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -6483,7 +7658,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum8?[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.Enum8?[], CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -6539,7 +7731,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum8?>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum8?>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -6595,7 +7804,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.Enum8?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum8?>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.Enum8?>, CompiledModelTestBase.Enum8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
@@ -6694,7 +7920,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU16?[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU16?[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -6793,7 +8036,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU16?[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU16?[], CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -6849,7 +8109,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU16?>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU16?>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -6905,7 +8182,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU16?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU16?>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU16?>, CompiledModelTestBase.EnumU16>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
@@ -7004,7 +8298,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU32?[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU32?[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -7103,7 +8414,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU32?[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU32?[], CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -7159,7 +8487,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU32?>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU32?>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -7215,7 +8560,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU32?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU32?>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU32?>, CompiledModelTestBase.EnumU32>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
@@ -7312,7 +8674,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU64?[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU64?[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -7407,7 +8786,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU64?[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU64?[], CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -7461,7 +8857,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU64?>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU64?>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -7515,7 +8928,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU64?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU64?>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU64?>, CompiledModelTestBase.EnumU64>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
@@ -7612,7 +9042,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU8?[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU8?[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -7711,7 +9158,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8?>(new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU8?[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<CompiledModelTestBase.EnumU8?[], CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -7767,7 +9231,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU8?>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU8?>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -7823,7 +9304,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<CompiledModelTestBase.EnumU8?>(new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU8?>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))),
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<List<CompiledModelTestBase.EnumU8?>, CompiledModelTestBase.EnumU8>(
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
@@ -7914,7 +9412,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<float?[], float>(new NullableValueComparer<float>(DefaultFloatValueComparer.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<float?>(new JsonCollectionOfNullableStructsReaderWriter<float?[], float>(
-                JsonFloatReaderWriter.Instance)),
+                JsonFloatReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<float?[], float>(
                 JsonFloatReaderWriter.Instance),
             elementMapping: FloatTypeMapping.Default.Clone(
@@ -7995,7 +9510,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<Guid?[], Guid>(new NullableValueComparer<Guid>(DefaultValueComparer<Guid>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<Guid?>(new JsonCollectionOfNullableStructsReaderWriter<Guid?[], Guid>(
-                SqliteJsonGuidReaderWriter.Instance)),
+                SqliteJsonGuidReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<Guid?[], Guid>(
                 SqliteJsonGuidReaderWriter.Instance),
             elementMapping: SqliteGuidTypeMapping.Default);
@@ -8083,7 +9615,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -8173,7 +9722,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<short?[], short>(new NullableValueComparer<short>(DefaultValueComparer<short>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<short?>(new JsonCollectionOfNullableStructsReaderWriter<short?[], short>(
-                JsonInt16ReaderWriter.Instance)),
+                JsonInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<short?[], short>(
                 JsonInt16ReaderWriter.Instance),
             elementMapping: ShortTypeMapping.Default.Clone(
@@ -8256,7 +9822,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<int?[], int>(new NullableValueComparer<int>(DefaultValueComparer<int>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<int?>(new JsonCollectionOfNullableStructsReaderWriter<int?[], int>(
-                JsonInt32ReaderWriter.Instance)),
+                JsonInt32ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<int?[], int>(
                 JsonInt32ReaderWriter.Instance),
             elementMapping: IntTypeMapping.Default.Clone(
@@ -8339,7 +9922,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<long?[], long>(new NullableValueComparer<long>(DefaultValueComparer<long>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<long?>(new JsonCollectionOfNullableStructsReaderWriter<long?[], long>(
-                JsonInt64ReaderWriter.Instance)),
+                JsonInt64ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<long?[], long>(
                 JsonInt64ReaderWriter.Instance),
             elementMapping: LongTypeMapping.Default.Clone(
@@ -8422,7 +10022,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<sbyte?[], sbyte>(new NullableValueComparer<sbyte>(DefaultValueComparer<sbyte>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<sbyte?>(new JsonCollectionOfNullableStructsReaderWriter<sbyte?[], sbyte>(
-                JsonSByteReaderWriter.Instance)),
+                JsonSByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<sbyte?[], sbyte>(
                 JsonSByteReaderWriter.Instance),
             elementMapping: SByteTypeMapping.Default.Clone(
@@ -8512,7 +10129,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<PhysicalAddress>(new JsonCollectionOfReferencesReaderWriter<PhysicalAddress[], PhysicalAddress>(
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    PhysicalAddressToStringConverter.Instance))),
+                    PhysicalAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<PhysicalAddress[], PhysicalAddress>(
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -8600,7 +10234,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfReferenceTypesComparer<string[], string>(DefaultValueComparer<string>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<string[], string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<string[], string>(
                 JsonStringReaderWriter.Instance),
             elementMapping: SqliteStringTypeMapping.Default);
@@ -8678,7 +10329,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<TimeOnly?[], TimeOnly>(new NullableValueComparer<TimeOnly>(DefaultValueComparer<TimeOnly>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<TimeOnly?>(new JsonCollectionOfNullableStructsReaderWriter<TimeOnly?[], TimeOnly>(
-                SqliteJsonTimeOnlyReaderWriter.Instance)),
+                SqliteJsonTimeOnlyReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<TimeOnly?[], TimeOnly>(
                 SqliteJsonTimeOnlyReaderWriter.Instance),
             elementMapping: SqliteTimeOnlyTypeMapping.Default);
@@ -8759,7 +10427,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<TimeSpan?[], TimeSpan>(new NullableValueComparer<TimeSpan>(DefaultValueComparer<TimeSpan>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<TimeSpan?>(new JsonCollectionOfNullableStructsReaderWriter<TimeSpan?[], TimeSpan>(
-                JsonTimeSpanReaderWriter.Instance)),
+                JsonTimeSpanReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<TimeSpan?[], TimeSpan>(
                 JsonTimeSpanReaderWriter.Instance),
             elementMapping: TimeSpanTypeMapping.Default.Clone(
@@ -8842,7 +10527,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<ushort?[], ushort>(new NullableValueComparer<ushort>(DefaultValueComparer<ushort>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<ushort?>(new JsonCollectionOfNullableStructsReaderWriter<ushort?[], ushort>(
-                JsonUInt16ReaderWriter.Instance)),
+                JsonUInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<ushort?[], ushort>(
                 JsonUInt16ReaderWriter.Instance),
             elementMapping: UShortTypeMapping.Default.Clone(
@@ -8925,7 +10627,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<uint?[], uint>(new NullableValueComparer<uint>(DefaultValueComparer<uint>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<uint?>(new JsonCollectionOfNullableStructsReaderWriter<uint?[], uint>(
-                JsonUInt32ReaderWriter.Instance)),
+                JsonUInt32ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<uint?[], uint>(
                 JsonUInt32ReaderWriter.Instance),
             elementMapping: UIntTypeMapping.Default.Clone(
@@ -9006,7 +10725,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<ulong?[], ulong>(new NullableValueComparer<ulong>(DefaultValueComparer<ulong>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<ulong?>(new JsonCollectionOfNullableStructsReaderWriter<ulong?[], ulong>(
-                JsonUInt64ReaderWriter.Instance)),
+                JsonUInt64ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<ulong?[], ulong>(
                 JsonUInt64ReaderWriter.Instance),
             elementMapping: SqliteULongTypeMapping.Default);
@@ -9087,7 +10823,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfNullableValueTypesComparer<byte?[], byte>(new NullableValueComparer<byte>(DefaultValueComparer<byte>.Default)),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte?>(new JsonCollectionOfNullableStructsReaderWriter<byte?[], byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<byte?[], byte>(
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
@@ -9175,7 +10928,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<Uri>(new JsonCollectionOfReferencesReaderWriter<Uri[], Uri>(
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
-                    UriToStringConverter.Instance))),
+                    UriToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<Uri[], Uri>(
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
@@ -9269,7 +11039,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<PhysicalAddress>(new JsonCollectionOfReferencesReaderWriter<PhysicalAddress[], PhysicalAddress>(
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    PhysicalAddressToStringConverter.Instance))),
+                    PhysicalAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<PhysicalAddress[], PhysicalAddress>(
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -9438,7 +11225,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfReferenceTypesComparer<string[], string>(DefaultValueComparer<string>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<string[], string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<string[], string>(
                 JsonStringReaderWriter.Instance),
             elementMapping: SqliteStringTypeMapping.Default);
@@ -9480,7 +11284,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfReferenceTypesComparer<List<string>, string>(DefaultValueComparer<string>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
             elementMapping: SqliteStringTypeMapping.Default);
@@ -10134,7 +11955,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<TimeOnly[], TimeOnly>(DefaultValueComparer<TimeOnly>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<TimeOnly>(new JsonCollectionOfStructsReaderWriter<TimeOnly[], TimeOnly>(
-                SqliteJsonTimeOnlyReaderWriter.Instance)),
+                SqliteJsonTimeOnlyReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<TimeOnly[], TimeOnly>(
                 SqliteJsonTimeOnlyReaderWriter.Instance),
             elementMapping: SqliteTimeOnlyTypeMapping.Default);
@@ -10298,7 +12136,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<TimeSpan[], TimeSpan>(DefaultValueComparer<TimeSpan>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<TimeSpan>(new JsonCollectionOfStructsReaderWriter<TimeSpan[], TimeSpan>(
-                JsonTimeSpanReaderWriter.Instance)),
+                JsonTimeSpanReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<TimeSpan[], TimeSpan>(
                 JsonTimeSpanReaderWriter.Instance),
             elementMapping: TimeSpanTypeMapping.Default.Clone(
@@ -10464,7 +12319,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<ushort[], ushort>(DefaultValueComparer<ushort>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<ushort>(new JsonCollectionOfStructsReaderWriter<ushort[], ushort>(
-                JsonUInt16ReaderWriter.Instance)),
+                JsonUInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<ushort[], ushort>(
                 JsonUInt16ReaderWriter.Instance),
             elementMapping: UShortTypeMapping.Default.Clone(
@@ -10544,7 +12416,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<uint[], uint>(DefaultValueComparer<uint>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<uint>(new JsonCollectionOfStructsReaderWriter<uint[], uint>(
-                JsonUInt32ReaderWriter.Instance)),
+                JsonUInt32ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<uint[], uint>(
                 JsonUInt32ReaderWriter.Instance),
             elementMapping: UIntTypeMapping.Default.Clone(
@@ -10622,7 +12511,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<ulong[], ulong>(DefaultValueComparer<ulong>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<ulong>(new JsonCollectionOfStructsReaderWriter<ulong[], ulong>(
-                JsonUInt64ReaderWriter.Instance)),
+                JsonUInt64ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<ulong[], ulong>(
                 JsonUInt64ReaderWriter.Instance),
             elementMapping: SqliteULongTypeMapping.Default);
@@ -10734,7 +12640,24 @@ public partial class ManyTypesEntityType
             comparer: new ListOfValueTypesComparer<List<byte>, byte>(DefaultValueComparer<byte>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte>(new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
@@ -10819,7 +12742,24 @@ public partial class ManyTypesEntityType
             converter: new CollectionToJsonStringConverter<Uri>(new JsonCollectionOfReferencesReaderWriter<Uri[], Uri>(
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
-                    UriToStringConverter.Instance))),
+                    UriToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<Uri[], Uri>(
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,

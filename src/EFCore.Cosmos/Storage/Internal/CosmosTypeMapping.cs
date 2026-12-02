@@ -88,6 +88,10 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual SqlParameter CreateParameter(string name, object? value)
+        => CreateParameter(name, value, CosmosClientWrapper.JsonWriterOptions);
+
+    /// <inheritdoc cref="CreateParameter(string, object)" />
+    public virtual SqlParameter CreateParameter(string name, object? value, JsonWriterOptions writerOptions)
     {
         var normalized = NormalizeValue(value);
 
@@ -99,11 +103,12 @@ public class CosmosTypeMapping : CoreTypeMapping
             && (!JsonValueReaderWriter!.ValueType.IsInstanceOfType(normalized)
                 || (JsonValueReaderWriter.ValueType == typeof(object) && ElementTypeMapping is not null)))
         {
-            return TryCreateElementwiseParameter(name, normalized) ?? new SqlValueParameter(name, ConvertToProviderValue(value));
+            return TryCreateElementwiseParameter(name, normalized, writerOptions)
+                ?? new SqlValueParameter(name, ConvertToProviderValue(value), writerOptions);
         }
 
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, writerOptions))
         {
             if (normalized is not null || JsonValueReaderWriter!.HandlesNullWrites)
             {
@@ -118,7 +123,7 @@ public class CosmosTypeMapping : CoreTypeMapping
         return new SqlRawJsonParameter(name, stream.ToArray());
     }
 
-    private SqlParameter? TryCreateElementwiseParameter(string name, object value)
+    private SqlParameter? TryCreateElementwiseParameter(string name, object value, JsonWriterOptions writerOptions)
     {
         var elementReaderWriter = ElementTypeMapping?.JsonValueReaderWriter;
         if (elementReaderWriter is null
@@ -131,7 +136,7 @@ public class CosmosTypeMapping : CoreTypeMapping
         var elementType = elementReaderWriter.ValueType;
 
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, writerOptions))
         {
             writer.WriteStartArray();
             foreach (var element in elements)
@@ -188,17 +193,21 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string GenerateSqlLiteral(object? value)
+        => GenerateSqlLiteral(value, CosmosClientWrapper.JsonWriterOptions);
+
+    /// <inheritdoc cref="GenerateSqlLiteral(object)" />
+    public virtual string GenerateSqlLiteral(object? value, JsonWriterOptions writerOptions)
     {
         value = NormalizeValue(value);
         return value is not null || JsonValueReaderWriter!.HandlesNullWrites
-            ? ToCosmosJsonString(value)
+            ? ToCosmosJsonString(value, writerOptions)
             : "null";
     }
 
-    private string ToCosmosJsonString(object? value)
+    private string ToCosmosJsonString(object? value, JsonWriterOptions writerOptions)
     {
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions);
+        using var writer = new Utf8JsonWriter(stream, writerOptions);
 
         JsonValueReaderWriter!.ToJson(writer, value);
 

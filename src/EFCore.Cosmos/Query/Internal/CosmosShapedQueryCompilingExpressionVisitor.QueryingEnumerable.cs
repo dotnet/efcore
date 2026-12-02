@@ -202,9 +202,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             return false;
                         }
 
-                        _data = _enumerator.Current;
-
-                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(_data.Value);
+                        var currentData = _enumerator.Current;
+                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(currentData, _cosmosQueryContext.JsonReaderOptions);
                     }
 
                     if (!ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(

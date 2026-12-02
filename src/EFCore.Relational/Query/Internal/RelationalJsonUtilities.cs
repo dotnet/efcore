@@ -15,6 +15,15 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 /// </summary>
 public static class RelationalJsonUtilities
 {
+    internal static string GetJsonValueForSqlParameter(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+
+        return document.RootElement.ValueKind == JsonValueKind.String
+            ? document.RootElement.GetString()!
+            : json;
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -30,7 +39,8 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string? SerializeComplexTypeToJson(IComplexType complexType, object? value, bool collection)
+    public static string? SerializeComplexTypeToJson(
+        IComplexType complexType, object? value, bool collection, JsonWriterOptions options)
     {
         // Note that we treat toplevel null differently: we return a relational NULL for that case. For nested nulls,
         // we return JSON null string (so you get { "foo": null })
@@ -40,7 +50,7 @@ public static class RelationalJsonUtilities
         }
 
         var stream = new MemoryStream();
-        var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+        using var writer = new Utf8JsonWriter(stream, options);
 
         WriteJson(writer, complexType, value, collection);
 

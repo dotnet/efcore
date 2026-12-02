@@ -3,6 +3,8 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
@@ -43,6 +45,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
     private List<ISingletonInterceptor>? _singletonInterceptors;
     private Action<DbContext, bool>? _seed;
     private Func<DbContext, bool, CancellationToken, Task>? _seedAsync;
+    private JsonReaderOptions _jsonReaderOptions;
+    private JsonWriterOptions _jsonWriterOptions = JsonValueReaderWriter.DefaultWriterOptions;
 
     private static readonly TimeSpan DefaultLoggingCacheTime = TimeSpan.FromSeconds(1);
 
@@ -90,6 +94,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
         _singletonInterceptors = copyFrom.SingletonInterceptors?.ToList();
         _seed = copyFrom._seed;
         _seedAsync = copyFrom._seedAsync;
+        _jsonReaderOptions = copyFrom._jsonReaderOptions;
+        _jsonWriterOptions = copyFrom._jsonWriterOptions;
 
         if (copyFrom._replacedServices != null)
         {
@@ -110,6 +116,42 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
     /// <returns>A clone of this instance, which can be modified before being returned as immutable.</returns>
     protected virtual CoreOptionsExtension Clone()
         => new(this);
+
+    /// <summary>
+    ///     Creates a copy with the given JSON reader options.
+    /// </summary>
+    /// <param name="options">The JSON reader options.</param>
+    /// <returns>A new instance with the option changed.</returns>
+    public virtual CoreOptionsExtension WithJsonReaderOptions(JsonReaderOptions options)
+    {
+        var clone = Clone();
+        clone._jsonReaderOptions = options;
+        return clone;
+    }
+
+    /// <summary>
+    ///     Creates a copy with the given JSON writer options.
+    /// </summary>
+    /// <param name="options">The JSON writer options.</param>
+    /// <returns>A new instance with the option changed.</returns>
+    public virtual CoreOptionsExtension WithJsonWriterOptions(JsonWriterOptions options)
+    {
+        var clone = Clone();
+        clone._jsonWriterOptions = options;
+        return clone;
+    }
+
+    /// <summary>
+    ///     The options set by <see cref="DbContextOptionsBuilder.UseJsonReaderOptions" />.
+    /// </summary>
+    public virtual JsonReaderOptions JsonReaderOptions
+        => _jsonReaderOptions;
+
+    /// <summary>
+    ///     The options set by <see cref="DbContextOptionsBuilder.UseJsonWriterOptions" />.
+    /// </summary>
+    public virtual JsonWriterOptions JsonWriterOptions
+        => _jsonWriterOptions;
 
     /// <summary>
     ///     Creates a new instance with all options the same as for this instance, but with the given option changed.
@@ -724,6 +766,10 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 (!Extension._threadSafetyChecksEnabled).GetHashCode().ToString(CultureInfo.InvariantCulture);
             debugInfo["Core:" + nameof(DbContextOptionsBuilder.ConfigureWarnings)] =
                 Extension._warningsConfiguration.GetServiceProviderHashCode().ToString(CultureInfo.InvariantCulture);
+            debugInfo["Core:" + nameof(DbContextOptionsBuilder.UseJsonReaderOptions)] =
+                Extension._jsonReaderOptions.GetHashCode().ToString(CultureInfo.InvariantCulture);
+            debugInfo["Core:" + nameof(DbContextOptionsBuilder.UseJsonWriterOptions)] =
+                Extension._jsonWriterOptions.GetHashCode().ToString(CultureInfo.InvariantCulture);
 
             if (Extension._replacedServices != null)
             {
@@ -752,6 +798,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 hashCode.Add(Extension.RootApplicationServiceProvider);
                 hashCode.Add(Extension._threadSafetyChecksEnabled);
                 hashCode.Add(Extension._warningsConfiguration.GetServiceProviderHashCode());
+                hashCode.Add(Extension._jsonReaderOptions);
+                hashCode.Add(Extension._jsonWriterOptions);
 
                 if (Extension._replacedServices != null)
                 {
@@ -782,6 +830,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 && Extension._detailedErrorsEnabled == otherInfo.Extension._detailedErrorsEnabled
                 && Extension.RootApplicationServiceProvider == otherInfo.Extension.RootApplicationServiceProvider
                 && Extension._threadSafetyChecksEnabled == otherInfo.Extension._threadSafetyChecksEnabled
+                && Extension._jsonReaderOptions.Equals(otherInfo.Extension._jsonReaderOptions)
+                && Extension._jsonWriterOptions.Equals(otherInfo.Extension._jsonWriterOptions)
                 && Extension._warningsConfiguration.ShouldUseSameServiceProvider(otherInfo.Extension._warningsConfiguration)
                 && (Extension._replacedServices == otherInfo.Extension._replacedServices
                     || (Extension._replacedServices != null

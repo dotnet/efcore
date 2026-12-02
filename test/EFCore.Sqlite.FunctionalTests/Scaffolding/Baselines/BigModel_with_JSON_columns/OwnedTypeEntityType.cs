@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Reflection;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
@@ -190,7 +192,24 @@ public partial class OwnedTypeEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<IPAddress[], IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -244,7 +263,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfReferenceTypesComparer<List<string>, string>(DefaultValueComparer<string>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
             elementMapping: SqliteStringTypeMapping.Default);
@@ -288,7 +324,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfReferenceTypesComparer<List<string>, string>(DefaultValueComparer<string>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<string>(new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
-                JsonStringReaderWriter.Instance)),
+                JsonStringReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
             elementMapping: SqliteStringTypeMapping.Default);
@@ -334,7 +387,24 @@ public partial class OwnedTypeEntityType
             converter: new CollectionToJsonStringConverter<IPAddress>(new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))),
+                    IPAddressToStringConverter.Instance)),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<IPAddress>, IPAddress>(
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -388,7 +458,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfValueTypesComparer<DateTime[], DateTime>(DefaultValueComparer<DateTime>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<DateTime>(new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
-                SqliteJsonDateTimeReaderWriter.Instance)),
+                SqliteJsonDateTimeReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
             elementMapping: SqliteDateTimeTypeMapping.Default);
@@ -432,7 +519,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfValueTypesComparer<List<byte>, byte>(DefaultValueComparer<byte>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte>(new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
@@ -478,7 +582,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfValueTypesComparer<List<byte>, byte>(DefaultValueComparer<byte>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<byte>(new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
-                JsonByteReaderWriter.Instance)),
+                JsonByteReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
@@ -524,7 +645,24 @@ public partial class OwnedTypeEntityType
             comparer: new ListOfValueTypesComparer<List<short>, short>(DefaultValueComparer<short>.Default),
             providerValueComparer: DefaultValueComparer<string>.Default,
             converter: new CollectionToJsonStringConverter<short>(new JsonCollectionOfStructsReaderWriter<List<short>, short>(
-                JsonInt16ReaderWriter.Instance)),
+                JsonInt16ReaderWriter.Instance),
+            new JsonReaderOptions()
+            {
+                AllowTrailingCommas = true,
+                AllowMultipleValues = false,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 0
+            },
+            new JsonWriterOptions()
+            {
+                Encoder = JavaScriptEncoder.Default,
+                Indented = true,
+                IndentCharacter = ' ',
+                IndentSize = 2,
+                NewLine = "\r\n",
+                MaxDepth = 0,
+                SkipValidation = false
+            }),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<short>, short>(
                 JsonInt16ReaderWriter.Instance),
             elementMapping: ShortTypeMapping.Default.Clone(
