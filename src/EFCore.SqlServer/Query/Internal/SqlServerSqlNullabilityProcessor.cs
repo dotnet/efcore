@@ -325,7 +325,7 @@ public class SqlServerSqlNullabilityProcessor(
     }
 
     private static RelationalTypeMapping WidenParameterElementTypeMapping(RelationalTypeMapping typeMapping)
-        => typeMapping is SqlServerStringTypeMapping { Size: > 0, StoreTypeNameBase: var storeTypeNameBase }
+        => typeMapping is SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeTypeNameBase }
             ? storeTypeNameBase.Trim('[', ']').ToLowerInvariant() switch
             {
                 "nvarchar" or "nchar" or "national char varying" or "national character varying" or "national character"
