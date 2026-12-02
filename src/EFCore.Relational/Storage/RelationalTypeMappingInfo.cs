@@ -272,18 +272,23 @@ public readonly record struct RelationalTypeMappingInfo
         int? precision = null,
         int? scale = null)
     {
+        var customConverter = typeMappingConfiguration.GetValueConverter();
+        var mappingHints = customConverter?.MappingHints;
+
         _coreTypeMappingInfo = new TypeMappingInfo(
-            typeMappingConfiguration.GetValueConverter()?.ProviderClrType ?? type,
+            customConverter?.ProviderClrType ?? type,
             elementTypeMapping,
             keyOrIndex: false,
-            unicode ?? typeMappingConfiguration.IsUnicode(),
-            size ?? typeMappingConfiguration.GetMaxLength(),
+            unicode ?? typeMappingConfiguration.IsUnicode() ?? mappingHints?.IsUnicode,
+            size ?? typeMappingConfiguration.GetMaxLength() ?? mappingHints?.Size,
             rowVersion: false,
-            precision ?? typeMappingConfiguration.GetPrecision(),
-            scale ?? typeMappingConfiguration.GetScale(),
+            precision ?? typeMappingConfiguration.GetPrecision() ?? mappingHints?.Precision,
+            scale ?? typeMappingConfiguration.GetScale() ?? mappingHints?.Scale,
             key: false);
 
-        IsFixedLength = (bool?)typeMappingConfiguration[RelationalAnnotationNames.IsFixedLength];
+        IsFixedLength = (bool?)typeMappingConfiguration[RelationalAnnotationNames.IsFixedLength]
+            ?? (mappingHints as RelationalConverterMappingHints)?.IsFixedLength;
+        DbType = (mappingHints as RelationalConverterMappingHints)?.DbType;
         StoreTypeName = storeTypeName;
         StoreTypeNameBase = storeTypeNameBase;
     }
