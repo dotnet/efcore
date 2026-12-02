@@ -133,7 +133,11 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             scaffoldedFiles.Add(new ScaffoldedFile(entityTypeFileName, generatedCode));
         }
 
-        modelBuilderFile.Code = modelBuilderFile.Code.Replace(ModelIdPlaceholder, _code.Literal(CreateModelId(scaffoldedFiles)));
+        var modelBuilder = modelBuilderFile.Code;
+        var modelIdIndex = modelBuilder.IndexOf(ModelIdPlaceholder, StringComparison.Ordinal);
+        modelBuilderFile.Code = modelBuilder[..modelIdIndex]
+            + _code.Literal(CreateModelId(scaffoldedFiles))
+            + modelBuilder[(modelIdIndex + ModelIdPlaceholder.Length)..];
 
         return scaffoldedFiles;
     }

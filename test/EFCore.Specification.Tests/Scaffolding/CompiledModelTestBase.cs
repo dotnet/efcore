@@ -85,6 +85,7 @@ namespace TestNamespace
         using var context = CreateContextFactory<DbContext>(
                 modelBuilder =>
                 {
+                    modelBuilder.HasAnnotation("<ModelId>", "<ModelId>");
                     modelBuilder.Ignore<DependentBase<int>>();
                     modelBuilder.Entity<DependentDerived<int>>(b =>
                     {
@@ -111,7 +112,9 @@ namespace TestNamespace
                 .Select(options)
                 .GenerateModel(model, options);
             var modelBuilderCode = files.Single(f => f.Path == "DbContextModelBuilder.cs").Code;
-            return Guid.Parse(Regex.Match(modelBuilderCode, """modelId: new Guid\("([^"]+)"\)""").Groups[1].Value);
+            var modelId = Regex.Match(modelBuilderCode, """modelId: new Guid\("([^"]+)"\)""").Groups[1].Value;
+            Assert.Single(Regex.Matches(modelBuilderCode, modelId));
+            return Guid.Parse(modelId);
         }
     }
 
