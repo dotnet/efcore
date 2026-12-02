@@ -9,6 +9,21 @@ namespace Microsoft.EntityFrameworkCore.Query;
 
 public class RelationalShapedQueryCompilingExpressionVisitorTest
 {
+    [Fact]
+    public void Quoted_converter_includes_an_AOT_safe_json_reader_writer_factory()
+    {
+        var mapping = (RelationalTypeMapping)StringTypeMapping.Default.WithComposedConverter(new NumberToStringConverter<int>());
+#pragma warning disable EF9100 // Precompiled query is experimental
+        var quote = (UnaryExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping);
+#pragma warning restore EF9100
+        var composition = (MethodCallExpression)quote.Operand;
+        var createReaderWriter = Expression.Lambda<Func<JsonValueReaderWriter>>(composition.Arguments[4]).Compile();
+
+        var readerWriter = Assert.IsType<JsonConvertedValueReaderWriter<int, string>>(createReaderWriter());
+        Assert.Equal("\"42\"", readerWriter.ToJsonString(42, context: null));
+        Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
+    }
+
     [Theory]
     [InlineData("Single", false)]
     [InlineData("Single", true)]

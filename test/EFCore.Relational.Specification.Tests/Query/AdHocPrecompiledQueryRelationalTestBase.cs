@@ -789,6 +789,9 @@ Assert.Equal(new[] { "yAA" }, await first.Entities.Where(e => e.Id == 1).Select(
 var value = "x";
 Assert.Equal("xAA", await first.Entities.Where(e => e.Value == value).Select(e => e.Value).SingleAsync());
 Assert.Equal("xBB", await second.Entities.Where(e => e.Value == value).Select(e => e.Value).SingleAsync());
+var values = new[] { "x" };
+Assert.Equal("xAA", await first.Entities.Where(e => EF.Parameter(values).Contains(e.Value)).Select(e => e.Value).SingleAsync());
+Assert.Equal("xBB", await second.Entities.Where(e => EF.Parameter(values).Contains(e.Value)).Select(e => e.Value).SingleAsync());
 await first.Entities.Where(e => e.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, "updated"));
 await second.Entities.Where(e => e.Id == 2).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, "updated"));
 await first.Entities.Where(e => e.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, e => "constant"));
