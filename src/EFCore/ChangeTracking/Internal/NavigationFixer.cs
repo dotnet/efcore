@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
@@ -24,6 +23,7 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
+    private readonly HashSet<InternalEntityEntry> _deleteFixupEntries = [];
     private bool _inFixup;
     private bool _inAttachGraph;
 
@@ -704,8 +704,29 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        RuntimeHelpers.EnsureSufficientExecutionStack();
+        if (!_deleteFixupEntries.Add(entry))
+        {
+            return;
+        }
 
+        try
+        {
+            // Bound synchronous fixup nesting without changing state-change callback ordering.
+            if (_deleteFixupEntries.Count > 32)
+            {
+                throw new InsufficientExecutionStackException();
+            }
+
+            DeleteFixupCore(entry);
+        }
+        finally
+        {
+            _deleteFixupEntries.Remove(entry);
+        }
+    }
+
+    private void DeleteFixupCore(InternalEntityEntry entry)
+    {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
 

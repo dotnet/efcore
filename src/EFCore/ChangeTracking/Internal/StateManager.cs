@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -17,6 +16,7 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
+    private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
 
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
@@ -1332,15 +1332,45 @@ public class StateManager : IStateManager
     /// </summary>
     public virtual void CascadeDelete(InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys = null)
     {
+        var stackDepth = _cascadeDeleteStack.Count;
+        _cascadeDeleteStack.Push(CascadeDeleteCore(entry, force, foreignKeys).GetEnumerator());
+
+        try
+        {
+            while (_cascadeDeleteStack.Count > stackDepth
+                   && _cascadeDeleteStack.TryPeek(out var current))
+            {
+                if (current.MoveNext())
+                {
+                    var (dependent, dependentForce) = current.Current;
+                    _cascadeDeleteStack.Push(
+                        CascadeDeleteCore(dependent, dependentForce, foreignKeys: null).GetEnumerator());
+                }
+                else
+                {
+                    _cascadeDeleteStack.Pop().Dispose();
+                }
+            }
+        }
+        finally
+        {
+            while (_cascadeDeleteStack.Count > stackDepth)
+            {
+                _cascadeDeleteStack.Pop().Dispose();
+            }
+        }
+    }
+
+    private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
+        InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
+    {
         // When an owned entity is replaced (e.g., via record 'with' expression), the old entry is
         // marked Deleted and a new entry with the same key is linked via SharedIdentityEntry.
         // Skip cascade from the old entry since the replacement handles its own dependents.
         if (entry.SharedIdentityEntry != null)
         {
-            return;
+            yield break;
         }
-
-        RuntimeHelpers.EnsureSufficientExecutionStack();
 
         var doCascadeDelete = force || CascadeDeleteTiming != CascadeTiming.Never;
         var principalIsDetached = entry.EntityState == EntityState.Detached;
@@ -1391,9 +1421,14 @@ public class StateManager : IStateManager
                             UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
                         }
 
-                        dependent.SetEntityState(cascadeState);
+                        if (dependent.SetEntityState(
+                                cascadeState, acceptChanges: false, modifyProperties: true,
+                                forceStateWhenUnknownKey: null, fallbackState: null, deferCascade: true))
+                        {
+                            yield return (dependent, false);
+                        }
 
-                        CascadeDelete(dependent, force);
+                        yield return (dependent, force);
                     }
                     else if (!principalIsDetached)
                     {
@@ -1411,7 +1446,11 @@ public class StateManager : IStateManager
 
                         if (dependent.HasConceptualNull)
                         {
-                            dependent.HandleConceptualNulls(SensitiveLoggingEnabled, force, isCascadeDelete: true);
+                            if (dependent.HandleConceptualNulls(
+                                    SensitiveLoggingEnabled, force, isCascadeDelete: true, deferCascade: true))
+                            {
+                                yield return (dependent, false);
+                            }
                         }
                     }
                 }

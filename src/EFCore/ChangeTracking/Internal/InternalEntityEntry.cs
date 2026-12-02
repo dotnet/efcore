@@ -210,6 +210,15 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
         EntityState? fallbackState = null)
+        => SetEntityState(entityState, acceptChanges, modifyProperties, forceStateWhenUnknownKey, fallbackState, deferCascade: false);
+
+    internal bool SetEntityState(
+        EntityState entityState,
+        bool acceptChanges,
+        bool modifyProperties,
+        EntityState? forceStateWhenUnknownKey,
+        EntityState? fallbackState,
+        bool deferCascade)
     {
         var oldState = EntityState;
         var adding = PrepareForAdd(entityState);
@@ -224,7 +233,13 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             entityState = PropagateToUnknownKey(oldState, entityState, adding, forceStateWhenUnknownKey);
         }
 
+        if (deferCascade)
+        {
+            return SetEntityState(oldState, entityState, acceptChanges, modifyProperties, deferCascade: true);
+        }
+
         SetEntityState(oldState, entityState, acceptChanges, modifyProperties);
+        return false;
     }
 
     /// <summary>
@@ -401,6 +416,15 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override void OnStateChanged(EntityState oldState)
+        => OnStateChanged(oldState, deferCascade: false);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override bool OnStateChanged(EntityState oldState, bool deferCascade)
     {
         base.OnStateChanged(oldState);
 
@@ -431,8 +455,15 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             && sharedIdentityEntry == null
             && StateManager.CascadeDeleteTiming == CascadeTiming.Immediate)
         {
+            if (deferCascade)
+            {
+                return true;
+            }
+
             StateManager.CascadeDelete(this, force: false);
         }
+
+        return false;
     }
 
     private EntityState PropagateToUnknownKey(
@@ -936,6 +967,9 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public override void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
+        => HandleConceptualNulls(sensitiveLoggingEnabled, force, isCascadeDelete, deferCascade: false);
+
+    internal bool HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade)
     {
         var fks = new List<IForeignKey>();
         foreach (var foreignKey in EntityType.GetForeignKeys())
@@ -1000,6 +1034,13 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                 StateManager.UpdateLogger.CascadeDeleteOrphan(this, cascadeFk.PrincipalEntityType, cascadeState);
             }
 
+            if (deferCascade)
+            {
+                return SetEntityState(
+                    cascadeState, acceptChanges: false, modifyProperties: true, forceStateWhenUnknownKey: null,
+                    fallbackState: null, deferCascade: true);
+            }
+
             SetEntityState(cascadeState);
         }
         else if (fks.Count > 0)
@@ -1043,6 +1084,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                         EntityType.DisplayName()));
             }
         }
+
+        return false;
     }
 
     /// <summary>
