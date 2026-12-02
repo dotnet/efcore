@@ -1036,15 +1036,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
     private sealed class JsonParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
     {
-        protected override Expression VisitExtension(Expression extensionExpression)
+        protected override Expression VisitExtension(Expression node)
         {
-            if (extensionExpression is QueryParameterExpression parameter)
+            if (node is QueryParameterExpression parameter)
             {
                 parameterNames.Add(parameter.Name);
                 return parameter;
             }
 
-            return base.VisitExtension(extensionExpression);
+            return base.VisitExtension(node);
         }
     }
 

@@ -125,10 +125,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
             : (base.FindMapping(mappingInfo) // This will find a mapping from plugins, and so must happen first. See #34041.
                 ?? FindPrimitiveMapping(mappingInfo)
                 ?? FindCollectionMapping(mappingInfo)
-                ?? (mappingInfo.JsonValueReaderWriter is { } readerWriter
-                    && readerWriter.ValueType.IsAssignableFrom(clrType)
-                    ? CreateMapping(clrType, jsonValueReaderWriter: readerWriter)
-                    : null));
+                ?? (mappingInfo.JsonValueReaderWriter is { } readerWriter && readerWriter.ValueType.IsAssignableFrom(clrType) ? CreateMapping(clrType, jsonValueReaderWriter: readerWriter) : null));
     }
 
     private CoreTypeMapping? FindPrimitiveMapping(in TypeMappingInfo mappingInfo)
