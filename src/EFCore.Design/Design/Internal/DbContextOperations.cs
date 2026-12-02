@@ -94,6 +94,8 @@ public class DbContextOperations
         _servicesBuilder = new DesignTimeServicesBuilder(assembly, startupAssembly, reporter, _args);
     }
 
+    internal string? TargetFramework { get; set; }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -345,7 +347,7 @@ public class DbContextOperations
             // Set _EFGenerationStage to a non-empty value so that the design-time build performed by
             // OpenProjectAsync below doesn't re-trigger the EF file generation targets. Otherwise the
             // generation targets would invoke this operation again, resulting in a fork bomb.
-            workspace = MSBuildWorkspace.Create(new Dictionary<string, string> { ["_EFGenerationStage"] = "build" });
+            workspace = MSBuildWorkspace.Create(CreateMSBuildWorkspaceProperties(TargetFramework));
             workspace.LoadMetadataForReferencedProjects = true;
 #pragma warning disable CS0618 // Obsolete
             workspace.WorkspaceFailed += (_, e)
@@ -417,6 +419,17 @@ public class DbContextOperations
 
         var writtenFiles = new List<string>();
         return CompiledModelScaffolder.WriteFiles(generatedFiles, outputDir);
+    }
+
+    internal static Dictionary<string, string> CreateMSBuildWorkspaceProperties(string? targetFramework)
+    {
+        var properties = new Dictionary<string, string> { ["_EFGenerationStage"] = "build" };
+        if (!string.IsNullOrEmpty(targetFramework))
+        {
+            properties["TargetFramework"] = targetFramework;
+        }
+
+        return properties;
     }
 
     private string? GetNamespaceFromOutputPath(string directoryPath, ICSharpHelper code)

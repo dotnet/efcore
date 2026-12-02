@@ -35,11 +35,12 @@ internal class ReflectionOperationExecutor : OperationExecutorBase
         string? rootNamespace,
         string? language,
         bool nullable,
+        string? targetFramework,
         string[] remainingArguments,
         IOperationReportHandler reportHandler)
         : base(
-            assembly, startupAssembly, designAssembly, project, projectDir, rootNamespace, language, nullable, remainingArguments,
-            reportHandler)
+            assembly, startupAssembly, designAssembly, project, projectDir, rootNamespace, language, nullable, targetFramework,
+            remainingArguments, reportHandler)
     {
         var reporter = new OperationReporter(reportHandler);
         var configurationFile = (startupAssembly ?? assembly) + ".config";
@@ -87,6 +88,7 @@ internal class ReflectionOperationExecutor : OperationExecutorBase
                 { "rootNamespace", RootNamespace },
                 { "language", Language },
                 { "nullable", Nullable },
+                { "targetFramework", TargetFramework },
                 { "toolsVersion", ProductInfo.GetVersion() },
                 { "remainingArguments", RemainingArguments }
             })!;
