@@ -15655,6 +15655,9 @@
           "Member": "static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType);"
         },
         {
+          "Member": "static string ExecuteMergeValueConverterMismatch(object? value, object? property);"
+        },
+        {
           "Member": "static string ExecuteOperationOnEntitySplitting(object? operation, object? entityType);"
         },
         {

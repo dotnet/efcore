@@ -256,7 +256,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         LambdaExpression? returningShaper = null;
         if (returningSelector is not null)
         {
-            (returning, returningShaper) = BuildReturning(source, returningSelector, targetTable.Alias);
+            (returning, returningShaper) = BuildReturning(source, returningSelector, targetTable.Alias, table);
         }
 
         return new MergeExpression(
@@ -332,22 +332,39 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
 
         var translation = TranslateMergeExpression(
-                target, value, targetParam, sourceParam, targetAlias, applyDefaultTypeMapping: false, valueExpression)
+                target, value, targetParam, sourceParam, targetAlias, column.Table, applyDefaultTypeMapping: false, valueExpression)
             ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(valueExpression.Print()));
 
+        // The column's mapping (and converter) is only pushed down to values passed through as-is, not into computed operands.
+        translation = (SqlExpression)new MergeComputedValueTypeMappingApplier(_sqlExpressionFactory).Visit(translation);
         translation = ApplyDefaultTypeMappingsToLeaves(_sqlExpressionFactory.ApplyTypeMapping(translation, column.StoreTypeMapping));
 
         // A value read through another value converter holds that converter's provider value, which would be written to the column as-is.
-        if (translation.TypeMapping?.Converter != column.StoreTypeMapping.Converter)
+        // A CASE or COALESCE only carries one branch's mapping, so each branch is checked.
+        foreach (var branch in GetResultBranches(translation))
         {
-            throw new InvalidOperationException(
-                targetParam is not null && TryResolveProperty(value, targetParam, entityType) is { } targetProperty
-                    ? RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(targetProperty.Name, property.Name)
-                    : RelationalStrings.ExecuteMergeValueConverterMismatch(valueExpression.Print(), property.Name));
+            if (branch.TypeMapping?.Converter != column.StoreTypeMapping.Converter)
+            {
+                throw new InvalidOperationException(
+                    branch is ColumnExpression targetColumn
+                    && column.Table.FindColumn(targetColumn.Name)?.PropertyMappings.FirstOrDefault()?.Property is { } targetProperty
+                        ? RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(targetProperty.Name, property.Name)
+                        : RelationalStrings.ExecuteMergeValueConverterMismatch(valueExpression.Print(), property.Name));
+            }
         }
 
         return translation;
     }
+
+    private static IEnumerable<SqlExpression> GetResultBranches(SqlExpression expression)
+        => expression switch
+        {
+            CaseExpression caseExpression => caseExpression.WhenClauses.Select(c => c.Result)
+                .Concat(caseExpression.ElseResult is { } elseResult ? [elseResult] : [])
+                .SelectMany(GetResultBranches),
+            SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE", Arguments: { } arguments } => arguments.SelectMany(GetResultBranches),
+            _ => [expression]
+        };
 
     // Translates an expression over the target and/or source rows. Returns null when it can't be translated, or when it references
     // anything other than the target row and source values (e.g. a navigation's table), which a merge can't read.
@@ -357,6 +374,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         ParameterExpression? targetParam,
         ParameterExpression? sourceParam,
         string targetAlias,
+        ITableBase targetTable,
         bool applyDefaultTypeMapping,
         Expression originalExpression)
     {
@@ -373,8 +391,28 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         var translation = TranslateExpression(expression, applyDefaultTypeMapping);
 
         return translation is not null && MergeTargetRowChecker.ReferencesOnlyTargetRow(translation, targetAlias)
-            ? translation
+            ? (SqlExpression)new MergeTargetColumnRebinder(targetTable).Visit(translation)
             : null;
+    }
+
+    // The target shaper may read from a view the entity is also mapped to, whose column names can differ from the table's.
+    private sealed class MergeTargetColumnRebinder(ITableBase table) : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is not ColumnExpression { Column: { } column } columnExpression || column.Table == table)
+            {
+                return base.VisitExtension(node);
+            }
+
+            var property = column.PropertyMappings[0].Property;
+            var tableColumn = table.FindColumn(property)
+                ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergePropertyNotMapped(property.Name, table.Name));
+
+            return new ColumnExpression(
+                tableColumn.Name, columnExpression.TableAlias, tableColumn, columnExpression.Type, columnExpression.TypeMapping,
+                columnExpression.IsNullable);
+        }
     }
 
     // Values that are only used as function arguments (e.g. s.Name in upper(s.Name)) may not get a type mapping inferred from anything,
@@ -394,6 +432,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 SqlParameterExpression { TypeMapping: null } or SqlConstantExpression { TypeMapping: null }
                     => sqlExpressionFactory.ApplyDefaultTypeMapping((SqlExpression)node),
                 _ => base.VisitExtension(node)
+            };
+    }
+
+    private sealed class MergeComputedValueTypeMappingApplier(ISqlExpressionFactory sqlExpressionFactory) : ExpressionVisitor
+    {
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node switch
+            {
+                SqlBinaryExpression { TypeMapping: null }
+                    or SqlUnaryExpression { TypeMapping: null }
+                    or SqlFunctionExpression { TypeMapping: null } and not SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE" }
+                    => sqlExpressionFactory.ApplyDefaultTypeMapping((SqlExpression)node),
+                _ => base.Visit(node)
             };
     }
 
@@ -528,14 +580,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     private (IReadOnlyList<ProjectionExpression>, LambdaExpression) BuildReturning(
         ShapedQueryExpression target,
         LambdaExpression returningSelector,
-        string targetAlias)
+        string targetAlias,
+        ITableBase targetTable)
     {
         var queryContextParam = Expression.Parameter(typeof(QueryContext), "queryContext");
         var readerParam = Expression.Parameter(typeof(DbDataReader), "dataReader");
         var projections = new List<ProjectionExpression>();
 
         var rewriter = new MergeReturningShaperRewriter(
-            this, target, returningSelector.Parameters[0], queryContextParam, readerParam, targetAlias, projections);
+            this, target, returningSelector.Parameters[0], queryContextParam, readerParam, targetAlias, targetTable, projections);
         var body = rewriter.Visit(returningSelector.Body);
 
         // A selector that reads nothing from the target row (e.g. t => 1) would produce an empty RETURNING clause.
@@ -618,6 +671,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         ParameterExpression queryContextParam,
         ParameterExpression readerParam,
         string targetAlias,
+        ITableBase targetTable,
         List<ProjectionExpression> projections) : ExpressionVisitor
     {
         private readonly Dictionary<SqlExpression, int> _ordinals = [];
@@ -658,7 +712,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             }
 
             if (visitor.TranslateMergeExpression(
-                    target, node, targetParam, sourceParam: null, targetAlias, applyDefaultTypeMapping: true, node) is { } translation)
+                    target, node, targetParam, sourceParam: null, targetAlias, targetTable, applyDefaultTypeMapping: true, node)
+                is { } translation)
             {
                 return ReadValue(visitor.ApplyDefaultTypeMappingsToLeaves(translation), node.Type);
             }
@@ -861,9 +916,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 RelationalStrings.ExecuteMergePropertyNotFound(name, entityType.DisplayName())),
             null => throw new InvalidOperationException(RelationalStrings.ExecuteMergeInvalidPropertySelector(selector.Print()))
         };
-
-    private static IProperty? TryResolveProperty(Expression expression, ParameterExpression targetParam, IEntityType entityType)
-        => TryResolveProperty(expression, targetParam, entityType, out _);
 
     // Resolves t.Property, EF.Property(t, "Name") and indexer properties (t["Name"]) on the target row.
     private static IProperty? TryResolveProperty(

@@ -886,6 +886,32 @@ ORDER BY "a"."Id"
 """);
     }
 
+    public override async Task Nested_source_member_with_null_intermediate_inserts_null(bool async)
+    {
+        await base.Nested_source_member_with_null_intermediate_inserts_null(async);
+
+        AssertSql(
+            """
+@p1='3'
+@p2='Blog3' (Size = 5)
+@p4='4'
+@p5='Blog4' (Size = 5)
+@p6='n' (Size = 1)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL),
+(@p4, @p5, @p6)
+ON CONFLICT ("Id") DO NOTHING;
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" > 2
+ORDER BY "b"."Id"
+""");
+    }
+
     public override async Task Members_of_source_values(bool async)
     {
         await base.Members_of_source_values(async);
@@ -981,6 +1007,27 @@ ORDER BY "b"."Id"
     public override async Task When_matched_value_with_other_converter_throws(bool async)
     {
         await base.When_matched_value_with_other_converter_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task When_matched_conditional_branch_with_other_converter_throws(bool async)
+    {
+        await base.When_matched_conditional_branch_with_other_converter_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
+    {
+        await base.When_matched_conditional_else_branch_with_other_converter_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task When_not_matched_computed_value_with_other_converter_throws(bool async)
+    {
+        await base.When_not_matched_computed_value_with_other_converter_throws(async);
 
         AssertSql();
     }
@@ -1413,6 +1460,29 @@ ON CONFLICT ("Id") DO NOTHING;
             //
             """
 SELECT "w"."Id", "w"."Name"
+FROM "WidgetsView" AS "w"
+LIMIT 2
+""");
+    }
+
+    public override async Task On_entity_mapped_to_view_with_other_column_names_reads_table_columns(bool async)
+    {
+        await base.On_entity_mapped_to_view_with_other_column_names_reads_table_columns(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='x' (Size = 1)
+
+INSERT INTO "Widgets" ("Id", "Name")
+VALUES (@p1, @p2)
+ON CONFLICT ("Id") DO UPDATE SET
+"Name" = "Name" || '!'
+RETURNING "Name";
+""",
+            //
+            """
+SELECT "w"."Id", "w"."ViewName"
 FROM "WidgetsView" AS "w"
 LIMIT 2
 """);

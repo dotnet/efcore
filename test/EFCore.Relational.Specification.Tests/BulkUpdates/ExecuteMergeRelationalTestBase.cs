@@ -157,6 +157,27 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_source_member_with_null_intermediate_inserts_null(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [
+                        new BlogRowWithDetails { Id = 3, Name = "Blog3" },
+                        new BlogRowWithDetails { Id = 4, Name = "Blog4", Details = new NoteDetails { Note = "n" } }
+                    ],
+                    merge => merge.WhenNotMatched(insert => insert
+                        .SetProperty(t => t.Id, s => s.Id)
+                        .SetProperty(t => t.Name, s => s.Name)
+                        .SetProperty(t => t.Note, s => s.Details!.Note)));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.Where(b => b.Id > 2).OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal([null, "n"], blogs.Select(b => b.Note));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Members_of_source_values(bool async)
         => AssertMerge(
             async context =>
@@ -229,6 +250,38 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                 [new Measurement { Id = 1, Value = 5 }],
                 merge => merge.WhenMatched(u => u.SetProperty(t => t.ConvertedValue, (t, s) => t.Value + 1))),
             RelationalStrings.ExecuteMergeValueConverterMismatch("t.Value + 1", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? t.Value : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? t.ConvertedValue : t.Value))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_not_matched_computed_value_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            // The converter would otherwise be applied to each operand, adding '#5' and '#1' in SQL.
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 2, Value = 5 }],
+                merge => merge.WhenNotMatched(insert => insert
+                    .SetProperty(t => t.Id, s => s.Id)
+                    .SetProperty(t => t.ConvertedValue, s => s.Value + 1))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch("s.Value + 1", nameof(Measurement.ConvertedValue)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_source_member_in_computed_value_not_inserted_unchanged_throws(bool async)
@@ -870,6 +923,32 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task On_entity_mapped_to_view_with_other_column_names_reads_table_columns(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<RenamedViewWidgetContext>(
+            seed: async context =>
+            {
+                var helper = context.GetService<ISqlGenerationHelper>();
+                await context.Database.ExecuteSqlRawAsync(
+                    $"CREATE VIEW {helper.DelimitIdentifier("WidgetsView")} AS SELECT {helper.DelimitIdentifier("Id")}, "
+                    + $"{helper.DelimitIdentifier("Name")} AS {helper.DelimitIdentifier("ViewName")} FROM {helper.DelimitIdentifier("Widgets")}");
+                context.Add(new Widget { Id = 1, Name = "old" });
+                await context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        // Target references are bound through the view, but must read the table's Name column, not the view's ViewName.
+        var names = await MergeReturning(
+            async, context.Set<Widget>(),
+            [new Widget { Id = 1, Name = "x" }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => t.Name + "!")),
+            t => t.Name);
+
+        Assert.Equal(["old!"], names);
+        Assert.Equal("old!", (await context.Set<Widget>().SingleAsync()).Name);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Default_insert_skips_properties_generated_on_add_or_update(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<StampedContext>();
@@ -983,6 +1062,18 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
         public int? Visits { get; set; }
     }
 
+    protected class BlogRowWithDetails
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+        public NoteDetails? Details { get; set; }
+    }
+
+    protected class NoteDetails
+    {
+        public string? Note { get; set; }
+    }
+
     protected class BlogRowWithStringId
     {
         public string Id { get; set; } = null!;
@@ -1060,6 +1151,17 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                 {
                     b.Property(e => e.Id).ValueGeneratedNever();
                     b.ToTable("Widgets").ToView("WidgetsView");
+                });
+    }
+
+    protected class RenamedViewWidgetContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Widget>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.ToTable("Widgets").ToView("WidgetsView", v => v.Property(e => e.Name).HasColumnName("ViewName"));
                 });
     }
 
