@@ -23,10 +23,20 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly Stack<InternalEntityEntry?> _deleteFixupStack = [];
-    private readonly HashSet<InternalEntityEntry> _deleteFixupEntries = [];
+    private readonly Stack<DeleteFixupFrame> _deleteFixupStack = [];
     private bool _inFixup;
     private bool _inAttachGraph;
+
+    private sealed class DeleteFixupFrame(
+        InternalEntityEntry entry,
+        HashSet<InternalEntityEntry> visited,
+        IEnumerator<(InternalEntityEntry Entry, bool Cascade)> continuation)
+    {
+        public InternalEntityEntry Entry { get; } = entry;
+        public HashSet<InternalEntityEntry> Visited { get; } = visited;
+        public IEnumerator<(InternalEntityEntry Entry, bool Cascade)> Continuation { get; } = continuation;
+        public bool Cascade { get; set; }
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -705,59 +715,75 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        if (!_deleteFixupEntries.Add(entry))
+        if (_deleteFixupStack.TryPeek(out var current))
         {
+            if (current.Visited.Add(entry))
+            {
+                _deleteFixupStack.Push(CreateDeleteFixupFrame(entry, current.Visited));
+            }
+
             return;
         }
 
-        var process = _deleteFixupStack.Count == 0;
-        if (process)
-        {
-            // A null entry marks the active traversal so reentrant calls only enqueue work.
-            _deleteFixupStack.Push(null);
-            entry.StateManager.BeginStateChangedDeferral();
-        }
-
-        _deleteFixupStack.Push(entry);
-
-        if (!process)
-        {
-            return;
-        }
+        var stateManager = entry.StateManager;
+        var visited = new HashSet<InternalEntityEntry> { entry };
+        var root = CreateDeleteFixupFrame(entry, visited);
+        stateManager.BeginStateChangedDeferral();
 
         try
         {
-            while (true)
+            _deleteFixupStack.Push(root);
+            while (_deleteFixupStack.TryPeek(out current))
             {
-                while (_deleteFixupStack.TryPop(out var current))
+                if (current.Continuation.MoveNext())
                 {
-                    if (current == null)
+                    var (dependentEntry, cascade) = current.Continuation.Current;
+                    if (_deleteFixupStack.TryPeek(out var child)
+                        && !ReferenceEquals(current, child)
+                        && child.Entry == dependentEntry)
                     {
-                        _deleteFixupStack.Push(null);
-                        break;
+                        child.Cascade = cascade;
                     }
-
-                    DeleteFixupCore(current);
+                    else
+                    {
+                        stateManager.FlushStateChanged(dependentEntry);
+                        if (cascade)
+                        {
+                            stateManager.CascadeDelete(dependentEntry, force: false);
+                        }
+                    }
                 }
-
-                if (!entry.StateManager.CascadeDeleteDeferredEntries())
+                else
                 {
-                    break;
+                    _deleteFixupStack.Pop();
+                    current.Continuation.Dispose();
+                    stateManager.FlushStateChanged(current.Entry);
+                    if (current.Cascade)
+                    {
+                        stateManager.CascadeDelete(current.Entry, force: false);
+                    }
                 }
             }
+
+            stateManager.FlushStateChanged();
         }
         finally
         {
-            _deleteFixupStack.Clear();
-            _deleteFixupEntries.Clear();
-            if (process)
+            while (_deleteFixupStack.TryPop(out var frame))
             {
-                entry.StateManager.EndStateChangedDeferral();
+                frame.Continuation.Dispose();
             }
+
+            stateManager.EndStateChangedDeferral();
         }
     }
 
-    private void DeleteFixupCore(InternalEntityEntry entry)
+    private DeleteFixupFrame CreateDeleteFixupFrame(
+        InternalEntityEntry entry,
+        HashSet<InternalEntityEntry> visited)
+        => new(entry, visited, DeleteFixupCore(entry).GetEnumerator());
+
+    private IEnumerable<(InternalEntityEntry Entry, bool Cascade)> DeleteFixupCore(InternalEntityEntry entry)
     {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
@@ -838,8 +864,10 @@ public class NavigationFixer : INavigationFixer
 
                 if (cascade)
                 {
-                    stateManager.AddCascadeDeleteEntry(dependentEntry);
+                    DeleteFixup(dependentEntry);
                 }
+
+                yield return (dependentEntry, cascade);
             }
         }
 

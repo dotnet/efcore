@@ -17,9 +17,9 @@ public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
     private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
-    private readonly Stack<InternalEntityEntry> _deferredCascadeDeleteEntries = [];
 
-    private List<(InternalEntityEntry Entry, EntityState OldState, EntityState NewState)>? _deferredStateChangedEntries;
+    private Dictionary<InternalEntityEntry, List<(EntityState OldState, EntityState NewState)>>? _deferredStateChangedEntries;
+    private List<InternalEntityEntry>? _deferredStateChangedEntryOrder;
     private int _stateChangedDeferralCount;
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
@@ -796,6 +796,8 @@ public class StateManager : IStateManager
         Dependencies.NavigationFixer.AbortDelayedFixup();
         _changeDetector?.ResetState();
         (_concurrencyDetector as IResettableService)?.ResetState();
+        _deferredStateChangedEntries = null;
+        _deferredStateChangedEntryOrder = null;
 
         Tracking = null;
         Tracked = null;
@@ -1348,6 +1350,7 @@ public class StateManager : IStateManager
                 if (current.MoveNext())
                 {
                     var (dependent, dependentForce) = current.Current;
+                    FlushStateChanged(dependent);
                     _cascadeDeleteStack.Push(
                         CascadeDeleteCore(dependent, dependentForce, foreignKeys: null).GetEnumerator());
                 }
@@ -1365,49 +1368,6 @@ public class StateManager : IStateManager
             }
         }
     }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal void AddCascadeDeleteEntry(InternalEntityEntry entry)
-        => _deferredCascadeDeleteEntries.Push(entry);
-
-    void IStateManager.AddCascadeDeleteEntry(InternalEntityEntry entry)
-        => AddCascadeDeleteEntry(entry);
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal bool CascadeDeleteDeferredEntries()
-    {
-        if (_deferredCascadeDeleteEntries.Count == 0)
-        {
-            return false;
-        }
-
-        try
-        {
-            while (_deferredCascadeDeleteEntries.TryPop(out var entry))
-            {
-                CascadeDelete(entry, force: false);
-            }
-        }
-        finally
-        {
-            _deferredCascadeDeleteEntries.Clear();
-        }
-
-        return true;
-    }
-
-    bool IStateManager.CascadeDeleteDeferredEntries()
-        => CascadeDeleteDeferredEntries();
 
     private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
         InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
@@ -1434,8 +1394,10 @@ public class StateManager : IStateManager
                 continue;
             }
 
-            foreach (InternalEntityEntry dependent in (GetDependentsFromNavigation(entry, fk)
-                         ?? GetDependents(entry, fk)).ToList())
+            var dependents = principalIsDetached
+                ? GetDependents(entry, fk)
+                : GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk);
+            foreach (InternalEntityEntry dependent in dependents.ToList())
             {
                 if (dependent.SharedIdentityEntry == entry)
                 {
@@ -1818,7 +1780,14 @@ public class StateManager : IStateManager
         var newState = internalEntityEntry.EntityState;
         if (_stateChangedDeferralCount > 0)
         {
-            (_deferredStateChangedEntries ??= []).Add((internalEntityEntry, oldState, newState));
+            var deferredEntries = _deferredStateChangedEntries ??= [];
+            if (!deferredEntries.TryGetValue(internalEntityEntry, out var changes))
+            {
+                deferredEntries.Add(internalEntityEntry, changes = []);
+                (_deferredStateChangedEntryOrder ??= []).Add(internalEntityEntry);
+            }
+
+            changes.Add((oldState, newState));
             return;
         }
 
@@ -1861,18 +1830,38 @@ public class StateManager : IStateManager
     /// </summary>
     internal void EndStateChangedDeferral()
     {
-        if (--_stateChangedDeferralCount == 0
-            && _deferredStateChangedEntries is { } entries)
+        if (--_stateChangedDeferralCount == 0)
         {
             _deferredStateChangedEntries = null;
-
-            for (var i = entries.Count - 1; i >= 0; i--)
-            {
-                NotifyStateChanged(entries[i].Entry, entries[i].OldState, entries[i].NewState);
-            }
         }
     }
 
     void IStateManager.EndStateChangedDeferral()
         => EndStateChangedDeferral();
+
+    internal void FlushStateChanged(InternalEntityEntry entry)
+    {
+        if (_deferredStateChangedEntries?.Remove(entry, out var changes) == true)
+        {
+            foreach (var (oldState, newState) in changes)
+            {
+                NotifyStateChanged(entry, oldState, newState);
+            }
+        }
+    }
+
+    void IStateManager.FlushStateChanged(InternalEntityEntry entry)
+        => FlushStateChanged(entry);
+
+    void IStateManager.FlushStateChanged()
+    {
+        var entryOrder = _deferredStateChangedEntryOrder;
+        if (entryOrder != null)
+        {
+            for (var i = 0; i < entryOrder.Count; i++)
+            {
+                FlushStateChanged(entryOrder[i]);
+            }
+        }
+    }
 }
