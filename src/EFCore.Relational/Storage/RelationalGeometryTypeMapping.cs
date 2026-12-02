@@ -129,10 +129,18 @@ public abstract class RelationalGeometryTypeMapping<TGeometry, TProvider> : Rela
             expression = Expression.Convert(expression, SpatialConverter.ProviderClrType);
         }
 
-        return ReplacingExpressionVisitor.Replace(
-            SpatialConverter.ConvertFromProviderExpression.Parameters.Single(),
+        var conversion = SpatialConverter.ConvertFromProviderExpression;
+        var convertedValue = ReplacingExpressionVisitor.Replace(
+            conversion.Parameters[0],
             expression,
-            SpatialConverter.ConvertFromProviderExpression.Body);
+            conversion.Body);
+
+        return conversion.Parameters.Count == 1
+            ? convertedValue
+            : ReplacingExpressionVisitor.Replace(
+                conversion.Parameters[1],
+                Expression.Constant(null, typeof(DbContext)),
+                convertedValue);
     }
 
     /// <summary>

@@ -28,8 +28,10 @@ public class ContextValueConverterSqliteTest
         first.Database.EnsureCreated();
 
         Assert.Same(first.Model, second.Model);
-        first.Add(new ContextConvertedEntity { Id = 1, Value = "x" });
-        second.Add(new ContextConvertedEntity { Id = 2, Value = "x" });
+        var firstEntity = new ContextConvertedEntity { Id = 1, Value = "x" };
+        var secondEntity = new ContextConvertedEntity { Id = 2, Value = "x" };
+        first.Add(firstEntity);
+        second.Add(secondEntity);
         if (async)
         {
             await first.SaveChangesAsync();
@@ -40,6 +42,9 @@ public class ContextValueConverterSqliteTest
             first.SaveChanges();
             second.SaveChanges();
         }
+
+        Assert.Equal("generated:A", firstEntity.GeneratedValue);
+        Assert.Equal("generated:B", secondEntity.GeneratedValue);
 
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT \"Value\" FROM \"ContextConvertedEntity\" ORDER BY \"Id\"";
@@ -482,6 +487,9 @@ public class ContextValueConverterSqliteTest
         {
             modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Value)
                 .HasConversion<string>((v, c) => AppendContext(v, c), (v, c) => AppendContext(v, c));
+            modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.GeneratedValue)
+                .HasConversion<string>((v, c) => AppendContext(v, c), (v, c) => AppendContext(v, c))
+                .HasComputedColumnSql("'generated'");
             modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.ConstantValue)
                 .HasConversion<string>((v, c) => EncodeConstant(v, c), (v, c) => v);
 
@@ -574,6 +582,7 @@ public class ContextValueConverterSqliteTest
     {
         public int Id { get; set; }
         public string Value { get; set; } = "";
+        public string GeneratedValue { get; set; } = null!;
         public string ConstantValue { get; set; } = "x";
         public List<string> Values { get; set; } = [];
     }
