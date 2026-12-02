@@ -1553,10 +1553,10 @@ namespace TestNamespace
 
     public sealed class MyJsonGuidReaderWriter : JsonValueReaderWriter<Guid>
     {
-        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetGuid();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<MyJsonGuidReaderWriter>> _ctorLambda = () => new MyJsonGuidReaderWriter();

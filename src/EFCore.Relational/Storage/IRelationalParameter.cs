@@ -38,4 +38,22 @@ public interface IRelationalParameter
     /// <param name="command">The command to add the parameter to.</param>
     /// <param name="parameterValues">The map of parameter values</param>
     void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues);
+
+    /// <summary>
+    ///     Adds the parameter with the current context, when available.
+    /// </summary>
+    /// <param name="command">The command to add the parameter to.</param>
+    /// <param name="value">The value to be assigned to the parameter.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    void AddDbParameter(DbCommand command, object? value, DbContext? context)
+        => AddDbParameter(command, value);
+
+    /// <summary>
+    ///     Adds the parameter with the current context, when available.
+    /// </summary>
+    /// <param name="command">The command to add the parameter to.</param>
+    /// <param name="parameterValues">The map of parameter values.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues, DbContext? context)
+        => AddDbParameter(command, parameterValues);
 }

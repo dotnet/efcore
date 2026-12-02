@@ -12,7 +12,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_string()
     {
-        var converter = _timeSpanToString.ConvertToProviderExpression.Compile();
+        var converter = _timeSpanToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             "10.07:30:18.3330000",
@@ -24,7 +24,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_string_to_TimeSpan()
     {
-        var converter = _timeSpanToString.ConvertFromProviderExpression.Compile();
+        var converter = _timeSpanToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new TimeSpan(10, 7, 30, 15, 3333),
@@ -39,7 +39,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_string_object()
     {
-        var converter = _timeSpanToString.ConvertToProvider;
+        var converter = _timeSpanToString.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             "10.07:30:18.3330000",
@@ -53,7 +53,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_string_to_TimeSpan_object()
     {
-        var converter = _timeSpanToString.ConvertFromProvider;
+        var converter = _timeSpanToString.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(
             new TimeSpan(10, 7, 30, 15, 3333),
@@ -70,7 +70,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_ticks()
     {
-        var converter = _timeSpanToTicks.ConvertToProviderExpression.Compile();
+        var converter = _timeSpanToTicks.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(8910183330000, converter(new TimeSpan(10, 7, 30, 15, 3333)));
         Assert.Equal(0, converter(new TimeSpan()));
@@ -79,7 +79,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_ticks_to_TimeSpan()
     {
-        var converter = _timeSpanToTicks.ConvertFromProviderExpression.Compile();
+        var converter = _timeSpanToTicks.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new TimeSpan(10, 7, 30, 15, 3333), converter(8910183330000));
         Assert.Equal(new TimeSpan(), converter(0));
@@ -88,7 +88,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_ticks_object()
     {
-        var converter = _timeSpanToTicks.ConvertToProvider;
+        var converter = _timeSpanToTicks.ConvertToProvider.WithoutContext();
 
         Assert.Equal(8910183330000, converter(new TimeSpan(10, 7, 30, 15, 3333)));
         Assert.Equal(0L, converter(new TimeSpan()));
@@ -98,7 +98,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_ticks_to_TimeSpan_object()
     {
-        var converter = _timeSpanToTicks.ConvertFromProvider;
+        var converter = _timeSpanToTicks.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new TimeSpan(10, 7, 30, 15, 3333), converter(8910183330000));
         Assert.Equal(new TimeSpan(), converter(0));
@@ -112,7 +112,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_int_ticks()
     {
-        var converter = _timeSpanToIntTicks.ConvertToProviderExpression.Compile();
+        var converter = _timeSpanToIntTicks.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal((uint)183330000, converter(new TimeSpan(0, 0, 0, 15, 3333)));
         Assert.Equal((uint)0, converter(new TimeSpan()));
@@ -121,7 +121,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_int_ticks_to_TimeSpan()
     {
-        var converter = _timeSpanToIntTicks.ConvertFromProviderExpression.Compile();
+        var converter = _timeSpanToIntTicks.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new TimeSpan(0, 0, 0, 15, 3333), converter(183330000));
         Assert.Equal(new TimeSpan(), converter(0));
@@ -130,7 +130,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_TimeSpan_to_int_ticks_object()
     {
-        var converter = _timeSpanToIntTicks.ConvertToProvider;
+        var converter = _timeSpanToIntTicks.ConvertToProvider.WithoutContext();
 
         Assert.Equal((uint)183330000, converter(new TimeSpan(0, 0, 0, 15, 3333)));
         Assert.Equal((uint)0, converter(new TimeSpan()));
@@ -140,7 +140,7 @@ public class TimeSpanConvertersTest
     [Fact]
     public void Can_convert_int_ticks_to_TimeSpan_object()
     {
-        var converter = _timeSpanToIntTicks.ConvertFromProvider;
+        var converter = _timeSpanToIntTicks.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new TimeSpan(0, 0, 0, 15, 3333), converter(183330000));
         Assert.Equal(new TimeSpan(), converter(0));

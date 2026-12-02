@@ -23,6 +23,6 @@ public static class InternalUpdateEntryExtensions
     public static object? GetCurrentProviderValue(this IInternalEntry updateEntry, IProperty property)
     {
         var value = updateEntry.GetCurrentValue(property);
-        return property.ConvertToProviderValue(value);
+        return property.ConvertToProviderValue(value, updateEntry.Context);
     }
 }

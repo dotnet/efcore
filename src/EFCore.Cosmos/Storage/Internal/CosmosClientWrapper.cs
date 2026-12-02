@@ -766,7 +766,7 @@ public class CosmosClientWrapper : ICosmosClientWrapper
         var builder = new PartitionKeyBuilder();
         foreach (var property in partitionKeyProperties)
         {
-            builder.Add(entry.GetCurrentValue(property), property);
+            builder.Add(entry.GetCurrentValue(property), property, entry.Context);
         }
 
         return builder.Build();

@@ -29,13 +29,13 @@ public sealed class CosmosJsonNumberProjectionReaderWriter<T> : JsonValueReaderW
     public static CosmosJsonNumberProjectionReaderWriter<T> Instance { get; } = new();
 
     /// <inheritdoc />
-    public override T FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override T FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.TryGetDouble(out var d)
             ? T.CreateChecked(d) // #38138
             : throw new InvalidOperationException(CoreStrings.JsonReaderInvalidTokenType(manager.CurrentReader.TokenType));
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, T value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, T value, DbContext? context = null)
     {
         if (typeof(T) == typeof(int)
             || typeof(T) == typeof(short)

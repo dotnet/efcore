@@ -389,10 +389,7 @@ public class InMemoryExpressionTranslatingExpressionVisitor : ExpressionVisitor
                 : converter != null
                 && leftType.IsAssignableFrom(converter.ModelClrType)
                 && converter.ProviderClrType.IsAssignableFrom(newLeft.Type)
-                    ? ReplacingExpressionVisitor.Replace(
-                        converter.ConvertFromProviderExpression.Parameters.Single(),
-                        newLeft,
-                        converter.ConvertFromProviderExpression.Body)
+                    ? ConvertFromProvider(converter, newLeft)
                     : null;
 
             var matchingRight = rightType.IsAssignableFrom(newRight.Type)
@@ -400,10 +397,7 @@ public class InMemoryExpressionTranslatingExpressionVisitor : ExpressionVisitor
                 : converter != null
                 && rightType.IsAssignableFrom(converter.ModelClrType)
                 && converter.ProviderClrType.IsAssignableFrom(newRight.Type)
-                    ? ReplacingExpressionVisitor.Replace(
-                        converter.ConvertFromProviderExpression.Parameters.Single(),
-                        newRight,
-                        converter.ConvertFromProviderExpression.Body)
+                    ? ConvertFromProvider(converter, newRight)
                     : null;
 
             if (matchingLeft != null && matchingRight != null)
@@ -413,6 +407,7 @@ public class InMemoryExpressionTranslatingExpressionVisitor : ExpressionVisitor
                 newRight = matchingRight;
                 break;
             }
+
         }
 
         if (exactMatch == null
@@ -436,6 +431,18 @@ public class InMemoryExpressionTranslatingExpressionVisitor : ExpressionVisitor
                     Expression.Convert(newRight, typeof(object)));
 
         return true;
+    }
+
+    private static Expression ConvertFromProvider(ValueConverter converter, Expression value)
+    {
+        var conversion = converter.ConvertFromProviderExpression;
+        var result = ReplacingExpressionVisitor.Replace(conversion.Parameters[0], value, conversion.Body);
+        return conversion.Parameters.Count == 2
+            ? ReplacingExpressionVisitor.Replace(
+                conversion.Parameters[1],
+                Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                result)
+            : result;
     }
 
     /// <summary>

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.Cosmos.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
@@ -430,6 +431,109 @@ public class CosmosTypeMappingSourceTest
     }
 
     [Fact]
+    public void Structural_serialization_uses_executing_context()
+    {
+        var options = new DbContextOptionsBuilder<SerializationContext>()
+            .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "test")
+            .Options;
+        using var first = new SerializationContext(options, "A");
+        using var second = new SerializationContext(options, "B");
+        Assert.Same(first.Model, second.Model);
+
+        var entity = new SerializationEntity { Id = "id", Value = "x" };
+        var serializer = new CosmosStructuralTypeSerializerProvider().Get(first.Model.FindEntityType(typeof(SerializationEntity))!);
+        using var firstDocument = JsonDocument.Parse(serializer.Serialize(entity, false, first));
+        using var secondDocument = JsonDocument.Parse(serializer.Serialize(entity, false, second));
+        using var contextFreeDocument = JsonDocument.Parse(serializer.Serialize(entity));
+        Assert.Equal("x:A", firstDocument.RootElement.GetProperty(nameof(SerializationEntity.Value)).GetString());
+        Assert.Equal("x:B", secondDocument.RootElement.GetProperty(nameof(SerializationEntity.Value)).GetString());
+        Assert.Equal("x:null", contextFreeDocument.RootElement.GetProperty(nameof(SerializationEntity.Value)).GetString());
+
+        var entityType = first.Model.FindEntityType(typeof(SerializationEntity))!;
+        var idDefinition = new JsonIdDefinition([entityType.FindProperty(nameof(SerializationEntity.Id))!], entityType, false);
+        Assert.Equal("kind:A|id", idDefinition.GenerateIdString(["id"], first));
+        Assert.Equal("kind:B|id", idDefinition.GenerateIdString(["id"], second));
+        Assert.Equal("kind:null|id", idDefinition.GenerateIdString(["id"], null));
+    }
+
+    [Fact]
+    public void Query_parameters_and_literals_use_context_for_converted_values()
+    {
+        using var context = new DbContext(new DbContextOptions<DbContext>());
+        var converter = new ValueConverter<string, string>(
+            (v, c) => v + (c == null ? "-" : "A"),
+            (v, c) => v + (c == null ? "-" : "B"));
+        var mapping = (CosmosTypeMapping)GetTypeMapping(typeof(string)).WithComposedConverter(converter);
+        Assert.Equal("\"xA\"", mapping.CreateParameter("p", "x", context).ToJsonString());
+        Assert.Equal("\"xA\"", mapping.GenerateSqlLiteral("x", context));
+        Assert.Equal("\"x-\"", mapping.CreateParameter("p", "x", null).ToJsonString());
+
+        var collectionMapping = new CosmosTypeMapping(
+            typeof(List<string>),
+            elementMapping: mapping,
+            jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(mapping.JsonValueReaderWriter!));
+        Assert.Equal("""["xA"]""", collectionMapping.CreateParameter("p", new List<string> { "x" }, context).ToJsonString());
+        Assert.Equal("""["xA"]""", collectionMapping.GenerateSqlLiteral(new List<string> { "x" }, context));
+    }
+
+    private sealed class SerializationContext(DbContextOptions<SerializationContext> options, string marker) : DbContext(options)
+    {
+        public string Marker { get; } = marker;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SerializationEntity>().Property(e => e.Value)
+                .HasConversion<string>(
+                    (value, context) => value + ":" + (context == null ? "null" : ((SerializationContext)context).Marker),
+                    (value, context) => value + ":" + (context == null ? "null" : ((SerializationContext)context).Marker));
+            modelBuilder.Entity<SerializationEntity>().HasDiscriminator<string>("Kind").HasValue<SerializationEntity>("kind");
+            modelBuilder.Entity<SerializationEntity>().Property<string>("Kind")
+                .HasConversion<string>(
+                    (value, context) => value + ":" + (context == null ? "null" : ((SerializationContext)context).Marker),
+                    (value, context) => value + ":" + (context == null ? "null" : ((SerializationContext)context).Marker));
+        }
+    }
+
+    private sealed class SerializationEntity
+    {
+        public string Id { get; set; } = "";
+        public string Value { get; set; } = "";
+    }
+
+    [Fact]
+    public void Dictionary_readers_and_writers_pass_context_to_converted_values()
+    {
+        using var context = new DbContext(new DbContextOptions<DbContext>());
+        var intReader = new JsonConvertedValueReaderWriter<int, int>(
+            JsonInt32ReaderWriter.Instance,
+            new ValueConverter<int, int>((v, c) => v + (c == null ? 0 : 10), (v, c) => v - (c == null ? 0 : 10)));
+        var stringReader = new JsonConvertedValueReaderWriter<string, string>(
+            JsonStringReaderWriter.Instance,
+            new ValueConverter<string, string>((v, c) => v + (c == null ? "-" : "A"), (v, c) => v + (c == null ? "-" : "B")));
+
+        var scalar = new CosmosTypeMappingSource.CosmosJsonStringKeyedDictionaryReaderWriter<int>(intReader);
+        Assert.Equal("""{"a":11}""", scalar.ToJsonString(new Dictionary<string, int> { ["a"] = 1 }, context));
+        Assert.Equal(1, ((Dictionary<string, int>)scalar.FromJsonString("""{"a":11}""", context))["a"]);
+
+        var nullable = new CosmosTypeMappingSource.CosmosJsonStringKeyedDictionaryNullableValueReaderWriter<int>(intReader);
+        var nullableValues = new Dictionary<string, int?> { ["a"] = 1, ["b"] = null };
+        Assert.Equal("""{"a":11,"b":null}""", nullable.ToJsonString(nullableValues, context));
+        var nullableResult = (Dictionary<string, int?>)nullable.FromJsonString("""{"a":11,"b":null}""", context);
+        Assert.Equal(1, nullableResult["a"]);
+        Assert.Null(nullableResult["b"]);
+
+        var numbers = new JsonCollectionOfStructsReaderWriter<List<int>, int>(intReader);
+        var numberDictionary = new CosmosTypeMappingSource.CosmosJsonStringKeyedDictionaryCollectionValueReaderWriter<List<int>, int>(numbers);
+        Assert.Equal("""{"a":[11,12]}""", numberDictionary.ToJsonString(new Dictionary<string, List<int>> { ["a"] = [1, 2] }, context));
+        Assert.Equal([1, 2], ((Dictionary<string, List<int>>)numberDictionary.FromJsonString("""{"a":[11,12]}""", context))["a"]);
+
+        var strings = new JsonCollectionOfReferencesReaderWriter<List<string>, string>(stringReader);
+        var stringDictionary = new CosmosTypeMappingSource.CosmosJsonStringKeyedDictionaryReferenceCollectionValueReaderWriter<List<string>, string>(strings);
+        Assert.Equal("""{"a":["xA"]}""", stringDictionary.ToJsonString(new Dictionary<string, List<string>> { ["a"] = ["x"] }, context));
+        Assert.Equal(["xAB"], ((Dictionary<string, List<string>>)stringDictionary.FromJsonString("""{"a":["xA"]}""", context))["a"]);
+    }
+
+    [Fact]
     public void Can_map_sbyte()
         => Can_map_scalar_by_clr_type<sbyte, JsonSByteReaderWriter>(1, "1");
 
@@ -599,7 +703,7 @@ public class CosmosTypeMappingSourceTest
 
         var value = new Dictionary<string, string[]> { { "1", ["1"] }, { "2", null! } };
 
-        var json = readerWriter.ToJsonString(value);
+        var json = readerWriter.ToJsonString(value, null);
         var result = Assert.IsType<Dictionary<string, string[]>>(readerWriter.FromJsonString(json));
 
         Assert.Equal(["1"], result["1"]);
@@ -620,7 +724,7 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(comparerType, mapping.KeyComparer.GetType().ShortDisplayName());
         //Assert.Equal(comparerType, mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
-        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!, null));
 
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
         readerManager.MoveNext();
@@ -641,7 +745,7 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal("ValueComparer<byte[]>", mapping.KeyComparer.GetType().ShortDisplayName());
         Assert.Equal("DefaultValueComparer<string>", mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<JsonConvertedValueReaderWriter<byte[], string>>(mapping.JsonValueReaderWriter);
-        Assert.Equal("\"AQIDBAU=\"", mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal("\"AQIDBAU=\"", mapping.JsonValueReaderWriter.ToJsonString(value!, null));
 
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes("\"AQIDBAU=\"")), null);
         readerManager.MoveNext();
@@ -753,12 +857,13 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal(keyComparerType, mapping.KeyComparer.GetType().ShortDisplayName());
         Assert.Equal(providerComparerType, mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<TReader>(mapping.JsonValueReaderWriter);
-        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal(jsonValue, mapping.JsonValueReaderWriter.ToJsonString(value!, null));
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(jsonValue)), null);
         readerManager.MoveNext();
         Assert.Equal(
             (IEnumerable<TElement>)value!,
-            ((JsonCollectionOfStructsReaderWriter<TCollection, TElement>)mapping.JsonValueReaderWriter).FromJsonTyped(ref readerManager)!
+            ((JsonCollectionOfStructsReaderWriter<TCollection, TElement>)mapping.JsonValueReaderWriter).FromJsonTyped(
+                ref readerManager, null, null)!
             .ToList()!);
     }
 
@@ -777,7 +882,7 @@ public class CosmosTypeMappingSourceTest
         Assert.Equal("DefaultValueComparer<string>", mapping.ProviderValueComparer.GetType().ShortDisplayName());
         Assert.IsType<JsonConvertedValueReaderWriter<Guid, string>>(mapping.JsonValueReaderWriter);
 
-        Assert.Equal("\"39e5debb-8826-4996-b68d-f9c05e687a86\"", mapping.JsonValueReaderWriter.ToJsonString(value!));
+        Assert.Equal("\"39e5debb-8826-4996-b68d-f9c05e687a86\"", mapping.JsonValueReaderWriter.ToJsonString(value!, null));
 
         var readerManager = new Utf8JsonReaderManager(
             new JsonReaderData(Encoding.UTF8.GetBytes("\"39e5debb-8826-4996-b68d-f9c05e687a86\"")), null);

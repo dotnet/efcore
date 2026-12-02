@@ -11,10 +11,19 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 public abstract class JsonValueReaderWriter<TValue> : JsonValueReaderWriter
 {
     /// <inheritdoc />
-    public sealed override object FromJson(ref Utf8JsonReaderManager manager, object? existingObject = null)
-        => FromJsonTyped(ref manager, existingObject)!;
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+    public sealed override object FromJson(ref Utf8JsonReaderManager manager, object? existingObject)
+        => FromJsonTyped(ref manager, context: null, existingObject: existingObject)!;
 
     /// <inheritdoc />
+    public sealed override object FromJson(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null)
+        => FromJsonTyped(ref manager, context, existingObject)!;
+
+    /// <inheritdoc />
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public sealed override void ToJson(Utf8JsonWriter writer, object? value)
     {
         if (value == null && !HandlesNullWrites)
@@ -22,7 +31,18 @@ public abstract class JsonValueReaderWriter<TValue> : JsonValueReaderWriter
             throw new ArgumentNullException(nameof(value));
         }
 
-        ToJsonTyped(writer, (TValue)value!);
+        ToJsonTyped(writer, (TValue)value!, null);
+    }
+
+    /// <inheritdoc />
+    public sealed override void ToJson(Utf8JsonWriter writer, object? value, DbContext? context = null)
+    {
+        if (value == null && !HandlesNullWrites)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        ToJsonTyped(writer, (TValue)value!, context);
     }
 
     /// <inheritdoc />
@@ -49,12 +69,36 @@ public abstract class JsonValueReaderWriter<TValue> : JsonValueReaderWriter
     /// <param name="manager">The <see cref="Utf8JsonReaderManager" /> for the JSON being read.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
-    public abstract TValue FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null);
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+    public virtual TValue FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject)
+        => FromJsonTyped(ref manager, context: null, existingObject: existingObject);
+
+    /// <summary>
+    ///     Reads the value from JSON using the current context, when available.
+    /// </summary>
+    /// <param name="manager">The <see cref="Utf8JsonReaderManager" /> for the JSON being read.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <returns>The read value.</returns>
+    public abstract TValue FromJsonTyped(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null);
 
     /// <summary>
     ///     Writes the value to JSON.
     /// </summary>
     /// <param name="writer">The <see cref="Utf8JsonWriter" /> into which the value should be written.</param>
     /// <param name="value">The value to write.</param>
-    public abstract void ToJsonTyped(Utf8JsonWriter writer, TValue value);
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+    public virtual void ToJsonTyped(Utf8JsonWriter writer, TValue value)
+        => ToJsonTyped(writer, value, null);
+
+    /// <summary>
+    ///     Writes the value to JSON using the current context, when available.
+    /// </summary>
+    /// <param name="writer">The <see cref="Utf8JsonWriter" /> into which the value should be written.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    public abstract void ToJsonTyped(Utf8JsonWriter writer, TValue value, DbContext? context = null);
 }

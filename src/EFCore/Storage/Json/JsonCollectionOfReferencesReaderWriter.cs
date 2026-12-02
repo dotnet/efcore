@@ -33,7 +33,10 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
         => _elementReaderWriter = elementReaderWriter;
 
     /// <inheritdoc />
-    public override object FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override object FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+        => Read(ref manager, existingObject, context);
+
+    private object Read(ref Utf8JsonReaderManager manager, object? existingObject, DbContext? context)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -70,7 +73,7 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
                 case JsonTokenType.False:
                 case JsonTokenType.StartObject: // Collection of dictionaries
                 case JsonTokenType.StartArray:
-                    collection.Add((TElement)_elementReaderWriter.FromJson(ref manager));
+                    collection.Add((TElement)_elementReaderWriter.FromJson(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(default);
@@ -95,7 +98,10 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, object? value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, object? value, DbContext? context = null)
+        => Write(writer, value, context);
+
+    private void Write(Utf8JsonWriter writer, object? value, DbContext? context)
     {
         writer.WriteStartArray();
         if (value != null)
@@ -108,7 +114,7 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
                 }
                 else
                 {
-                    _elementReaderWriter.ToJson(writer, element);
+                    _elementReaderWriter.ToJson(writer, element, context);
                 }
             }
         }

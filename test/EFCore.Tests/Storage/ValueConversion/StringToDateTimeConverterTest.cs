@@ -10,7 +10,7 @@ public class StringToDateTimeConverterTest
     [Fact]
     public void Can_convert_string_to_DateTime()
     {
-        var converter = _stringToDateTime.ConvertToProviderExpression.Compile();
+        var converter = _stringToDateTime.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
@@ -25,7 +25,7 @@ public class StringToDateTimeConverterTest
     [Fact]
     public void Can_convert_DateTime_to_string()
     {
-        var converter = _stringToDateTime.ConvertFromProviderExpression.Compile();
+        var converter = _stringToDateTime.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -35,7 +35,7 @@ public class StringToDateTimeConverterTest
     [Fact]
     public void Can_convert_string_to_DateTime_object()
     {
-        var converter = _stringToDateTime.ConvertToProvider;
+        var converter = _stringToDateTime.ConvertToProvider.WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
@@ -50,7 +50,7 @@ public class StringToDateTimeConverterTest
     [Fact]
     public void Can_convert_DateTime_to_string_object()
     {
-        var converter = _stringToDateTime.ConvertFromProvider;
+        var converter = _stringToDateTime.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15)));

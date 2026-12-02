@@ -633,7 +633,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
                 if (Converter != null)
                 {
-                    value = Converter.ConvertToProvider(value);
+                    value = Converter.ConvertToProvider(value, null);
                 }
             }
 
@@ -721,7 +721,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value);
+            value = Converter.ConvertToProvider(value, null);
         }
 
         return GenerateProviderValueSqlLiteral(value);

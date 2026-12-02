@@ -132,6 +132,16 @@ public class InMemoryStore : IInMemoryStore
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual IReadOnlyList<InMemoryTableSnapshot> GetTables(IEntityType entityType)
+        => GetTablesCore(entityType, null);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public virtual IReadOnlyList<InMemoryTableSnapshot> GetTables(IEntityType entityType, DbContext? context)
+        => GetTablesCore(entityType, context);
+
+    private IReadOnlyList<InMemoryTableSnapshot> GetTablesCore(IEntityType entityType, DbContext? context)
     {
         var data = new List<InMemoryTableSnapshot>();
         lock (_lock)
@@ -142,7 +152,7 @@ public class InMemoryStore : IInMemoryStore
                 {
                     if (_tables.TryGetValue(et.Name, out var table))
                     {
-                        data.Add(new InMemoryTableSnapshot(et, table.SnapshotRows()));
+                        data.Add(new InMemoryTableSnapshot(et, table.SnapshotRows(context)));
                     }
                 }
             }

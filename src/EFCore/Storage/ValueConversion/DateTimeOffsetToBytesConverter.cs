@@ -67,8 +67,8 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
     [EntityFrameworkInternal]
     public static byte[] ToBytes(DateTimeOffset value)
     {
-        var timeBytes = (byte[])LongToBytes.ConvertToProvider(value.DateTime.ToBinary())!;
-        var offsetBytes = (byte[])ShortToBytes.ConvertToProvider(value.Offset.TotalMinutes)!;
+        var timeBytes = (byte[])LongToBytes.ConvertToProvider(value.DateTime.ToBinary(), null)!;
+        var offsetBytes = (byte[])ShortToBytes.ConvertToProvider(value.Offset.TotalMinutes, null)!;
         return timeBytes.Concat(offsetBytes).ToArray();
     }
 
@@ -81,8 +81,8 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
     [EntityFrameworkInternal]
     public static DateTimeOffset FromBytes(byte[] bytes)
     {
-        var timeBinary = (long)LongToBytes.ConvertFromProvider(bytes)!;
-        var offsetMins = (short)ShortToBytes.ConvertFromProvider(bytes.Skip(8).ToArray())!;
+        var timeBinary = (long)LongToBytes.ConvertFromProvider(bytes, null)!;
+        var offsetMins = (short)ShortToBytes.ConvertFromProvider(bytes.Skip(8).ToArray(), null)!;
         return new DateTimeOffset(DateTime.FromBinary(timeBinary), new TimeSpan(0, offsetMins, 0));
     }
 }

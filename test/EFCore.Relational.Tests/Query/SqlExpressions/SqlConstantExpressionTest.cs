@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
 namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 public class SqlConstantExpressionTest
@@ -16,6 +19,18 @@ public class SqlConstantExpressionTest
         Assert.Equal(path, Assert.IsType<PathSegment[]>(reconstructed.Value));
         Assert.True(reconstructed.IsSensitive);
         Assert.Same(RelationalTypeMapping.NullMapping, reconstructed.TypeMapping);
+    }
+
+    [Fact]
+    public void Printing_a_converted_constant_does_not_invoke_the_converter_without_a_context()
+    {
+        var converter = new ValueConverter<string, string>(
+            (value, context) => value + context!.GetType().Name,
+            (value, context) => value);
+        var mapping = new StringTypeMapping("text", null).Clone(converter: converter);
+        var expression = new SqlConstantExpression("value", mapping);
+
+        Assert.Equal("value", ExpressionPrinter.Print(expression));
     }
 
     [Fact]

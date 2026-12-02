@@ -36,4 +36,67 @@ public class JsonCollectionReaderWriterTest
             Assert.Throws<InvalidOperationException>(
                 () => new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(JsonInt32ReaderWriter.Instance)
                     .FromJsonString("[null,[1]]")).Message);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Collection_uses_context_aware_typed_methods(bool useContext)
+    {
+        using var context = useContext ? new DbContext(new DbContextOptions<DbContext>()) : null;
+        var elementReaderWriter = new ContextAwareIntReaderWriter();
+        var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(elementReaderWriter);
+
+        Assert.Equal("[123]", readerWriter.ToJsonString(new[] { 123 }, context));
+        Assert.Same(context, elementReaderWriter.LastContext);
+        Assert.Equal([123], (IEnumerable<int>)readerWriter.FromJsonString("[123]", context));
+        Assert.Same(context, elementReaderWriter.LastContext);
+        Assert.Equal(1, elementReaderWriter.ReadCount);
+        Assert.Equal(1, elementReaderWriter.WriteCount);
+    }
+
+    [Fact]
+    public void Legacy_typed_methods_forward_to_context_aware_implementations()
+    {
+        var readerWriter = new ContextAwareIntReaderWriter();
+        var manager = new Utf8JsonReaderManager(new JsonReaderData("123"u8.ToArray()), null);
+        manager.MoveNext();
+
+#pragma warning disable CS0618 // Verify compatibility with callers of the original API.
+        Assert.Equal(123, readerWriter.FromJsonTyped(ref manager, (object?)null));
+        using var stream = new MemoryStream();
+        using var writer = new Utf8JsonWriter(stream);
+        readerWriter.ToJsonTyped(writer, 123);
+#pragma warning restore CS0618
+        writer.Flush();
+
+        Assert.Equal("123", System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        Assert.Equal(1, readerWriter.ReadCount);
+        Assert.Equal(1, readerWriter.WriteCount);
+        Assert.Null(readerWriter.LastContext);
+    }
+
+    private sealed class ContextAwareIntReaderWriter : JsonValueReaderWriter<int>
+    {
+        public DbContext? LastContext { get; private set; }
+        public int ReadCount { get; private set; }
+        public int WriteCount { get; private set; }
+
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+        {
+            LastContext = context;
+            ReadCount++;
+            return manager.CurrentReader.GetInt32();
+        }
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
+        {
+            LastContext = context;
+            WriteCount++;
+            writer.WriteNumberValue(value);
+        }
+
+        public override Expression ConstructorExpression
+            => Expression.Constant(this);
+    }
+
 }
