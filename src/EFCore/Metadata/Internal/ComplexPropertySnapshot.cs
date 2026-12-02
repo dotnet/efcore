@@ -93,6 +93,29 @@ public class ComplexPropertySnapshot
         return complexPropertyBuilder;
     }
 
+    internal static void AttachAll(
+        IEnumerable<(ComplexPropertySnapshot Snapshot, InternalTypeBaseBuilder TypeBaseBuilder)> snapshots)
+    {
+        List<(ComplexPropertySnapshot Snapshot, InternalTypeBaseBuilder TypeBaseBuilder)>? attachedSnapshots = null;
+        foreach (var (snapshot, typeBaseBuilder) in snapshots)
+        {
+            if (typeBaseBuilder.Metadata.FindComplexProperty(snapshot.ComplexProperty.Name) != snapshot.ComplexProperty
+                && snapshot.AttachCore(typeBaseBuilder) != null)
+            {
+                attachedSnapshots ??= [];
+                attachedSnapshots.Add((snapshot, typeBaseBuilder));
+            }
+        }
+
+        if (attachedSnapshots != null)
+        {
+            foreach (var (snapshot, typeBaseBuilder) in attachedSnapshots)
+            {
+                snapshot.AttachRelationships(typeBaseBuilder);
+            }
+        }
+    }
+
     private InternalComplexPropertyBuilder? AttachCore(InternalTypeBaseBuilder typeBaseBuilder)
     {
         var newProperty = typeBaseBuilder.Metadata.FindComplexProperty(ComplexProperty.Name);
