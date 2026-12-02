@@ -132,44 +132,58 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(["PeriodId WHERE x"], DescribeIndexes(modelBuilder));
     }
 
-    // The filter can't be interpreted, and a separate index would have the same columns as the named one, so (as for an unnamed index)
-    // the named index is the foreign key's index.
-    [Fact]
-    public void Named_filtered_index_on_exactly_the_foreign_key_columns_is_the_foreign_key_index()
+    // The model can hold a named and an unnamed index on the same properties, so the foreign key gets its own index.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Named_filtered_index_on_exactly_the_foreign_key_columns_does_not_cover_the_foreign_key_index(bool filterFirst)
     {
-        var modelBuilder = CreateModelBuilder();
-        modelBuilder.Entity<Invoice>().HasIndex(["PeriodId"], "Named").HasFilter("x");
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        if (filterFirst)
+        {
+            modelBuilder.Entity<Invoice>().HasIndex(["PeriodId"], "Named").HasFilter("x");
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        }
+        else
+        {
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+            modelBuilder.Entity<Invoice>().HasIndex(["PeriodId"], "Named").HasFilter("x");
+        }
 
-        var index = Assert.Single(modelBuilder.Model.FindEntityType(typeof(Invoice))!.GetIndexes());
-        Assert.Equal("Named", index.Name);
-        Assert.Equal("x", index.GetFilter());
+        var indexes = modelBuilder.FinalizeModel().FindEntityType(typeof(Invoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+        var filtered = Assert.Single(indexes, i => i.Name == "Named");
+        Assert.Equal("x", filtered.GetFilter());
+        var foreignKeyIndex = Assert.Single(indexes, i => i.Name == null);
+        Assert.Null(foreignKeyIndex.GetFilter());
+        Assert.Equal(["PeriodId"], foreignKeyIndex.Properties.Select(p => p.Name));
     }
 
     [Fact]
-    public void Named_unique_filtered_index_on_exactly_the_unique_foreign_key_columns_is_the_foreign_key_index()
+    public void Named_unique_filtered_index_on_exactly_the_unique_foreign_key_columns_does_not_cover_the_foreign_key_index()
     {
         var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
         modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithOne().HasForeignKey<Invoice>(i => i.PeriodId);
         modelBuilder.Entity<Invoice>().HasIndex(["PeriodId"], "Named").IsUnique().HasFilter("x");
 
-        var index = Assert.Single(modelBuilder.Model.FindEntityType(typeof(Invoice))!.GetIndexes());
-        Assert.Equal("Named", index.Name);
-        Assert.Equal("x", index.GetFilter());
-        Assert.True(index.IsUnique);
+        var indexes = modelBuilder.Model.FindEntityType(typeof(Invoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+        Assert.Equal("x", Assert.Single(indexes, i => i.Name == "Named").GetFilter());
+        Assert.True(Assert.Single(indexes, i => i.Name == null).IsUnique);
     }
 
-    // What `dotnet ef dbcontext scaffold` generates for the index that migrations create for an optional one-to-one relationship.
     [Fact]
-    public void Named_explicitly_filtered_unique_index_on_the_foreign_key_columns_is_not_duplicated_and_keeps_its_name()
+    public void Removing_the_filter_of_a_named_index_on_exactly_the_foreign_key_columns_removes_the_foreign_key_index()
     {
-        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
-        modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId, "IX_Invoice_PeriodId").IsUnique()
-            .HasFilter("([PeriodId] IS NOT NULL)");
-        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithOne().HasForeignKey<Invoice>(i => i.PeriodId);
+        var modelBuilder = CreateModelBuilder();
+        var indexBuilder = modelBuilder.Entity<Invoice>().HasIndex(["PeriodId"], "Named").HasFilter("x");
 
-        var index = Assert.Single(modelBuilder.FinalizeModel().FindEntityType(typeof(Invoice))!.GetIndexes());
-        Assert.Equal("IX_Invoice_PeriodId", index.Name);
-        Assert.Equal("IX_Invoice_PeriodId", index.GetDatabaseName());
+        Assert.Equal(2, modelBuilder.Model.FindEntityType(typeof(Invoice))!.GetIndexes().Count());
+
+        indexBuilder.HasFilter(null);
+
+        var index = Assert.Single(modelBuilder.Model.FindEntityType(typeof(Invoice))!.GetIndexes());
+        Assert.Equal("Named", index.Name);
     }
 
     [Fact]

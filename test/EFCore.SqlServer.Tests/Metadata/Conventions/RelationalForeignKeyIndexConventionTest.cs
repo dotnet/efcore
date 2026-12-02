@@ -261,6 +261,53 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal("([PeriodId] IS NOT NULL)", index.GetFilter());
     }
 
+    // The filter excludes rows that a lookup on PeriodId needs, so the index isn't the foreign key's index even though it has the same
+    // columns. The model can hold both because one of them is named.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Named_index_on_the_foreign_key_columns_with_a_filter_that_excludes_other_rows_does_not_cover_foreign_key_index(
+        bool filterFirst)
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        if (filterFirst)
+        {
+            modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Active").HasFilter("[CompanyId] > 0");
+            modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        }
+        else
+        {
+            modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+            modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Active").HasFilter("[CompanyId] > 0");
+        }
+
+        var model = modelBuilder.FinalizeModel();
+
+        var indexes = model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+        Assert.Equal("[CompanyId] > 0", Assert.Single(indexes, i => i.Name == "IX_Active").GetFilter());
+        var foreignKeyIndex = Assert.Single(indexes, i => i.Name == null);
+        Assert.Null(foreignKeyIndex.GetFilter());
+        Assert.NotEqual("IX_Active", foreignKeyIndex.GetDatabaseName());
+    }
+
+    // A filter that only excludes the rows where the foreign key is null doesn't exclude any that a lookup needs.
+    [Theory]
+    [InlineData("[PeriodId] IS NOT NULL")]
+    [InlineData("([PeriodId] IS NOT NULL)")]
+    public void Named_unique_index_on_the_foreign_key_columns_that_only_excludes_null_foreign_keys_is_the_foreign_key_index(
+        string filter)
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Named").IsUnique().HasFilter(filter);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne().HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal("IX_Named", index.GetDatabaseName());
+    }
+
     [Fact]
     public void Filter_explicitly_set_on_unique_index_does_not_cover_foreign_key_index()
     {
