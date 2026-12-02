@@ -338,6 +338,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("MigrationsBundleDescription");
 
         /// <summary>
+        ///     The target architecture to bundle for.
+        /// </summary>
+        public static string MigrationsBundleArchDescription
+            => GetString("MigrationsBundleArchDescription");
+
+        /// <summary>
         ///     The path of executable file to create.
         /// </summary>
         public static string MigrationsBundleOutputDescription
@@ -602,6 +608,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => string.Format(
                 GetString("RemainingArguments", nameof(remainingArguments)),
                 remainingArguments);
+
+        /// <summary>
+        ///     The --target-runtime and --arch options cannot be used together.
+        /// </summary>
+        public static string RuntimeArchConflict
+            => GetString("RuntimeArchConflict");
 
         /// <summary>
         ///     The runtime config of the startup project. (Used internally.)

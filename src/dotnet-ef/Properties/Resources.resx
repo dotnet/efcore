@@ -249,6 +249,9 @@
   <data name="MigrationsBundleDescription" xml:space="preserve">
     <value>Creates an executable to update the database.</value>
   </data>
+  <data name="MigrationsBundleArchDescription" xml:space="preserve">
+    <value>The target architecture to bundle for.</value>
+  </data>
   <data name="MigrationsBundleOutputDescription" xml:space="preserve">
     <value>The path of executable file to create.</value>
   </data>

@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Microsoft.DotNet.Cli.CommandLine;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Tools.Generators;
@@ -43,6 +44,11 @@ internal partial class MigrationsBundleCommand
         if (!Framework!.HasValue())
         {
             throw new CommandException(Resources.MissingOption(Framework.LongName));
+        }
+
+        if (_runtime!.HasValue() && _arch!.HasValue())
+        {
+            throw new CommandException(Resources.RuntimeArchConflict);
         }
     }
 
@@ -153,19 +159,14 @@ internal partial class MigrationsBundleCommand
                 File.Copy(nugetConfig, Path.Combine(directory, Path.GetFileName(nugetConfig)));
             }
 
-            var publishArgs = new List<string> { "publish" };
-
-            var runtime = _runtime!.HasValue()
-                ? _runtime!.Value()!
-                : (string)AppContext.GetData("RUNTIME_IDENTIFIER")!;
-            publishArgs.Add("--runtime");
-            publishArgs.Add(runtime);
-
-            var baseLength = runtime.IndexOfAny(['-', '.', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
-            var baseRid = baseLength < 0 ? runtime : runtime.Substring(0, baseLength);
-            var exe = string.Equals(baseRid, "win", StringComparison.OrdinalIgnoreCase)
-                ? ".exe"
-                : null;
+            var publishPath = Path.Combine(directory, "publish");
+            var (publishArgs, exe) = BuildPublishArguments(
+                _runtime!.HasValue() ? _runtime.Value() : null,
+                _arch!.HasValue() ? _arch.Value() : null,
+                (string?)AppContext.GetData("RUNTIME_IDENTIFIER"),
+                publishPath,
+                _selfContained!.HasValue(),
+                Configuration!.Value());
 
             var outputPath = _output!.HasValue()
                 ? _output!.Value()!
@@ -180,22 +181,7 @@ internal partial class MigrationsBundleCommand
                 Path.Combine(directory, "Program.cs"),
                 programGenerator.TransformText());
 
-            var publishPath = Path.Combine(directory, "publish");
-            publishArgs.Add("--output");
-            publishArgs.Add(publishPath);
             Directory.CreateDirectory(publishPath);
-
-            publishArgs.Add(
-                _selfContained!.HasValue()
-                    ? "--self-contained"
-                    : "--no-self-contained");
-
-            var configuration = Configuration!.Value();
-            if (!string.IsNullOrEmpty(configuration))
-            {
-                publishArgs.Add("--configuration");
-                publishArgs.Add(configuration!);
-            }
 
             var exitCode = Exe.Run("dotnet", publishArgs, directory, handleOutput: Reporter.WriteVerbose);
             if (exitCode != 0)
@@ -238,5 +224,65 @@ internal partial class MigrationsBundleCommand
         }
 
         return base.Execute(args);
+    }
+
+    internal static (List<string> PublishArgs, string? ExecutableExtension) BuildPublishArguments(
+        string? runtime,
+        string? arch,
+        string? currentRuntimeIdentifier,
+        string publishPath,
+        bool selfContained,
+        string? configuration)
+    {
+        var publishArgs = new List<string> { "publish" };
+
+        string? targetRuntimeForOsCheck;
+        if (!string.IsNullOrEmpty(arch))
+        {
+            publishArgs.Add("--arch");
+            publishArgs.Add(arch!);
+            targetRuntimeForOsCheck = currentRuntimeIdentifier;
+        }
+        else
+        {
+            var effectiveRuntime = !string.IsNullOrEmpty(runtime)
+                ? runtime!
+                : currentRuntimeIdentifier!;
+            publishArgs.Add("--runtime");
+            publishArgs.Add(effectiveRuntime);
+            targetRuntimeForOsCheck = effectiveRuntime;
+        }
+
+        string? exe;
+        if (targetRuntimeForOsCheck != null)
+        {
+            var baseLength = targetRuntimeForOsCheck.IndexOfAny(['-', '.', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+            var baseRid = baseLength < 0 ? targetRuntimeForOsCheck : targetRuntimeForOsCheck.Substring(0, baseLength);
+            exe = string.Equals(baseRid, "win", StringComparison.OrdinalIgnoreCase)
+                ? ".exe"
+                : null;
+        }
+        else
+        {
+            exe = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+                ? ".exe"
+                : null;
+        }
+
+        publishArgs.Add("--output");
+        publishArgs.Add(publishPath);
+
+        publishArgs.Add(
+            selfContained
+                ? "--self-contained"
+                : "--no-self-contained");
+
+        if (!string.IsNullOrEmpty(configuration))
+        {
+            publishArgs.Add("--configuration");
+            publishArgs.Add(configuration!);
+        }
+
+        return (publishArgs, exe);
     }
 }
