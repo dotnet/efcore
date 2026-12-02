@@ -191,23 +191,49 @@ public class SharedTableConventionTest
         }
     }
 
-    [Fact]
-    public virtual void Default_json_columns_are_uniquified_between_sibling_complex_properties()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Default_json_columns_are_shared_by_mutually_exclusive_complex_properties(bool collection)
     {
         var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
         using (context)
         {
             modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy").HasKey(e => e.Id);
-            var first = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
-                .ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
-            var second = modelBuilder.Entity<JsonHierarchySecond>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
-                .ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var firstEntity = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
+            var secondEntity = modelBuilder.Entity<JsonHierarchySecond>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy");
+            var first = collection
+                ? firstEntity.ComplexCollection<List<ColumnLeaf>, ColumnLeaf>("Payload").ToJson().Metadata.ComplexType
+                : firstEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var second = collection
+                ? secondEntity.ComplexCollection<List<ColumnLeaf>, ColumnLeaf>("Payload").ToJson().Metadata.ComplexType
+                : secondEntity.ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
 
             modelBuilder.Model.FinalizeModel();
 
             var table = StoreObjectIdentifier.Table("Hierarchy");
             Assert.Equal("Payload", first.GetContainerColumnName(table));
-            Assert.Equal("Payload1", second.GetContainerColumnName(table));
+            Assert.Equal("Payload", second.GetContainerColumnName(table));
+        }
+    }
+
+    [Fact]
+    public virtual void Default_json_reference_and_collection_on_sibling_types_have_distinct_columns()
+    {
+        var (modelBuilder, context) = GetModelBuilder(keysUniqueAcrossSchemas: false);
+        using (context)
+        {
+            modelBuilder.Entity<JsonHierarchyBase>().ToTable("Hierarchy").HasKey(e => e.Id);
+            var reference = modelBuilder.Entity<JsonHierarchyFirst>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
+                .ComplexProperty<ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+            var collection = modelBuilder.Entity<JsonHierarchySecond>().HasBaseType<JsonHierarchyBase>().ToTable("Hierarchy")
+                .ComplexCollection<List<ColumnLeaf>, ColumnLeaf>("Payload").ToJson().Metadata.ComplexType;
+
+            modelBuilder.Model.FinalizeModel();
+
+            var table = StoreObjectIdentifier.Table("Hierarchy");
+            Assert.Equal("Payload", reference.GetContainerColumnName(table));
+            Assert.Equal("Payload1", collection.GetContainerColumnName(table));
         }
     }
 

@@ -391,7 +391,14 @@ public class SharedTableConvention : IModelFinalizingConvention
                 continue;
             }
 
-            // JSON column sharing is not supported yet. See #28592.
+            if (property is IConventionComplexProperty complexProperty
+                && otherProperty is IConventionComplexProperty
+                && AreJsonColumnMappingsDisjoint(complexProperty, columnName, storeObject))
+            {
+                continue;
+            }
+
+            // JSON roots that can occur in the same row cannot share a column. See #28592.
             if (TryUniquify(property, columnName, columns, storeObject, prefix: null, maxLength) != null)
             {
                 continue;
@@ -409,6 +416,43 @@ public class SharedTableConvention : IModelFinalizingConvention
                 columns[columnName] = property;
             }
         }
+    }
+
+    private static bool AreJsonColumnMappingsDisjoint(
+        IConventionComplexProperty property,
+        string columnName,
+        StoreObjectIdentifier storeObject)
+    {
+        var rowTypes = new List<IConventionEntityType>();
+        foreach (var columnProperty in property.DeclaringType.Model.GetEntityTypes()
+                     .SelectMany(e => GetColumnMappings(e, storeObject))
+                     .Where(m => m.Name == columnName)
+                     .Select(m => m.Property)
+                     .Distinct())
+        {
+            if (columnProperty is not IConventionComplexProperty complexProperty
+                || complexProperty.IsCollection != property.IsCollection)
+            {
+                return false;
+            }
+
+            var rowType = complexProperty.DeclaringType.ContainingEntityType;
+            while (rowType.FindOwnership() is { } ownership)
+            {
+                rowType = ownership.PrincipalEntityType;
+            }
+
+            if (rowTypes.Any(otherType => otherType.GetRootType() != rowType.GetRootType()
+                    || otherType.IsAssignableFrom(rowType)
+                    || rowType.IsAssignableFrom(otherType)))
+            {
+                return false;
+            }
+
+            rowTypes.Add(rowType);
+        }
+
+        return rowTypes.Count > 1;
     }
 
     private static IEnumerable<(IConventionPropertyBase Property, string Name)> GetColumnMappings(
