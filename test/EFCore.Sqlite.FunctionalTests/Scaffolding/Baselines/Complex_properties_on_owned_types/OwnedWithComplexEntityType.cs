@@ -54,17 +54,6 @@ public partial class OwnedWithComplexEntityType
                 storeTypeName: "INTEGER"));
         ownerWithComplexId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(ownerWithComplexId));
 
-        var overrides = new StoreObjectDictionary<RuntimeRelationalPropertyOverrides>();
-        var ownerWithComplexIdOwnerWithComplex = new RuntimeRelationalPropertyOverrides(
-            ownerWithComplexId,
-            StoreObjectIdentifier.Table("OwnerWithComplex", null),
-            false,
-            null);
-        ownerWithComplexIdOwnerWithComplex.AddAnnotation("Relational:ContainerColumnName", "JsonOwned1");
-        overrides.Add(StoreObjectIdentifier.Table("OwnerWithComplex", null), ownerWithComplexIdOwnerWithComplex);
-        ownerWithComplexId.AddAnnotation("Relational:RelationalOverrides", overrides);
-
-
         LocationComplexProperty.Create(runtimeEntityType);
         TagsComplexProperty.Create(runtimeEntityType);
         var key = runtimeEntityType.AddKey(
@@ -560,7 +549,7 @@ public partial class OwnedWithComplexEntityType
             shadowCount: 1,
             relationshipCount: 1,
             storeGeneratedCount: 1));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "JsonOwned1");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);
