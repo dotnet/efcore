@@ -4667,10 +4667,9 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
 
             if (ComplexProperties != null)
             {
-                foreach (var detachedComplexProperty in ComplexProperties)
-                {
-                    detachedComplexProperty.Attach(entityTypeBuilder);
-                }
+                ComplexPropertySnapshot.AttachAll(
+                    ComplexProperties.Select(
+                        snapshot => (snapshot, (InternalTypeBaseBuilder)entityTypeBuilder)));
             }
 
             Properties.Attach(entityTypeBuilder);

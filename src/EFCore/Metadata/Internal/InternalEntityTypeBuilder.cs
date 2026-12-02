@@ -1685,10 +1685,9 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
             if (removedInheritedComplexPropertiesToDuplicate != null)
             {
-                foreach (var complexPropertySnapshot in removedInheritedComplexPropertiesToDuplicate)
-                {
-                    complexPropertySnapshot.Attach(this);
-                }
+                ComplexPropertySnapshot.AttachAll(
+                    removedInheritedComplexPropertiesToDuplicate.Select(
+                        snapshot => (snapshot, (InternalTypeBaseBuilder)this)));
             }
 
             if (detachedServiceProperties != null)
@@ -1701,11 +1700,9 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
             if (detachedComplexProperties != null)
             {
-                foreach (var detachedComplexProperty in detachedComplexProperties)
-                {
-                    detachedComplexProperty.Attach(
-                        detachedComplexProperty.ComplexProperty.DeclaringType.Builder);
-                }
+                ComplexPropertySnapshot.AttachAll(
+                    detachedComplexProperties.Select(
+                        snapshot => (snapshot, snapshot.ComplexProperty.DeclaringType.Builder)));
             }
 
             detachedProperties?.Attach(this);
