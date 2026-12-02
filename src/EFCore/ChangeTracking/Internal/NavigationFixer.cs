@@ -23,7 +23,7 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly HashSet<InternalEntityEntry> _deleteFixupEntries = [];
+    private readonly List<InternalEntityEntry> _deleteFixupEntries = [];
     private bool _inFixup;
     private bool _inAttachGraph;
 
@@ -704,34 +704,71 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        if (!_deleteFixupEntries.Add(entry))
+        var index = _deleteFixupEntries.Count;
+        if (index < 32
+            && _deleteFixupEntries.Contains(entry))
         {
+            return;
+        }
+
+        _deleteFixupEntries.Add(entry);
+        if (index >= 32)
+        {
+            // Leave deep work for the outermost invocation to drain.
             return;
         }
 
         try
         {
-            // Bound synchronous fixup nesting without changing state-change callback ordering.
-            if (_deleteFixupEntries.Count > 32)
-            {
-                throw new InsufficientExecutionStackException();
-            }
-
             DeleteFixupCore(entry);
+            if (index == 0)
+            {
+                // Nested calls remove their own entries; only deferred work remains after the root.
+                while (_deleteFixupEntries.Count > 1)
+                {
+                    var pendingIndex = _deleteFixupEntries.Count - 1;
+                    var pendingEntry = _deleteFixupEntries[pendingIndex];
+                    if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
+                    {
+                        DeleteFixupCore(pendingEntry, fromQueue: true);
+                    }
+
+                    _deleteFixupEntries.RemoveAt(pendingIndex);
+                }
+            }
         }
         finally
         {
-            _deleteFixupEntries.Remove(entry);
+            if (index == 0)
+            {
+                _deleteFixupEntries.Clear();
+            }
+            else
+            {
+                _deleteFixupEntries.RemoveAt(index);
+            }
         }
     }
 
-    private void DeleteFixupCore(InternalEntityEntry entry)
+    private void DeleteFixupCore(InternalEntityEntry entry, bool fromQueue = false)
     {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
 
         foreach (var foreignKey in entityType.GetForeignKeys())
         {
+            // Cascading may have detached the principal before queued fixup runs.
+            if (fromQueue
+                && entry.EntityState == EntityState.Detached
+                && foreignKey.DependentToPrincipal is { } navigation
+                && entry[navigation] is { } principalEntity
+                && ReferenceEquals(entry.GetRelationshipSnapshotValue(navigation), principalEntity)
+                && stateManager.TryGetEntry(principalEntity, foreignKey.PrincipalEntityType)?.EntityState
+                    is null or EntityState.Detached)
+            {
+                SetNavigation(entry, navigation, null, fromQuery: false);
+            }
+
             var principalToDependent = foreignKey.PrincipalToDependent;
             if (principalToDependent != null)
             {
