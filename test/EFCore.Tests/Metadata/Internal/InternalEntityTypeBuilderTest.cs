@@ -2411,6 +2411,84 @@ public class InternalEntityTypeBuilderTest
         Assert.Same(newProperty, Assert.Single(finalizedForeignKey.PrincipalKey.Properties));
     }
 
+    [Fact]
+    public void Removing_base_type_rebinds_self_referencing_foreign_key_on_inherited_complex_properties()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var baseEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedBase>();
+        baseEntityType.HasKey(e => e.Id);
+        baseEntityType.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        var derivedEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedDerived>();
+        derivedEntityType.HasOne<ComplexForeignKeyInheritedDerived>()
+            .WithMany()
+            .HasForeignKey("Link.Value")
+            .HasPrincipalKey("Link.Inner.Value");
+
+        var foreignKey = Assert.Single(derivedEntityType.Metadata.GetDeclaredForeignKeys());
+        Assert.Same(derivedEntityType.Metadata, foreignKey.PrincipalEntityType);
+
+        var derivedBuilder = ((EntityType)derivedEntityType.Metadata).Builder;
+        Assert.NotNull(derivedBuilder.HasBaseType((Type?)null, ConfigurationSource.Explicit));
+        Assert.NotNull(derivedEntityType.HasKey(nameof(ComplexForeignKeyInheritedBase.Id)));
+
+        var model = modelBuilder.FinalizeModel();
+        var finalizedDerivedType = model.FindEntityType(typeof(ComplexForeignKeyInheritedDerived))!;
+        var finalizedForeignKey = Assert.Single(finalizedDerivedType.GetForeignKeys());
+        Assert.Same(finalizedDerivedType, finalizedForeignKey.PrincipalEntityType);
+        var link = finalizedDerivedType.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!.ComplexType;
+        Assert.Same(link.FindProperty(nameof(ComplexForeignKeyLink.Value)), Assert.Single(finalizedForeignKey.Properties));
+        Assert.Same(
+            link.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType.FindProperty(nameof(ComplexForeignKeyValue.Value)),
+            Assert.Single(finalizedForeignKey.PrincipalKey.Properties));
+    }
+
+    [Fact]
+    public void Removing_base_type_duplicates_inherited_complex_property_with_explicit_type_name()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var principal = modelBuilder.Entity<ComplexForeignKeyPrincipal>();
+        principal.HasKey(e => e.Id);
+        var baseEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedBase>();
+        baseEntityType.HasKey(e => e.Id);
+        baseEntityType.ComplexProperty(
+            e => e.Link, "NamedLink", b =>
+            {
+                b.Ignore(e => e.Inner);
+                b.ComplexProperty(e => e.Inner, "NamedInner");
+            });
+        var derivedEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedDerived>();
+        derivedEntityType.HasOne<ComplexForeignKeyPrincipal>().WithMany().HasForeignKey("Link.Inner.Value");
+
+        var oldComplexProperty = baseEntityType.Metadata.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!;
+        Assert.Equal("NamedLink", oldComplexProperty.ComplexType.Name);
+        Assert.Equal(
+            "NamedInner",
+            oldComplexProperty.ComplexType.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType.Name);
+
+        var derivedBuilder = ((EntityType)derivedEntityType.Metadata).Builder;
+        Assert.NotNull(derivedBuilder.HasBaseType((Type?)null, ConfigurationSource.Explicit));
+        Assert.NotNull(derivedEntityType.HasKey(nameof(ComplexForeignKeyInheritedBase.Id)));
+
+        var model = modelBuilder.FinalizeModel();
+        var finalizedBaseType = model.FindEntityType(typeof(ComplexForeignKeyInheritedBase))!;
+        var finalizedDerivedType = model.FindEntityType(typeof(ComplexForeignKeyInheritedDerived))!;
+        Assert.Null(finalizedDerivedType.BaseType);
+        var baseLink = finalizedBaseType.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!;
+        var derivedLink = finalizedDerivedType.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!;
+        Assert.NotSame(baseLink, derivedLink);
+        Assert.Equal("NamedLink", baseLink.ComplexType.Name);
+        Assert.NotEqual(baseLink.ComplexType.Name, derivedLink.ComplexType.Name);
+        var baseInner = baseLink.ComplexType.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!;
+        var derivedInner = derivedLink.ComplexType.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!;
+        Assert.Equal("NamedInner", baseInner.ComplexType.Name);
+        Assert.NotEqual(baseInner.ComplexType.Name, derivedInner.ComplexType.Name);
+
+        var foreignKey = Assert.Single(finalizedDerivedType.GetForeignKeys());
+        Assert.Same(
+            derivedInner.ComplexType.FindProperty(nameof(ComplexForeignKeyValue.Value)),
+            Assert.Single(foreignKey.Properties));
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void Cannot_remove_complex_property_used_by_foreign_key_via_metadata(bool nested)
     {

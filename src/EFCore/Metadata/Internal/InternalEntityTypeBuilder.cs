@@ -1605,7 +1605,8 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
                         foreach (var referencingForeignKey in key.ReferencingForeignKeys.ToList())
                         {
-                            if (Metadata.IsAssignableFrom(referencingForeignKey.PrincipalEntityType))
+                            if (Metadata.IsAssignableFrom(referencingForeignKey.PrincipalEntityType)
+                                && relationshipsToBeDetached?.Contains(referencingForeignKey) != true)
                             {
                                 relationshipsToBeDetached ??= [];
 
