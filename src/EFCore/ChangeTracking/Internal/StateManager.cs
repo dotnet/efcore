@@ -1833,6 +1833,7 @@ public class StateManager : IStateManager
         if (--_stateChangedDeferralCount == 0)
         {
             _deferredStateChangedEntries = null;
+            _deferredStateChangedEntryOrder = null;
         }
     }
 
