@@ -3799,8 +3799,8 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             => facets?.TryGetValue(facetName, out var facet) == true ? facet : null;
     }
 
-    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value)
-        => jsonReaderWriter.ToJsonObjectString("Prop", value);
+    protected string ToJsonPropertyString(JsonValueReaderWriter? jsonReaderWriter, object? value)
+        => value == null ? """{"Prop":null}""" : jsonReaderWriter!.ToJsonObjectString("Prop", value);
 
     protected object? FromJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, string value, object? existingValue = null)
     {

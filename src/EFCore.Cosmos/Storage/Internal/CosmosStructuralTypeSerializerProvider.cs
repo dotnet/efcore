@@ -15,7 +15,7 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 public class CosmosStructuralTypeSerializerProvider : ICosmosStructuralTypeSerializerProvider
 {
     private readonly ICoreSingletonOptions _coreOptions;
-private readonly ConditionalWeakTable<ITypeBase, CosmosStructuralTypeSerializer> _serializers = new();
+    private readonly ConditionalWeakTable<ITypeBase, CosmosStructuralTypeSerializer> _serializers = new();
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

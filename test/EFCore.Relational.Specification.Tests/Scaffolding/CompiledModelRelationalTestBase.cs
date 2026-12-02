@@ -27,7 +27,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                 return Task.CompletedTask;
             },
             onConfiguring: b => b.UseJsonWriterOptions(
-                new JsonWriterOptions { Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin) }),
+                new JsonWriterOptions { Encoder = JavaScriptEncoder.Create(UnicodeRanges.BasicLatin), NewLine = "\r\n" }),
             options: new CompiledModelCodeGenerationOptions { ForNativeAot = true });
 
     [Fact]
