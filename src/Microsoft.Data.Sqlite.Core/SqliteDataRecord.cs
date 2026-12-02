@@ -462,8 +462,6 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
     {
         int rc;
 
-        var timer = SharedStopwatch.StartNew();
-
         // A write that has not been stepped to the end commits when it is reset. If that commit is busy,
         // sqlite3_reset reports it only once: resetting again returns SQLITE_OK while the write has been
         // rolled back. So retry by stepping, which retries the commit, and reset only once at the end.
@@ -474,21 +472,10 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
         {
             // The statement is already mid-write and so already holds the write lock, which means this commit can't
             // fail with SQLITE_BUSY_SNAPSHOT. Hence the overload that doesn't check for it.
+            var retry = new BusyRetry(timeout, totalElapsedTime);
             while ((rc = sqlite3_step(Handle)) == SQLITE_ROW
-                || IsBusy(rc))
+                || retry.ShouldRetry(rc))
             {
-                if (rc == SQLITE_ROW)
-                {
-                    continue;
-                }
-
-                if (timeout != 0
-                    && (totalElapsedTime + timer.Elapsed).TotalMilliseconds >= timeout * 1000L)
-                {
-                    break;
-                }
-
-                Thread.Sleep(150);
             }
         }
 

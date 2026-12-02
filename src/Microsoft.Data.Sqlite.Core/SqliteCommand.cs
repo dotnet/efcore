@@ -607,22 +607,14 @@ public class SqliteCommand : DbCommand
         var start = 0;
         do
         {
-            var timer = SharedStopwatch.StartNew();
+            var retry = new BusyRetry(CommandTimeout, totalElapsedTime, _cancellationToken);
 
             ReadOnlySpan<byte> tail;
-            while (IsBusy(rc = sqlite3_prepare_v2(_connection!.Handle, sql.AsSpan(start), out stmt, out tail)))
+            while (retry.ShouldRetry(rc = sqlite3_prepare_v2(_connection!.Handle, sql.AsSpan(start), out stmt, out tail)))
             {
-                if (CommandTimeout != 0
-                    && (totalElapsedTime + timer.Elapsed).TotalMilliseconds >= CommandTimeout * 1000L)
-                {
-                    break;
-                }
-
-                Thread.Sleep(150);
-                _cancellationToken.ThrowIfCancellationRequested();
             }
 
-            totalElapsedTime += timer.Elapsed;
+            totalElapsedTime += retry.Elapsed;
             start = sql.Length - tail.Length;
 
             SqliteException.ThrowExceptionForRC(rc, _connection.Handle);

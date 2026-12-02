@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
+using System.Threading;
 using SQLitePCL;
 using static SQLitePCL.raw;
 
@@ -21,4 +23,60 @@ internal static class IsBusyHelper
             && !(rc == SQLITE_BUSY
                 && db is { IsInvalid: false }
                 && sqlite3_extended_errcode(db) == SQLITE_BUSY_SNAPSHOT);
+}
+
+internal struct BusyRetry(
+    int timeout,
+    TimeSpan initialElapsed = default,
+    CancellationToken cancellationToken = default,
+    Action<int>? sleep = null)
+{
+    private const int InitialDelayMs = 10;
+    private const int MaxDelayMs = 150;
+
+    private readonly Action<int> _sleep = sleep ?? Thread.Sleep;
+    private SharedStopwatch _timer = SharedStopwatch.StartNew();
+    private int _nextDelayMs;
+
+    public readonly TimeSpan Elapsed => _timer.Elapsed;
+
+    public bool ShouldRetry(int rc, sqlite3? db = null)
+    {
+        if (!IsBusyHelper.IsBusy(rc, db))
+        {
+            return false;
+        }
+
+        if (timeout != 0
+            && (initialElapsed + _timer.Elapsed).TotalMilliseconds >= timeout * 1000L)
+        {
+            return false;
+        }
+
+        if (_nextDelayMs == 0)
+        {
+            // Retry immediately on the first busy result; subsequent retries use exponential backoff.
+            _nextDelayMs = InitialDelayMs;
+        }
+        else
+        {
+            var delayMs = _nextDelayMs;
+            if (timeout != 0)
+            {
+                var remainingMs = (int)(timeout * 1000L - (initialElapsed + _timer.Elapsed).TotalMilliseconds);
+                if (remainingMs <= 0)
+                {
+                    return false;
+                }
+
+                delayMs = Math.Min(delayMs, remainingMs);
+            }
+
+            _sleep(delayMs);
+            _nextDelayMs = Math.Min(_nextDelayMs * 2, MaxDelayMs);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return true;
+    }
 }
