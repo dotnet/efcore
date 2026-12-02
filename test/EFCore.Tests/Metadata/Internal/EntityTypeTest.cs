@@ -2178,6 +2178,43 @@ public partial class EntityTypeTest
         Assert.Null(((IConventionEntityType)entityType).FindProperty(indexerPropertyInfo));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Complex_indexer_property_preserves_collection_and_configuration_source(bool collection, bool fromDataAnnotation)
+    {
+        var entityType = (IConventionTypeBase)CreateModel().AddEntityType(typeof(Customer));
+        var propertyType = collection ? typeof(List<Order>) : typeof(Order);
+
+        var property = entityType.AddComplexIndexerProperty(
+            "Details", propertyType, typeof(Order), "OrderType", collection, fromDataAnnotation)!;
+
+        Assert.Equal(collection, property.IsCollection);
+        Assert.Equal(
+            fromDataAnnotation ? ConfigurationSource.DataAnnotation : ConfigurationSource.Convention,
+            property.GetConfigurationSource());
+        Assert.True(property.IsIndexerProperty());
+        Assert.Equal("Details", property.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Complex_property_from_member_uses_the_element_type_for_collections(bool collection)
+    {
+        var entityType = (IConventionTypeBase)CreateModel().AddEntityType(typeof(Customer));
+        var member = collection ? Customer.OrdersProperty : Customer.NotCollectionOrdersProperty;
+
+        var property = entityType.AddComplexProperty(member, collection: collection)!;
+
+        Assert.Same(member, property.PropertyInfo);
+        Assert.Equal(member.PropertyType, property.ClrType);
+        Assert.Equal(typeof(Order), property.ComplexType.ClrType);
+        Assert.Equal(collection, property.IsCollection);
+    }
+
     [Fact]
     public void AddIndexerProperty_throws_when_entitytype_does_not_have_indexer()
     {

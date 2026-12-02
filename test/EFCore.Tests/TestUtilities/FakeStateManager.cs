@@ -66,7 +66,7 @@ public class FakeStateManager : IStateManager
         bool modified = false,
         bool deleted = false,
         bool unchanged = false,
-        bool countSharedIdentity = false)
+        bool returnSharedIdentity = false)
         => throw new NotImplementedException();
 
     public int ChangedCount { get; set; }
@@ -87,6 +87,9 @@ public class FakeStateManager : IStateManager
         => throw new NotImplementedException();
 
     public IEntityFinder CreateEntityFinder(IEntityType entityType)
+        => throw new NotImplementedException();
+
+    public void CancelIdentityMapUpdate(InternalEntityEntry entry, IKey principalKey)
         => throw new NotImplementedException();
 
     public void UpdateIdentityMap(InternalEntityEntry entry, IKey principalKey)
@@ -164,6 +167,9 @@ public class FakeStateManager : IStateManager
     public void ChangingState(InternalEntityEntry entry, EntityState newState)
         => throw new NotImplementedException();
 
+    public void CancelChangingState(InternalEntityEntry entry, EntityState newState)
+        => throw new NotImplementedException();
+
     public IValueGenerationManager ValueGenerationManager
         => throw new NotImplementedException();
 
@@ -206,13 +212,13 @@ public class FakeStateManager : IStateManager
     public void AbortAttachGraph()
         => throw new NotImplementedException();
 
-    public InternalEntityEntry FindPrincipal(InternalEntityEntry entityEntry, IForeignKey foreignKey)
+    public InternalEntityEntry FindPrincipal(InternalEntityEntry dependentEntry, IForeignKey foreignKey)
         => throw new NotImplementedException();
 
-    public InternalEntityEntry FindPrincipalUsingPreStoreGeneratedValues(InternalEntityEntry entityEntry, IForeignKey foreignKey)
+    public InternalEntityEntry FindPrincipalUsingPreStoreGeneratedValues(InternalEntityEntry dependentEntry, IForeignKey foreignKey)
         => throw new NotImplementedException();
 
-    public InternalEntityEntry FindPrincipalUsingRelationshipSnapshot(InternalEntityEntry entityEntry, IForeignKey foreignKey)
+    public InternalEntityEntry FindPrincipalUsingRelationshipSnapshot(InternalEntityEntry dependentEntry, IForeignKey foreignKey)
         => throw new NotImplementedException();
 
     public DbContext Context

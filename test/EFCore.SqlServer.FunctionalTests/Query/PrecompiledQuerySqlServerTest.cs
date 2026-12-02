@@ -636,6 +636,30 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_parameter();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_captured_variable();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT @id AS [id], [b].[Name]
+FROM [Blogs] AS [b]
+""");
+    }
+
     public override async Task Include_single()
     {
         await base.Include_single();
