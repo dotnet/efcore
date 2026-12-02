@@ -42,6 +42,23 @@ WHERE json_type("j"."JsonString", '$.OptionalInt') IS NOT NULL
         Assert.Equal(8, result);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_coalesce_dynamic_right_preserves_result_type(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities.OrderBy(e => e.Id)
+            .Select(e => (e.Id == 1 ? null : e.JsonString)
+                ?? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt"));
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(4, results.Count);
+        Assert.Equal(8L, Assert.IsType<long>(results[0]));
+        Assert.IsType<string>(results[1]);
+        Assert.IsType<string>(results[2]);
+        Assert.IsType<string>(results[3]);
+    }
+
     [Fact]
     public override async Task JsonPathExists_on_complex_property()
     {
@@ -520,6 +537,11 @@ LIMIT 2
         var casePresentResult = await context.Entities.Select(e =>
             EF.Functions.JsonExtract(e.Json, "$.value") ?? (e.Id == 1 ? e.Text : null)).SingleAsync();
         Assert.Equal("present", casePresentResult);
+
+        var conditionalConvertedResult = await context.Entities
+            .Select(e => e.Id != 1 ? EF.Functions.JsonExtract(e.Json, "$.value") : e.Text)
+            .SingleAsync();
+        Assert.Equal("fallback", conditionalConvertedResult);
 
         var nestedResult = await context.Entities.Select(e =>
             (EF.Functions.JsonExtract(e.Json, "$.missing") ?? EF.Functions.JsonExtract(e.Json, "$.alsoMissing")) ?? e.Text)

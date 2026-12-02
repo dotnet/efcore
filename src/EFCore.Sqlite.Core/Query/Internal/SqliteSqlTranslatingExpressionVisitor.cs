@@ -164,6 +164,19 @@ public class SqliteSqlTranslatingExpressionVisitor(
             && translation is SqlFunctionExpression
             {
                 Name: "COALESCE",
+                TypeMapping: not SqliteDynamicTypeMapping,
+                Arguments: [var coalesceLeft, var coalesceRight]
+            }
+            && (coalesceLeft.TypeMapping is SqliteDynamicTypeMapping
+                || coalesceRight.TypeMapping is SqliteDynamicTypeMapping))
+        {
+            return QueryCompilationContext.NotTranslatedExpression;
+        }
+
+        if (node.NodeType == ExpressionType.Coalesce
+            && translation is SqlFunctionExpression
+            {
+                Name: "COALESCE",
                 Arguments: [{ TypeMapping: SqliteDynamicTypeMapping }, var fallback]
             }
             && ((fallback.Type == typeof(object)
@@ -241,16 +254,23 @@ public class SqliteSqlTranslatingExpressionVisitor(
     }
 
     /// <inheritdoc />
-    protected override Expression VisitConditional(ConditionalExpression conditionalExpression)
+    protected override Expression VisitConditional(ConditionalExpression node)
     {
-        if (conditionalExpression.Type == typeof(object)
-            && (IsJsonExtract(conditionalExpression.IfTrue) || IsJsonExtract(conditionalExpression.IfFalse))
-            && (IsBoxingConversion(conditionalExpression.IfTrue) || IsBoxingConversion(conditionalExpression.IfFalse)))
+        if (node.Type == typeof(object)
+            && (IsJsonExtract(node.IfTrue) || IsJsonExtract(node.IfFalse))
+            && (IsBoxingConversion(node.IfTrue) || IsBoxingConversion(node.IfFalse)))
         {
             return QueryCompilationContext.NotTranslatedExpression;
         }
 
-        return base.VisitConditional(conditionalExpression);
+        var translation = base.VisitConditional(node);
+
+        return translation is CaseExpression caseExpression
+            && (IsJsonExtract(node.IfTrue) || IsJsonExtract(node.IfFalse))
+            && (caseExpression.WhenClauses.Any(clause => HasValueConverter(clause.Result))
+                || caseExpression.ElseResult is { } elseResult && HasValueConverter(elseResult))
+                ? QueryCompilationContext.NotTranslatedExpression
+                : translation;
     }
 
     private static bool IsJsonExtract(Expression expression)
@@ -273,6 +293,10 @@ public class SqliteSqlTranslatingExpressionVisitor(
             && (unaryExpression.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked)
             && unaryExpression.Type == typeof(object)
             && unaryExpression.Operand.Type.IsValueType;
+
+    private static bool HasValueConverter(SqlExpression expression)
+        => expression.TypeMapping?.Converter is not null
+            || expression is SqlUnaryExpression { Operand: var operand } && HasValueConverter(operand);
 
     /// <inheritdoc />
     protected override Expression VisitMethodCall(MethodCallExpression node)
