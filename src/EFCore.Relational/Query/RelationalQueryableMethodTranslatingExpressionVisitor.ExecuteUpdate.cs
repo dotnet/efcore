@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
-using Microsoft.EntityFrameworkCore.Storage.Json;
 using static Microsoft.EntityFrameworkCore.Infrastructure.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -18,7 +17,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterValueExtractor))!;
 
     private static readonly MethodInfo ParameterJsonSerializerMethod =
-        typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterJsonSerializer))!;
+        typeof(RelationalJsonUtilities).GetMethod(nameof(RelationalJsonUtilities.SerializeScalarToJson))!;
 
     /// <inheritdoc />
     protected override UpdateExpression TranslateExecuteUpdate(ShapedQueryExpression source, IReadOnlyList<ExecuteUpdateSetter> setters)
@@ -694,11 +693,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     // When an object is instantiated inline (e.g. SetProperty(c => c.ShippingAddress, c => new Address { ... })), we get a SqlConstantExpression
                     // with the .NET instance. Serialize it to JSON and replace the constant (note that the type mapping is inferred from the
                     // JSON column on other side - important for e.g. nvarchar vs. json columns)
-                    case SqlConstantExpression { Value: var value }:
+                    case SqlConstantExpression constant:
                         serializedValue = new SqlConstantExpression(
-                            RelationalJsonUtilities.SerializeComplexTypeToJson(complexType, value, jsonQuery.IsCollection),
+                            RelationalJsonUtilities.SerializeComplexTypeToJson(
+                                complexType, constant.Value, jsonQuery.IsCollection, _queryCompilationContext.Context),
                             typeof(string),
-                            typeMapping: jsonColumn.TypeMapping);
+                            constant.IsSensitive,
+                            jsonColumn.TypeMapping);
                         break;
 
                     case SqlParameterExpression parameter:
@@ -714,7 +715,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                             QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
                                         indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
                                         [Expression.Constant(parameter.Name, typeof(string))]),
-                                    Expression.Constant(jsonQuery.IsCollection)),
+                                    Expression.Constant(jsonQuery.IsCollection),
+                                    Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                                 QueryCompilationContext.QueryContextParameter));
 
                         serializedValue = _sqlExpressionFactory.ApplyTypeMapping(
@@ -855,24 +857,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         {
             // When an object is instantiated inline (e.g. SetProperty(c => c.ShippingAddress, c => new Address { ... })), we get a SqlConstantExpression
             // with the .NET instance. Serialize it to JSON and replace the constant.
-            case SqlConstantExpression { Value: var constantValue }:
+            case SqlConstantExpression constant:
             {
-                string? jsonString;
-
-                if (constantValue is null)
-                {
-                    jsonString = null;
-                }
-                else
-                {
-                    // We should only be here for things that get serialized to strings.
-                    // Non-string JSON types (number, bool) should have been checked beforehand and handled differently.
-                    jsonString = typeMapping.JsonValueReaderWriter.ToJsonString(constantValue);
-                    Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
-                    jsonString = jsonString[1..^1];
-                }
-
-                jsonValue = new SqlConstantExpression(jsonString, typeof(string), stringTypeMapping);
+                jsonValue = new SqlConstantExpression(
+                    RelationalJsonUtilities.SerializeScalarToJson(
+                        constant.Value, typeMapping.JsonValueReaderWriter, _queryCompilationContext.Context),
+                    typeof(string),
+                    constant.IsSensitive,
+                    stringTypeMapping);
                 return true;
             }
 
@@ -883,9 +875,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     Expression.Lambda(
                         Expression.Call(
                             ParameterJsonSerializerMethod,
-                            QueryCompilationContext.QueryContextParameter,
-                            Expression.Constant(sqlParameter.Name, typeof(string)),
-                            Expression.Constant(typeMapping.JsonValueReaderWriter, typeof(JsonValueReaderWriter))),
+                            Expression.MakeIndex(
+                                Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
+                                indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
+                                [Expression.Constant(sqlParameter.Name, typeof(string))]),
+                            typeMapping.JsonValueReaderWriter.ConstructorExpression,
+                            Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                         QueryCompilationContext.QueryContextParameter));
                 jsonValue = (SqlParameterExpression)_sqlExpressionFactory.ApplyTypeMapping(
                     _sqlTranslator.Translate(queryParameter, applyDefaultTypeMapping: false),
@@ -956,25 +951,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
 
         return baseValue == null ? (T?)(object?)null : (T?)property.GetGetter().GetClrValue(baseValue);
-    }
-
-    private static string? ParameterJsonSerializer(
-        QueryContext queryContext,
-        string baseParameterName,
-        JsonValueReaderWriter jsonValueReaderWriter)
-    {
-        var value = queryContext.Parameters[baseParameterName];
-
-        if (value is null)
-        {
-            return null;
-        }
-
-        // We should only be here for things that get serialized to strings.
-        // Non-string JSON types (number, bool, null) should have been checked beforehand and handled differently.
-        var jsonString = jsonValueReaderWriter.ToJsonString(value);
-        Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
-        return jsonString[1..^1];
     }
 
     private sealed class ParameterBasedComplexPropertyChainExpression(

@@ -1985,7 +1985,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                     key[i] = NormalizeSeedValue(
                         valueConverter == null
                             ? value
-                            : valueConverter.ConvertToProvider(value));
+                            : valueConverter.ConvertToProvider(value, null));
                 }
 
                 if (!keyFound)
@@ -2058,7 +2058,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                     var valueConverter = columnMapping.TypeMapping.Converter;
                     value = valueConverter == null
                         ? value
-                        : valueConverter.ConvertToProvider(value);
+                        : valueConverter.ConvertToProvider(value, null);
 
                     if (!writeValue)
                     {

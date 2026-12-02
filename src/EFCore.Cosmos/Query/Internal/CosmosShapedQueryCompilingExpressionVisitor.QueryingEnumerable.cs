@@ -55,7 +55,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             _cosmosContainer = rootEntityType.GetContainer()
                 ?? throw new UnreachableException("Root entity type without a Cosmos container.");
             _cosmosPartitionKey = GeneratePartitionKey(
-                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters);
+                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters, _cosmosQueryContext.Context);
         }
 
         public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
@@ -73,7 +73,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         _sqlExpressionFactory,
                         _cosmosQueryContext.Parameters)
                     .Visit(_selectExpression),
-                _cosmosQueryContext.Parameters!);
+                _cosmosQueryContext.Parameters!,
+                _cosmosQueryContext.Context);
 
         public string ToQueryString()
         {

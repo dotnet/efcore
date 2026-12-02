@@ -10,6 +10,7 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 public partial class CosmosSqlTranslatingExpressionVisitor
 {
     private const string RuntimeParameterPrefix = "entity_equality_";
+    private int _contextConverterConstantIndex;
 
     private static readonly MethodInfo ParameterPropertyValueExtractorMethod =
         typeof(CosmosSqlTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterPropertyValueExtractor))!;
@@ -254,6 +255,8 @@ public partial class CosmosSqlTranslatingExpressionVisitor
                                 .ValueBufferExpression),
                         SqlParameterExpression sqlParameterExpression
                             => CreateJsonQueryParameter(sqlParameterExpression),
+                        SqlConstantExpression { Value: not null } constant
+                            => CreateJsonConstantQueryParameter(constant),
                         SqlConstantExpression constant
                             => sqlExpressionFactory.Constant(
                                 structuralTypeSerializerProvider.Get(complexType).Serialize(constant.Value, collection),
@@ -263,6 +266,22 @@ public partial class CosmosSqlTranslatingExpressionVisitor
                     };
 
                     return result != null && result != QueryCompilationContext.NotTranslatedExpression;
+                }
+
+                SqlExpression CreateJsonConstantQueryParameter(SqlConstantExpression constant)
+                {
+                    var lambda = Expression.Lambda(
+                        Expression.Call(
+                            Expression.Constant(structuralTypeSerializerProvider.Get(complexType)),
+                            CosmosStructuralTypeSerializer.SerializeInstanceMethod,
+                            Expression.Constant(constant.Value, typeof(object)),
+                            Expression.Constant(collection),
+                            Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
+                        QueryCompilationContext.QueryContextParameter);
+
+                    var parameter = queryCompilationContext.RegisterRuntimeParameter(
+                        $"{RuntimeParameterPrefix}context_constant_{_contextConverterConstantIndex++}", lambda);
+                    return new SqlParameterExpression(parameter.Name, parameter.Type, CosmosQueryRawJsonTypeMapping.Default);
                 }
 
                 SqlExpression CreateJsonQueryParameter(SqlParameterExpression sqlParameterExpression)
@@ -278,7 +297,8 @@ public partial class CosmosSqlTranslatingExpressionVisitor
                                     QueryCompilationContext.QueryContextParameter,
                                     Expression.Constant(sqlParameterExpression.Name, typeof(string))),
                                 typeof(object)),
-                            Expression.Constant(collection)),
+                            Expression.Constant(collection),
+                            Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                         QueryCompilationContext.QueryContextParameter);
 
                     var param = queryCompilationContext.RegisterRuntimeParameter(

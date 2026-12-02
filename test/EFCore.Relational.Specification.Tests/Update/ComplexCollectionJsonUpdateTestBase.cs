@@ -1220,7 +1220,7 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
         public override Expression ConstructorExpression
             => Expression.New(Constructor);
 
-        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         {
             var values = new List<int>();
             while (manager.CurrentReader.TokenType != JsonTokenType.EndArray)
@@ -1235,7 +1235,7 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
             return values;
         }
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value, DbContext? context = null)
         {
             writer.WriteStartArray();
             foreach (var item in value)

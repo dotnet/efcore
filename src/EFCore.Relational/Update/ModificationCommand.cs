@@ -1055,8 +1055,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         else
         {
             var jsonValueReaderWriter = mapping.JsonValueReaderWriter;
-            value = jsonValueReaderWriter?.ToJsonString(value)[1..^1] // The JSON string contains enclosing quotes, remove these.
-                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value));
+            value = jsonValueReaderWriter?.ToJsonString(value, parameters.Entry?.Context)[1..^1]
+                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value, parameters.Entry?.Context));
 
             parameters = parameters with { Value = value };
         }
@@ -1152,7 +1152,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             if (propertyValue is not null || jsonValueReaderWriter?.HandlesNullWrites == true)
             {
                 Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                jsonValueReaderWriter.ToJson(writer, propertyValue);
+                jsonValueReaderWriter.ToJson(writer, propertyValue, entry.Context);
             }
             else
             {
@@ -1481,7 +1481,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 var converter = property.GetTypeMapping().Converter;
                 if (converter != null)
                 {
-                    value = converter.ConvertFromProvider(value);
+                    value = converter.ConvertFromProvider(value, entry.Context);
                 }
 
                 Update.ColumnModification.SetStoreGeneratedValue(entry, property, value);

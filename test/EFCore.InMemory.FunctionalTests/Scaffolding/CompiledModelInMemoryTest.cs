@@ -20,6 +20,30 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
     public class CompiledModelInMemoryTest(NonSharedFixture fixture) : CompiledModelTestBase(fixture)
     {
         [Fact]
+        public virtual Task Context_value_converter_in_compiled_model()
+            => Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Id).ValueGeneratedNever();
+                    modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Value)
+                        .HasConversion<string>(
+                            (value, context) => value + (context == null ? "-" : "+"),
+                            (value, context) => value + (context == null ? "-" : "+"));
+                },
+                useContext: async context =>
+                {
+                    context.Add(new ContextConvertedEntity { Id = 1, Value = "x" });
+                    await context.SaveChangesAsync();
+                    Assert.Equal("x++", (await context.Set<ContextConvertedEntity>().AsNoTracking().SingleAsync()).Value);
+                });
+
+        public class ContextConvertedEntity
+        {
+            public int Id { get; set; }
+            public string Value { get; set; } = "";
+        }
+
+        [Fact]
         public virtual Task Empty_model()
             => Test(
                 modelBuilder => { },
@@ -333,7 +357,7 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                     var entityType = model.GetEntityTypes().Single();
 
                     var converter = entityType.FindProperty("Id")!.GetTypeMapping().Converter!;
-                    Assert.Equal("1", converter.ConvertToProvider(1));
+                    Assert.Equal("1", converter.ConvertToProvider(1, null));
                 },
                 options: new CompiledModelCodeGenerationOptions { UseNullableReferenceTypes = true, ForNativeAot = true });
 

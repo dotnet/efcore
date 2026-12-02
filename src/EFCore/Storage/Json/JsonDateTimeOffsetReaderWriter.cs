@@ -22,11 +22,11 @@ public sealed class JsonDateTimeOffsetReaderWriter : JsonValueReaderWriter<DateT
     }
 
     /// <inheritdoc />
-    public override DateTimeOffset FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override DateTimeOffset FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetDateTimeOffset();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, DateTimeOffset value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, DateTimeOffset value, DbContext? context = null)
         => writer.WriteStringValue(value);
 
     /// <inheritdoc />

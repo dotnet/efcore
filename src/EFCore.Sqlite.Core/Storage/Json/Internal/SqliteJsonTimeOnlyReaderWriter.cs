@@ -40,7 +40,7 @@ public sealed class SqliteJsonTimeOnlyReaderWriter : JsonValueReaderWriter<TimeO
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override TimeOnly FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override TimeOnly FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => TimeOnly.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed class SqliteJsonTimeOnlyReaderWriter : JsonValueReaderWriter<TimeO
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, TimeOnly value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, TimeOnly value, DbContext? context = null)
         => writer.WriteStringValue(value.Ticks % TimeSpan.TicksPerSecond == 0 ? string.Format(CultureInfo.InvariantCulture, @"{0:HH\:mm\:ss}", value)
             : value.ToString("o", CultureInfo.InvariantCulture));
 

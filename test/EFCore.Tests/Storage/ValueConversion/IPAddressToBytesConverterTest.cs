@@ -13,7 +13,7 @@ public class IPAddressToBytesConverterTest
      InlineData("0.0.0.0")]
     public void Can_convert_ipaddress_ipv4_to_bytes(string ipv4)
     {
-        var converter = _ipAddressToBytes.ConvertToProviderExpression.Compile();
+        var converter = _ipAddressToBytes.ConvertToProviderExpression.Compile().WithoutContext();
         var ip = IPAddress.Parse(ipv4);
         var bytes = ip.GetAddressBytes();
 
@@ -24,7 +24,7 @@ public class IPAddressToBytesConverterTest
      InlineData("0.0.0.0")]
     public void Can_convert_ipaddress_ipv4_to_bytes_object(string ipv4)
     {
-        var converter = _ipAddressToBytes.ConvertToProvider;
+        var converter = _ipAddressToBytes.ConvertToProvider.WithoutContext();
         var ip = IPAddress.Parse(ipv4);
         var bytes = ip.GetAddressBytes();
 
@@ -37,7 +37,7 @@ public class IPAddressToBytesConverterTest
      InlineData(new byte[] { 192, 168, 2, 1, 0 }), InlineData(new byte[] { 0, 0, 0, 0, 0 })]
     public void Can_convert_bytes_to_ipaddress_ipv4(byte[] bytesIPV4Invalid)
     {
-        var converter = _ipAddressToBytes.ConvertFromProviderExpression.Compile();
+        var converter = _ipAddressToBytes.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Throws<ArgumentException>(() => converter(bytesIPV4Invalid));
     }
@@ -46,7 +46,7 @@ public class IPAddressToBytesConverterTest
      InlineData("2001:db8::f:ffff"), InlineData("2001:db8::1"), InlineData("2001:db8::")]
     public void Can_convert_bytes_to_ipaddress_ipv6(string ipv6)
     {
-        var converter = _ipAddressToBytes.ConvertFromProviderExpression.Compile();
+        var converter = _ipAddressToBytes.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var ip = IPAddress.Parse(ipv6);
         var bytes = ip.GetAddressBytes();
@@ -58,7 +58,7 @@ public class IPAddressToBytesConverterTest
      InlineData("0.0.0.0")]
     public void Can_convert_bytes_to_ipaddress_ipv4_object(string ipv4)
     {
-        var converter = _ipAddressToBytes.ConvertFromProvider;
+        var converter = _ipAddressToBytes.ConvertFromProvider.WithoutContext();
 
         var ip = IPAddress.Parse(ipv4);
         var bytes = ip.GetAddressBytes();
@@ -72,7 +72,7 @@ public class IPAddressToBytesConverterTest
      InlineData("2001:db8::f:ffff"), InlineData("2001:db8::1"), InlineData("2001:db8::")]
     public void Can_convert_bytes_to_ipaddress_ipv6_object(string ipv6)
     {
-        var converter = _ipAddressToBytes.ConvertFromProvider;
+        var converter = _ipAddressToBytes.ConvertFromProvider.WithoutContext();
 
         var ip = IPAddress.Parse(ipv6);
         var bytes = ip.GetAddressBytes();

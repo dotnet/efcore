@@ -38,7 +38,7 @@ public sealed class SqliteJsonGuidReaderWriter : JsonValueReaderWriter<Guid>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetGuid();
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class SqliteJsonGuidReaderWriter : JsonValueReaderWriter<Guid>
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, Guid value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, Guid value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString().ToUpperInvariant());
 
     /// <inheritdoc />

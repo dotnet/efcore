@@ -2197,10 +2197,10 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         public override Expression ConstructorExpression
             => Expression.New(Constructor);
 
-        public override TagCode FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override TagCode FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => new(manager.CurrentReader.GetString()!.TrimStart('#'));
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, TagCode value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, TagCode value, DbContext? context = null)
             => writer.WriteStringValue("#" + value.Value);
     }
 

@@ -48,7 +48,7 @@ public static class UpdateEntryExtensions
         var converter = typeMapping.Converter;
         if (converter != null)
         {
-            value = converter.ConvertToProvider(value);
+            value = converter.ConvertToProvider(value, updateEntry.Context);
         }
 
         return value;

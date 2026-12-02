@@ -10,7 +10,7 @@ public class StringToGuidConverterTest
     [Fact]
     public void Can_convert_String_to_GUIDs()
     {
-        var converter = _stringToGuid.ConvertToProviderExpression.Compile();
+        var converter = _stringToGuid.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new Guid("96EE27B4-868B-4049-BA67-CBB83CE5B462"),
@@ -27,7 +27,7 @@ public class StringToGuidConverterTest
     [Fact]
     public void Can_convert_GUIDs_to_String()
     {
-        var converter = _stringToGuid.ConvertFromProviderExpression.Compile();
+        var converter = _stringToGuid.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             "96ee27b4-868b-4049-ba67-cbb83ce5b462",
@@ -41,7 +41,7 @@ public class StringToGuidConverterTest
     [Fact]
     public void Can_convert_String_to_GUIDs_object()
     {
-        var converter = _stringToGuid.ConvertToProvider;
+        var converter = _stringToGuid.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             new Guid("96EE27B4-868B-4049-BA67-CBB83CE5B462"),
@@ -58,7 +58,7 @@ public class StringToGuidConverterTest
     [Fact]
     public void Can_convert_GUIDs_to_String_object()
     {
-        var converter = _stringToGuid.ConvertFromProvider;
+        var converter = _stringToGuid.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(
             "96ee27b4-868b-4049-ba67-cbb83ce5b462",

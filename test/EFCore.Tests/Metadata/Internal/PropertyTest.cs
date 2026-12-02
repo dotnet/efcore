@@ -555,10 +555,10 @@ public class PropertyTest
 
     private class SimpleJasonValueReaderWriter : JsonValueReaderWriter<string>
     {
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<SimpleJasonValueReaderWriter>> _instanceLambda = () => new SimpleJasonValueReaderWriter();
@@ -571,10 +571,10 @@ public class PropertyTest
     {
         private static JasonValueReaderWriterWithPrivateInstance Instance { get; } = new();
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<JasonValueReaderWriterWithPrivateInstance>> _instanceLambda = () => Instance;
@@ -587,10 +587,10 @@ public class PropertyTest
     {
         public static object Instance { get; } = new();
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         public override Expression ConstructorExpression
@@ -601,10 +601,10 @@ public class PropertyTest
     {
         public static SimpleJasonValueReaderWriterWithInstance Instance { get; } = new();
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<SimpleJasonValueReaderWriterWithInstance>> _instanceLambda = () => Instance;
@@ -621,10 +621,10 @@ public class PropertyTest
         {
         }
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<SimpleJasonValueReaderWriterWithInstanceAndPrivateConstructor>> _instanceLambda = () => Instance;
@@ -637,10 +637,18 @@ public class PropertyTest
 
     private class NonGenericJsonValueReaderWriter : JsonValueReaderWriter
     {
-        public override object FromJson(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+        public override object FromJson(ref Utf8JsonReaderManager manager, object? existingObject)
             => manager.CurrentReader.GetString()!;
 
+        public override object FromJson(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => manager.CurrentReader.GetString()!;
+
+        [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
         public override void ToJson(Utf8JsonWriter writer, object? value)
+            => writer.WriteStringValue((string)value!);
+
+        public override void ToJson(Utf8JsonWriter writer, object? value, DbContext? context)
             => writer.WriteStringValue((string)value!);
 
         public override Type ValueType
@@ -660,10 +668,10 @@ public class PropertyTest
         {
         }
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<PrivateJasonValueReaderWriter>> _instanceLambda = () => new PrivateJasonValueReaderWriter();
@@ -674,10 +682,10 @@ public class PropertyTest
 
     private class NonParameterlessJsonValueReaderWriter(bool _) : JsonValueReaderWriter<string>
     {
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly ConstructorInfo _constructorInfo = typeof(NonParameterlessJsonValueReaderWriter).GetConstructor([typeof(bool)])!;

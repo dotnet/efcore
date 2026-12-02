@@ -16,6 +16,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
 {
     private readonly IndentedStringBuilder _sqlBuilder = new();
     private IReadOnlyDictionary<string, object?> _parameterValues = null!;
+    private DbContext? _context;
 
     /// <summary>
     ///     The Cosmos SqlParameters which will get sent in the CosmosQuery.
@@ -54,6 +55,26 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
         Visit(selectExpression);
 
         return new CosmosSqlQuery(_sqlBuilder.ToString(), _sqlParameters);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public virtual CosmosSqlQuery GetSqlQuery(
+        SelectExpression selectExpression,
+        IReadOnlyDictionary<string, object?> parameterValues,
+        DbContext? context)
+    {
+        _context = context;
+        try
+        {
+            return GetSqlQuery(selectExpression, parameterValues);
+        }
+        finally
+        {
+            _context = null;
+        }
     }
 
     /// <summary>
@@ -474,7 +495,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
                     var value = parameterValues[i];
                     _sqlParameters.Add(
                         value is not null && typeMappingSource.FindMapping(value.GetType(), model) is CosmosTypeMapping typeMapping
-                            ? typeMapping.CreateParameter(parameterName, value)
+                            ? typeMapping.CreateParameter(parameterName, value, _context)
                             : new SqlValueParameter(parameterName, value));
                     substitutions[i] = parameterName;
                 }
@@ -490,7 +511,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
                     var value = constantValues[i];
                     var typeMapping = typeMappingSource.FindMapping(value.GetType(), model);
                     Check.DebugAssert(typeMapping is not null, "Could not find type mapping for FromSql parameter");
-                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value);
+                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value, _context);
                 }
 
                 break;
@@ -727,7 +748,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
         }
         else
         {
-            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value));
+            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value, _context));
         }
 
         return sqlConstantExpression;
@@ -824,7 +845,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
             var value = _parameterValues[sqlParameterExpression.Name];
 
             sqlParameter = ((CosmosTypeMapping)sqlParameterExpression.TypeMapping)
-                .CreateParameter(parameterName, value);
+                .CreateParameter(parameterName, value, _context);
 
             _sqlParametersByOriginalName[sqlParameterExpression.Name] = sqlParameter;
             _sqlParameters.Add(sqlParameter);

@@ -64,4 +64,42 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     public override void AddDbParameter(DbCommand command, object? value)
         => command.Parameters.Add(
             RelationalTypeMapping.CreateParameter(command, Name, value, IsNullable, Direction));
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public override void AddDbParameter(DbCommand command, object? value, DbContext? context)
+    {
+        var converter = RelationalTypeMapping.Converter;
+        if (context == null || converter == null)
+        {
+            AddDbParameter(command, value);
+            return;
+        }
+
+        var mapping = RelationalTypeMapping.Clone(converter: new BoundContextValueConverter(converter, context));
+        command.Parameters.Add(mapping.CreateParameter(command, Name, value, IsNullable, Direction));
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public override void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues, DbContext? context)
+    {
+        if (context == null
+            || RelationalTypeMapping.Converter == null)
+        {
+            AddDbParameter(command, parameterValues);
+        }
+        else if (parameterValues is not null && parameterValues.TryGetValue(InvariantName, out var value))
+        {
+            AddDbParameter(command, value, context);
+        }
+        else
+        {
+            throw new InvalidOperationException(RelationalStrings.MissingParameterValue(InvariantName));
+        }
+    }
 }

@@ -616,15 +616,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
             "relationalCommandCache",
             typeof(RelationalCommandCache));
 
-        var parametersParameter = Parameter(typeof(Dictionary<string, object?>), "parameters");
+        var queryContextParameter = Parameter(typeof(RelationalQueryContext), "queryContext");
 
         return Lambda<RelationalCommandResolver>(
             Call(
                 commandLiftableConstant,
                 _getRelationalCommandTemplateMethod ??=
                     typeof(RelationalCommandCache).GetMethod(nameof(RelationalCommandCache.GetRelationalCommandTemplate))!,
-                parametersParameter),
-            parametersParameter);
+                Property(queryContextParameter, nameof(QueryContext.Parameters)),
+                Property(queryContextParameter, nameof(QueryContext.Context))),
+            queryContextParameter);
 
         bool TryGeneratePregeneratedCommandResolver(
             Expression select,
@@ -661,7 +662,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 return false;
             }
 
-            var parameterDictionaryParameter = Parameter(typeof(Dictionary<string, object?>), "parameters");
+            var queryContextParameter = Parameter(typeof(RelationalQueryContext), "queryContext");
+            var parameterDictionaryParameter = Property(queryContextParameter, nameof(QueryContext.Parameters));
             var resultParameter = Parameter(typeof(IRelationalCommandTemplate), "result");
             Expression resolverBody;
             bool canCache;
@@ -686,7 +688,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 return false;
             }
 
-            resolver = Lambda<RelationalCommandResolver>(resolverBody, parameterDictionaryParameter);
+            resolver = Lambda<RelationalCommandResolver>(resolverBody, queryContextParameter);
             return true;
 
             Expression Core(int parameterIndex)
@@ -784,6 +786,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     return null!;
                 }
 
+                queryExpression = new ContextValueConverterBindingExpressionVisitor(
+                    ((RelationalQueryCompilationContext)QueryCompilationContext).Context).Visit(queryExpression);
                 var relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
 
                 var liftableConstantContextParameter = Parameter(typeof(RelationalMaterializerLiftableConstantContext), "c");

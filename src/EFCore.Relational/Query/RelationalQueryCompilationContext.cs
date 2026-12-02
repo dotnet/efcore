@@ -61,6 +61,9 @@ public class RelationalQueryCompilationContext : QueryCompilationContext
     /// </summary>
     protected virtual RelationalQueryCompilationContextDependencies RelationalDependencies { get; }
 
+    internal DbContext Context
+        => Dependencies.Context;
+
     /// <summary>
     ///     A value indicating the <see cref="EntityFrameworkCore.QuerySplittingBehavior" /> configured for the query.
     ///     If no value has been configured then <see cref="Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery" />

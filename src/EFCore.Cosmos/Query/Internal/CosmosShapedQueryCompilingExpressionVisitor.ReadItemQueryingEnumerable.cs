@@ -50,7 +50,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             _cosmosContainer = rootEntityType.GetContainer()
                 ?? throw new UnreachableException("Root entity type without a Cosmos container.");
             _cosmosPartitionKey = GeneratePartitionKey(
-                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters);
+                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters, _cosmosQueryContext.Context);
         }
 
         public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
@@ -88,7 +88,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 values.Add(value);
             }
 
-            resourceId = jsonIdDefinition.GenerateIdString(values);
+            resourceId = jsonIdDefinition.GenerateIdString(values, _cosmosQueryContext.Context);
             return string.IsNullOrEmpty(resourceId) ? throw new InvalidOperationException(CosmosStrings.InvalidResourceId) : true;
         }
 
