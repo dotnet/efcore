@@ -382,7 +382,9 @@ public static class RelationalTypeBaseExtensions
     {
         var containerColumnName = typeBase.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
         return containerColumnName != null
-            ? GetDefaultContainerColumnName(typeBase, containerColumnName) ?? (string?)containerColumnName.Value
+            ? (string?)containerColumnName.Value == string.Empty
+                ? GetDefaultContainerColumnName(typeBase) ?? string.Empty
+                : (string?)containerColumnName.Value
             : typeBase is IReadOnlyEntityType entityType
                 ? entityType.FindOwnership()?.PrincipalEntityType.GetContainerColumnName()
                 : ((IReadOnlyComplexType)typeBase).ComplexProperty.DeclaringType.GetContainerColumnName();
@@ -402,8 +404,10 @@ public static class RelationalTypeBaseExtensions
         var annotation = typeBase.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
         if (annotation != null)
         {
-            var defaultContainerColumnName = GetDefaultContainerColumnName(typeBase, annotation);
-            var containerColumnName = defaultContainerColumnName ?? (string?)annotation.Value;
+            var hasDefaultName = (string?)annotation.Value == string.Empty;
+            var containerColumnName = hasDefaultName
+                ? GetDefaultContainerColumnName(typeBase) ?? string.Empty
+                : (string?)annotation.Value;
             if (string.IsNullOrEmpty(containerColumnName))
             {
                 return containerColumnName;
@@ -414,11 +418,20 @@ public static class RelationalTypeBaseExtensions
                 return containerColumnName;
             }
 
+            var localStoreObject = storeObject;
             var containingEntityType = typeBase.ContainingEntityType;
             if (containingEntityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy)
             {
-                var localStoreObject = storeObject;
-                return StoreObjectIdentifier.Create(containingEntityType, localStoreObject.StoreObjectType) == localStoreObject || containingEntityType.GetDerivedTypes().Any(e => StoreObjectIdentifier.Create(e, localStoreObject.StoreObjectType) == localStoreObject) ? GetStoreContainerColumnName(typeBase, containerColumnName, defaultContainerColumnName != null, storeObject) : null;
+                var mappedToStoreObject =
+                    StoreObjectIdentifier.Create(containingEntityType, localStoreObject.StoreObjectType) == localStoreObject
+                    || containingEntityType.GetDerivedTypes().Any(
+                        e => StoreObjectIdentifier.Create(e, localStoreObject.StoreObjectType) == localStoreObject);
+
+                return mappedToStoreObject
+                    ? hasDefaultName
+                        ? NormalizeDefaultColumnName()
+                        : containerColumnName
+                    : null;
             }
 
             // TODO: Support entity splitting with JSON columns. Issue #36172
@@ -448,7 +461,9 @@ public static class RelationalTypeBaseExtensions
                 }
 
                 return tableFound
-                    ? GetStoreContainerColumnName(typeBase, containerColumnName, defaultContainerColumnName != null, storeObject)
+                    ? hasDefaultName
+                        ? NormalizeDefaultColumnName()
+                        : containerColumnName
                     : null;
             }
 
@@ -457,7 +472,23 @@ public static class RelationalTypeBaseExtensions
                 return null;
             }
 
-            return GetStoreContainerColumnName(typeBase, containerColumnName, defaultContainerColumnName != null, storeObject);
+            return hasDefaultName ? NormalizeDefaultColumnName() : containerColumnName;
+
+            string NormalizeDefaultColumnName()
+            {
+                var columnName = containerColumnName;
+                var declaringEntityType = typeBase is IReadOnlyComplexType complexType
+                    ? complexType.ComplexProperty.DeclaringType as IReadOnlyEntityType
+                    : ((IReadOnlyEntityType)typeBase).FindOwnership()?.PrincipalEntityType;
+                if (declaringEntityType != null
+                    && RelationalPropertyExtensions.CreateOwnershipPrefix(
+                        declaringEntityType, localStoreObject, builder: null) is { } prefix)
+                {
+                    columnName = prefix.Append(columnName).ToString();
+                }
+
+                return Uniquifier.Truncate(columnName, typeBase.Model.GetMaxIdentifierLength());
+            }
         }
 
         return typeBase is IReadOnlyEntityType entityType
@@ -465,37 +496,10 @@ public static class RelationalTypeBaseExtensions
             : ((IReadOnlyComplexType)typeBase).ComplexProperty.DeclaringType.GetContainerColumnName(storeObject);
     }
 
-    private static string? GetDefaultContainerColumnName(
-        IReadOnlyTypeBase typeBase,
-        IAnnotation containerColumnName)
-        => (string?)containerColumnName.Value == string.Empty
-            ? typeBase is IReadOnlyComplexType complexType
-                ? complexType.ComplexProperty.Name
-                : ((IReadOnlyEntityType)typeBase).FindOwnership()?.PrincipalToDependent?.Name
-            : null;
-
-    private static string GetStoreContainerColumnName(
-        IReadOnlyTypeBase typeBase,
-        string columnName,
-        bool defaultName,
-        in StoreObjectIdentifier storeObject)
-    {
-        if (defaultName)
-        {
-            var declaringEntityType = typeBase is IReadOnlyComplexType complexType
-                ? complexType.ComplexProperty.DeclaringType as IReadOnlyEntityType
-                : ((IReadOnlyEntityType)typeBase).FindOwnership()?.PrincipalEntityType;
-            if (declaringEntityType != null
-                && RelationalPropertyExtensions.CreateOwnershipPrefix(declaringEntityType, storeObject, builder: null) is { } prefix)
-            {
-                columnName = prefix.Append(columnName).ToString();
-            }
-
-            columnName = Uniquifier.Truncate(columnName, typeBase.Model.GetMaxIdentifierLength());
-        }
-
-        return columnName;
-    }
+    private static string? GetDefaultContainerColumnName(IReadOnlyTypeBase typeBase)
+        => typeBase is IReadOnlyComplexType complexType
+            ? complexType.ComplexProperty.Name
+            : ((IReadOnlyEntityType)typeBase).FindOwnership()?.PrincipalToDependent?.Name;
 
     /// <summary>
     ///     Sets the name of the container column to which the type is mapped.
