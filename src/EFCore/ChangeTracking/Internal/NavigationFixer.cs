@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
@@ -23,7 +24,6 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly Stack<IEnumerator<object?>> _deleteFixupStack = [];
     private bool _inFixup;
     private bool _inAttachGraph;
 
@@ -704,44 +704,8 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        var continuation = DeleteFixupCore(entry).GetEnumerator();
-        if (_deleteFixupStack.Count > 0)
-        {
-            _deleteFixupStack.Push(continuation);
-            return;
-        }
+        RuntimeHelpers.EnsureSufficientExecutionStack();
 
-        var stateManager = entry.StateManager;
-        stateManager.BeginStateChangedDeferral();
-
-        try
-        {
-            _deleteFixupStack.Push(continuation);
-            while (_deleteFixupStack.TryPeek(out var current))
-            {
-                if (!current.MoveNext()
-                    && _deleteFixupStack.TryPeek(out var top)
-                    && ReferenceEquals(current, top))
-                {
-                    _deleteFixupStack.Pop().Dispose();
-                }
-            }
-
-            stateManager.FlushStateChanged();
-        }
-        finally
-        {
-            while (_deleteFixupStack.TryPop(out var frame))
-            {
-                frame.Dispose();
-            }
-
-            stateManager.EndStateChangedDeferral();
-        }
-    }
-
-    private IEnumerable<object?> DeleteFixupCore(InternalEntityEntry entry)
-    {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
 
@@ -788,7 +752,6 @@ public class NavigationFixer : INavigationFixer
         foreach (var foreignKey in entityType.GetReferencingForeignKeys())
         {
             var dependentToPrincipal = foreignKey.DependentToPrincipal;
-            var principalToDependent = foreignKey.PrincipalToDependent;
             if (dependentToPrincipal == null
                 && !foreignKey.IsOwnership)
             {
@@ -798,12 +761,9 @@ public class NavigationFixer : INavigationFixer
             var dependentEntries = stateManager.GetDependents(entry, foreignKey);
             foreach (InternalEntityEntry dependentEntry in dependentEntries.ToList())
             {
-                var cascade = false;
-                var stackDepth = _deleteFixupStack.Count;
                 if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction)
                 {
-                    cascade = ConditionallyNullForeignKeyProperties(
-                        dependentEntry, entry, foreignKey, deferCascade: true);
+                    ConditionallyNullForeignKeyProperties(dependentEntry, entry, foreignKey);
                 }
 
                 // TODO: Don't fixup deleted entries, #26074
@@ -811,28 +771,7 @@ public class NavigationFixer : INavigationFixer
                     && !IsAmbiguous(dependentEntry)
                     && dependentEntry[dependentToPrincipal] == entry.Entity)
                 {
-                    if (principalToDependent != null
-                        && dependentEntry.EntityState == EntityState.Detached)
-                    {
-                        ResetReferenceOrRemoveCollection(entry, principalToDependent, dependentEntry, fromQuery: false);
-                    }
-
                     SetNavigation(dependentEntry, dependentToPrincipal, null, fromQuery: false);
-                }
-
-                if (cascade && _deleteFixupStack.Count == stackDepth)
-                {
-                    DeleteFixup(dependentEntry);
-                }
-
-                // Resume only after any nested fixup and callback-triggered fixup have completed.
-                yield return null;
-                stateManager.FlushStateChanged(dependentEntry);
-                yield return null;
-                if (cascade)
-                {
-                    stateManager.CascadeDelete(dependentEntry, force: false);
-                    yield return null;
                 }
             }
         }
@@ -1538,20 +1477,18 @@ public class NavigationFixer : INavigationFixer
             && principalValue is string principalString
             && !string.Equals(dependentString, principalString, StringComparison.Ordinal);
 
-    private bool ConditionallyNullForeignKeyProperties(
+    private void ConditionallyNullForeignKeyProperties(
         InternalEntityEntry dependentEntry,
         InternalEntityEntry? principalEntry,
-        IForeignKey foreignKey,
-        bool deferCascade = false)
+        IForeignKey foreignKey)
     {
         var currentPrincipal = dependentEntry.StateManager.FindPrincipal(dependentEntry, foreignKey);
         if (currentPrincipal != null
             && currentPrincipal != principalEntry)
         {
-            return false;
+            return;
         }
 
-        var cascade = false;
         var hasOnlyKeyProperties = true;
         foreignKey.GetPropertiesWithMinimalOverlapIfPossible(out var dependentProperties, out var principalProperties);
 
@@ -1565,7 +1502,7 @@ public class NavigationFixer : INavigationFixer
                         dependentEntry[dependentProperties[i]],
                         principalEntry[principalProperties[i]]))
                 {
-                    return false;
+                    return;
                 }
 
                 if (!dependentProperties[i].IsKey())
@@ -1579,19 +1516,9 @@ public class NavigationFixer : INavigationFixer
         {
             if (!dependentProperties[i].IsKey())
             {
-                dependentEntry.SetProperty(
-                    dependentProperties[i], null, isMaterialization: false, isCascadeDelete: deferCascade);
+                dependentEntry[dependentProperties[i]] = null;
                 dependentEntry.StateManager.UpdateDependentMap(dependentEntry, foreignKey);
                 dependentEntry.SetRelationshipSnapshotValue(dependentProperties[i], null);
-
-                if (deferCascade
-                    && dependentEntry.HasConceptualNull
-                    && dependentEntry.StateManager.DeleteOrphansTiming == CascadeTiming.Immediate)
-                {
-                    cascade = dependentEntry.HandleConceptualNulls(
-                        dependentEntry.StateManager.SensitiveLoggingEnabled, force: false,
-                        isCascadeDelete: false, deferCascade: true);
-                }
             }
         }
 
@@ -1605,34 +1532,13 @@ public class NavigationFixer : INavigationFixer
                 switch (dependentEntry.EntityState)
                 {
                     case EntityState.Added:
-                        if (deferCascade)
-                        {
-                            cascade = dependentEntry.SetEntityState(
-                                EntityState.Detached, acceptChanges: false, modifyProperties: true,
-                                forceStateWhenUnknownKey: null, fallbackState: null, deferCascade: true);
-                        }
-                        else
-                        {
-                            dependentEntry.SetEntityState(EntityState.Detached);
-                        }
-
+                        dependentEntry.SetEntityState(EntityState.Detached);
+                        DeleteFixup(dependentEntry);
                         break;
                     case EntityState.Unchanged:
                     case EntityState.Modified:
-                        var entityState = dependentEntry.SharedIdentityEntry != null
-                            ? EntityState.Detached
-                            : EntityState.Deleted;
-                        if (deferCascade)
-                        {
-                            cascade = dependentEntry.SetEntityState(
-                                entityState, acceptChanges: false, modifyProperties: true,
-                                forceStateWhenUnknownKey: null, fallbackState: null, deferCascade: true);
-                        }
-                        else
-                        {
-                            dependentEntry.SetEntityState(entityState);
-                        }
-
+                        dependentEntry.SetEntityState(
+                            dependentEntry.SharedIdentityEntry != null ? EntityState.Detached : EntityState.Deleted);
                         DeleteFixup(dependentEntry);
                         break;
                 }
@@ -1642,8 +1548,6 @@ public class NavigationFixer : INavigationFixer
                 _inFixup = false;
             }
         }
-
-        return cascade;
     }
 
     private static bool CanOverrideCurrentValue(

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -16,11 +17,7 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
-    private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
 
-    private Dictionary<InternalEntityEntry, List<(EntityState OldState, EntityState NewState)>>? _deferredStateChangedEntries;
-    private List<InternalEntityEntry>? _deferredStateChangedEntryOrder;
-    private int _stateChangedDeferralCount;
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
     private IIdentityMap? _identityMap1;
@@ -796,8 +793,6 @@ public class StateManager : IStateManager
         Dependencies.NavigationFixer.AbortDelayedFixup();
         _changeDetector?.ResetState();
         (_concurrencyDetector as IResettableService)?.ResetState();
-        _deferredStateChangedEntries = null;
-        _deferredStateChangedEntryOrder = null;
 
         Tracking = null;
         Tracked = null;
@@ -1337,48 +1332,15 @@ public class StateManager : IStateManager
     /// </summary>
     public virtual void CascadeDelete(InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys = null)
     {
-        // Use a stack to handle deep graphs without overflowing the call stack while preserving depth-first order.
-        // Keep each parent's enumerator suspended until its dependent's cascade completes.
-        var stackDepth = _cascadeDeleteStack.Count;
-        _cascadeDeleteStack.Push(CascadeDeleteCore(entry, force, foreignKeys).GetEnumerator());
-
-        try
-        {
-            while (_cascadeDeleteStack.Count > stackDepth
-                   && _cascadeDeleteStack.TryPeek(out var current))
-            {
-                if (current.MoveNext())
-                {
-                    var (dependent, dependentForce) = current.Current;
-                    FlushStateChanged(dependent);
-                    _cascadeDeleteStack.Push(
-                        CascadeDeleteCore(dependent, dependentForce, foreignKeys: null).GetEnumerator());
-                }
-                else
-                {
-                    _cascadeDeleteStack.Pop().Dispose();
-                }
-            }
-        }
-        finally
-        {
-            while (_cascadeDeleteStack.Count > stackDepth)
-            {
-                _cascadeDeleteStack.Pop().Dispose();
-            }
-        }
-    }
-
-    private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
-        InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
-    {
         // When an owned entity is replaced (e.g., via record 'with' expression), the old entry is
         // marked Deleted and a new entry with the same key is linked via SharedIdentityEntry.
         // Skip cascade from the old entry since the replacement handles its own dependents.
         if (entry.SharedIdentityEntry != null)
         {
-            yield break;
+            return;
         }
+
+        RuntimeHelpers.EnsureSufficientExecutionStack();
 
         var doCascadeDelete = force || CascadeDeleteTiming != CascadeTiming.Never;
         var principalIsDetached = entry.EntityState == EntityState.Detached;
@@ -1394,10 +1356,8 @@ public class StateManager : IStateManager
                 continue;
             }
 
-            var dependents = principalIsDetached
-                ? GetDependents(entry, fk)
-                : GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk);
-            foreach (InternalEntityEntry dependent in dependents.ToList())
+            foreach (InternalEntityEntry dependent in (GetDependentsFromNavigation(entry, fk)
+                         ?? GetDependents(entry, fk)).ToList())
             {
                 if (dependent.SharedIdentityEntry == entry)
                 {
@@ -1431,15 +1391,9 @@ public class StateManager : IStateManager
                             UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
                         }
 
-                        // OnStateChanged would otherwise recurse before the continuation can be processed.
-                        if (dependent.SetEntityState(
-                                cascadeState, acceptChanges: false, modifyProperties: true,
-                                forceStateWhenUnknownKey: null, fallbackState: null, deferCascade: true))
-                        {
-                            yield return (dependent, false);
-                        }
+                        dependent.SetEntityState(cascadeState);
 
-                        yield return (dependent, force);
+                        CascadeDelete(dependent, force);
                     }
                     else if (!principalIsDetached)
                     {
@@ -1457,11 +1411,7 @@ public class StateManager : IStateManager
 
                         if (dependent.HasConceptualNull)
                         {
-                            if (dependent.HandleConceptualNulls(
-                                    SensitiveLoggingEnabled, force, isCascadeDelete: true, deferCascade: true))
-                            {
-                                yield return (dependent, false);
-                            }
+                            dependent.HandleConceptualNulls(SensitiveLoggingEnabled, force, isCascadeDelete: true);
                         }
                     }
                 }
@@ -1777,26 +1727,8 @@ public class StateManager : IStateManager
     /// </summary>
     public virtual void OnStateChanged(InternalEntityEntry internalEntityEntry, EntityState oldState)
     {
-        var newState = internalEntityEntry.EntityState;
-        if (_stateChangedDeferralCount > 0)
-        {
-            var deferredEntries = _deferredStateChangedEntries ??= [];
-            if (!deferredEntries.TryGetValue(internalEntityEntry, out var changes))
-            {
-                deferredEntries.Add(internalEntityEntry, changes = []);
-                (_deferredStateChangedEntryOrder ??= []).Add(internalEntityEntry);
-            }
-
-            changes.Add((oldState, newState));
-            return;
-        }
-
-        NotifyStateChanged(internalEntityEntry, oldState, newState);
-    }
-
-    private void NotifyStateChanged(InternalEntityEntry internalEntityEntry, EntityState oldState, EntityState newState)
-    {
         var @event = StateChanged;
+        var newState = internalEntityEntry.EntityState;
 
         if (SensitiveLoggingEnabled)
         {
@@ -1808,61 +1740,5 @@ public class StateManager : IStateManager
         }
 
         @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal void BeginStateChangedDeferral()
-        => _stateChangedDeferralCount++;
-
-    void IStateManager.BeginStateChangedDeferral()
-        => BeginStateChangedDeferral();
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    internal void EndStateChangedDeferral()
-    {
-        if (--_stateChangedDeferralCount == 0)
-        {
-            _deferredStateChangedEntries = null;
-            _deferredStateChangedEntryOrder = null;
-        }
-    }
-
-    void IStateManager.EndStateChangedDeferral()
-        => EndStateChangedDeferral();
-
-    internal void FlushStateChanged(InternalEntityEntry entry)
-    {
-        if (_deferredStateChangedEntries?.Remove(entry, out var changes) == true)
-        {
-            foreach (var (oldState, newState) in changes)
-            {
-                NotifyStateChanged(entry, oldState, newState);
-            }
-        }
-    }
-
-    void IStateManager.FlushStateChanged(InternalEntityEntry entry)
-        => FlushStateChanged(entry);
-
-    void IStateManager.FlushStateChanged()
-    {
-        var entryOrder = _deferredStateChangedEntryOrder;
-        if (entryOrder != null)
-        {
-            for (var i = 0; i < entryOrder.Count; i++)
-            {
-                FlushStateChanged(entryOrder[i]);
-            }
-        }
     }
 }
