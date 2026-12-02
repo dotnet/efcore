@@ -105,6 +105,37 @@ public class ChangeDetectionProxyTests
     }
 
     [Fact]
+    public void Throws_if_init_only_property_setter_is_not_visible_to_proxies()
+    {
+        using var context = new ChangeContext<ChangeInternalInitPropEntity>(
+            entityBuilderAction: b => b.Property(e => e.Name));
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(
+                nameof(ChangeInternalInitPropEntity.Name), nameof(ChangeInternalInitPropEntity)),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    [Fact]
+    public void Does_not_throw_if_init_only_property_setter_is_public()
+    {
+        using var context = new ChangeContext<ChangePublicInitPropEntity>(
+            entityBuilderAction: b => b.Property(e => e.Name));
+        Assert.NotNull(
+            context.Model.FindEntityType(typeof(ChangePublicInitPropEntity))!.FindProperty(
+                nameof(ChangePublicInitPropEntity.Name)));
+    }
+
+    [Fact]
+    public void Throws_if_property_setter_of_shared_type_entity_type_is_not_visible_to_proxies()
+    {
+        using var context = new SharedChangeContext<ChangeInternalSetPropEntity>(b => b.Property(e => e.Name));
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(
+                nameof(ChangeInternalSetPropEntity.Name), "STET (ChangeInternalSetPropEntity)"),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    [Fact]
     public void Throws_if_non_virtual_indexer_property()
     {
         using var context = new ChangeContext<ChangeNonVirtualIndexer>(entityBuilderAction: b => b.IndexerProperty<int>("Snoopy"));
@@ -459,6 +490,20 @@ public class ChangeDetectionProxyTests
         public virtual int Id { get; set; }
 
         public virtual string? Name { get; protected set; }
+    }
+
+    public class ChangeInternalInitPropEntity
+    {
+        public virtual int Id { get; set; }
+
+        public virtual string? Name { get; internal init; }
+    }
+
+    public class ChangePublicInitPropEntity
+    {
+        public virtual int Id { get; set; }
+
+        public virtual string? Name { get; init; }
     }
 
     public class ChangeNonVirtualPropEntity
