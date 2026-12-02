@@ -96,17 +96,11 @@ public class SharedTableConvention : IModelFinalizingConvention
 
                 var storeObject = StoreObjectIdentifier.Table(tableName, schema);
                 var visitedJsonTypes = new HashSet<IConventionTypeBase>();
-                var reservedJsonColumnNames = columns.Keys.ToHashSet();
-                var occupiedJsonColumnNames = columns.Keys.ToHashSet();
                 var occupiedJsonTypes = new Dictionary<string, List<IConventionTypeBase>>();
 
                 foreach (var entityType in conventionEntityTypes)
                 {
                     UniquifyColumnNames(entityType, columns, storeObject, maxLength);
-                    reservedJsonColumnNames.UnionWith(columns.Keys);
-                    occupiedJsonColumnNames.Clear();
-                    occupiedJsonColumnNames.UnionWith(columns.Keys);
-                    occupiedJsonColumnNames.UnionWith(occupiedJsonTypes.Keys);
                     UniquifyJsonColumnNames(
                         entityType,
                         conventionEntityTypes,
@@ -114,8 +108,6 @@ public class SharedTableConvention : IModelFinalizingConvention
                         storeObject,
                         maxLength,
                         visitedJsonTypes,
-                        reservedJsonColumnNames,
-                        occupiedJsonColumnNames,
                         occupiedJsonTypes);
                     UniquifyKeyNames(entityType, keys, storeObject, maxLength);
                     UniquifyForeignKeyNames(entityType, foreignKeys, storeObject, maxLength);
@@ -377,14 +369,13 @@ public class SharedTableConvention : IModelFinalizingConvention
         in StoreObjectIdentifier storeObject,
         int maxLength,
         HashSet<IConventionTypeBase> visitedJsonTypes,
-        HashSet<string> reservedNames,
-        HashSet<string> occupiedNames,
         Dictionary<string, List<IConventionTypeBase>> occupiedJsonTypes)
     {
         var table = storeObject;
         var jsonTypes = new List<(IConventionTypeBase Type, string Name, bool CanRename)>();
         AddJsonTypes(entityType, entityType.IsMappedToJson());
 
+        var reservedNames = columns.Keys.Concat(occupiedJsonTypes.Keys).ToHashSet();
         foreach (var (_, name, _) in jsonTypes)
         {
             reservedNames.Add(name);
@@ -392,17 +383,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
         foreach (var (type, name, canRename) in jsonTypes.OrderBy(t => t.CanRename))
         {
-            UniquifyJsonColumnName(
-                type,
-                name,
-                canRename,
-                entityTypes,
-                columns,
-                storeObject,
-                maxLength,
-                reservedNames,
-                occupiedNames,
-                occupiedJsonTypes);
+            UniquifyJsonColumnName(type, name, canRename);
         }
 
         void AddJsonType(IConventionTypeBase type)
@@ -437,111 +418,94 @@ public class SharedTableConvention : IModelFinalizingConvention
                 AddJsonTypes(complexProperty.ComplexType, insideJson || complexTypeIsJson);
             }
         }
-    }
 
-    private static void UniquifyJsonColumnName(
-        IConventionTypeBase type,
-        string name,
-        bool canRename,
-        List<IConventionEntityType> entityTypes,
-        Dictionary<string, IConventionProperty> columns,
-        in StoreObjectIdentifier storeObject,
-        int maxLength,
-        HashSet<string> reservedNames,
-        HashSet<string> occupiedNames,
-        Dictionary<string, List<IConventionTypeBase>> occupiedJsonTypes)
-    {
-        var table = storeObject;
-        var columnName = name;
-        if (!canRename)
+        void UniquifyJsonColumnName(IConventionTypeBase type, string name, bool canRename)
         {
-            if (columns.TryGetValue(name, out var property)
-                && property.Builder.CanSetColumnName(null)
-                && property.Builder.CanSetColumnName(null, storeObject)
-                && !property.IsPrimaryKey()
-                && !property.IsConcurrencyToken
-                && CountPropertiesWithColumn(name) == 1)
+            var columnName = name;
+            if (!canRename)
             {
-                var newName = Uniquifier.Uniquify(property.DeclaringType.ShortName() + "_" + name, reservedNames, maxLength);
-                if (property.Builder.HasColumnName(newName, storeObject) != null)
+                if (columns.TryGetValue(name, out var property)
+                    && property.Builder.CanSetColumnName(null)
+                    && property.Builder.CanSetColumnName(null, table)
+                    && !property.IsPrimaryKey()
+                    && !property.IsConcurrencyToken
+                    && CountPropertiesWithColumn(name) == 1)
                 {
-                    columns.Remove(name);
-                    columns[newName] = property;
-                    occupiedNames.Remove(name);
-                    occupiedNames.Add(newName);
-                    reservedNames.Add(newName);
-                }
-            }
-
-            occupiedNames.Add(name);
-        }
-        else if (!occupiedNames.Add(name)
-                 && (columns.ContainsKey(name)
-                     || !occupiedJsonTypes.TryGetValue(name, out var existingTypes)
-                     || existingTypes.Any(existingType => !CanShareJsonColumn(type, existingType))))
-        {
-            columnName = Uniquifier.Uniquify(name, reservedNames, maxLength);
-            ((IMutableTypeBase)type).SetContainerColumnName(columnName);
-            reservedNames.Add(columnName);
-            occupiedNames.Add(columnName);
-        }
-
-        if (!occupiedJsonTypes.TryGetValue(columnName, out var types))
-        {
-            occupiedJsonTypes[columnName] = types = [];
-        }
-
-        types.Add(type);
-
-        static bool CanShareJsonColumn(IConventionTypeBase first, IConventionTypeBase second)
-        {
-            if (first is not IConventionComplexType firstComplex
-                || second is not IConventionComplexType secondComplex
-                || firstComplex.ComplexProperty.IsCollection != secondComplex.ComplexProperty.IsCollection)
-            {
-                return false;
-            }
-
-            var firstRoot = GetRootPrincipal(firstComplex.ContainingEntityType);
-            var secondRoot = GetRootPrincipal(secondComplex.ContainingEntityType);
-            return firstRoot.GetRootType() == secondRoot.GetRootType()
-                && !firstRoot.IsAssignableFrom(secondRoot)
-                && !secondRoot.IsAssignableFrom(firstRoot);
-
-            static IConventionEntityType GetRootPrincipal(IConventionEntityType entityType)
-            {
-                while (entityType.FindOwnership() is { } ownership)
-                {
-                    entityType = ownership.PrincipalEntityType;
-                }
-
-                return entityType;
-            }
-        }
-
-        int CountPropertiesWithColumn(string name)
-        {
-            var properties = new HashSet<IConventionProperty>();
-            foreach (var entityType in entityTypes)
-            {
-                AddProperties(entityType);
-            }
-
-            return properties.Count;
-
-            void AddProperties(IConventionTypeBase type)
-            {
-                foreach (var property in type.GetProperties())
-                {
-                    if (property.GetColumnName(table) == name)
+                    var newName = Uniquifier.Uniquify(property.DeclaringType.ShortName() + "_" + name, reservedNames, maxLength);
+                    if (property.Builder.HasColumnName(newName, table) != null)
                     {
-                        properties.Add(property);
+                        columns.Remove(name);
+                        columns[newName] = property;
+                        reservedNames.Add(newName);
                     }
                 }
+            }
+            else if (columns.ContainsKey(name)
+                     || (occupiedJsonTypes.TryGetValue(name, out var existingTypes)
+                         && existingTypes.Any(existingType => !CanShareJsonColumn(type, existingType))))
+            {
+                columnName = Uniquifier.Uniquify(name, reservedNames, maxLength);
+                ((IMutableTypeBase)type).SetContainerColumnName(columnName);
+                reservedNames.Add(columnName);
+            }
 
-                foreach (var complexProperty in type.GetComplexProperties())
+            if (!occupiedJsonTypes.TryGetValue(columnName, out var types))
+            {
+                occupiedJsonTypes[columnName] = types = [];
+            }
+
+            types.Add(type);
+
+            static bool CanShareJsonColumn(IConventionTypeBase first, IConventionTypeBase second)
+            {
+                if (first is not IConventionComplexType firstComplex
+                    || second is not IConventionComplexType secondComplex
+                    || firstComplex.ComplexProperty.IsCollection != secondComplex.ComplexProperty.IsCollection)
                 {
-                    AddProperties(complexProperty.ComplexType);
+                    return false;
+                }
+
+                var firstRoot = GetRootPrincipal(firstComplex.ContainingEntityType);
+                var secondRoot = GetRootPrincipal(secondComplex.ContainingEntityType);
+                return firstRoot.GetRootType() == secondRoot.GetRootType()
+                    && !firstRoot.IsAssignableFrom(secondRoot)
+                    && !secondRoot.IsAssignableFrom(firstRoot);
+
+                static IConventionEntityType GetRootPrincipal(IConventionEntityType entityType)
+                {
+                    while (entityType.FindOwnership() is { } ownership)
+                    {
+                        entityType = ownership.PrincipalEntityType;
+                    }
+
+                    return entityType;
+                }
+            }
+
+            int CountPropertiesWithColumn(string columnName)
+            {
+                var properties = new HashSet<IConventionProperty>();
+                foreach (var entityType in entityTypes)
+                {
+                    AddProperties(entityType);
+                }
+
+                return properties.Count;
+
+                void AddProperties(IConventionTypeBase propertyType)
+                {
+                    foreach (var property in propertyType.GetProperties())
+                    {
+                        if (property.GetColumnName(table) == columnName)
+                        {
+                            properties.Add(property);
+                        }
+                    }
+
+                    foreach (var complexProperty in propertyType.GetComplexProperties())
+                    {
+                        AddProperties(complexProperty.ComplexType);
+                    }
                 }
             }
         }
