@@ -86,7 +86,7 @@ public class TableMappingBase<TColumnMapping> : Annotatable, ITableMappingBase, 
     public virtual bool? IsSplitEntityTypePrincipal { get; init; }
 
     /// <inheritdoc />
-    public virtual bool IsSplitFragmentOptional { get; init; }
+    public virtual bool IsMappingFragmentOptional { get; init; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

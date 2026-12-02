@@ -327,7 +327,7 @@ public static class RelationalAnnotationNames
     /// <summary>
     ///     The name for the annotation that indicates whether an entity type mapping fragment is optional.
     /// </summary>
-    public const string EntityTypeMappingFragmentIsOptional = Prefix + "EntityTypeMappingFragmentIsOptional";
+    public const string MappingFragmentIsOptional = Prefix + "EntityTypeMappingFragmentIsOptional";
 
     /// <summary>
     ///     The name for the annotation that contains table-specific facet overrides.
@@ -451,7 +451,7 @@ public static class RelationalAnnotationNames
         TableIndexMappings,
         UniqueConstraintMappings,
         MappingFragments,
-        EntityTypeMappingFragmentIsOptional,
+        MappingFragmentIsOptional,
         RelationalOverrides,
         ModelDependencies,
         FieldValueGetter,

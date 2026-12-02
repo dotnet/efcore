@@ -47,12 +47,12 @@ if (mainEntry)
             : entry.EntityState;
 
     if (_entityState == EntityState.Modified
-        && IsOptionalSplitFragmentRowAssumedAbsent)
+        && IsOptionalMappingFragmentRowAssumedAbsent)
     {
         _entityState = EntityState.Added;
     }
     else if (_entityState == EntityState.Modified
-        && IsOptionalSplitFragmentPayloadAllNull)
+        && IsOptionalMappingFragmentPayloadAllNull)
     {
         _entityState = EntityState.Deleted;
     }

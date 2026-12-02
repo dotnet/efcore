@@ -508,7 +508,7 @@ public class RelationalModel : Annotatable, IRelationalModel
         var tableMapping = new TableMapping(typeBase, table, includesDerivedTypes)
         {
             IsSplitEntityTypePrincipal = isSplitEntityTypePrincipal,
-            IsSplitFragmentOptional = isSplitFragmentOptional
+            IsMappingFragmentOptional = isSplitFragmentOptional
         };
 
         var containerColumnName = mappedType.GetContainerColumnName(mappedTable);
@@ -1036,7 +1036,7 @@ public class RelationalModel : Annotatable, IRelationalModel
         var viewMapping = new ViewMapping(entityType, view, includesDerivedTypes)
         {
             IsSplitEntityTypePrincipal = isSplitEntityTypePrincipal,
-            IsSplitFragmentOptional = isSplitFragmentOptional
+            IsMappingFragmentOptional = isSplitFragmentOptional
         };
 
         var containerColumnName = mappedType.GetContainerColumnName(mappedView);
