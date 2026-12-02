@@ -531,6 +531,39 @@ public class ProxyAccessibilityTests
             Assert.Throws<InvalidOperationException>(() => context.Model).Message);
     }
 
+    // An entity type that raises both notifications itself gets no notification interceptors, so the setters of its properties are
+    // never overridden and do not need to be visible.
+    [Theory]
+    [MemberData(nameof(OnlyVisibleWithGrant))]
+    public void Change_tracking_accepts_invisible_property_setter_on_self_notifying_entity_type(MethodAttributes setter)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, principalBase: typeof(SelfNotifyingBase),
+            scalarSetter: setter);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        AssertPropertyMapped(context, types);
+        Assert.IsType(types.Principal, context.CreateProxy(types.Principal), exactMatch: false);
+    }
+
+    // If the entity type raises only one of the notifications, the proxy adds an interceptor for the other one.
+    [Theory]
+    [InlineData(typeof(PropertyChangedOnlyBase))]
+    [InlineData(typeof(PropertyChangingOnlyBase))]
+    public void Change_tracking_throws_if_property_setter_is_not_visible_on_partially_notifying_entity_type(Type principalBase)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, principalBase: principalBase,
+            scalarSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleSetter(EntityFactory.PropertyName, types.Principal.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
     // Lazy-loading proxies do not intercept scalar properties, so their visibility is irrelevant.
     [Theory]
     [InlineData(MethodAttributes.Assembly)]
@@ -624,6 +657,36 @@ public class ProxyAccessibilityTests
     public void Change_tracking_throws_if_indexer_setter_can_never_be_visible_to_proxies(MethodAttributes setter, bool grant)
     {
         var types = EntityFactory.Create(MethodAttributes.Public, MethodAttributes.Public, grant, indexerSetter: setter);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleIndexerProperty(types.Principal.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(OnlyVisibleWithGrant))]
+    public void Change_tracking_accepts_invisible_indexer_setter_on_self_notifying_entity_type(MethodAttributes setter)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, principalBase: typeof(SelfNotifyingBase),
+            indexerSetter: setter);
+
+        using var context = new AccessibilityContext(types, useChangeDetection: true);
+
+        AssertIndexerMapped(context, types);
+        Assert.IsType(types.Principal, context.CreateProxy(types.Principal), exactMatch: false);
+    }
+
+    [Theory]
+    [InlineData(typeof(PropertyChangedOnlyBase))]
+    [InlineData(typeof(PropertyChangingOnlyBase))]
+    public void Change_tracking_throws_if_indexer_setter_is_not_visible_on_partially_notifying_entity_type(Type principalBase)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, principalBase: principalBase,
+            indexerSetter: MethodAttributes.Assembly);
 
         using var context = new AccessibilityContext(types, useChangeDetection: true);
 
