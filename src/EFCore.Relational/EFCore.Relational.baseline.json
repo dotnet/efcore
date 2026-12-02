@@ -6851,13 +6851,13 @@
           "Member": "bool? IncludesDerivedTypes { get; }"
         },
         {
+          "Member": "bool IsMappingFragmentOptional { get; }"
+        },
+        {
           "Member": "bool? IsSharedTablePrincipal { get; }"
         },
         {
           "Member": "bool? IsSplitEntityTypePrincipal { get; }"
-        },
-        {
-          "Member": "bool IsSplitFragmentOptional { get; }"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.ITableBase Table { get; }"
@@ -8246,13 +8246,13 @@
           "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry> Entries { get; }"
         },
         {
-          "Member": "virtual bool IsOptionalSplitFragment { get; }"
+          "Member": "virtual bool IsOptionalMappingFragment { get; }"
         },
         {
-          "Member": "virtual bool IsOptionalSplitFragmentPayloadAllNull { get; }"
+          "Member": "virtual bool IsOptionalMappingFragmentPayloadAllNull { get; }"
         },
         {
-          "Member": "virtual bool IsOptionalSplitFragmentRowAssumedAbsent { get; }"
+          "Member": "virtual bool IsOptionalMappingFragmentRowAssumedAbsent { get; }"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IColumnBase? RowsAffectedColumn { get; private set; }"
@@ -9557,10 +9557,6 @@
           "Value": "Relational:DeleteStoredProcedureParameterMappings"
         },
         {
-          "Member": "const string EntityTypeMappingFragmentIsOptional",
-          "Value": "Relational:EntityTypeMappingFragmentIsOptional"
-        },
-        {
           "Member": "const string FieldValueGetter",
           "Value": "Relational:FieldValueGetter"
         },
@@ -9631,6 +9627,10 @@
         {
           "Member": "const string JsonPropertyName",
           "Value": "Relational:JsonPropertyName"
+        },
+        {
+          "Member": "const string MappingFragmentIsOptional",
+          "Value": "Relational:EntityTypeMappingFragmentIsOptional"
         },
         {
           "Member": "const string MappingFragments",
