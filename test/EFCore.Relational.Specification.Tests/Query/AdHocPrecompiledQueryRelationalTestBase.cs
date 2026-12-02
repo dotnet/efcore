@@ -837,8 +837,8 @@ Assert.Equal("B", await second.Entities.Where(e => e.Id == 2).Select(e => e.Docu
                     b.Property(e => e.Value).HasConversion(new Storage.ValueConversion.ValueConverter<string, Guid>(
                         (value, context) => context != null
                             && (value == "constant" || ((ContextConverterPrecompiledContext)context).Marker == "A")
-                            ? new Guid("00000000-0000-0000-0000-00000000000a")
-                            : new Guid("00000000-0000-0000-0000-00000000000b"),
+                                ? new Guid("00000000-0000-0000-0000-00000000000a")
+                                : new Guid("00000000-0000-0000-0000-00000000000b"),
                         (value, context) => context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker));
                 });
         }
