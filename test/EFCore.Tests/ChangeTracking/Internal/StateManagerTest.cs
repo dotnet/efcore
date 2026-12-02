@@ -373,8 +373,10 @@ public class StateManagerTest
         Assert.Equal(EntityState.Added, context.Entry(otherPrincipal).State);
     }
 
-    [Fact]
-    public void Queued_delete_fixup_preserves_reparenting_of_a_tracked_dependent()
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(80, 32)]
+    public void Queued_delete_fixup_preserves_reparenting_of_a_tracked_dependent(int count, int callbackIndex)
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -382,7 +384,7 @@ public class StateManagerTest
             .Options;
 
         using var context = new RequiredCascadeContext(options);
-        var nodes = Enumerable.Range(1, 80)
+        var nodes = Enumerable.Range(1, count)
             .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
             .ToList();
         var otherPrincipal = new RequiredCascadeNode { Id = 1000 };
@@ -392,24 +394,26 @@ public class StateManagerTest
         context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
         context.ChangeTracker.StateChanged += (_, args) =>
         {
-            if (ReferenceEquals(args.Entry.Entity, nodes[32])
+            if (ReferenceEquals(args.Entry.Entity, nodes[callbackIndex])
                 && args.NewState == EntityState.Detached)
             {
-                nodes[33].Parent = otherPrincipal;
+                nodes[callbackIndex + 1].Parent = otherPrincipal;
             }
         };
 
         context.Remove(nodes[0]);
 
-        Assert.All(nodes.Take(33), node => Assert.Equal(EntityState.Detached, context.Entry(node).State));
-        Assert.All(nodes.Skip(33), node => Assert.Equal(EntityState.Added, context.Entry(node).State));
-        Assert.Same(otherPrincipal, nodes[33].Parent);
-        Assert.Equal(otherPrincipal.Id, nodes[33].ParentId);
-        Assert.Equal(48, context.SaveChanges());
+        Assert.All(nodes.Take(callbackIndex + 1), node => Assert.Equal(EntityState.Detached, context.Entry(node).State));
+        Assert.All(nodes.Skip(callbackIndex + 1), node => Assert.Equal(EntityState.Added, context.Entry(node).State));
+        Assert.Same(otherPrincipal, nodes[callbackIndex + 1].Parent);
+        Assert.Equal(otherPrincipal.Id, nodes[callbackIndex + 1].ParentId);
+        Assert.Equal(count - callbackIndex, context.SaveChanges());
     }
 
-    [Fact]
-    public void Queued_delete_fixup_discards_work_from_a_caught_reentrant_exception()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(32)]
+    public void Queued_delete_fixup_discards_work_from_a_caught_reentrant_exception(int callbackIndex)
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -435,12 +439,12 @@ public class StateManagerTest
                 return;
             }
 
-            if (ReferenceEquals(args.Entry.Entity, otherNodes[19]))
+            if (ReferenceEquals(args.Entry.Entity, otherNodes[0]))
             {
                 throw new InvalidOperationException("Reentrant delete fixup interrupted");
             }
 
-            if (ReferenceEquals(args.Entry.Entity, nodes[1]))
+            if (ReferenceEquals(args.Entry.Entity, nodes[callbackIndex]))
             {
                 Assert.Equal(
                     "Reentrant delete fixup interrupted",
@@ -453,8 +457,8 @@ public class StateManagerTest
 
         Assert.True(caughtException);
         Assert.All(nodes, node => Assert.Equal(EntityState.Detached, context.Entry(node).State));
-        Assert.All(otherNodes.Skip(31), node => Assert.Equal(EntityState.Added, context.Entry(node).State));
-        Assert.Same(otherNodes[30], otherNodes[31].Parent);
+        Assert.All(otherNodes.Skip(1), node => Assert.Equal(EntityState.Added, context.Entry(node).State));
+        Assert.Same(otherNodes[0], otherNodes[1].Parent);
     }
 
     [Theory]
@@ -487,7 +491,7 @@ public class StateManagerTest
     }
 
     [Fact]
-    public void Delete_fixup_completes_descendant_work_before_state_changed_callbacks()
+    public void Delete_fixup_defers_descendant_work_until_after_nested_state_changed_callbacks()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -516,14 +520,14 @@ public class StateManagerTest
                 stateChanges.Add(node.Id);
                 if (node.Id == 2)
                 {
-                    Assert.Equal(EntityState.Detached, context.Entry(nodes[2]).State);
+                    Assert.Equal(EntityState.Added, context.Entry(nodes[2]).State);
                 }
             }
         };
 
         context.Remove(nodes[0]);
 
-        Assert.Equal([3, 2, 1], stateChanges);
+        Assert.Equal([2, 3, 1], stateChanges);
     }
 
     [Fact]
@@ -587,7 +591,7 @@ public class StateManagerTest
     }
 
     [Fact]
-    public void Delete_fixup_processes_siblings_after_state_changed_callbacks()
+    public void Delete_fixup_state_changed_callback_can_reparent_a_sibling()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -598,7 +602,8 @@ public class StateManagerTest
         var principal = new RequiredCascadeNode { Id = 1 };
         var firstDependent = new RequiredCascadeNode { Id = 3, ParentId = 1 };
         var secondDependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
-        context.AddRange(principal, firstDependent, secondDependent);
+        var otherPrincipal = new RequiredCascadeNode { Id = 4 };
+        context.AddRange(principal, firstDependent, secondDependent, otherPrincipal);
         firstDependent.Parent = principal;
         secondDependent.Parent = principal;
         context.ChangeTracker.DetectChanges();
@@ -608,17 +613,20 @@ public class StateManagerTest
                 && args.NewState == EntityState.Detached)
             {
                 Assert.Equal(EntityState.Added, context.Entry(secondDependent).State);
+                secondDependent.Parent = otherPrincipal;
             }
         };
 
         context.Remove(principal);
 
         Assert.Equal(EntityState.Detached, context.Entry(firstDependent).State);
-        Assert.Equal(EntityState.Detached, context.Entry(secondDependent).State);
+        Assert.Equal(EntityState.Added, context.Entry(secondDependent).State);
+        Assert.Same(otherPrincipal, secondDependent.Parent);
+        Assert.Equal(otherPrincipal.Id, secondDependent.ParentId);
     }
 
     [Fact]
-    public void Delete_fixup_notifies_each_subtree_before_the_next_sibling()
+    public void Delete_fixup_preserves_sibling_order_with_deferred_descendant_fixup()
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -652,7 +660,7 @@ public class StateManagerTest
 
         context.Remove(nodes[0]);
 
-        Assert.Equal([4, 2, 5, 3, 1], detached);
+        Assert.Equal([2, 4, 3, 5, 1], detached);
     }
 
     [Fact]

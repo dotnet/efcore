@@ -705,45 +705,65 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        var index = _deleteFixupEntries.Count;
-        if (index < 32
-            && _deleteFixupEntries.Contains(entry))
+        if (_deleteFixupEntries.Count != 0)
         {
+            if (!ReferenceEquals(_deleteFixupEntries[0], entry))
+            {
+                _deleteFixupEntries.Add(entry);
+            }
+
             return;
         }
 
         _deleteFixupEntries.Add(entry);
-        if (index >= 32)
-        {
-            // Leave deep work for the outermost invocation to drain.
-            return;
-        }
-
-        var completed = false;
         try
         {
             DeleteFixupCore(entry);
-            if (index == 0)
+            while (_deleteFixupEntries.Count > 1)
             {
-                // Nested calls remove their own entries; only deferred work remains after the root.
-                while (_deleteFixupEntries.Count > 1)
+                var pendingIndex = _deleteFixupEntries.Count - 1;
+                var pendingEntry = _deleteFixupEntries[pendingIndex];
+                if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
                 {
-                    var pendingIndex = _deleteFixupEntries.Count - 1;
-                    var pendingEntry = _deleteFixupEntries[pendingIndex];
-                    if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
-                    {
-                        DeleteFixupCore(pendingEntry, fromQueue: true);
-                    }
-
-                    _deleteFixupEntries.RemoveAt(pendingIndex);
+                    DeleteFixupCore(pendingEntry, fromQueue: true);
                 }
-            }
 
-            completed = true;
+                _deleteFixupEntries.RemoveAt(pendingIndex);
+            }
         }
         finally
         {
-            _deleteFixupEntries.RemoveRange(index, completed ? 1 : _deleteFixupEntries.Count - index);
+            _deleteFixupEntries.Clear();
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal int GetDeleteFixupRollbackIndex(InternalEntityEntry entry, EntityState oldState)
+    {
+        var index = entry.EntityState == EntityState.Detached
+            && oldState is EntityState.Added or EntityState.Deleted
+                ? _deleteFixupEntries.LastIndexOf(entry)
+                : -1;
+
+        return index > 0 ? index : _deleteFixupEntries.Count;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal void AbortDeleteFixup(int index)
+    {
+        if (index < _deleteFixupEntries.Count)
+        {
+            _deleteFixupEntries.RemoveRange(index, _deleteFixupEntries.Count - index);
         }
     }
 
@@ -751,8 +771,7 @@ public class NavigationFixer : INavigationFixer
     {
         var entityType = entry.EntityType;
         var stateManager = entry.StateManager;
-        var changeDetector = fromQueue
-            && stateManager.Context.ChangeTracker.AutoDetectChangesEnabled
+        var changeDetector = stateManager.Context.ChangeTracker.AutoDetectChangesEnabled
             && !((IRuntimeModel)stateManager.Model).SkipDetectChanges
                 ? stateManager.Context.GetDependencies().ChangeDetector
                 : null;
@@ -762,6 +781,7 @@ public class NavigationFixer : INavigationFixer
             // Cascading may have detached the principal before queued fixup runs.
             if (fromQueue
                 && entry.EntityState == EntityState.Detached
+                && !IsAmbiguous(entry)
                 && foreignKey.DependentToPrincipal is { } navigation
                 && entry[navigation] is { } principalEntity
                 && ReferenceEquals(entry.GetRelationshipSnapshotValue(navigation), principalEntity)
