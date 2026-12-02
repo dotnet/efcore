@@ -156,6 +156,60 @@ public class RelationalForeignKeyIndexConventionTest
 
         var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
         Assert.Equal(["PeriodId", "CompanyId"], index.Properties.Select(p => p.Name));
+        Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
+    }
+
+    // A filter that another convention configured isn't one that the SQL Server convention generated, so it isn't regenerated.
+    [Fact]
+    public void Making_a_column_required_does_not_replace_a_filter_set_by_another_convention()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.Conventions.Add(_ => new SoftDeleteFilterConvention()));
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!;
+        Assert.Equal("[IsDeleted] = 0", Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
+
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes(), i => i.Properties.Count == 2);
+        Assert.Equal("[IsDeleted] = 0", index.GetFilter());
+    }
+
+    private class SoftDeleteFilterConvention : IIndexAddedConvention
+    {
+        public void ProcessIndexAdded(IConventionIndexBuilder indexBuilder, IConventionContext<IConventionIndexBuilder> context)
+            => indexBuilder.HasFilter("[IsDeleted] = 0");
+    }
+
+    // The filter of a SQL Server index is returned from the database, and so scaffolded, with parentheses around it.
+    [Fact]
+    public void Scaffolded_form_of_the_SQL_Server_convention_filter_covers_foreign_key_index_if_only_foreign_key_columns_are_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique()
+            .HasFilter("([PeriodId] IS NOT NULL)");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+    }
+
+    [Fact]
+    public void Scaffolded_form_of_the_SQL_Server_convention_filter_does_not_cover_foreign_key_index_if_another_column_is_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique()
+            .HasFilter("([PeriodId] IS NOT NULL AND [CompanyId] IS NOT NULL)");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
     }
 
     [Fact]

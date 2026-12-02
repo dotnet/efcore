@@ -134,11 +134,11 @@ public class SqlServerIndexConvention :
         IConventionPropertyBuilder propertyBuilder,
         IConventionContext<bool?> context)
     {
-        // The set of nullable columns changed, so regenerate existing filters too. A filter configured explicitly is
-        // still not overridden.
+        // The set of nullable columns changed, so regenerate a filter that this convention generated. Any other filter, whether
+        // it was configured explicitly or by another convention, is left as it is.
         foreach (var index in propertyBuilder.Metadata.GetContainingIndexes())
         {
-            SetIndexFilter(index.Builder, regenerate: true);
+            SetIndexFilter(index.Builder, regenerateGenerated: true);
         }
     }
 
@@ -187,7 +187,7 @@ public class SqlServerIndexConvention :
         }
     }
 
-    private void SetIndexFilter(IConventionIndexBuilder indexBuilder, bool regenerate = false)
+    private void SetIndexFilter(IConventionIndexBuilder indexBuilder, bool regenerate = false, bool regenerateGenerated = false)
     {
         var index = indexBuilder.Metadata;
         if (index.IsUnique
@@ -195,7 +195,8 @@ public class SqlServerIndexConvention :
             && GetNullableColumns(index) is { Count: > 0 } nullableColumns)
         {
             if (regenerate
-                || index.GetFilter() == null)
+                || index.GetFilter() == null
+                || (regenerateGenerated && IsGeneratedFilter(index)))
             {
                 indexBuilder.HasFilter(CreateIndexFilter(_sqlGenerationHelper, nullableColumns));
             }
@@ -207,6 +208,44 @@ public class SqlServerIndexConvention :
                 indexBuilder.HasFilter(null);
             }
         }
+    }
+
+    // Whether the filter has the form that this convention generates, which excludes the rows where some of the columns of the index
+    // are null, whichever of the columns were nullable when it was generated.
+    private bool IsGeneratedFilter(IConventionIndex index)
+    {
+        if (index.GetFilter() is not { } filter
+            || index.DeclaringEntityType.GetTableName() is not { } tableName)
+        {
+            return false;
+        }
+
+        var table = StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema());
+        var columns = index.Properties
+            .Select(p => (p as IReadOnlyProperty)?.GetColumnName(table))
+            .Where(c => c != null)
+            .Select(c => _sqlGenerationHelper.DelimitIdentifier(c!))
+            .ToList();
+
+        const string suffix = " IS NOT NULL";
+        var position = 0;
+        foreach (var clause in filter.Split(" AND "))
+        {
+            if (!clause.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var found = columns.IndexOf(clause[..^suffix.Length], position);
+            if (found < 0)
+            {
+                return false;
+            }
+
+            position = found + 1;
+        }
+
+        return true;
     }
 
     internal static string CreateIndexFilter(ISqlGenerationHelper sqlGenerationHelper, IReadOnlyList<string> nullableColumns)
