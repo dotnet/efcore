@@ -63,7 +63,7 @@ internal struct BusyRetry(
             var delayMs = _nextDelayMs;
             if (timeout != 0)
             {
-                var remainingMs = (int)(timeout * 1000L - (initialElapsed + _timer.Elapsed).TotalMilliseconds);
+                var remainingMs = (int)Math.Ceiling(timeout * 1000L - (initialElapsed + _timer.Elapsed).TotalMilliseconds);
                 if (remainingMs <= 0)
                 {
                     return false;
