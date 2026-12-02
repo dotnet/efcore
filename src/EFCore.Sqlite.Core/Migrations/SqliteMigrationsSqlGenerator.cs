@@ -67,6 +67,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         var operations = new List<MigrationOperation>();
         var rebuilds = new Dictionary<(string Table, string? Schema), RebuildContext>();
+        var droppedTables = new HashSet<(string Table, string? Schema)>();
         foreach (var operation in migrationOperations)
         {
             switch (operation)
@@ -221,13 +222,20 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                     break;
                 }
 
+                case DropTableOperation dropTableOperation:
+                {
+                    droppedTables.Add((dropTableOperation.Name, dropTableOperation.Schema));
+                    operations.Add(dropTableOperation);
+
+                    break;
+                }
+
                 case AlterSequenceOperation:
                 case CreateSequenceOperation:
                 case CreateTableOperation:
                 case DropIndexOperation:
                 case DropSchemaOperation:
                 case DropSequenceOperation:
-                case DropTableOperation:
                 case EnsureSchemaOperation:
                 case RenameSequenceOperation:
                 case RestartSequenceOperation:
@@ -267,6 +275,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         }
 
         var skippedRebuilds = new List<(string Table, string? Schema)>();
+        var droppedTableForeignKeysRemoved = false;
         var indexesToRebuild = new List<ITableIndex>();
         foreach (var (key, rebuildContext) in rebuilds)
         {
@@ -274,6 +283,17 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             if (table == null)
             {
                 skippedRebuilds.Add(key);
+                if (droppedTables.Contains(key))
+                {
+                    foreach (var operationToReplace in rebuildContext.OperationsToReplace)
+                    {
+                        if (operationToReplace is DropForeignKeyOperation)
+                        {
+                            operations.Remove(operationToReplace);
+                            droppedTableForeignKeysRemoved = true;
+                        }
+                    }
+                }
 
                 continue;
             }
@@ -455,7 +475,15 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             rebuilds.Remove(skippedRebuild);
         }
 
-        if (rebuilds.Any())
+        var disableForeignKeys = droppedTableForeignKeysRemoved || rebuilds.Any();
+        if (droppedTableForeignKeysRemoved)
+        {
+            var firstDropTableIndex = operations.FindIndex(o => o is DropTableOperation);
+            operations.Insert(
+                firstDropTableIndex >= 0 ? firstDropTableIndex : 0,
+                new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
+        }
+        else if (rebuilds.Any())
         {
             operations.Add(
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
@@ -475,10 +503,20 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 });
         }
 
-        if (rebuilds.Any())
+        if (disableForeignKeys)
         {
-            operations.Add(
-                new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
+            if (!rebuilds.Any())
+            {
+                var lastDropTableIndex = operations.FindLastIndex(o => o is DropTableOperation);
+                operations.Insert(
+                    lastDropTableIndex >= 0 ? lastDropTableIndex + 1 : operations.Count,
+                    new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
+            }
+            else
+            {
+                operations.Add(
+                    new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
+            }
         }
 
         foreach (var index in indexesToRebuild)

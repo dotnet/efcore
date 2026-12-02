@@ -1441,4 +1441,32 @@ GO
 PRAGMA foreign_keys = 1;
 """);
     }
+
+    [Fact]
+    public virtual void Drop_foreign_key_and_dropped_tables_in_cycle()
+    {
+        Generate(
+            modelBuilder => { },
+            new DropForeignKeyOperation
+            {
+                Table = "Owners",
+                Name = "FK_Owners_Revisions_CurrentRevisionId"
+            },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
 }

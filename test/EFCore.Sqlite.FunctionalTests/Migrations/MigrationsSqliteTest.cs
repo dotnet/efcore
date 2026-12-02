@@ -2622,6 +2622,60 @@ PRAGMA foreign_keys = 1;
 """);
     }
 
+    [Fact]
+    public virtual async Task Drop_tables_in_foreign_key_cycle()
+    {
+        await Test(
+            builder =>
+            {
+                builder.Entity(
+                    "Owners",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int?>("CurrentRevisionId");
+                        e.HasKey("Id");
+                    });
+                builder.Entity(
+                    "Revisions",
+                    e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int>("OwnerId");
+                        e.HasKey("Id");
+                    });
+                builder.Entity("Owners")
+                    .HasOne("Revisions", null)
+                    .WithMany()
+                    .HasForeignKey("CurrentRevisionId")
+                    .OnDelete(DeleteBehavior.Restrict);
+                builder.Entity("Revisions")
+                    .HasOne("Owners", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            },
+            builder => { },
+            model => Assert.Empty(model.Tables));
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Revisions";
+""",
+            //
+            """
+DROP TABLE "Owners";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""");
+    }
+
     // Test entities for autoincrement tests
     public record struct ProductId(int Value);
 
