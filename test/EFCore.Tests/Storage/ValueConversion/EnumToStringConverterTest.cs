@@ -64,7 +64,7 @@ public class EnumToStringConverterTest
     [InlineData("18446744073709551615")]
     public void Throws_for_numeric_strings_out_of_range_of_the_enum(string value)
     {
-        var converter = _enumToString.ConvertFromProviderExpression.Compile();
+        var converter = _enumToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             CoreStrings.CannotConvertEnumValue(value, "Beatles"),
