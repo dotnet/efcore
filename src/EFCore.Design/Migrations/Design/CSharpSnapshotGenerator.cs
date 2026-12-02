@@ -1754,7 +1754,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                 .Append(".HasForeignKey(")
                 .Append(Code.Literal(GetFullName(foreignKey.DeclaringEntityType)))
                 .Append(", ")
-                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(p.Name))))
+                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, null)))))
                 .Append(")");
 
             if (foreignKey.PrincipalKey != foreignKey.PrincipalEntityType.FindPrimaryKey())
@@ -1787,7 +1787,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
 
             stringBuilder
                 .Append(".HasForeignKey(")
-                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(p.Name))))
+                .Append(string.Join(", ", foreignKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, null)))))
                 .Append(")");
 
             if (foreignKey.PrincipalKey != foreignKey.PrincipalEntityType.FindPrimaryKey())

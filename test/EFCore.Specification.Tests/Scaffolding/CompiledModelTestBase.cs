@@ -1300,6 +1300,27 @@ namespace TestNamespace
                 });
             eb.Ignore(p => p.Principals);
         });
+
+        modelBuilder.Entity<EntityWithNoBackingFieldScalar>(eb => eb.Ignore(e => e.Computed));
+        modelBuilder.Entity<ComplexForeignKeyDependent>(eb =>
+        {
+            eb.ComplexProperty(
+                e => e.Link,
+                cb =>
+                {
+                    cb.Ignore(e => e.Context);
+                    cb.Ignore(e => e.Details);
+                    cb.Ignore(e => e.ValueTypeList);
+                    cb.Ignore(e => e.ValueTypeIList);
+                    cb.Ignore(e => e.ValueTypeArray);
+                    cb.Ignore(e => e.ValueTypeEnumerable);
+                    cb.Ignore(e => e.RefTypeList);
+                    cb.Ignore(e => e.RefTypeIList);
+                    cb.Ignore(e => e.RefTypeArray);
+                    cb.Ignore(e => e.RefTypeEnumerable);
+                });
+            eb.HasOne<EntityWithNoBackingFieldScalar>().WithMany().HasForeignKey("Link.Number");
+        });
     }
 
     protected virtual void AssertComplexTypes(IModel model)
@@ -1438,10 +1459,23 @@ namespace TestNamespace
         Assert.Equal(typeof(byte?), dependentIdProperty.ClrType);
         Assert.Empty(dependentComplexType.GetComplexProperties());
 
+        var foreignKeyPrincipal = model.FindEntityType(typeof(EntityWithNoBackingFieldScalar))!;
+        var foreignKeyDependent = model.FindEntityType(typeof(ComplexForeignKeyDependent))!;
+        var foreignKey = Assert.Single(foreignKeyDependent.GetForeignKeys());
+        Assert.Same(
+            foreignKeyDependent.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!.ComplexType
+                .FindProperty(nameof(OwnedType.Number)),
+            Assert.Single(foreignKey.Properties));
+        Assert.Same(
+            foreignKeyPrincipal.FindProperty(nameof(EntityWithNoBackingFieldScalar.Id)),
+            Assert.Single(foreignKey.PrincipalKey.Properties));
+
         // Provider tests can add entity types of their own
         Assert.Equal(
-            [principalBase, principalDerived],
-            model.GetEntityTypes().Where(e => e.ClrType.DeclaringType == typeof(CompiledModelTestBase)));
+            [foreignKeyDependent, foreignKeyPrincipal, principalBase, principalDerived],
+            model.GetEntityTypes()
+                .Where(e => e.ClrType.DeclaringType == typeof(CompiledModelTestBase))
+                .OrderBy(e => e.Name));
     }
 
     protected virtual int ExpectedComplexTypeProperties
@@ -1895,6 +1929,12 @@ namespace TestNamespace
     {
         public int Id { get; set; }
         public int Computed => 1;
+    }
+
+    public class ComplexForeignKeyDependent
+    {
+        public int Id { get; set; }
+        public OwnedType Link { get; set; } = null!;
     }
 
     public class PrincipalBase : AbstractBase

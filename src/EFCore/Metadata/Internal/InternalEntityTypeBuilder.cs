@@ -619,7 +619,8 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                 .Concat(Metadata.FindNavigationsInHierarchy(propertyName))
                 .Concat(Metadata.FindSkipNavigationsInHierarchy(propertyName))
                 .All(m => configurationSource.Overrides(m.GetConfigurationSource())
-                    && m.GetConfigurationSource() != ConfigurationSource.Explicit);
+                    && m.GetConfigurationSource() != ConfigurationSource.Explicit
+                    && (m is not ComplexProperty complexProperty || CanRemoveComplexProperty(complexProperty, configurationSource)));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -775,7 +776,8 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                 .Concat(Metadata.FindNavigationsInHierarchy(propertyName))
                 .Concat(Metadata.FindSkipNavigationsInHierarchy(propertyName))
                 .All(m => configurationSource.Overrides(m.GetConfigurationSource())
-                    && m.GetConfigurationSource() != ConfigurationSource.Explicit)
+                    && m.GetConfigurationSource() != ConfigurationSource.Explicit
+                    && (m is not ComplexProperty complexProperty || CanRemoveComplexProperty(complexProperty, configurationSource)))
             && Metadata.FindServicePropertiesInHierarchy(propertyName).All(m => (configurationSource.Overrides(m.GetConfigurationSource())
                     && m.GetConfigurationSource() != ConfigurationSource.Explicit)
                 || memberInfo.IsOverriddenBy(m.GetIdentifyingMemberInfo()));
@@ -879,7 +881,8 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                 .Concat(Metadata.FindComplexPropertiesInHierarchy(navigationName))
                 .Concat(Metadata.FindSkipNavigationsInHierarchy(navigationName))
                 .All(m => configurationSource.Overrides(m.GetConfigurationSource())
-                    && m.GetConfigurationSource() != ConfigurationSource.Explicit);
+                    && m.GetConfigurationSource() != ConfigurationSource.Explicit
+                    && (m is not ComplexProperty complexProperty || CanRemoveComplexProperty(complexProperty, configurationSource)));
 
     private bool CanBeNavigation(Type type, ConfigurationSource configurationSource)
         => configurationSource == ConfigurationSource.Explicit
@@ -910,7 +913,8 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                 .Concat(Metadata.FindServicePropertiesInHierarchy(skipNavigationName))
                 .Concat(Metadata.FindNavigationsInHierarchy(skipNavigationName))
                 .All(m => configurationSource.Overrides(m.GetConfigurationSource())
-                    && m.GetConfigurationSource() != ConfigurationSource.Explicit);
+                    && m.GetConfigurationSource() != ConfigurationSource.Explicit
+                    && (m is not ComplexProperty complexProperty || CanRemoveComplexProperty(complexProperty, configurationSource)));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -999,7 +1003,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                             ModelBuilder.Metadata.ScopedModelDependencies?.Logger.MappedComplexPropertyIgnoredWarning(complexProperty);
                         }
 
-                        var removedComplexProperty = Metadata.RemoveComplexProperty(complexProperty);
+                        var removedComplexProperty = HasNoComplexProperty(complexProperty, configurationSource);
 
                         Check.DebugAssert(removedComplexProperty != null, "removedProperty is null");
                     }
@@ -1095,7 +1099,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                             if (configurationSource.Overrides(declaredComplexProperty.GetConfigurationSource())
                                 && declaredComplexProperty.GetConfigurationSource() != ConfigurationSource.Explicit)
                             {
-                                derivedType.RemoveComplexProperty(declaredComplexProperty);
+                                derivedType.Builder.HasNoComplexProperty(declaredComplexProperty, configurationSource);
                             }
                         }
                         else
@@ -1199,7 +1203,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                             : false;
                     }
 
-                    if (!configurationSource.Overrides(complexProperty.GetConfigurationSource()))
+                    if (!CanRemoveComplexProperty(complexProperty, configurationSource))
                     {
                         return false;
                     }
@@ -1502,7 +1506,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                         Metadata.GetDerivedTypesInclusive().SelectMany(et => et.GetDeclaredComplexProperties()),
                         baseMemberNames,
                         p => baseEntityType.FindComplexProperty(p.Name) != null,
-                        p => p.DeclaringType.RemoveComplexProperty(p));
+                        p => p.DeclaringType.Builder.HasNoComplexProperty(p, configurationSourceForRemoval));
 
                 if (complexPropertiesToDetach != null)
                 {
@@ -1543,14 +1547,22 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
             List<InternalIndexBuilder>? detachedIndexes = null;
             HashSet<Property>? removedInheritedPropertiesToDuplicate = null;
+            List<ComplexPropertySnapshot>? removedInheritedComplexPropertiesToDuplicate = null;
             if (Metadata.BaseType != null)
             {
                 var removedInheritedProperties = new HashSet<Property>(
                     Metadata.BaseType.GetProperties()
                         .Where(p => baseEntityType == null || baseEntityType.FindProperty(p.Name) != p));
-                if (removedInheritedProperties.Count != 0)
+                var removedInheritedComplexProperties = Metadata.BaseType.GetComplexProperties()
+                    .Where(p => baseEntityType == null || baseEntityType.FindComplexProperty(p.Name) != p)
+                    .ToList();
+                if (removedInheritedProperties.Count != 0
+                    || removedInheritedComplexProperties.Count != 0)
                 {
                     removedInheritedPropertiesToDuplicate = [];
+                    var removedInheritedComplexTypeMembers = removedInheritedComplexProperties
+                        .SelectMany(GetComplexPropertyMembers)
+                        .ToHashSet();
                     List<ForeignKey>? relationshipsToBeDetached = null;
                     foreach (var foreignKey in Metadata.GetDerivedTypesInclusive().Cast<EntityType>()
                                  .SelectMany(t => t.GetDeclaredForeignKeys()))
@@ -1558,9 +1570,14 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                         var shouldBeDetached = false;
                         foreach (var property in foreignKey.Properties)
                         {
-                            if (removedInheritedProperties.Contains(property))
+                            if (removedInheritedProperties.Contains(property)
+                                || removedInheritedComplexTypeMembers.Contains(property))
                             {
-                                removedInheritedPropertiesToDuplicate.Add(property);
+                                if (property.DeclaringType is EntityType)
+                                {
+                                    removedInheritedPropertiesToDuplicate.Add(property);
+                                }
+
                                 shouldBeDetached = true;
                             }
                         }
@@ -1579,7 +1596,9 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                     {
                         if (key.ReferencingForeignKeys == null
                             || !key.ReferencingForeignKeys.Any()
-                            || !key.Properties.Any(removedInheritedProperties.Contains))
+                            || !key.Properties.Any(
+                                p => removedInheritedProperties.Contains(p)
+                                    || removedInheritedComplexTypeMembers.Contains(p)))
                         {
                             continue;
                         }
@@ -1610,11 +1629,15 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                         var shouldBeDetached = false;
                         foreach (var property in index.Properties)
                         {
-                            if (property is Property scalarProperty
-                                && property.DeclaringType is EntityType
-                                && removedInheritedProperties.Contains(scalarProperty))
+                            if ((property is Property scalarProperty
+                                    && removedInheritedProperties.Contains(scalarProperty))
+                                || removedInheritedComplexTypeMembers.Contains(property))
                             {
-                                removedInheritedPropertiesToDuplicate.Add(scalarProperty);
+                                if (property is Property { DeclaringType: EntityType } entityTypeProperty)
+                                {
+                                    removedInheritedPropertiesToDuplicate.Add(entityTypeProperty);
+                                }
+
                                 shouldBeDetached = true;
                             }
                         }
@@ -1637,6 +1660,12 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                             detachedIndexes.Add(DetachIndex(indexToBeDetached));
                         }
                     }
+
+                    foreach (var complexProperty in removedInheritedComplexProperties)
+                    {
+                        removedInheritedComplexPropertiesToDuplicate ??= [];
+                        removedInheritedComplexPropertiesToDuplicate.Add(CreateComplexPropertySnapshot(complexProperty));
+                    }
                 }
             }
 
@@ -1650,6 +1679,14 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                     {
                         property.Builder.Attach(this);
                     }
+                }
+            }
+
+            if (removedInheritedComplexPropertiesToDuplicate != null)
+            {
+                foreach (var complexPropertySnapshot in removedInheritedComplexPropertiesToDuplicate)
+                {
+                    complexPropertySnapshot.Attach(this);
                 }
             }
 
@@ -1771,6 +1808,26 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
         }
     }
 
+    private static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
+    {
+        yield return complexProperty;
+
+        foreach (var member in complexProperty.ComplexType.GetDeclaredMembers())
+        {
+            if (member is ComplexProperty nestedComplexProperty)
+            {
+                foreach (var nestedMember in GetComplexPropertyMembers(nestedComplexProperty))
+                {
+                    yield return nestedMember;
+                }
+            }
+            else
+            {
+                yield return member;
+            }
+        }
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -1809,6 +1866,22 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
             .Any(fk => !configurationSourceForRemoval.Overrides(fk.GetPropertiesConfigurationSource())))
         {
             return false;
+        }
+
+        foreach (var complexProperty in Metadata.GetDerivedTypesInclusive()
+                     .SelectMany(t => t.GetDeclaredComplexProperties()))
+        {
+            var source = complexProperty.GetConfigurationSource();
+            var baseMember = baseEntityType.FindMember(complexProperty.Name);
+            if (((source != ConfigurationSource.Explicit
+                        && !source.OverridesStrictly(baseEntityType.FindIgnoredConfigurationSource(complexProperty.Name)))
+                    || (baseMember != null
+                        && baseMember.GetConfigurationSource().Overrides(source)
+                        && baseEntityType.FindComplexProperty(complexProperty.Name) == null))
+                && !complexProperty.DeclaringType.Builder.CanRemoveComplexProperty(complexProperty, configurationSourceForRemoval))
+            {
+                return false;
+            }
         }
 
         var baseMembers = baseEntityType.GetMembers()
@@ -2406,6 +2479,21 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
     /// </summary>
     public virtual bool CanRemoveIndex(Index index, ConfigurationSource configurationSource)
         => configurationSource.Overrides(index.GetConfigurationSource());
+
+    private static ComplexPropertySnapshot CreateComplexPropertySnapshot(ComplexProperty complexProperty)
+        => new(
+            complexProperty.Builder,
+            new PropertiesSnapshot(
+                complexProperty.ComplexType.GetDeclaredProperties().Select(p => p.Builder).ToList(),
+                null,
+                null,
+                null),
+            null,
+            null,
+            null,
+            complexProperty.ComplexType.GetDeclaredComplexProperties()
+                .Select(CreateComplexPropertySnapshot)
+                .ToList());
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

@@ -3853,7 +3853,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 {
                     // just need any column - we use it only to extract the table it originated from
                     var sourceColumn = entityProjectionExpression
-                        .BindProperty(
+                        .BindKeyProperty(
                             navigation.IsOnDependent
                                 ? foreignKey.Properties[0]
                                 : foreignKey.PrincipalKey.Properties[0]);

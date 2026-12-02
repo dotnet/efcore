@@ -54,7 +54,8 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
                 || Metadata.GetRuntimeProperties().ContainsKey(propertyName))
             && Metadata.FindComplexPropertiesInHierarchy(propertyName)
                 .All(m => configurationSource.Overrides(m.GetConfigurationSource())
-                    && m.GetConfigurationSource() != ConfigurationSource.Explicit);
+                    && m.GetConfigurationSource() != ConfigurationSource.Explicit
+                    && CanRemoveComplexProperty(m, configurationSource));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -129,7 +130,7 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
                         ModelBuilder.Metadata.ScopedModelDependencies?.Logger.MappedComplexPropertyIgnoredWarning(complexProperty);
                     }
 
-                    var removedComplexProperty = Metadata.RemoveComplexProperty(complexProperty);
+                    var removedComplexProperty = HasNoComplexProperty(complexProperty, configurationSource);
 
                     Check.DebugAssert(removedComplexProperty != null, "removedProperty is null");
                 }
@@ -163,7 +164,7 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
                         if (configurationSource.Overrides(declaredComplexProperty.GetConfigurationSource())
                             && declaredComplexProperty.GetConfigurationSource() != ConfigurationSource.Explicit)
                         {
-                            derivedType.RemoveComplexProperty(declaredComplexProperty);
+                            derivedType.Builder.HasNoComplexProperty(declaredComplexProperty, configurationSource);
                         }
                     }
                 }
@@ -219,7 +220,7 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
                         : false;
                 }
 
-                if (!configurationSource.Overrides(complexProperty.GetConfigurationSource()))
+                if (!CanRemoveComplexProperty(complexProperty, configurationSource))
                 {
                     return false;
                 }
@@ -280,7 +281,7 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
                         Metadata.GetDerivedTypesInclusive().SelectMany(et => et.GetDeclaredComplexProperties()),
                         baseMemberNames,
                         p => baseComplexType.FindComplexProperty(p.Name) != null,
-                        p => p.DeclaringType.RemoveComplexProperty(p));
+                        p => p.DeclaringType.Builder.HasNoComplexProperty(p, configurationSourceForRemoval));
 
                 if (complexPropertiesToDetach != null)
                 {
@@ -400,6 +401,23 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
         if (baseComplexType == null)
         {
             return true;
+        }
+
+        var configurationSourceForRemoval = ConfigurationSource.DataAnnotation.Max(configurationSource);
+        foreach (var complexProperty in Metadata.GetDerivedTypesInclusive()
+                     .SelectMany(t => t.GetDeclaredComplexProperties()))
+        {
+            var source = complexProperty.GetConfigurationSource();
+            var baseMember = baseComplexType.FindMember(complexProperty.Name);
+            if (((source != ConfigurationSource.Explicit
+                        && !source.OverridesStrictly(baseComplexType.FindIgnoredConfigurationSource(complexProperty.Name)))
+                    || (baseMember != null
+                        && baseMember.GetConfigurationSource().Overrides(source)
+                        && baseComplexType.FindComplexProperty(complexProperty.Name) == null))
+                && !complexProperty.DeclaringType.Builder.CanRemoveComplexProperty(complexProperty, configurationSourceForRemoval))
+            {
+                return false;
+            }
         }
 
         var baseMembers = baseComplexType.GetMembers()
