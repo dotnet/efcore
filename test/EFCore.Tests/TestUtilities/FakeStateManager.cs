@@ -79,6 +79,14 @@ public class FakeStateManager : IStateManager
     {
     }
 
+    public void FlushStateChanged(InternalEntityEntry entry)
+    {
+    }
+
+    public void FlushStateChanged()
+    {
+    }
+
     public int Count
         => throw new NotImplementedException();
 
@@ -132,13 +140,6 @@ public class FakeStateManager : IStateManager
     public StateManagerDependencies Dependencies { get; } = null!;
     public CascadeTiming DeleteOrphansTiming { get; set; }
     public CascadeTiming CascadeDeleteTiming { get; set; }
-
-    public void AddCascadeDeleteEntry(InternalEntityEntry entry)
-    {
-    }
-
-    public bool CascadeDeleteDeferredEntries()
-        => false;
 
     public InternalEntityEntry GetOrCreateEntry(object entity)
         => throw new NotImplementedException();
