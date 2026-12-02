@@ -70,7 +70,8 @@ public static class RelationalExpressionQuotingUtilities
             return Constant(null, typeof(RelationalTypeMapping));
         }
 
-        var converter = typeMapping.Converter;
+        // Primitive collection mappings are fully reconstructed by the type mapping source, including the element mapping.
+        var converter = typeMapping.ElementTypeMapping is null ? typeMapping.Converter : null;
         var mapping = Call(
             RelationalTypeMappingSourceParameter,
             RelationalTypeMappingSourceFindMappingMethod,
