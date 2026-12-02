@@ -1399,6 +1399,13 @@ public class StateManager : IStateManager
                     ChangeDetector.DetectChanges(dependent);
                 }
 
+                if (principalIsDetached
+                    && FindPrincipal(dependent, fk) is { } currentPrincipal
+                    && currentPrincipal != entry)
+                {
+                    continue;
+                }
+
                 if (dependent.EntityState != EntityState.Deleted
                     && dependent.EntityState != EntityState.Detached
                     && (dependent.EntityState == EntityState.Added
@@ -1768,16 +1775,26 @@ public class StateManager : IStateManager
     {
         var @event = StateChanged;
         var newState = internalEntityEntry.EntityState;
+        var navigationFixer = Dependencies.NavigationFixer as NavigationFixer;
+        var deleteFixupIndex = navigationFixer?.GetDeleteFixupRollbackIndex(internalEntityEntry, oldState) ?? 0;
 
-        if (SensitiveLoggingEnabled)
+        try
         {
-            _changeTrackingLogger.StateChangedSensitive(internalEntityEntry, oldState, newState);
-        }
-        else
-        {
-            _changeTrackingLogger.StateChanged(internalEntityEntry, oldState, newState);
-        }
+            if (SensitiveLoggingEnabled)
+            {
+                _changeTrackingLogger.StateChangedSensitive(internalEntityEntry, oldState, newState);
+            }
+            else
+            {
+                _changeTrackingLogger.StateChanged(internalEntityEntry, oldState, newState);
+            }
 
-        @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
+            @event?.Invoke(Context.ChangeTracker, new EntityStateChangedEventArgs(internalEntityEntry, oldState, newState));
+        }
+        catch
+        {
+            navigationFixer?.AbortDeleteFixup(deleteFixupIndex);
+            throw;
+        }
     }
 }
