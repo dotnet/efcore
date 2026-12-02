@@ -23,20 +23,9 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly Stack<DeleteFixupFrame> _deleteFixupStack = [];
+    private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Cascade)>> _deleteFixupStack = [];
     private bool _inFixup;
     private bool _inAttachGraph;
-
-    private sealed class DeleteFixupFrame(
-        InternalEntityEntry entry,
-        HashSet<InternalEntityEntry> visited,
-        IEnumerator<(InternalEntityEntry Entry, bool Cascade)> continuation)
-    {
-        public InternalEntityEntry Entry { get; } = entry;
-        public HashSet<InternalEntityEntry> Visited { get; } = visited;
-        public IEnumerator<(InternalEntityEntry Entry, bool Cascade)> Continuation { get; } = continuation;
-        public bool Cascade { get; set; }
-    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -715,53 +704,44 @@ public class NavigationFixer : INavigationFixer
 
     private void DeleteFixup(InternalEntityEntry entry)
     {
-        if (_deleteFixupStack.TryPeek(out var current))
+        var continuation = DeleteFixupCore(entry).GetEnumerator();
+        if (_deleteFixupStack.Count > 0)
         {
-            if (current.Visited.Add(entry))
-            {
-                _deleteFixupStack.Push(CreateDeleteFixupFrame(entry, current.Visited));
-            }
-
+            _deleteFixupStack.Push(continuation);
             return;
         }
 
         var stateManager = entry.StateManager;
-        var visited = new HashSet<InternalEntityEntry> { entry };
-        var root = CreateDeleteFixupFrame(entry, visited);
         stateManager.BeginStateChangedDeferral();
 
         try
         {
-            _deleteFixupStack.Push(root);
-            while (_deleteFixupStack.TryPeek(out current))
+            _deleteFixupStack.Push(continuation);
+            while (_deleteFixupStack.TryPeek(out var current))
             {
-                if (current.Continuation.MoveNext())
+                if (current.MoveNext())
                 {
-                    var (dependentEntry, cascade) = current.Continuation.Current;
-                    if (_deleteFixupStack.TryPeek(out var child)
-                        && !ReferenceEquals(current, child)
-                        && child.Entry == dependentEntry)
+                    var (dependentEntry, cascade) = current.Current;
+                    if (_deleteFixupStack.TryPeek(out var nested)
+                        && !ReferenceEquals(current, nested))
                     {
-                        child.Cascade = cascade;
+                        continue;
                     }
-                    else
+
+                    stateManager.FlushStateChanged(dependentEntry);
+                    if (cascade)
                     {
-                        stateManager.FlushStateChanged(dependentEntry);
-                        if (cascade)
-                        {
-                            stateManager.CascadeDelete(dependentEntry, force: false);
-                        }
+                        stateManager.CascadeDelete(dependentEntry, force: false);
                     }
+                }
+                else if (_deleteFixupStack.TryPeek(out var nested)
+                         && !ReferenceEquals(current, nested))
+                {
+                    continue;
                 }
                 else
                 {
-                    _deleteFixupStack.Pop();
-                    current.Continuation.Dispose();
-                    stateManager.FlushStateChanged(current.Entry);
-                    if (current.Cascade)
-                    {
-                        stateManager.CascadeDelete(current.Entry, force: false);
-                    }
+                    _deleteFixupStack.Pop().Dispose();
                 }
             }
 
@@ -771,17 +751,12 @@ public class NavigationFixer : INavigationFixer
         {
             while (_deleteFixupStack.TryPop(out var frame))
             {
-                frame.Continuation.Dispose();
+                frame.Dispose();
             }
 
             stateManager.EndStateChangedDeferral();
         }
     }
-
-    private DeleteFixupFrame CreateDeleteFixupFrame(
-        InternalEntityEntry entry,
-        HashSet<InternalEntityEntry> visited)
-        => new(entry, visited, DeleteFixupCore(entry).GetEnumerator());
 
     private IEnumerable<(InternalEntityEntry Entry, bool Cascade)> DeleteFixupCore(InternalEntityEntry entry)
     {
@@ -862,11 +837,6 @@ public class NavigationFixer : INavigationFixer
                     SetNavigation(dependentEntry, dependentToPrincipal, null, fromQuery: false);
                 }
 
-                if (cascade)
-                {
-                    DeleteFixup(dependentEntry);
-                }
-
                 yield return (dependentEntry, cascade);
             }
         }
@@ -894,6 +864,9 @@ public class NavigationFixer : INavigationFixer
                 }
             }
         }
+
+        stateManager.FlushStateChanged(entry);
+        stateManager.CascadeDelete(entry, force: false);
     }
 
     private void InitialFixup(
@@ -1650,7 +1623,6 @@ public class NavigationFixer : INavigationFixer
                             dependentEntry.SetEntityState(EntityState.Detached);
                         }
 
-                        DeleteFixup(dependentEntry);
                         break;
                     case EntityState.Unchanged:
                     case EntityState.Modified:
@@ -1668,7 +1640,6 @@ public class NavigationFixer : INavigationFixer
                             dependentEntry.SetEntityState(entityState);
                         }
 
-                        DeleteFixup(dependentEntry);
                         break;
                 }
             }
