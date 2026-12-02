@@ -20,6 +20,54 @@ public class PrimitiveCollectionsQuerySqlServerTest : PrimitiveCollectionsQueryR
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
 
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_different_element_max_lengths_then_Contains()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<ShortStringsEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Strings).ElementType().HasMaxLength(100);
+                });
+                mb.Entity<LongStringsEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Strings).ElementType().HasMaxLength(200);
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new ShortStringsEntity { Id = 1, Strings = ["a", "b"] },
+                    new LongStringsEntity { Id = 1, Strings = ["b", "c"] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The lengths don't change how the strings are stored, so the collections can be combined
+        var results = await context.Set<ShortStringsEntity>().Select(e => e.Strings)
+            .Concat(context.Set<LongStringsEntity>().Select(e => e.Strings))
+            .Where(x => x.Contains("b"))
+            .ToListAsync();
+
+        Assert.Equal(2, results.Count);
+    }
+
+    private class ShortStringsEntity
+    {
+        public int Id { get; set; }
+        public string[] Strings { get; set; } = null!;
+    }
+
+    private class LongStringsEntity
+    {
+        public int Id { get; set; }
+        public string[] Strings { get; set; } = null!;
+    }
+
     public override async Task Inline_collection_of_ints_Contains()
     {
         await base.Inline_collection_of_ints_Contains();

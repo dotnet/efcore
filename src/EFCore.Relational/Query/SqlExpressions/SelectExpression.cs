@@ -2401,9 +2401,12 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             // The result takes its type mapping from the first operand, so primitive collections whose elements are stored differently
             // (e.g. one with a value converter and one without) would be read, and queried over, using the wrong element mapping (#33258).
+            // Facets that don't change how the elements are stored, like the length of a string, or the case of the store type name, are
+            // ignored.
             if (innerColumn1.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping1
                 && innerColumn2.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping2
-                && (elementTypeMapping1.StoreType != elementTypeMapping2.StoreType
+                && (!string.Equals(
+                        elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
                     || (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
                     != (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType)))
             {
