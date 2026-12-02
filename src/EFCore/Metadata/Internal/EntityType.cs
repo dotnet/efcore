@@ -2380,7 +2380,7 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
             {
                 entityType.EnsureReadOnly();
 
-                return entityType.GetProperties().Where(p => p.IsForeignKey()).ToArray();
+                return entityType.GetFlattenedProperties().Where(p => p.IsForeignKey()).ToArray();
             });
 
     #endregion

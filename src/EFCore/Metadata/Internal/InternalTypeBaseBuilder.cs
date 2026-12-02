@@ -1148,9 +1148,8 @@ public abstract class InternalTypeBaseBuilder :
                     var typeBuilder = member.DeclaringType is not ComplexType ownerComplex
                         ? this
                         : member.IsInModel
-                            ? ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
-                                ? ownerComplex.Builder
-                                : this
+                            && ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
+                            ? ownerComplex.Builder
                             : FindComplexType(Metadata, ownerComplex)?.Builder;
 
                     var builder = typeBuilder?.Property(
@@ -1317,7 +1316,8 @@ public abstract class InternalTypeBaseBuilder :
         {
             if (conflictingComplexProperty.GetConfigurationSource() != ConfigurationSource.Explicit)
             {
-                conflictingComplexProperty.DeclaringType.RemoveComplexProperty(conflictingComplexProperty);
+                conflictingComplexProperty.DeclaringType.Builder.HasNoComplexProperty(
+                    conflictingComplexProperty, configurationSource);
             }
         }
     }
@@ -1701,7 +1701,43 @@ public abstract class InternalTypeBaseBuilder :
             return null;
         }
 
-        Metadata.RemoveComplexProperty(complexProperty);
+        using (Metadata.Model.DelayConventions())
+        {
+            var members = GetComplexPropertyMembers(complexProperty).ToList();
+            var properties = members.OfType<Property>().ToList();
+            var detachedRelationships = properties
+                .SelectMany(p => p.GetContainingForeignKeys())
+                .Distinct()
+                .ToList()
+                .Select(InternalEntityTypeBuilder.DetachRelationship)
+                .ToList();
+
+            foreach (var key in properties.SelectMany(p => p.GetContainingKeys()).Distinct().ToList())
+            {
+                detachedRelationships.AddRange(
+                    key.GetReferencingForeignKeys().ToList()
+                        .Select(InternalEntityTypeBuilder.DetachRelationship));
+
+                if (key.IsInModel)
+                {
+                    var removed = key.DeclaringEntityType.Builder.HasNoKey(key, configurationSource);
+                    Check.DebugAssert(removed != null, "removed is null");
+                }
+            }
+
+            foreach (var index in members.SelectMany(p => p.GetContainingIndexes()).Distinct().ToList())
+            {
+                var removed = index.DeclaringEntityType.Builder.HasNoIndex(index, configurationSource);
+                Check.DebugAssert(removed != null, "removed is null");
+            }
+
+            Metadata.RemoveComplexProperty(complexProperty);
+
+            foreach (var relationship in detachedRelationships)
+            {
+                relationship.Attach();
+            }
+        }
 
         return this;
     }
@@ -1714,6 +1750,26 @@ public abstract class InternalTypeBaseBuilder :
     /// </summary>
     public virtual bool CanRemoveComplexProperty(ComplexProperty complexProperty, ConfigurationSource configurationSource)
         => configurationSource.Overrides(complexProperty.GetConfigurationSource());
+
+    private static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
+    {
+        yield return complexProperty;
+
+        foreach (var member in complexProperty.ComplexType.GetDeclaredMembers())
+        {
+            if (member is ComplexProperty nestedComplexProperty)
+            {
+                foreach (var nestedMember in GetComplexPropertyMembers(nestedComplexProperty))
+                {
+                    yield return nestedMember;
+                }
+            }
+            else
+            {
+                yield return member;
+            }
+        }
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
