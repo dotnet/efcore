@@ -265,12 +265,15 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
         var translation = base.VisitConditional(node);
 
-        return translation is CaseExpression caseExpression
+        if (translation is CaseExpression caseExpression
             && (IsJsonExtract(node.IfTrue) || IsJsonExtract(node.IfFalse))
             && (caseExpression.WhenClauses.Any(clause => HasValueConverter(clause.Result))
-                || caseExpression.ElseResult is { } elseResult && HasValueConverter(elseResult))
-                ? QueryCompilationContext.NotTranslatedExpression
-                : translation;
+                || caseExpression.ElseResult is { } elseResult && HasValueConverter(elseResult)))
+        {
+            return QueryCompilationContext.NotTranslatedExpression;
+        }
+
+        return translation;
     }
 
     private static bool IsJsonExtract(Expression expression)
