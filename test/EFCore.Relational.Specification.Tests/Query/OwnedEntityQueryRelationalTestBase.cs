@@ -2403,6 +2403,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         protected override void OnModelCreating(ModelBuilder modelBuilder)
             => modelBuilder.Entity<Root>(b =>
             {
+                b.Property(e => e.Id).ValueGeneratedNever();
                 b.OwnsOne(
                     e => e.Reference,
                     owned =>
