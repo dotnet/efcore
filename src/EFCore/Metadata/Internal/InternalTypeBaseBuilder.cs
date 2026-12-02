@@ -1147,8 +1147,7 @@ public abstract class InternalTypeBaseBuilder :
                     var typeConfigurationSource = (member as Property)?.GetTypeConfigurationSource();
                     var typeBuilder = member.DeclaringType is not ComplexType ownerComplex
                         ? this
-                        : member.IsInModel
-                            && ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
+                        : member.IsInModel && ownerComplex.ContainingEntityType.IsAssignableFrom(Metadata)
                             ? ownerComplex.Builder
                             : FindComplexType(Metadata, ownerComplex)?.Builder;
 
