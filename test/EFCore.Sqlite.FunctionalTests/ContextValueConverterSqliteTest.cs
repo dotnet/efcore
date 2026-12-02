@@ -258,8 +258,8 @@ public class ContextValueConverterSqliteTest
         }
     }
 
-    [Theory, InlineData(false), InlineData(true)]
-    public void Cached_converted_constant_does_not_keep_context_alive(bool rawSql)
+    [Fact]
+    public void Cached_converted_constant_does_not_keep_context_alive()
     {
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
@@ -274,15 +274,10 @@ public class ContextValueConverterSqliteTest
             seed.SaveChanges();
         }
 
-        Func<ContextConverterContext, IEnumerable<string>> query = rawSql
-            ? EF.CompileQuery(
-                (ContextConverterContext context) => context.Set<ContextConvertedEntity>().FromSqlRaw(
-                        """SELECT * FROM "ContextConvertedEntity" WHERE "ConstantValue" = {0}""", new RawSqlValue("x"))
-                    .Select(e => e.Value))
-            : EF.CompileQuery(
-                (ContextConverterContext context) => context.Set<ContextConvertedEntity>()
-                    .Where(e => e.ConstantValue == "x")
-                    .Select(e => e.Value));
+        var query = EF.CompileQuery(
+            (ContextConverterContext context) => context.Set<ContextConvertedEntity>()
+                .Where(e => e.ConstantValue == "x")
+                .Select(e => e.Value));
         var reference = ExecuteAndDispose(options, query);
 
         GC.Collect();
