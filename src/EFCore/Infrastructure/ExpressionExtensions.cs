@@ -305,11 +305,37 @@ public static class ExpressionExtensions
         IReadOnlyList<IProperty> properties,
         bool makeNullable = false)
         => properties.Count == 1
-            ? target.CreateEFPropertyExpression(properties[0], makeNullable)
+            ? CreateKeyPropertyExpression(target, properties[0], makeNullable)
             : Expression.NewArrayInit(
                 typeof(object),
                 properties
-                    .Select(p => Expression.Convert(target.CreateEFPropertyExpression(p, makeNullable), typeof(object))));
+                    .Select(p => Expression.Convert(CreateKeyPropertyExpression(target, p, makeNullable), typeof(object))));
+
+    internal static Expression CreateKeyPropertyExpression(Expression target, IReadOnlyProperty property, bool makeNullable)
+    {
+        if (property.DeclaringType is not IComplexType)
+        {
+            return CreateEFPropertyExpression(
+                target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
+        }
+
+        var complexProperties = new Stack<IComplexProperty>();
+        var declaringType = property.DeclaringType;
+        while (declaringType is IComplexType complexType)
+        {
+            complexProperties.Push(complexType.ComplexProperty);
+            declaringType = complexType.ComplexProperty.DeclaringType;
+        }
+
+        foreach (var complexProperty in complexProperties)
+        {
+            target = CreateEFPropertyExpression(
+                target, complexProperty.DeclaringType.ClrType, complexProperty.ClrType, complexProperty.Name, makeNullable: false);
+        }
+
+        return CreateEFPropertyExpression(
+            target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
+    }
 
     /// <summary>
     ///     <para>

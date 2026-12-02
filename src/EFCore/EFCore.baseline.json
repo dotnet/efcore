@@ -4000,6 +4000,12 @@
           "Member": "static string ForeignKeyInUseSkipNavigation(object? foreignKeyProperties, object? entityType, object? navigation, object? navigationEntityType);"
         },
         {
+          "Member": "static string ForeignKeyOnComplexCollection(object? foreignKeyProperties, object? entityType, object? property);"
+        },
+        {
+          "Member": "static string ForeignKeyOnNullableComplexProperty(object? foreignKeyProperties, object? entityType, object? property, object? complexProperty);"
+        },
+        {
           "Member": "static string ForeignKeyPropertiesWrongEntity(object? foreignKeyProperties, object? entityType);"
         },
         {

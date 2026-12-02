@@ -178,6 +178,83 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
             modelBuilder);
     }
 
+    public override void Detects_foreign_key_traversing_complex_collection()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<EntityWithComplexCollection>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexCollection(e => e.Items).ToJson();
+        });
+
+        var entityType = (EntityType)modelBuilder.Model.FindEntityType(typeof(EntityWithComplexCollection))!;
+        var collectionProperty = entityType.FindComplexProperty(nameof(EntityWithComplexCollection.Items))!;
+        var leaf = collectionProperty.ComplexType.FindProperty(nameof(ComplexCollectionItem.Value))!;
+        entityType.AddForeignKey(
+            [leaf], entityType.FindPrimaryKey()!, entityType, ConfigurationSource.Explicit, ConfigurationSource.Explicit);
+
+        Assert.Empty(entityType.GetIndexes());
+
+        VerifyError(
+            CoreStrings.ForeignKeyOnComplexCollection(
+                "{'Value'}", nameof(EntityWithComplexCollection), nameof(EntityWithComplexCollection.Items)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_composite_foreign_key_traversing_nested_complex_collections()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<EntityWithNestedComplexCollections>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.Property<string>("KeyPart");
+            b.HasAlternateKey(nameof(EntityWithNestedComplexCollections.Id), "KeyPart");
+            b.ComplexCollection(
+                e => e.Posts, cb =>
+                {
+                    cb.ToJson();
+                    cb.ComplexCollection(p => p.Comments);
+                });
+        });
+
+        var entityType = (EntityType)modelBuilder.Model.FindEntityType(typeof(EntityWithNestedComplexCollections))!;
+        var id = entityType.FindProperty(nameof(EntityWithNestedComplexCollections.Id))!;
+        var principalKey = entityType.FindKey([id, entityType.FindProperty("KeyPart")!])!;
+        var posts = entityType.FindComplexProperty(nameof(EntityWithNestedComplexCollections.Posts))!;
+        var comments = posts.ComplexType.FindComplexProperty(nameof(NestedPost.Comments))!;
+        var text = comments.ComplexType.FindProperty(nameof(NestedComment.Text))!;
+        entityType.AddForeignKey([id, text], principalKey, entityType, ConfigurationSource.Explicit, ConfigurationSource.Explicit);
+
+        Assert.Empty(entityType.GetIndexes());
+
+        VerifyError(
+            CoreStrings.ForeignKeyOnComplexCollection(
+                "{'Id', 'Text'}", nameof(EntityWithNestedComplexCollections), nameof(NestedPost.Comments)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Creates_index_for_foreign_key_on_non_collection_complex_property()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<SampleEntity>(b =>
+        {
+            b.Ignore(e => e.OtherSamples);
+            b.HasKey(e => e.Id);
+            b.ComplexProperty(e => e.ReferencedEntity);
+            b.HasOne<SampleEntity>().WithMany().HasForeignKey("ReferencedEntity.SampleEntityId");
+        });
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(SampleEntity))!;
+        var property = entityType.FindComplexProperty(nameof(SampleEntity.ReferencedEntity))!
+            .ComplexType.FindProperty(nameof(ReferencedEntity.SampleEntityId))!;
+        var index = Assert.Single(entityType.GetIndexes());
+        Assert.Same(property, Assert.Single(index.Properties));
+
+        Validate(modelBuilder);
+    }
+
     [Fact] // Issue #26903
     public virtual void Dictionary_string_object_with_explicit_column_type_is_mapped_as_property_not_property_bag()
     {
