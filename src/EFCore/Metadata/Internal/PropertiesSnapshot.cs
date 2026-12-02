@@ -95,6 +95,15 @@ public class PropertiesSnapshot
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual void Attach(InternalTypeBaseBuilder typeBaseBuilder)
+        => Attach(typeBaseBuilder, attachRelationships: true);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal void Attach(InternalTypeBaseBuilder typeBaseBuilder, bool attachRelationships)
     {
         if (Properties != null)
         {
@@ -128,12 +137,22 @@ public class PropertiesSnapshot
             }
         }
 
-        if (Relationships != null)
+        if (attachRelationships)
         {
-            foreach (var detachedRelationshipTuple in Relationships)
-            {
-                detachedRelationshipTuple.Attach(entityTypeBuilder);
-            }
+            AttachRelationships(entityTypeBuilder);
+        }
+    }
+
+    internal void AttachRelationships(InternalEntityTypeBuilder entityTypeBuilder)
+    {
+        if (Relationships == null)
+        {
+            return;
+        }
+
+        foreach (var detachedRelationshipTuple in Relationships)
+        {
+            detachedRelationshipTuple.Attach(entityTypeBuilder);
         }
     }
 }

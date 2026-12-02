@@ -79,6 +79,22 @@ public class ComplexPropertySnapshot
     /// </summary>
     public virtual InternalComplexPropertyBuilder? Attach(InternalTypeBaseBuilder typeBaseBuilder)
     {
+        if (typeBaseBuilder.Metadata.FindComplexProperty(ComplexProperty.Name) == ComplexProperty)
+        {
+            return ComplexProperty.Builder;
+        }
+
+        var complexPropertyBuilder = AttachCore(typeBaseBuilder);
+        if (complexPropertyBuilder != null)
+        {
+            AttachRelationships(typeBaseBuilder);
+        }
+
+        return complexPropertyBuilder;
+    }
+
+    private InternalComplexPropertyBuilder? AttachCore(InternalTypeBaseBuilder typeBaseBuilder)
+    {
         var newProperty = typeBaseBuilder.Metadata.FindComplexProperty(ComplexProperty.Name);
         if (newProperty == ComplexProperty)
         {
@@ -177,11 +193,11 @@ public class ComplexPropertySnapshot
                 ComplexType.GetChangeTrackingStrategy(), ComplexType.GetChangeTrackingStrategyConfigurationSource()!.Value);
         }
 
-        Properties.Attach(complexTypeBuilder);
+        Properties.Attach(complexTypeBuilder, attachRelationships: false);
 
         foreach (var nestedSnapshot in NestedComplexProperties)
         {
-            nestedSnapshot.Attach(complexTypeBuilder);
+            nestedSnapshot.AttachCore(complexTypeBuilder);
         }
 
         if (ComplexType.GetConstructorBindingConfigurationSource() != null)
@@ -199,6 +215,18 @@ public class ComplexPropertySnapshot
         }
 
         return complexPropertyBuilder;
+    }
+
+    private void AttachRelationships(InternalTypeBaseBuilder typeBaseBuilder)
+    {
+        var entityTypeBuilder = typeBaseBuilder as InternalEntityTypeBuilder
+            ?? ((InternalComplexTypeBuilder)typeBaseBuilder).Metadata.ContainingEntityType.Builder;
+        Properties.AttachRelationships(entityTypeBuilder);
+
+        foreach (var nestedSnapshot in NestedComplexProperties)
+        {
+            nestedSnapshot.AttachRelationships(typeBaseBuilder);
+        }
     }
 
     private static InstantiationBinding? Create(InstantiationBinding? instantiationBinding, ComplexType complexType)
