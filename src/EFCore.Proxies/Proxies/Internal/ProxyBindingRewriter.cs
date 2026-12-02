@@ -210,7 +210,8 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                             ProxiesStrings.NonVirtualIndexerProperty(entityType.DisplayName()));
                                     }
                                 }
-                                else if (!IsVisibleToProxies(property.PropertyInfo.SetMethod!))
+                                else if (proxyNotifiesChanges
+                                         && !IsVisibleToProxies(property.PropertyInfo.SetMethod!))
                                 {
                                     throw new InvalidOperationException(
                                         ProxiesStrings.NonVisibleIndexerProperty(entityType.DisplayName()));
@@ -231,7 +232,10 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                     ProxiesStrings.NonVirtualProperty(property.Name, entityType.DisplayName()));
                             }
 
-                            if (property.PropertyInfo.SetMethod is { } propertySetMethod
+                            // An entity type that raises both notifications itself gets no notification interceptors,
+                            // so the proxy does not need to override the setter.
+                            if (proxyNotifiesChanges
+                                && property.PropertyInfo.SetMethod is { } propertySetMethod
                                 && !IsVisibleToProxies(propertySetMethod))
                             {
                                 throw new InvalidOperationException(
