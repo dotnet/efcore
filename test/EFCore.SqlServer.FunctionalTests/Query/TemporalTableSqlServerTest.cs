@@ -597,6 +597,66 @@ ORDER BY [t].[Id]
 """);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Temporal_with_non_DateTime_CLR_properties_named_like_default_periods(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextWithDateOnlyPeriodNames>(
+            seed: async c =>
+            {
+                var customer = new TemporalCustomerWithDateOnlyPeriodNames
+                {
+                    Name = "Customer1", PeriodStart = new DateOnly(2020, 1, 1), PeriodEnd = new DateOnly(2030, 12, 31)
+                };
+                c.Customers.Add(customer);
+                await c.SaveChangesAsync();
+
+                // Versions saved within the same clock tick get a zero-length period, which FOR SYSTEM_TIME filters out.
+                await Task.Delay(100);
+                customer.Name = "Customer2";
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Customers.TemporalAll()
+            .OrderBy(c => EF.Property<DateTime>(c, "ValidFrom"))
+            .Select(c => new { c.Name, c.PeriodStart, c.PeriodEnd, ValidFrom = EF.Property<DateTime>(c, "ValidFrom") });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(["Customer1", "Customer2"], result.Select(r => r.Name));
+        Assert.All(result, r => Assert.Equal(new DateOnly(2020, 1, 1), r.PeriodStart));
+        Assert.All(result, r => Assert.Equal(new DateOnly(2030, 12, 31), r.PeriodEnd));
+        Assert.All(result, r => Assert.NotEqual(default, r.ValidFrom));
+
+        AssertSql(
+            """
+SELECT [t].[Name], [t].[PeriodStart], [t].[PeriodEnd], [t].[ValidFrom]
+FROM [TemporalCustomerWithDateOnlyPeriodNames] FOR SYSTEM_TIME ALL AS [t]
+ORDER BY [t].[ValidFrom]
+""");
+    }
+
+    public class TemporalCustomerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+    }
+
+    public class ContextWithDateOnlyPeriodNames(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<TemporalCustomerWithDateOnlyPeriodNames> Customers { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<TemporalCustomerWithDateOnlyPeriodNames>().ToTable(
+                "TemporalCustomerWithDateOnlyPeriodNames", tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
+    }
+
     public class TemporalCustomerWithClrPeriods
     {
         public int Id { get; set; }

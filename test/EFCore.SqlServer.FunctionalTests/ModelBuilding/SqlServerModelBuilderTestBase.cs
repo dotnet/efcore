@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.SqlTypes;
+using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ModelBuilding;
 
@@ -1744,6 +1745,71 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             Assert.Equal(ValueGenerated.Never, propertyMappedToEnd.ValueGenerated);
         }
 
+        [Theory, InlineData(false), InlineData(true)]
+        public virtual void Temporal_table_with_custom_period_names_and_non_DateTime_CLR_properties_named_like_default_periods(
+            bool configureDefaultPeriodsFirst)
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            if (configureDefaultPeriodsFirst)
+            {
+                modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal());
+            }
+
+            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithDateOnlyPeriodNames))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal(6, entity.GetProperties().Count());
+
+            var periodStart = entity.GetProperty(entity.GetPeriodStartPropertyName()!);
+            var periodEnd = entity.GetProperty(entity.GetPeriodEndPropertyName()!);
+
+            Assert.Equal("ValidFrom", periodStart.Name);
+            Assert.Equal("ValidFrom", periodStart[RelationalAnnotationNames.ColumnName]);
+            Assert.True(periodStart.IsShadowProperty());
+            Assert.Equal(typeof(DateTime), periodStart.ClrType);
+            Assert.Equal(ValueGenerated.OnAddOrUpdate, periodStart.ValueGenerated);
+
+            Assert.Equal("ValidTo", periodEnd.Name);
+            Assert.Equal("ValidTo", periodEnd[RelationalAnnotationNames.ColumnName]);
+            Assert.True(periodEnd.IsShadowProperty());
+            Assert.Equal(typeof(DateTime), periodEnd.ClrType);
+            Assert.Equal(ValueGenerated.OnAddOrUpdate, periodEnd.ValueGenerated);
+
+            var clrPeriodStart = entity.GetProperty(nameof(CustomerWithDateOnlyPeriodNames.PeriodStart));
+            Assert.False(clrPeriodStart.IsShadowProperty());
+            Assert.Equal(typeof(DateOnly), clrPeriodStart.ClrType);
+            Assert.Equal(ValueGenerated.Never, clrPeriodStart.ValueGenerated);
+            Assert.Null(clrPeriodStart[RelationalAnnotationNames.ColumnName]);
+
+            var clrPeriodEnd = entity.GetProperty(nameof(CustomerWithDateOnlyPeriodNames.PeriodEnd));
+            Assert.False(clrPeriodEnd.IsShadowProperty());
+            Assert.Equal(typeof(DateOnly), clrPeriodEnd.ClrType);
+            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
+            Assert.Null(clrPeriodEnd[RelationalAnnotationNames.ColumnName]);
+        }
+
+        [Fact]
+        public virtual void Temporal_table_default_settings_with_non_DateTime_CLR_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal());
+
+            Assert.Equal(
+                SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
+                    nameof(CustomerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)),
+                Assert.Throws<InvalidOperationException>(modelBuilder.FinalizeModel).Message);
+        }
+
         [Fact]
         public virtual void Switching_from_temporal_to_non_temporal_default_settings()
         {
@@ -2702,5 +2768,13 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
         public string? Name { get; set; }
         public DateTime PeriodStart { get; set; }
         public DateTime PeriodEnd { get; set; }
+    }
+
+    protected class CustomerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 }
