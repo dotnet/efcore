@@ -206,11 +206,11 @@ public class SqliteDatabaseModelFactory : DatabaseModelFactory
         {
             databaseModel.DatabaseName = GetDatabaseName(connection);
 
-            GetTables(connection, databaseModel, options.Tables);
+            var createTableStatements = GetTables(connection, databaseModel, options.Tables);
 
             foreach (var table in databaseModel.Tables)
             {
-                GetForeignKeys(connection, table, databaseModel.Tables);
+                GetForeignKeys(connection, table, databaseModel.Tables, createTableStatements.GetValueOrDefault(table));
             }
 
             var nullableKeyColumns = databaseModel.Tables
@@ -259,16 +259,20 @@ WHERE "name" = 'geometry_columns' AND "type" = 'table'
         return name;
     }
 
-    private void GetTables(DbConnection connection, DatabaseModel databaseModel, IEnumerable<string> tables)
+    // Returns the CREATE TABLE statement of each table, as SQLite stores it.
+    // sqlite_master only lists the tables in the main schema, so the queries reading their details specify the main schema:
+    // without it, they would read a temporary table with the same name instead.
+    private Dictionary<DatabaseTable, string> GetTables(DbConnection connection, DatabaseModel databaseModel, IEnumerable<string> tables)
     {
         var tablesToSelect = new HashSet<string>(tables.ToList(), StringComparer.OrdinalIgnoreCase);
         var selectedTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var createTableStatements = new Dictionary<DatabaseTable, string>();
 
         using (var command = connection.CreateCommand())
         {
             command.CommandText =
                 $"""
-SELECT "name", "type"
+SELECT "name", "type", "sql"
 FROM "sqlite_master"
 WHERE "type" IN ('table', 'view') AND instr("name", 'sqlite_') <> 1 AND "name" NOT IN (
 '{HistoryRepository.DefaultTableName}', '{SqliteHistoryRepository.DefaultLockTableName}',
@@ -305,6 +309,11 @@ WHERE "type" IN ('table', 'view') AND instr("name", 'sqlite_') <> 1 AND "name" N
                 GetIndexes(connection, table);
 
                 databaseModel.Tables.Add(table);
+
+                if (type == "table" && !reader.IsDBNull(2))
+                {
+                    createTableStatements[table] = reader.GetString(2);
+                }
             }
         }
 
@@ -312,6 +321,8 @@ WHERE "type" IN ('table', 'view') AND instr("name", 'sqlite_') <> 1 AND "name" N
         {
             _logger.MissingTableWarning(table);
         }
+
+        return createTableStatements;
     }
 
     private static bool AllowsTable(HashSet<string> tables, HashSet<string> selectedTables, string name)
@@ -336,7 +347,7 @@ WHERE "type" IN ('table', 'view') AND instr("name", 'sqlite_') <> 1 AND "name" N
         command.CommandText =
             """
 SELECT "name", "type", "notnull", "dflt_value", "hidden"
-FROM pragma_table_xinfo(@table)
+FROM pragma_table_xinfo(@table, 'main')
 WHERE "hidden" IN (0, 2, 3)
 ORDER BY "cid"
 """;
@@ -562,7 +573,7 @@ ORDER BY "cid"
         }
 
         commandText
-            .Append(" FROM (SELECT * FROM ")
+            .Append(" FROM (SELECT * FROM \"main\".")
             .Append(DelimitIdentifier(table.Name))
             .Append(" LIMIT 65537)");
 
@@ -889,7 +900,7 @@ ORDER BY "cid"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'pk'
 ORDER BY "seq"
 """;
@@ -917,7 +928,7 @@ ORDER BY "seq"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_index_info(@index)
+FROM pragma_index_info(@index, 'main')
 ORDER BY "seqno"
 """;
 
@@ -946,7 +957,7 @@ ORDER BY "seqno"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_table_info(@table)
+FROM pragma_table_info(@table, 'main')
 WHERE "pk" = 1
 """;
 
@@ -982,7 +993,7 @@ WHERE "pk" = 1
         command1.CommandText =
             """
 SELECT "name"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'u'
 ORDER BY "seq"
 """;
@@ -1009,7 +1020,7 @@ ORDER BY "seq"
                 command2.CommandText =
                     """
 SELECT "name"
-FROM pragma_index_info(@index)
+FROM pragma_index_info(@index, 'main')
 ORDER BY "seqno"
 """;
 
@@ -1040,7 +1051,7 @@ ORDER BY "seqno"
         command1.CommandText =
             """
 SELECT "name", "unique", "partial"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'c' AND instr("name", 'sqlite_') <> 1
 ORDER BY "seq"
 """;
@@ -1091,7 +1102,7 @@ WHERE "type" = 'index' AND "name" = @index AND "tbl_name" = @table
                 command2.CommandText =
                     """
 SELECT "name", "desc"
-FROM pragma_index_xinfo(@index)
+FROM pragma_index_xinfo(@index, 'main')
 WHERE key = 1
 ORDER BY "seqno"
 """;
@@ -1147,37 +1158,22 @@ ORDER BY "seqno"
         var depth = 0;
         for (var i = 0; i < sql.Length; i++)
         {
+            var start = i;
+            switch (SkipQuotedOrComment(sql, ref i))
+            {
+                case SkippedText.UnterminatedQuote:
+                    return null;
+                case SkippedText.Quoted:
+                    filter?.Append(sql, start, i - start + 1);
+                    continue;
+                case SkippedText.Comment:
+                    filter?.Append(' ');
+                    continue;
+            }
+
             var c = sql[i];
             switch (c)
             {
-                case '\'' or '"' or '`' or '[':
-                {
-                    var end = c == '[' ? sql.IndexOf(']', i + 1) : SkipQuoted(sql, i);
-                    if (end < 0)
-                    {
-                        return null;
-                    }
-
-                    filter?.Append(sql, i, end - i + 1);
-                    i = end;
-                    break;
-                }
-                case '-' when i + 1 < sql.Length && sql[i + 1] == '-':
-                {
-                    // The line break (if any) is left for the next iteration
-                    var end = sql.IndexOf('\n', i + 2);
-                    filter?.Append(' ');
-                    i = end < 0 ? sql.Length : end - 1;
-                    break;
-                }
-                case '/' when i + 1 < sql.Length && sql[i + 1] == '*':
-                {
-                    // An unterminated block comment runs to the end of the statement
-                    var end = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                    filter?.Append(' ');
-                    i = end < 0 ? sql.Length : end + 1;
-                    break;
-                }
                 case 'W' or 'w' when filter == null
                     && depth == 0
                     && (i == 0 || !IsIdentifierChar(sql[i - 1]))
@@ -1205,42 +1201,205 @@ ORDER BY "seqno"
         }
 
         return filter?.ToString().Trim() is { Length: > 0 } result ? result : null;
+    }
 
-        // SQLite allows every non-ASCII character in an unquoted identifier, not just letters and digits.
-        static bool IsIdentifierChar(char c)
-            => c >= '\u0080' || char.IsLetterOrDigit(c) || c is '_' or '$';
-
-        // Returns the index of the closing quote, or -1 if there isn't one. A doubled quote is an escaped quote.
-        static int SkipQuoted(string sql, int start)
+    // pragma_foreign_key_list doesn't include deferrability, so it's read from the CREATE TABLE statement,
+    // which SQLite stores as written. Returns the deferrability of each foreign key clause (REFERENCES ...)
+    // in the order they are declared, or null if the statement can't be read. Only the clauses directly in
+    // the column definitions and table constraints are considered, so nothing in quotes, comments or nested
+    // parentheses (column lists, CHECK and DEFAULT expressions) can be mistaken for one. Like SQLite,
+    // a [NOT] DEFERRABLE clause applies to the last foreign key declared before it, even in a later
+    // column definition, and a later clause overrides an earlier one.
+    private static List<ConstraintDeferrability>? ParseForeignKeyDeferrabilities(string? sql)
+    {
+        if (sql == null)
         {
-            var quote = sql[start];
-            for (var i = start + 1; i < sql.Length; i++)
+            return null;
+        }
+
+        var deferrabilities = new List<ConstraintDeferrability>();
+        var depth = 0;
+        string? previousWord = null;
+        string? expectedWord = null;
+        for (var i = 0; i < sql.Length; i++)
+        {
+            switch (SkipQuotedOrComment(sql, ref i))
             {
-                if (sql[i] != quote)
-                {
+                case SkippedText.UnterminatedQuote:
+                    return null;
+                case SkippedText.Quoted:
+                    previousWord = null;
+                    expectedWord = null;
                     continue;
-                }
-
-                if (i + 1 < sql.Length && sql[i + 1] == quote)
-                {
-                    i++;
+                case SkippedText.Comment:
                     continue;
-                }
-
-                return i;
             }
 
-            return -1;
+            var c = sql[i];
+            switch (c)
+            {
+                case ',' when depth == 1:
+                case ')' when depth == 1:
+                    // The end of a column definition or table constraint
+                    if (c == ')')
+                    {
+                        depth--;
+                    }
+
+                    previousWord = null;
+                    expectedWord = null;
+                    break;
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    depth--;
+                    break;
+                default:
+                    if (!IsIdentifierChar(c))
+                    {
+                        if (!char.IsWhiteSpace(c))
+                        {
+                            previousWord = null;
+                            expectedWord = null;
+                        }
+
+                        break;
+                    }
+
+                    var start = i;
+                    while (i + 1 < sql.Length && IsIdentifierChar(sql[i + 1]))
+                    {
+                        i++;
+                    }
+
+                    if (depth != 1)
+                    {
+                        break;
+                    }
+
+                    var word = sql.Substring(start, i - start + 1);
+                    if (StrEquals(word, "REFERENCES"))
+                    {
+                        deferrabilities.Add(ConstraintDeferrability.NotDeferrable);
+                        expectedWord = null;
+                    }
+                    else if (deferrabilities.Count > 0
+                             && StrEquals(word, "DEFERRABLE"))
+                    {
+                        // DEFERRABLE on its own is initially immediate. NOT DEFERRABLE INITIALLY DEFERRED is immediate in SQLite.
+                        if (StrEquals("NOT", previousWord))
+                        {
+                            deferrabilities[^1] = ConstraintDeferrability.NotDeferrable;
+                            expectedWord = null;
+                        }
+                        else
+                        {
+                            deferrabilities[^1] = ConstraintDeferrability.InitiallyImmediate;
+                            expectedWord = "INITIALLY";
+                        }
+                    }
+                    else if (expectedWord != null
+                             && StrEquals(word, expectedWord))
+                    {
+                        expectedWord = expectedWord == "INITIALLY" ? "DEFERRED" : null;
+                        if (expectedWord == null)
+                        {
+                            deferrabilities[^1] = ConstraintDeferrability.InitiallyDeferred;
+                        }
+                    }
+                    else
+                    {
+                        expectedWord = null;
+                    }
+
+                    previousWord = word;
+                    break;
+            }
+        }
+
+        return deferrabilities;
+
+        static bool StrEquals(string? a, string? b) => StringComparer.OrdinalIgnoreCase.Equals(a, b);
+    }
+
+    // SQLite allows every non-ASCII character in an unquoted identifier, not just letters and digits.
+    private static bool IsIdentifierChar(char c)
+        => c >= '\u0080' || char.IsLetterOrDigit(c) || c is '_' or '$';
+
+    private enum SkippedText
+    {
+        None,
+        Quoted,
+        Comment,
+        UnterminatedQuote
+    }
+
+    // If a string literal, quoted identifier or comment starts at index i, moves i to its last character and returns which it was.
+    // The line break ending a line comment is left for the caller, and an unterminated comment runs to the end of the statement.
+    // Returns UnterminatedQuote, without moving i, if a quote has no closing quote, since the statement can't be read then.
+    private static SkippedText SkipQuotedOrComment(string sql, ref int i)
+    {
+        switch (sql[i])
+        {
+            case '[':
+            {
+                var end = sql.IndexOf(']', i + 1);
+                if (end < 0)
+                {
+                    return SkippedText.UnterminatedQuote;
+                }
+
+                i = end;
+                return SkippedText.Quoted;
+            }
+            case '\'' or '"' or '`':
+            {
+                // A doubled quote is an escaped quote
+                var quote = sql[i];
+                for (var end = i + 1; end < sql.Length; end++)
+                {
+                    if (sql[end] != quote)
+                    {
+                        continue;
+                    }
+
+                    if (end + 1 < sql.Length && sql[end + 1] == quote)
+                    {
+                        end++;
+                        continue;
+                    }
+
+                    i = end;
+                    return SkippedText.Quoted;
+                }
+
+                return SkippedText.UnterminatedQuote;
+            }
+            case '-' when i + 1 < sql.Length && sql[i + 1] == '-':
+            {
+                var end = sql.IndexOf('\n', i + 2);
+                i = end < 0 ? sql.Length - 1 : end - 1;
+                return SkippedText.Comment;
+            }
+            case '/' when i + 1 < sql.Length && sql[i + 1] == '*':
+            {
+                var end = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = end < 0 ? sql.Length - 1 : end + 1;
+                return SkippedText.Comment;
+            }
+            default:
+                return SkippedText.None;
         }
     }
 
-    private void GetForeignKeys(DbConnection connection, DatabaseTable table, IList<DatabaseTable> tables)
+    private void GetForeignKeys(DbConnection connection, DatabaseTable table, IList<DatabaseTable> tables, string? createTableStatement)
     {
         using var command1 = connection.CreateCommand();
         command1.CommandText =
             """
 SELECT DISTINCT "id", "table", "on_delete"
-FROM pragma_foreign_key_list(@table)
+FROM pragma_foreign_key_list(@table, 'main')
 ORDER BY "id"
 """;
 
@@ -1249,9 +1408,12 @@ ORDER BY "id"
         parameter1.Value = table.Name;
         command1.Parameters.Add(parameter1);
 
+        var foreignKeyCount = 0;
+        var foreignKeys = new List<(long Id, DatabaseForeignKey ForeignKey)>();
         using var reader1 = command1.ExecuteReader();
         while (reader1.Read())
         {
+            foreignKeyCount++;
             var id = reader1.GetInt64(0);
             var principalTableName = reader1.GetString(1);
             var onDelete = reader1.GetString(2);
@@ -1278,7 +1440,7 @@ ORDER BY "id"
             command2.CommandText =
                 """
 SELECT "seq", "from", "to"
-FROM pragma_foreign_key_list(@table)
+FROM pragma_foreign_key_list(@table, 'main')
 WHERE "id" = @id
 ORDER BY "seq"
 """;
@@ -1335,6 +1497,21 @@ ORDER BY "seq"
             if (!invalid)
             {
                 table.ForeignKeys.Add(foreignKey);
+                foreignKeys.Add((id, foreignKey));
+            }
+        }
+
+        // pragma_foreign_key_list doesn't report constraint names, so the parsed clauses are matched to the foreign keys by position.
+        // SQLite numbers the foreign keys in the reverse order of their declaration, since it adds each one to the front of the
+        // table's list. This is an implementation detail rather than documented behavior, so the deferrability is only used
+        // if the CREATE TABLE statement declares as many foreign keys as SQLite reports.
+        if (foreignKeys.Count > 0
+            && ParseForeignKeyDeferrabilities(createTableStatement) is { } deferrabilities
+            && deferrabilities.Count == foreignKeyCount)
+        {
+            foreach (var (id, foreignKey) in foreignKeys)
+            {
+                foreignKey.Deferrability = deferrabilities[foreignKeyCount - 1 - (int)id];
             }
         }
     }
