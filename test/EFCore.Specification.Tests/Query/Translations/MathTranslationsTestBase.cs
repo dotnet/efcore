@@ -25,6 +25,14 @@ public abstract class MathTranslationsTestBase<TFixture>(TFixture fixture) : Que
         => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => MathF.Abs(b.Float) == 9.5));
 
     [Fact]
+    public virtual async Task Abs_enum_subtraction()
+    {
+        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => Math.Abs(b.Enum - BasicEnum.Three) == 1));
+
+        await AssertQueryScalar(ss => ss.Set<BasicTypesEntity>().Select(b => Math.Abs(b.Enum - BasicEnum.Three)));
+    }
+
+    [Fact]
     public virtual Task Ceiling()
         => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => Math.Ceiling(b.Double) == 9));
 
@@ -207,6 +215,14 @@ public abstract class MathTranslationsTestBase<TFixture>(TFixture fixture) : Que
         await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => Math.Sign(b.Int) > 0));
 
         await AssertQueryScalar(ss => ss.Set<BasicTypesEntity>().Select(b => Math.Sign(b.Int)));
+    }
+
+    [Fact]
+    public virtual async Task Sign_enum_subtraction()
+    {
+        await AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => Math.Sign(b.Enum - BasicEnum.Two) > 0));
+
+        await AssertQueryScalar(ss => ss.Set<BasicTypesEntity>().Select(b => Math.Sign(b.Enum - BasicEnum.Two)));
     }
 
     [Fact]
