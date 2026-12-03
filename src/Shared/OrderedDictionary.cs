@@ -243,16 +243,27 @@ internal sealed partial class OrderedDictionary<TKey, TValue> : IDictionary<TKey
     /// </summary>
     public void Clear()
     {
-        if (Count > 0)
+        var count = Count;
+        if (count > 0)
         {
-            if (Count == 1)
+            var entries = _entries;
+            var buckets = _buckets;
+            // Avoid clearing the entire retained bucket array when sparsely populated.
+            if (count <= (buckets.Length >> 6))
             {
-                RemoveAt(0);
-                return;
+                for (var i = 0; i < count; i++)
+                {
+                    ref var entry = ref entries[i];
+                    buckets[(int)(entry.HashCode % (uint)buckets.Length)] = 0;
+                    entry = default;
+                }
+            }
+            else
+            {
+                Array.Clear(buckets, 0, buckets.Length);
+                Array.Clear(entries, 0, count);
             }
 
-            Array.Clear(_buckets, 0, _buckets.Length);
-            Array.Clear(_entries, 0, Count);
             Count = 0;
             ++_version;
         }

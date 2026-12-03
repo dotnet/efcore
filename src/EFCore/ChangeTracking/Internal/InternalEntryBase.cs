@@ -222,17 +222,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
-        => SetEntityState(oldState, newState, acceptChanges, modifyProperties, deferCascade: false);
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
     protected virtual bool SetEntityState(
-        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade)
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         var structuralType = StructuralType;
 
@@ -456,21 +447,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void OnStateChanged(EntityState oldState)
-    {
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    protected virtual bool OnStateChanged(EntityState oldState, bool deferCascade)
-    {
-        OnStateChanged(oldState);
-        return false;
-    }
+    protected virtual bool OnStateChanged(EntityState oldState, bool deferCascade = false)
+        => false;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
