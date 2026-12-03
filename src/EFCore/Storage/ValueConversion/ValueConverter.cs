@@ -215,7 +215,10 @@ public abstract class ValueConverter
             return this;
         }
 
-        if (ProviderClrType.UnwrapNullableType() != secondConverter.ModelClrType.UnwrapNullableType())
+        var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
+
+        if (!typesMatch
+            && !CanCastToCollectionToJsonModelType(secondConverter))
         {
             throw new ArgumentException(
                 CoreStrings.ConvertersCannotBeComposed(
@@ -231,8 +234,9 @@ public abstract class ValueConverter
         }
 
         var firstConverter
-            = ProviderClrType.IsNullableType()
-            && !secondConverter.ModelClrType.IsNullableType()
+            = !typesMatch
+            || (ProviderClrType.IsNullableType()
+                && !secondConverter.ModelClrType.IsNullableType())
                 ? ComposeWith(
                     (ValueConverter)Activator.CreateInstance(
                         typeof(CastingConverter<,>).MakeGenericType(
@@ -251,6 +255,23 @@ public abstract class ValueConverter
             secondConverter.MappingHints == null
                 ? firstConverter.MappingHints
                 : secondConverter.MappingHints.With(firstConverter.MappingHints))!;
+    }
+
+    // A collection-to-JSON converter takes any IEnumerable<T>, so this converter may produce a more specific type, like List<T>.
+    // The value must then be cast back when reading. That's safe when the JSON reader/writer was created for that type, as EF
+    // does, but it can only create arrays and ordered lists. Nothing is known about other converters, so their types must match.
+    private bool CanCastToCollectionToJsonModelType(ValueConverter secondConverter)
+    {
+        if (secondConverter.GetType() is not { IsGenericType: true } converterType
+            || converterType.GetGenericTypeDefinition() != typeof(CollectionToJsonStringConverter<>)
+            || !secondConverter.ModelClrType.IsAssignableFrom(ProviderClrType))
+        {
+            return false;
+        }
+
+        var elementType = converterType.GenericTypeArguments[0];
+
+        return ProviderClrType.FindJsonCollectionTypeToInstantiate(elementType).TryGetElementType(typeof(IList<>)) == elementType;
     }
 
     /// <summary>

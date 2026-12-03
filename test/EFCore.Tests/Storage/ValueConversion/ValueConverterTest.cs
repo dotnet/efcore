@@ -3,6 +3,7 @@
 
 using System.Collections;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -331,6 +332,55 @@ public class ValueConverterTest
         => Assert.Equal(
             CoreStrings.ConvertersCannotBeComposed("Beatles", "int", "uint", "int"),
             Assert.Throws<ArgumentException>(() => _enumToNumber.ComposeWith(_uIntToInt)).Message);
+
+    [Fact]
+    public void Can_compose_with_collection_to_JSON_converter_when_provider_type_is_a_concrete_collection()
+    {
+        var converter = new ValueConverter<List<Beatles>, List<int>>(
+                v => v.Select(e => (int)e).ToList(),
+                v => v.Select(e => (Beatles)e).ToList())
+            .ComposeWith(
+                new CollectionToJsonStringConverter<int>(
+                    new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)));
+
+        Assert.Equal(typeof(List<Beatles>), converter.ModelClrType);
+        Assert.Equal(typeof(string), converter.ProviderClrType);
+        Assert.Equal("[7,4]", converter.ConvertToProvider(new List<Beatles> { Beatles.John, Beatles.Paul }));
+        Assert.Equal(new List<Beatles> { Beatles.John, Beatles.Paul }, converter.ConvertFromProvider("[7,4]"));
+    }
+
+    [Fact]
+    public void Cannot_compose_with_collection_to_JSON_converter_when_provider_type_is_not_an_ordered_list()
+    {
+        var first = new ValueConverter<List<Beatles>, HashSet<int>>(
+            v => v.Select(e => (int)e).ToHashSet(),
+            v => v.Select(e => (Beatles)e).ToList());
+
+        var second = new CollectionToJsonStringConverter<int>(
+            new JsonCollectionOfStructsReaderWriter<HashSet<int>, int>(JsonInt32ReaderWriter.Instance));
+
+        // The JSON reader/writer can only read arrays and ordered lists, so fail now rather than when reading data.
+        Assert.Equal(
+            CoreStrings.ConvertersCannotBeComposed("List<Beatles>", "HashSet<int>", "IEnumerable<int>", "string"),
+            Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
+    }
+
+    [Fact]
+    public void Cannot_compose_converters_when_provider_type_is_only_assignable_to_the_next_model_type()
+    {
+        var first = new ValueConverter<List<Beatles>, List<int>>(
+            v => v.Select(e => (int)e).ToList(),
+            v => v.Select(e => (Beatles)e).ToList());
+
+        // Reading back would cast whatever the second converter creates to List<int>, which isn't known to be safe.
+        var second = new ValueConverter<IEnumerable<int>, string>(
+            v => string.Join(",", v),
+            v => new[] { v.Length });
+
+        Assert.Equal(
+            CoreStrings.ConvertersCannotBeComposed("List<Beatles>", "List<int>", "IEnumerable<int>", "string"),
+            Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
+    }
 
 #pragma warning disable xUnit1013 // Public method should be marked as test
     public static void OrderingTest<TModel, TProvider>(

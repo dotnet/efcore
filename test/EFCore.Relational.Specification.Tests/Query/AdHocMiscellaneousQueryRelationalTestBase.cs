@@ -3505,6 +3505,104 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
         }
 
         #endregion
+
+        #region 31616
+
+        [Fact]
+        public virtual async Task Collection_converted_to_another_collection_type_round_trips()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context31616>();
+
+            using (var context = contextFactory.CreateDbContext())
+            {
+                context.Add(
+                    new Context31616.Customer
+                    {
+                        Id = 1,
+                        AsList = [Context31616.Color.Green],
+                        AsArray = [Context31616.Color.Blue],
+                        Details = new Context31616.Details { Colors = [Context31616.Color.Green, Context31616.Color.Blue] }
+                    });
+
+                await context.SaveChangesAsync();
+            }
+
+            using (var context = contextFactory.CreateDbContext())
+            {
+                var customer = await context.Set<Context31616.Customer>().SingleAsync();
+
+                Assert.Equal([Context31616.Color.Green], customer.AsList);
+                Assert.Equal([Context31616.Color.Blue], customer.AsArray);
+                Assert.Equal([Context31616.Color.Green, Context31616.Color.Blue], customer.Details.Colors);
+
+                customer.AsList.Add(Context31616.Color.Blue);
+                customer.AsArray.Add(Context31616.Color.Green);
+                customer.Details.Colors.Remove(Context31616.Color.Green);
+
+                await context.SaveChangesAsync();
+            }
+
+            using (var context = contextFactory.CreateDbContext())
+            {
+                var customer = await context.Set<Context31616.Customer>().SingleAsync();
+
+                Assert.Equal([Context31616.Color.Green, Context31616.Color.Blue], customer.AsList);
+                Assert.Equal([Context31616.Color.Blue, Context31616.Color.Green], customer.AsArray);
+                Assert.Equal([Context31616.Color.Blue], customer.Details.Colors);
+            }
+        }
+
+        protected class Context31616(DbContextOptions options) : DbContext(options)
+        {
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Customer>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.AsList).HasConversion<ToListConverter, ColorsComparer>();
+                    b.Property(e => e.AsArray).HasConversion<ToArrayConverter, ColorsComparer>();
+                    b.ComplexProperty(
+                        e => e.Details, d =>
+                        {
+                            d.ToJson();
+                            d.Property(e => e.Colors).HasConversion<ToListConverter, ColorsComparer>();
+                        });
+                });
+
+            public class Customer
+            {
+                public int Id { get; set; }
+                public List<Color> AsList { get; set; } = [];
+                public List<Color> AsArray { get; set; } = [];
+                public Details Details { get; set; } = new();
+            }
+
+            public class Details
+            {
+                public List<Color> Colors { get; set; } = [];
+            }
+
+            public enum Color
+            {
+                Red,
+                Green,
+                Blue
+            }
+
+            private class ToListConverter() : ValueConverter<List<Color>, List<int>>(
+                v => v.Select(e => (int)e).ToList(),
+                v => v.Select(e => (Color)e).ToList());
+
+            private class ToArrayConverter() : ValueConverter<List<Color>, int[]>(
+                v => v.Select(e => (int)e).ToArray(),
+                v => v.Select(e => (Color)e).ToList());
+
+            private class ColorsComparer() : ValueComparer<List<Color>>(
+                (a, b) => a!.SequenceEqual(b!),
+                v => v.Aggregate(0, (a, e) => HashCode.Combine(a, e)),
+                v => v.ToList());
+        }
+
+        #endregion
     }
 }
 
