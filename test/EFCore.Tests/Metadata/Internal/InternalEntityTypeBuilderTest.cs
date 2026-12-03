@@ -3199,6 +3199,20 @@ public class InternalEntityTypeBuilderTest
         Assert.True(typeBuilder.CanHavePrimitiveCollection(typeof(List<int>), "Other", elementType: null));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Can_reapply_explicit_discriminator_completeness(bool complete)
+    {
+        var entityType = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit).Metadata;
+        var builder = new DiscriminatorBuilder(entityType);
+        builder.IsComplete(complete);
+
+        var conventionBuilder = (IConventionDiscriminatorBuilder)builder;
+        Assert.True(conventionBuilder.CanSetIsComplete(complete));
+        Assert.False(conventionBuilder.CanSetIsComplete(!complete));
+    }
+
     [Fact]
     public void Can_access_discriminator()
     {

@@ -141,11 +141,11 @@ public abstract class MigrationsSqlGeneratorTestBase(
     [Fact]
     public virtual void CreateTableOperation_with_deferrable_initially_deferred_foreign_key()
         => Generate(
-            CreateTableOperationWithForeignKey(ConstraintDeferrability.DeferrableInitiallyDeferred, ReferentialAction.Cascade));
+            CreateTableOperationWithForeignKey(ConstraintDeferrability.InitiallyDeferred, ReferentialAction.Cascade));
 
     [Fact]
     public virtual void CreateTableOperation_with_deferrable_initially_immediate_foreign_key()
-        => Generate(CreateTableOperationWithForeignKey(ConstraintDeferrability.DeferrableInitiallyImmediate));
+        => Generate(CreateTableOperationWithForeignKey(ConstraintDeferrability.InitiallyImmediate));
 
     private static CreateTableOperation CreateTableOperationWithForeignKey(
         ConstraintDeferrability deferrability,

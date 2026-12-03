@@ -14,6 +14,18 @@ namespace Microsoft.EntityFrameworkCore.Migrations.Internal;
 public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 {
     [Fact]
+    public void Unspecified_computed_column_error_identifies_table_and_column()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Execute(
+            model => model.Entity("Record").ToTable("Records", "audit").Property<int>("Id"),
+            _ => { },
+            model => model.Entity("Record").Property<int>("Total").HasComputedColumnSql(),
+            _ => { }));
+
+        Assert.Equal(RelationalStrings.ComputedColumnSqlUnspecified("audit.Records", "Total"), exception.Message);
+    }
+
+    [Fact]
     public void Model_differ_does_not_detect_views()
         => Execute(
             _ => { },
@@ -4125,7 +4137,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             target => target.Entity(
                 "Amoeba",
                 x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
-                    .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred)
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
             ),
             operations =>
             {
@@ -4134,7 +4146,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 
                 var addFkOperation = Assert.IsType<AddForeignKeyOperation>(operations[1]);
                 Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
-                Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, addFkOperation.Deferrability);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
             });
 
     [Fact]
@@ -4149,14 +4161,14 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                     x.Property<int>("Id");
                     x.Property<int>("ParentId");
                     x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
-                        .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyImmediate);
+                        .HasDeferrability(ConstraintDeferrability.InitiallyImmediate);
                 }),
             operations =>
             {
                 var createTableOperation = Assert.Single(operations.OfType<CreateTableOperation>());
                 var addFkOperation = Assert.Single(createTableOperation.ForeignKeys);
                 Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
-                Assert.Equal(ConstraintDeferrability.DeferrableInitiallyImmediate, addFkOperation.Deferrability);
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, addFkOperation.Deferrability);
             });
 
     [Fact]
@@ -4177,7 +4189,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             target => target.Entity(
                 "Amoeba",
                 x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
-                    .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred)
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
             ),
             upOps =>
             {
@@ -4191,7 +4203,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 var addFkOperation = Assert.IsType<AddForeignKeyOperation>(upOps[1]);
                 Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
                 Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
-                Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, addFkOperation.Deferrability);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
             },
             downOps =>
             {
@@ -4216,7 +4228,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                     x.Property<int>("Id");
                     x.Property<int>("ParentId");
                     x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
-                        .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+                        .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
                 }),
             _ => { },
             _ => { },
@@ -11194,8 +11206,8 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 
     private class RightmostValueComparer() : ValueComparer<byte[]>(false)
     {
-        public override bool Equals(byte[]? left, byte[]? right)
-            => object.Equals(left![^1], right![^1]);
+        public override bool Equals(byte[]? x, byte[]? y)
+            => object.Equals(x![^1], y![^1]);
     }
 
     [Fact]

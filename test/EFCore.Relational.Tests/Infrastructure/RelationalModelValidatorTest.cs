@@ -2381,7 +2381,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<Animal>();
         modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
-            .HasConstraintName("FK_Animal_Person_Name").HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+            .HasConstraintName("FK_Animal_Person_Name").HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
         modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
             .HasConstraintName("FK_Animal_Person_Name");
 
@@ -2390,7 +2390,7 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
                 "{'" + nameof(Dog.Name) + "'}", nameof(Dog),
                 "{'" + nameof(Cat.Name) + "'}", nameof(Cat),
                 nameof(Animal), "FK_Animal_Person_Name",
-                ConstraintDeferrability.NotDeferrable, ConstraintDeferrability.DeferrableInitiallyDeferred),
+                ConstraintDeferrability.NotDeferrable, ConstraintDeferrability.InitiallyDeferred),
             modelBuilder);
     }
 

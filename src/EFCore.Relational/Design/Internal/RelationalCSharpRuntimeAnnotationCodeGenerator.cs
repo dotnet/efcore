@@ -1775,7 +1775,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
 
         if (tableMapping.IsSharedTablePrincipal.HasValue
             || tableMapping.IsSplitEntityTypePrincipal.HasValue
-            || tableMapping.IsSplitFragmentOptional)
+            || tableMapping.IsMappingFragmentOptional)
         {
             mainBuilder.AppendLine(")")
                 .AppendLine("{").IncrementIndent();
@@ -1790,13 +1790,13 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             {
                 mainBuilder
                     .Append("IsSplitEntityTypePrincipal = ").Append(code.Literal(tableMapping.IsSplitEntityTypePrincipal));
-                mainBuilder.AppendLine(tableMapping.IsSplitFragmentOptional ? "," : "");
+                mainBuilder.AppendLine(tableMapping.IsMappingFragmentOptional ? "," : "");
             }
 
-            if (tableMapping.IsSplitFragmentOptional)
+            if (tableMapping.IsMappingFragmentOptional)
             {
                 mainBuilder
-                    .Append("IsSplitFragmentOptional = ").AppendLine(code.Literal(tableMapping.IsSplitFragmentOptional));
+                    .Append("IsMappingFragmentOptional = ").AppendLine(code.Literal(tableMapping.IsMappingFragmentOptional));
             }
 
             mainBuilder.DecrementIndent().AppendLine("};");
