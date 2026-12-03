@@ -120,11 +120,11 @@ public abstract class CoreTypeMapping
             CoreTypeMapping? elementMapping,
             JsonValueReaderWriter? jsonValueReaderWriter)
         {
-            converter = converter?.ComposeWith(Converter);
+            var composedConverter = converter?.ComposeWith(Converter);
 
             return new CoreTypeMappingParameters(
                 ClrType,
-                converter ?? Converter,
+                composedConverter ?? Converter,
                 comparer ?? Comparer,
                 keyComparer ?? KeyComparer,
                 ProviderValueComparer,
@@ -144,8 +144,12 @@ public abstract class CoreTypeMapping
                     throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
                 }
 
+                // The existing reader/writer handles the current model type, so only the new converter is applied on top of it.
+                // The mapping's composed converter can't be used here since the reader/writer doesn't always handle its provider type.
+                // For example, a collection's reader/writer handles the collection, not the JSON string stored for it.
                 if (readerWriter is IJsonConvertedValueReaderWriter convertedValueReaderWriter)
                 {
+                    converter = converter.ComposeWith(convertedValueReaderWriter.Converter);
                     readerWriter = convertedValueReaderWriter.InnerReaderWriter;
                 }
 

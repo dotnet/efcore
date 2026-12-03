@@ -1452,6 +1452,47 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     }
 
     [Fact]
+    public virtual Task Can_read_write_collection_converted_to_list_JSON_values()
+        => Can_read_and_write_JSON_property_value<ConvertedEnumCollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32ListConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(ConvertedEnumCollectionType.Prop),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    [Fact]
+    public virtual Task Can_read_write_collection_converted_to_array_JSON_values()
+        => Can_read_and_write_JSON_property_value<ConvertedEnumCollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32ArrayConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(ConvertedEnumCollectionType.Prop),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    [Fact]
+    public virtual Task Can_read_write_collection_converted_to_enumerable_JSON_values()
+        => Can_read_and_write_JSON_property_value<ConvertedEnumCollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32EnumerableConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(ConvertedEnumCollectionType.Prop),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    protected class ConvertedEnumCollectionType
+    {
+        public List<Enum32> Prop { get; set; } = null!;
+    }
+
+    protected class EnumsToInt32ListConverter() : ValueConverter<List<Enum32>, List<int>>(
+        v => v.Select(e => (int)e).ToList(),
+        v => v.Select(e => (Enum32)e).ToList());
+
+    protected class EnumsToInt32ArrayConverter() : ValueConverter<List<Enum32>, int[]>(
+        v => v.Select(e => (int)e).ToArray(),
+        v => v.Select(e => (Enum32)e).ToList());
+
+    protected class EnumsToInt32EnumerableConverter() : ValueConverter<List<Enum32>, IEnumerable<int>>(
+        v => v.Select(e => (int)e),
+        v => v.Select(e => (Enum32)e).ToList());
+
+    [Fact]
     public virtual Task Can_read_write_collection_of_sbyte_JSON_values()
         => Can_read_and_write_JSON_value<Int8CollectionType, List<sbyte>>(
             nameof(Int8CollectionType.Int8),
