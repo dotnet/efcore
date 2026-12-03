@@ -327,7 +327,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             // SaveChanges does; throw instead of generating an update that may do nothing.
             if (targetProperty is IProperty targetScalarProperty
                 && targetScalarProperty.GetTableColumnMappings()
-                    .FirstOrDefault(m => m.TableMapping.IsSplitFragmentOptional) is { } optionalFragmentMapping)
+                    .FirstOrDefault(m => m.TableMapping.IsMappingFragmentOptional) is { } optionalFragmentMapping)
             {
                 throw new InvalidOperationException(
                     RelationalStrings.ExecuteUpdateOnOptionalEntitySplittingFragment(

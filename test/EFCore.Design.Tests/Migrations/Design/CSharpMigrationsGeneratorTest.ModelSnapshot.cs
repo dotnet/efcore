@@ -8885,7 +8885,7 @@ partial class Snapshot : ModelSnapshot
                 .HasOne(e => e.EntityWithOneProperty)
                 .WithOne(e => e.EntityWithTwoProperties)
                 .HasForeignKey<EntityWithTwoProperties>(e => e.AlternateId)
-                .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred),
+                .HasDeferrability(ConstraintDeferrability.InitiallyDeferred),
             AddBoilerPlate(
                 GetHeading()
                 + """
@@ -8928,7 +8928,7 @@ partial class Snapshot : ModelSnapshot
                     .HasForeignKey("Microsoft.EntityFrameworkCore.Migrations.Design.CSharpMigrationsGeneratorTest+EntityWithTwoProperties", "AlternateId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
-                    .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
 
                 b.Navigation("EntityWithOneProperty");
             });
@@ -8939,7 +8939,7 @@ partial class Snapshot : ModelSnapshot
             });
 """),
             o => Assert.Equal(
-                ConstraintDeferrability.DeferrableInitiallyDeferred,
+                ConstraintDeferrability.InitiallyDeferred,
                 o.FindEntityType(typeof(EntityWithTwoProperties))!.GetForeignKeys().First().GetDeferrability()));
 
     [Fact]

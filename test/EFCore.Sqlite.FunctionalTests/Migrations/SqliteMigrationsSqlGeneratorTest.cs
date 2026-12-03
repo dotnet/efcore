@@ -524,7 +524,7 @@ CREATE TABLE "People" (
                     x.Property<int>("Id");
                     x.Property<int?>("SpouseId");
                     x.HasOne("Person").WithMany().HasForeignKey("SpouseId")
-                        .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+                        .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
                 }),
             migrationBuilder =>
             {
@@ -537,7 +537,7 @@ CREATE TABLE "People" (
                     column: "SpouseId",
                     principalTable: "People",
                     principalColumn: "Id",
-                    deferrability: ConstraintDeferrability.DeferrableInitiallyDeferred);
+                    deferrability: ConstraintDeferrability.InitiallyDeferred);
             });
 
         AssertSql(

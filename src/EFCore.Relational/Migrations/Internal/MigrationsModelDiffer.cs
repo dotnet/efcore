@@ -644,13 +644,13 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             var targetMapping = target.EntityTypeMappings.FirstOrDefault(
                 m => string.Equals(m.TypeBase.Name, sourceMapping.TypeBase.Name, StringComparison.OrdinalIgnoreCase));
             if (targetMapping != null
-                && sourceMapping.IsSplitFragmentOptional != targetMapping.IsSplitFragmentOptional
+                && sourceMapping.IsMappingFragmentOptional != targetMapping.IsMappingFragmentOptional
                 && targetMapping.TypeBase is IEntityType targetEntityType)
             {
                 Logger.EntitySplittingFragmentOptionalityChangedWarning(
                     targetEntityType,
                     StoreObjectIdentifier.Table(target.Name, target.Schema),
-                    targetMapping.IsSplitFragmentOptional);
+                    targetMapping.IsMappingFragmentOptional);
             }
         }
 
@@ -1955,7 +1955,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 var table = mapping.Table;
                 var keyConstraint = table.PrimaryKey!;
 
-                if (mapping.IsSplitFragmentOptional
+                if (mapping.IsMappingFragmentOptional
                     && mapping.ColumnMappings.All(
                         m => m.Property.IsPrimaryKey() || getValue(m.Property, rawSeed).Item1 is null))
                 {
