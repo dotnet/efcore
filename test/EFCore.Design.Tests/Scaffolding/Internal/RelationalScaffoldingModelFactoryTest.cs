@@ -2099,6 +2099,220 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Equal(DeleteBehavior.ClientSetNull, fk.DeleteBehavior);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ConstraintDeferrability.NotDeferrable)]
+    [InlineData(ConstraintDeferrability.InitiallyImmediate)]
+    [InlineData(ConstraintDeferrability.InitiallyDeferred)]
+    public void Foreign_key_deferrability(ConstraintDeferrability? deferrability)
+    {
+        var parentTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Parent",
+            Columns = { IdColumn },
+            PrimaryKey = IdPrimaryKey
+        };
+        var childrenTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Children",
+            Columns =
+            {
+                IdColumn,
+                new DatabaseColumn
+                {
+                    Table = Table,
+                    Name = "ParentId",
+                    StoreType = "int"
+                }
+            },
+            PrimaryKey = IdPrimaryKey
+        };
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Foo",
+                Columns = { childrenTable.Columns.ElementAt(1) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                Deferrability = deferrability
+            });
+
+        var model = _factory.Create(
+            new DatabaseModel { Tables = { parentTable, childrenTable } },
+            new ModelReverseEngineerOptions { NoPluralize = true });
+
+        var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(deferrability ?? ConstraintDeferrability.NotDeferrable, fk.GetDeferrability());
+        Assert.Equal(
+            deferrability is not (null or ConstraintDeferrability.NotDeferrable),
+            fk.FindAnnotation(RelationalAnnotationNames.Deferrability) != null);
+    }
+
+    [Theory]
+    [InlineData(
+        ConstraintDeferrability.NotDeferrable, ConstraintDeferrability.InitiallyDeferred,
+        ConstraintDeferrability.NotDeferrable)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyDeferred, ConstraintDeferrability.NotDeferrable,
+        ConstraintDeferrability.NotDeferrable)]
+    [InlineData(
+        ConstraintDeferrability.NotDeferrable, ConstraintDeferrability.InitiallyImmediate,
+        ConstraintDeferrability.NotDeferrable)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyImmediate, ConstraintDeferrability.NotDeferrable,
+        ConstraintDeferrability.NotDeferrable)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyImmediate, ConstraintDeferrability.InitiallyDeferred,
+        ConstraintDeferrability.InitiallyImmediate)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyDeferred, ConstraintDeferrability.InitiallyImmediate,
+        ConstraintDeferrability.InitiallyImmediate)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyDeferred, ConstraintDeferrability.InitiallyDeferred,
+        ConstraintDeferrability.InitiallyDeferred)]
+    [InlineData(
+        ConstraintDeferrability.InitiallyDeferred, null,
+        ConstraintDeferrability.InitiallyDeferred)]
+    [InlineData(
+        null, ConstraintDeferrability.InitiallyDeferred,
+        ConstraintDeferrability.InitiallyDeferred)]
+    [InlineData(
+        null, ConstraintDeferrability.NotDeferrable,
+        ConstraintDeferrability.NotDeferrable)]
+    public void Duplicate_foreign_keys_use_strictest_deferrability(
+        ConstraintDeferrability? firstDeferrability,
+        ConstraintDeferrability? secondDeferrability,
+        ConstraintDeferrability expectedDeferrability)
+    {
+        var parentTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Parent",
+            Columns = { IdColumn },
+            PrimaryKey = IdPrimaryKey
+        };
+        var childrenTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Children",
+            Columns =
+            {
+                IdColumn,
+                new DatabaseColumn
+                {
+                    Table = Table,
+                    Name = "ParentId",
+                    StoreType = "int"
+                }
+            },
+            PrimaryKey = IdPrimaryKey
+        };
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Foo",
+                Columns = { childrenTable.Columns.ElementAt(1) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                Deferrability = firstDeferrability
+            });
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Bar",
+                Columns = { childrenTable.Columns.ElementAt(1) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                Deferrability = secondDeferrability
+            });
+
+        var model = _factory.Create(
+            new DatabaseModel { Tables = { parentTable, childrenTable } },
+            new ModelReverseEngineerOptions { NoPluralize = true });
+
+        var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(expectedDeferrability, fk.GetDeferrability());
+        Assert.Equal(
+            expectedDeferrability != ConstraintDeferrability.NotDeferrable,
+            fk.FindAnnotation(RelationalAnnotationNames.Deferrability) != null);
+    }
+
+    [Theory]
+    [InlineData(
+        ConstraintDeferrability.InitiallyDeferred, ConstraintDeferrability.NotDeferrable,
+        ConstraintDeferrability.InitiallyDeferred)]
+    [InlineData(
+        null, ConstraintDeferrability.InitiallyDeferred,
+        ConstraintDeferrability.NotDeferrable)]
+    public void Unconstrained_duplicate_foreign_key_does_not_change_deferrability(
+        ConstraintDeferrability? constrainedDeferrability,
+        ConstraintDeferrability? unconstrainedDeferrability,
+        ConstraintDeferrability expectedDeferrability)
+    {
+        var parentTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Parent",
+            Columns = { IdColumn },
+            PrimaryKey = IdPrimaryKey
+        };
+        var childrenTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Children",
+            Columns =
+            {
+                IdColumn,
+                new DatabaseColumn
+                {
+                    Table = Table,
+                    Name = "ParentId",
+                    StoreType = "int"
+                }
+            },
+            PrimaryKey = IdPrimaryKey
+        };
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Unconstrained",
+                Columns = { childrenTable.Columns.ElementAt(1) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                IsConstrained = false,
+                Deferrability = unconstrainedDeferrability
+            });
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Constrained",
+                Columns = { childrenTable.Columns.ElementAt(1) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                Deferrability = constrainedDeferrability
+            });
+
+        var model = _factory.Create(
+            new DatabaseModel { Tables = { parentTable, childrenTable } },
+            new ModelReverseEngineerOptions { NoPluralize = true });
+
+        var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.True(fk.IsConstrained);
+        Assert.Equal(expectedDeferrability, fk.GetDeferrability());
+    }
+
     [Fact]
     public void Composite_foreign_key()
     {

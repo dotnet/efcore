@@ -30,6 +30,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
     private CSharpUniqueNamer<DatabaseTable> _dbSetNamer = null!;
     private readonly HashSet<DatabaseColumn> _unmappedColumns = [];
     private readonly Dictionary<DatabaseColumn, Type> _foreignKeyClrTypes = [];
+    private readonly HashSet<IReadOnlyForeignKey> _foreignKeysWithUnknownDeferrability = [];
     private readonly IPluralizer _pluralizer;
     private readonly ICSharpUtilities _cSharpUtilities;
     private readonly IScaffoldingTypeMapper _scaffoldingTypeMapper;
@@ -87,6 +88,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
             caseSensitive: true);
         _columnNamers = [];
         _options = options;
+        _foreignKeysWithUnknownDeferrability.Clear();
 
         VisitDatabaseModel(modelBuilder, databaseModel);
 
@@ -882,6 +884,17 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         var existingForeignKey = dependentEntityType.FindForeignKey(dependentProperties, principalKey, principalEntityType);
         if (existingForeignKey is not null)
         {
+            // The database checks both constraints, so the foreign key is only as deferrable as the stricter of them.
+            // ConstraintDeferrability values are ordered from the strictest. A value that wasn't reported is ignored,
+            // as is the value of a constraint that the database doesn't enforce.
+            if (foreignKey.IsConstrained
+                && foreignKey.Deferrability is { } deferrability
+                && (_foreignKeysWithUnknownDeferrability.Remove(existingForeignKey)
+                    || deferrability < existingForeignKey.GetDeferrability()))
+            {
+                existingForeignKey.SetDeferrability(deferrability == ConstraintDeferrability.NotDeferrable ? null : deferrability);
+            }
+
             _reporter.WriteWarning(
                 DesignStrings.ForeignKeyWithSameFacetsExists(
                     foreignKey.DisplayName(),
@@ -913,6 +926,15 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 
         AssignOnDeleteAction(foreignKey, newForeignKey);
         AssignOnUpdateAction(foreignKey, newForeignKey);
+
+        if (foreignKey.Deferrability is not { } newDeferrability)
+        {
+            _foreignKeysWithUnknownDeferrability.Add(newForeignKey);
+        }
+        else if (newDeferrability != ConstraintDeferrability.NotDeferrable)
+        {
+            newForeignKey.SetDeferrability(newDeferrability);
+        }
 
         newForeignKey.AddAnnotations(foreignKey.GetAnnotations());
 
