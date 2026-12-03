@@ -25,14 +25,7 @@ public abstract class JsonValueReaderWriter<TValue> : JsonValueReaderWriter
     /// <inheritdoc />
     [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public sealed override void ToJson(Utf8JsonWriter writer, object? value)
-    {
-        if (value == null && !HandlesNullWrites)
-        {
-            throw new ArgumentNullException(nameof(value));
-        }
-
-        ToJsonTyped(writer, (TValue)value!, null);
-    }
+        => ToJson(writer, value, context: null);
 
     /// <inheritdoc />
     public sealed override void ToJson(Utf8JsonWriter writer, object? value, DbContext? context = null)

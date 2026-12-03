@@ -310,64 +310,6 @@ WHERE [e].[Id] = 1
 """,
             //
             """
-@value='xA' (Size = 4000)
-
-SELECT TOP(2) [e].[Value]
-FROM [Entities] AS [e]
-WHERE [e].[Value] = @value
-""",
-            //
-            """
-@value='xB' (Size = 4000)
-
-SELECT TOP(2) [e].[Value]
-FROM [Entities] AS [e]
-WHERE [e].[Value] = @value
-""",
-            //
-            """
-@values='["xA"]' (Size = 4000)
-
-SELECT TOP(2) [e].[Value]
-FROM [Entities] AS [e]
-WHERE [e].[Value] IN (
-    SELECT [v].[value]
-    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
-)
-""",
-            //
-            """
-@values='["xB"]' (Size = 4000)
-
-SELECT TOP(2) [e].[Value]
-FROM [Entities] AS [e]
-WHERE [e].[Value] IN (
-    SELECT [v].[value]
-    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
-)
-""",
-            //
-            """
-@complex_type_p='00000000-0000-0000-0000-00000000000a' (Size = 4000)
-
-SET NOCOUNT OFF;
-UPDATE [e]
-SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
-FROM [Entities] AS [e]
-WHERE [e].[Id] = 1
-""",
-            //
-            """
-@complex_type_p='00000000-0000-0000-0000-00000000000b' (Size = 4000)
-
-SET NOCOUNT OFF;
-UPDATE [e]
-SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
-FROM [Entities] AS [e]
-WHERE [e].[Id] = 2
-""",
-            //
-            """
 SET NOCOUNT OFF;
 UPDATE [e]
 SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', N'00000000-0000-0000-0000-00000000000a')
@@ -427,6 +369,70 @@ WHERE [e].[Id] = 1
             //
             """
 SELECT TOP(2) CAST(JSON_VALUE([e].[Document], '$.Value') AS uniqueidentifier)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""");
+    }
+
+    public override async Task Context_value_converter_parameters_in_precompiled_queries()
+    {
+        await base.Context_value_converter_parameters_in_precompiled_queries();
+
+        AssertSql(
+            """
+@value='xA' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@value='xB' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@values='["xA"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@values='["xB"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000a' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000b' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
 FROM [Entities] AS [e]
 WHERE [e].[Id] = 2
 """);

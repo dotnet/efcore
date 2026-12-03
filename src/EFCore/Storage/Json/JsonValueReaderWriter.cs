@@ -148,7 +148,7 @@ public abstract class JsonValueReaderWriter
     /// <returns>The JSON representation of a JSON object whith the specified property and value.</returns>
     [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public virtual string ToJsonObjectString(string propertyName, object? value)
-        => ToJsonObjectString(propertyName, value, null);
+        => ToJsonObjectString(propertyName, value, context: null);
 
     /// <summary>
     ///     Returns a JSON object with the specified property and value using the current context, when available.
