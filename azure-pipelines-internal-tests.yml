@@ -218,10 +218,9 @@ extends:
             steps:
               - template: /eng/common/templates-official/steps/enable-internal-sources.yml
               - template: /eng/common/templates-official/steps/enable-internal-runtimes.yml
-              - template: /eng/testing/start-docker-macos.yml
               - script: eng/common/build.sh --restore --build --test --pack --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs) /p:CollectCoverage=true /p:SkipApiBaselineTests=true
                 env:
-                  Test__Cosmos__DefaultConnection: ''
+                  Test__Cosmos__DefaultConnection: $(_CosmosConnectionUrl)
                   # Work-around for https://github.com/dotnet/runtime/issues/70758
                   COMPlus_EnableWriteXorExecute: 0
                 displayName: Build
@@ -258,8 +257,49 @@ extends:
               - template: /eng/common/templates-official/steps/enable-internal-runtimes.yml
               - script: eng/common/build.sh --restore --build --test --pack --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs) /p:CollectCoverage=true /p:SkipApiBaselineTests=true
                 env:
-                  Test__Cosmos__DefaultConnection: ''
+                  Test__Cosmos__DefaultConnection: $(_CosmosConnectionUrl)
                 displayName: Build
+              - pwsh: . ./eng/merge-coverage.ps1 -CoverageDirectory artifacts/coverage -OutputFile artifacts/coverage/coverage.cobertura.xml
+                displayName: Merge coverage reports
+                condition: always()
+                continueOnError: true
+            templateContext:
+              sdl:
+                binskim:
+                  preReleaseVersion: ''
+              outputs:
+              - output: pipelineArtifact
+                displayName: Upload code coverage
+                condition: always()
+                continueOnError: true
+                targetPath: artifacts/coverage/coverage.cobertura.xml
+                artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
+              - output: pipelineArtifact
+                displayName: Upload TestResults
+                condition: always()
+                continueOnError: true
+                targetPath: artifacts/TestResults/$(_BuildConfig)/
+                artifactName: $(Agent.Os)_$(Agent.JobName) TestResults_Attempt_$(System.JobAttempt)
+
+          - job: Linux_Cosmos
+            displayName: 'Linux Cosmos'
+            condition: ${{ or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"Linux_Cosmos"')) }}
+            timeoutInMinutes: 180
+            pool:
+              name: $(DncEngInternalBuildPool)
+              demands: ImageOverride -equals 1es-ubuntu-2204
+              os: linux
+            variables:
+              - skipComponentGovernanceDetection: true
+            steps:
+              - template: /eng/common/templates-official/steps/enable-internal-sources.yml
+              - template: /eng/common/templates-official/steps/enable-internal-runtimes.yml
+              - script: eng/common/build.sh --restore --build --test --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs)
+                  /p:CollectCoverage=true
+                  /p:Projects="$(Build.SourcesDirectory)/test/EFCore.Cosmos.FunctionalTests/EFCore.Cosmos.FunctionalTests.csproj"
+                env:
+                  Test__Cosmos__DefaultConnection: ''
+                displayName: Test Cosmos
               - pwsh: . ./eng/merge-coverage.ps1 -CoverageDirectory artifacts/coverage -OutputFile artifacts/coverage/coverage.cobertura.xml
                 displayName: Merge coverage reports
                 condition: always()
@@ -688,6 +728,7 @@ extends:
           HelixWindowsSqlServerResult: $[ stageDependencies.build.Helix_Windows_SqlServer.result ]
           HelixWindowsCosmosResult: $[ stageDependencies.build.Helix_Windows_Cosmos.result ]
           LinuxResult: $[ stageDependencies.build.Linux.result ]
+          LinuxCosmosResult: $[ stageDependencies.build.Linux_Cosmos.result ]
           HelixUbuntuResult: $[ stageDependencies.build.Helix_Ubuntu.result ]
           HelixUbuntuSqlServerResult: $[ stageDependencies.build.Helix_Ubuntu_SqlServer.result ]
           MacOsArm64Result: $[ stageDependencies.build.macOS_ARM64.result ]
@@ -728,6 +769,7 @@ extends:
                 Helix_Windows_SqlServer = "$(HelixWindowsSqlServerResult)"
                 Helix_Windows_Cosmos = "$(HelixWindowsCosmosResult)"
                 Linux = "$(LinuxResult)"
+                Linux_Cosmos = "$(LinuxCosmosResult)"
                 Helix_Ubuntu = "$(HelixUbuntuResult)"
                 Helix_Ubuntu_SqlServer = "$(HelixUbuntuSqlServerResult)"
                 macOS_ARM64 = "$(MacOsArm64Result)"
