@@ -3483,7 +3483,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter<object, object>.ConvertFromProviderTyped)),
-                            Default(converter.ProviderClrType));
+                            Default(converter.ProviderClrType),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
                     else
                     {
@@ -3491,7 +3492,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter.ConvertFromProvider)),
-                            Default(typeof(object)));
+                            Default(typeof(object)),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
 
                     if (nullExpression.Type != property.ClrType)

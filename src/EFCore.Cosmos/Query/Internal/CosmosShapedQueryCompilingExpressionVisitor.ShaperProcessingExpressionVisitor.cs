@@ -1560,10 +1560,13 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         {
             var jsonValueReaderWriterConstant = Constant(jsonValueReaderWriter);
 
+            var fromJsonMethod = jsonValueReaderWriterConstant.Type.GetMethod(
+                nameof(JsonValueReaderWriter<>.FromJsonTyped),
+                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])!;
+
             Expression resultExpression = Call(
                 jsonValueReaderWriterConstant,
-                nameof(JsonValueReaderWriter.FromJson),
-                Type.EmptyTypes,
+                fromJsonMethod,
                 jsonReaderManagerParameter,
                 Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
                 Default(typeof(object)));
