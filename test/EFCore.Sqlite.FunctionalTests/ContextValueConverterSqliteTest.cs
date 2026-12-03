@@ -452,6 +452,28 @@ public class ContextValueConverterSqliteTest
         Assert.Contains("00000000-0000-0000-0000-00000000000b", (string)command.ExecuteScalar()!, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Json_null_converters_use_current_context(bool async)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<NullableJsonContext>().UseSqlite(connection).Options;
+        using var first = new NullableJsonContext(options, "A");
+        using var second = new NullableJsonContext(options, "B");
+        first.Database.EnsureCreated();
+        first.Database.ExecuteSqlRaw(
+            """INSERT INTO "NullableJsonEntity" ("Id", "Document") VALUES (1, {0})""",
+            """{"Typed":null,"Untyped":null}""");
+
+        foreach (var context in new[] { first, second, first })
+        {
+            var query = context.Set<NullableJsonEntity>().AsNoTracking();
+            var entity = async ? await query.SingleAsync() : query.Single();
+            Assert.Equal(context.Marker, entity.Document.Typed);
+            Assert.Equal(context.Marker, entity.Document.Untyped);
+        }
+    }
+
     private static string AppendContext(string value, DbContext? context)
         => value + ":" + ((context as ContextConverterContext)?.Marker ?? "null");
 
@@ -554,6 +576,59 @@ public class ContextValueConverterSqliteTest
                                     : "00000000-0000-0000-0000-00000000000b"),
                         (value, context) => context == null ? "null" : ((JsonContext)context).Marker));
                 });
+    }
+
+    private sealed class NullableJsonContext(DbContextOptions<NullableJsonContext> options, string marker) : DbContext(options)
+    {
+        public string Marker { get; } = marker;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<NullableJsonEntity>().ComplexProperty(
+                e => e.Document,
+                b =>
+                {
+                    b.ToJson();
+                    b.Property(e => e.Typed).HasConversion(new ValueConverter<string?, string?>(
+                        (value, context) => value,
+                        (value, context) => value ?? (context == null ? "null" : ((NullableJsonContext)context).Marker),
+                        convertsNulls: true));
+                    b.Property(e => e.Untyped).HasConversion(new NonGenericNullConverter());
+                });
+    }
+
+    private sealed class NonGenericNullConverter()
+        : ValueConverter(
+            (Expression<Func<string?, DbContext?, string?>>)((value, context) => value),
+            (Expression<Func<string?, DbContext?, string?>>)(
+                (value, context) => value ?? (context == null ? "null" : ((NullableJsonContext)context).Marker)),
+            convertsNulls: true)
+    {
+        public override Func<object?, DbContext?, object?> ConvertToProvider
+            => (value, _) => value;
+
+        public override Func<object?, DbContext?, object?> ConvertFromProvider
+            => (value, context) => value ?? (context == null ? "null" : ((NullableJsonContext)context).Marker);
+
+        public override Type ModelClrType
+            => typeof(string);
+
+        public override Type ProviderClrType
+            => typeof(string);
+
+        public override Expression ConstructorExpression
+            => Expression.New(typeof(NonGenericNullConverter));
+    }
+
+    private sealed class NullableJsonEntity
+    {
+        public int Id { get; set; }
+        public NullableJsonDocument Document { get; set; } = null!;
+    }
+
+    private sealed class NullableJsonDocument
+    {
+        public string? Typed { get; set; }
+        public string? Untyped { get; set; }
     }
 
     private sealed class JsonEntity

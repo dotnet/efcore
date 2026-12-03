@@ -44,6 +44,63 @@ public class CosmosClientWrapperTest
         Assert.Equal([null, "ct1", "ct1"], RetryingPagingCosmosClientWrapper.CreateQueryContinuationTokens);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Numeric_projections_convert_typed_json_reader_results(bool aggregate)
+    {
+        using var context = new TestDbContext(
+            new DbContextOptionsBuilder()
+                .UseCosmos(
+                    CosmosTestEnvironment.DefaultConnection,
+                    CosmosTestEnvironment.AuthToken,
+                    PlaceholderDatabaseName)
+                .ReplaceService<ICosmosClientWrapper, NumericCosmosClientWrapper>()
+                .Options);
+
+        if (aggregate)
+        {
+            var names = new[] { "A", "B" };
+            Assert.Equal(42L, await context.Set<Root>().LongCountAsync(r => names.Contains(r.Name)));
+        }
+        else
+        {
+            Assert.Equal(42, await context.Set<Root>().Select(r => r.Number / (r.Number - 1)).SingleAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Json_projection_passes_current_context_to_converter()
+    {
+        var options = new DbContextOptionsBuilder<ContextConverterDbContext>()
+            .UseCosmos(
+                CosmosTestEnvironment.DefaultConnection,
+                CosmosTestEnvironment.AuthToken,
+                PlaceholderDatabaseName)
+            .ReplaceService<ICosmosClientWrapper, NumericCosmosClientWrapper>()
+            .Options;
+        using var first = new ContextConverterDbContext(options, 1);
+        using var second = new ContextConverterDbContext(options, 2);
+
+        foreach (var context in new[] { first, second, first })
+        {
+            Assert.Equal(42 + context.Offset, await context.Set<ContextConvertedRoot>().Select(r => r.Number).SingleAsync());
+        }
+    }
+
+    [Fact]
+    public void Unsupported_DateTime_subtraction_projection_fails_before_execution()
+    {
+        using var context = new TestDbContext(
+            new DbContextOptionsBuilder()
+                .UseCosmos(
+                    CosmosTestEnvironment.DefaultConnection,
+                    CosmosTestEnvironment.AuthToken,
+                    PlaceholderDatabaseName)
+                .Options);
+
+        Assert.Throws<InvalidOperationException>(
+            () => context.Set<Root>().Select(r => r.Date!.Value - new DateTime(1997, 1, 1)).ToQueryString());
+    }
+
     [Fact]
     public void GetJsonPropertyPathFromRoot_returns_simple_path_for_scalar_property()
     {
@@ -222,6 +279,22 @@ public class CosmosClientWrapperTest
         }
     }
 
+    private sealed class NumericCosmosClientWrapper(
+        ISingletonCosmosClientWrapper singletonCosmosClientWrapper,
+        IDbContextOptions dbContextOptions,
+        IExecutionStrategy executionStrategy,
+        IDiagnosticsLogger<DbLoggerCategory.Database.Command> commandLogger)
+        : CosmosClientWrapper(singletonCosmosClientWrapper, dbContextOptions, executionStrategy, commandLogger)
+    {
+        public override FeedIterator CreateQuery(
+            string containerId,
+            CosmosSqlQuery query,
+            ISessionTokenStorage sessionTokenStorage,
+            string? continuationToken = null,
+            QueryRequestOptions? queryRequestOptions = null)
+            => new TestFeedIterator(CreateResponseMessage(HttpStatusCode.OK, "{\"Documents\":[42]}"));
+    }
+
     private sealed class ThrowingFeedIterator(ResponseMessage firstResponse) : FeedIterator
     {
         private bool _hasReturnedResponse;
@@ -299,11 +372,29 @@ public class CosmosClientWrapperTest
             => Set<Root>();
     }
 
+    private sealed class ContextConverterDbContext(DbContextOptions<ContextConverterDbContext> options, int offset) : DbContext(options)
+    {
+        public int Offset { get; } = offset;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ContextConvertedRoot>().Property(e => e.Number).HasConversion<int>(
+                (value, context) => value,
+                (value, context) => value + (context == null ? 0 : ((ContextConverterDbContext)context).Offset));
+    }
+
+    private sealed class ContextConvertedRoot
+    {
+        public string Id { get; set; } = null!;
+        public int Number { get; set; }
+    }
+
     private class Root
     {
         public string Id { get; set; } = null!;
         public string PartitionKey { get; set; } = null!;
         public string Name { get; set; } = null!;
+        public short Number { get; set; }
+        public DateTime? Date { get; set; }
         public Sub Owner { get; set; } = null!;
         public List<Sub> Items { get; set; } = null!;
     }

@@ -3770,7 +3770,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
                 Assert.True(
                     comparer.Equals(
                         item, FromJsonPropertyString(
-                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item, context), context)));
+                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item, context), context: context)));
             }
 
             AssertElementFacets(element, facets);

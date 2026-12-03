@@ -460,6 +460,14 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
                         (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])), typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
+                            ? [typeof(Random)]
+                            : [typeof(Expression<>).MakeGenericType(
+                                    typeof(Func<,,>).MakeGenericType(typeGenerics[0], typeof(DbContext), methodGenerics[0])),
+                                typeof(Expression<>).MakeGenericType(
+                                    typeof(Func<,,>).MakeGenericType(methodGenerics[0], typeof(DbContext), typeGenerics[0]))]),
+                    GetMethod(
+                        typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
                         (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])), typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])), typeof(ValueComparer) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
