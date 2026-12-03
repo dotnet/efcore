@@ -130,9 +130,13 @@ public abstract class CoreTypeMapping
                 ProviderValueComparer,
                 ValueGeneratorFactory,
                 elementMapping ?? ElementTypeMapping,
-                jsonValueReaderWriter ?? CreateReaderWriter(converter, JsonValueReaderWriter));
+                jsonValueReaderWriter ?? CreateReaderWriter(converter, composedConverter, Converter, JsonValueReaderWriter));
 
-            static JsonValueReaderWriter? CreateReaderWriter(ValueConverter? converter, JsonValueReaderWriter? readerWriter)
+            static JsonValueReaderWriter? CreateReaderWriter(
+                ValueConverter? converter,
+                ValueConverter? composedConverter,
+                ValueConverter? existingConverter,
+                JsonValueReaderWriter? readerWriter)
             {
                 if (converter == null || readerWriter == null)
                 {
@@ -146,10 +150,13 @@ public abstract class CoreTypeMapping
 
                 // The existing reader/writer handles the current model type, so only the new converter is applied on top of it.
                 // The mapping's composed converter can't be used here since the reader/writer doesn't always handle its provider type.
-                // For example, a collection's reader/writer handles the collection, not the JSON string stored for it.
+                // For example, a collection's reader/writer handles the collection, not the JSON string stored for it, and a
+                // geometry's reader/writer handles the geometry, not the bytes its converter produces.
                 if (readerWriter is IJsonConvertedValueReaderWriter convertedValueReaderWriter)
                 {
-                    converter = converter.ComposeWith(convertedValueReaderWriter.Converter);
+                    converter = ReferenceEquals(convertedValueReaderWriter.Converter, existingConverter)
+                        ? composedConverter!
+                        : converter.ComposeWith(convertedValueReaderWriter.Converter);
                     readerWriter = convertedValueReaderWriter.InnerReaderWriter;
                 }
 

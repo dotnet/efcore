@@ -4743,47 +4743,6 @@ WHERE CAST(DATEDIFF(day, '0001-01-01T00:00:00.0000000', [d].[Nullable]) AS bigin
 
     #endregion
 
-    public override async Task Collection_converted_to_another_collection_type_round_trips()
-    {
-        await base.Collection_converted_to_another_collection_type_round_trips();
-
-        AssertSql(
-            """
-@p0='{"Colors":[1,2]}' (Nullable = false) (Size = 16)
-@p1='1'
-@p2='[2]' (Nullable = false) (Size = 4000)
-@p3='[1]' (Nullable = false) (Size = 4000)
-
-SET IMPLICIT_TRANSACTIONS OFF;
-SET NOCOUNT ON;
-INSERT INTO [Customer] ([Details], [Id], [AsArray], [AsList])
-VALUES (@p0, @p1, @p2, @p3);
-""",
-            //
-            """
-SELECT TOP(2) [c].[Id], [c].[AsArray], [c].[AsList], [c].[Details]
-FROM [Customer] AS [c]
-""",
-            //
-            """
-@p0='{"Colors":[2]}' (Nullable = false) (Size = 14)
-@p3='1'
-@p1='[2,1]' (Nullable = false) (Size = 4000)
-@p2='[1,2]' (Nullable = false) (Size = 4000)
-
-SET IMPLICIT_TRANSACTIONS OFF;
-SET NOCOUNT ON;
-UPDATE [Customer] SET [Details] = @p0, [AsArray] = @p1, [AsList] = @p2
-OUTPUT 1
-WHERE [Id] = @p3;
-""",
-            //
-            """
-SELECT TOP(2) [c].[Id], [c].[AsArray], [c].[AsList], [c].[Details]
-FROM [Customer] AS [c]
-""");
-    }
-
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
