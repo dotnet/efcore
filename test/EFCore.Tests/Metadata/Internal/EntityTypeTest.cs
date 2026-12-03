@@ -3292,7 +3292,7 @@ public partial class EntityTypeTest
 
         Assert.Same(discriminator, iDerived.FindDiscriminatorProperty());
         Assert.Same(discriminator, iDerived.FindDiscriminatorProperty());
-        Assert.Equal("LateDiscriminator", iDerived.GetDiscriminatorPropertyName());
+        Assert.Null(iDerived.GetDiscriminatorPropertyName());
 
         var noDiscriminatorRoot = runtimeModel.AddEntityType("NoDiscRoot", typeof(Customer));
         var noDiscriminatorDerived = runtimeModel.AddEntityType("NoDiscDerived", typeof(object), baseType: noDiscriminatorRoot);

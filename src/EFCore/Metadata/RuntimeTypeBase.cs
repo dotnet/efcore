@@ -970,10 +970,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
     /// <inheritdoc />
     [DebuggerStepThrough]
     string? IReadOnlyTypeBase.GetDiscriminatorPropertyName()
-        => _discriminatorPropertyName
-            ?? (_baseType != null
-                ? ((IReadOnlyTypeBase)_baseType).GetDiscriminatorPropertyName()
-                : null);
+        => _discriminatorPropertyName;
 
     /// <inheritdoc />
     [DebuggerStepThrough]
