@@ -570,6 +570,103 @@ CREATE INDEX "IX_People_SpouseId" ON "People" ("SpouseId");
 """);
     }
 
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_to_dropped_table()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_not_deferred_when_rebuild_does_not_remove_foreign_key()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropColumn(name: "Title", table: "Posts");
+            });
+
+        AssertSql(
+            """
+DROP TABLE "Authors";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
     public override void AlterColumnOperation_without_column_type()
     {
         var ex = Assert.Throws<NotSupportedException>(base.AlterColumnOperation_without_column_type);
