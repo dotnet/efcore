@@ -15,6 +15,7 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 - Partition key configuration required for performance
 - `ETag` for optimistic concurrency
 - No cross-container joins
+- For scalar JSON materialization, pass the current context to the typed reader before converting its result to the shaper type; unboxing cannot widen numeric values.
 
 ## Azure Cosmos DB Emulator for Tests
 
