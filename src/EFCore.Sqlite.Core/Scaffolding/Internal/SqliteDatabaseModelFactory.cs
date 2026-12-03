@@ -259,6 +259,8 @@ WHERE "name" = 'geometry_columns' AND "type" = 'table'
         return name;
     }
 
+    // sqlite_master only lists the tables in the main schema, so the queries reading their details specify the main schema:
+    // without it, they would read a temporary table with the same name instead.
     private void GetTables(DbConnection connection, DatabaseModel databaseModel, IEnumerable<string> tables)
     {
         var tablesToSelect = new HashSet<string>(tables.ToList(), StringComparer.OrdinalIgnoreCase);
@@ -336,7 +338,7 @@ WHERE "type" IN ('table', 'view') AND instr("name", 'sqlite_') <> 1 AND "name" N
         command.CommandText =
             """
 SELECT "name", "type", "notnull", "dflt_value", "hidden"
-FROM pragma_table_xinfo(@table)
+FROM pragma_table_xinfo(@table, 'main')
 WHERE "hidden" IN (0, 2, 3)
 ORDER BY "cid"
 """;
@@ -562,7 +564,7 @@ ORDER BY "cid"
         }
 
         commandText
-            .Append(" FROM (SELECT * FROM ")
+            .Append(" FROM (SELECT * FROM \"main\".")
             .Append(DelimitIdentifier(table.Name))
             .Append(" LIMIT 65537)");
 
@@ -889,7 +891,7 @@ ORDER BY "cid"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'pk'
 ORDER BY "seq"
 """;
@@ -917,7 +919,7 @@ ORDER BY "seq"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_index_info(@index)
+FROM pragma_index_info(@index, 'main')
 ORDER BY "seqno"
 """;
 
@@ -946,7 +948,7 @@ ORDER BY "seqno"
         command.CommandText =
             """
 SELECT "name"
-FROM pragma_table_info(@table)
+FROM pragma_table_info(@table, 'main')
 WHERE "pk" = 1
 """;
 
@@ -982,7 +984,7 @@ WHERE "pk" = 1
         command1.CommandText =
             """
 SELECT "name"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'u'
 ORDER BY "seq"
 """;
@@ -1009,7 +1011,7 @@ ORDER BY "seq"
                 command2.CommandText =
                     """
 SELECT "name"
-FROM pragma_index_info(@index)
+FROM pragma_index_info(@index, 'main')
 ORDER BY "seqno"
 """;
 
@@ -1040,7 +1042,7 @@ ORDER BY "seqno"
         command1.CommandText =
             """
 SELECT "name", "unique", "partial"
-FROM pragma_index_list(@table)
+FROM pragma_index_list(@table, 'main')
 WHERE "origin" = 'c' AND instr("name", 'sqlite_') <> 1
 ORDER BY "seq"
 """;
@@ -1091,7 +1093,7 @@ WHERE "type" = 'index' AND "name" = @index AND "tbl_name" = @table
                 command2.CommandText =
                     """
 SELECT "name", "desc"
-FROM pragma_index_xinfo(@index)
+FROM pragma_index_xinfo(@index, 'main')
 WHERE key = 1
 ORDER BY "seqno"
 """;
@@ -1239,8 +1241,9 @@ ORDER BY "seqno"
         using var command1 = connection.CreateCommand();
         command1.CommandText =
             """
-SELECT DISTINCT "id", "table", "on_delete", "on_update"
-FROM pragma_foreign_key_list(@table)
+SELECT DISTINCT "id", "table", "on_delete", "on_update",
+    (SELECT "sql" FROM "sqlite_master" WHERE "type" = 'table' AND "name" = @table)
+FROM pragma_foreign_key_list(@table, 'main')
 ORDER BY "id"
 """;
 
@@ -1280,7 +1283,7 @@ ORDER BY "id"
             command2.CommandText =
                 """
 SELECT "seq", "from", "to"
-FROM pragma_foreign_key_list(@table)
+FROM pragma_foreign_key_list(@table, 'main')
 WHERE "id" = @id
 ORDER BY "seq"
 """;
@@ -1336,9 +1339,43 @@ ORDER BY "seq"
 
             if (!invalid)
             {
+                foreignKey.Deferrability = GetDeferrability(reader1.GetString(4), foreignKey.Columns);
                 table.ForeignKeys.Add(foreignKey);
             }
         }
+    }
+
+    // pragma_foreign_key_list doesn't report deferrability.
+    // Look for DEFERRABLE INITIALLY DEFERRED in the foreign key's definition in the CREATE TABLE statement, which is either:
+    //   CONSTRAINT "FK_Posts_Blogs" FOREIGN KEY ("BlogId") REFERENCES "Blogs" ("Id") DEFERRABLE INITIALLY DEFERRED
+    //   "BlogId" INTEGER NOT NULL REFERENCES "Blogs" ("Id") DEFERRABLE INITIALLY DEFERRED
+    // SQLite treats every other DEFERRABLE clause as not deferrable.
+    // This only handles the common cases. Anything it doesn't recognize is left as not reported.
+    private static ConstraintDeferrability? GetDeferrability(string createTableSql, IEnumerable<DatabaseColumn> columns)
+    {
+        // The column names, with any quotes, commas and whitespace between them, e.g. TenantId", "BlogId
+        var names = string.Join(@"\W+", columns.Select(c => Regex.Escape(c.Name)));
+
+        // The start of a table constraint, e.g. FOREIGN KEY ("BlogId")
+        var foreignKeyStart = $@"\bFOREIGN\s+KEY\s*\(\W*{names}\W*\)";
+
+        // The start of a column definition, after the previous comma or the opening parenthesis, e.g. , "BlogId"
+        var columnStart = $"""[(,]\s*(["`\[]{names}["`\]]|{names}\s)""";
+
+        // Anything up to the end of the definition, e.g. REFERENCES "Blogs" ("Id") ON DELETE CASCADE
+        // It ends at the next comma or closing parenthesis, not counting those of a nested list such as ("TenantId", "Id")
+        const string rest = @"([^(),]|\([^()]*\))*";
+
+        // Matches "DEFERRABLE INITIALLY DEFERRED" not preceded by "NOT "
+        const string deferred = @"(?<!\bNOT\s+)\bDEFERRABLE\s+INITIALLY\s+DEFERRED\b";
+
+        var isMatch = Regex.IsMatch(
+            createTableSql,
+            $"({foreignKeyStart}|{columnStart}){rest}{deferred}",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromSeconds(1));
+
+        return isMatch ? ConstraintDeferrability.InitiallyDeferred : null;
     }
 
     private static ReferentialAction? ConvertToReferentialAction(string value)

@@ -707,6 +707,23 @@ optionsBuilder
                     Assert.Equal(ReferentialAction.Cascade, foreignKey.GetOnUpdateAction());
                 });
 
+        [Fact]
+        public Task Foreign_key_deferrability_uses_fluent_api()
+            => TestAsync(
+                serviceProvider =>
+                {
+                    var dbModel = BuildModelWithForeignKey(["int"], ["int"]);
+                    dbModel.Tables.Single(t => t.Name == "Child").ForeignKeys.Single().Deferrability =
+                        ConstraintDeferrability.InitiallyDeferred;
+
+                    return serviceProvider.GetRequiredService<IScaffoldingModelFactory>()
+                        .Create(dbModel, new ModelReverseEngineerOptions());
+                },
+                new ModelCodeGenerationOptions(),
+                code => Assert.Contains(".HasDeferrability(ConstraintDeferrability.InitiallyDeferred)", code.ContextFile.Code),
+                // The SQL Server provider used to build the model doesn't support deferrable constraints
+                assertModel: null);
+
         private static string GetChildCode(ScaffoldedModel code)
             => code.AdditionalFiles.Single(f => f.Path.EndsWith("Child.cs", StringComparison.Ordinal)).Code;
 
@@ -1183,6 +1200,28 @@ public partial class TestDbContext : DbContext
                         fk => Assert.True(fk.IsConstrained));
                     Assert.All(foreignKeys, fk => Assert.Single(fk.GetReferencingSkipNavigations()));
                 });
+
+        [Fact]
+        public Task Many_to_many_foreign_key_deferrability_uses_fluent_api()
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("Blog").Property<int>("Id");
+                    modelBuilder.Entity("Post", b =>
+                    {
+                        b.Property<int>("Id");
+                        b.HasMany("Blog", "Blogs").WithMany("Posts")
+                            .UsingEntity(
+                                "PostBlog",
+                                r => r.HasOne("Blog", null).WithMany().HasForeignKey("BlogId")
+                                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred),
+                                l => l.HasOne("Post", null).WithMany().HasForeignKey("PostId"));
+                    });
+                },
+                new ModelCodeGenerationOptions(),
+                code => Assert.Contains(".HasDeferrability(ConstraintDeferrability.InitiallyDeferred)", code.ContextFile.Code),
+                // The SQL Server provider used to build the model doesn't support deferrable constraints
+                assertModel: null);
 
         [Fact]
         public Task Entity_lambda_uses_correct_identifiers()
