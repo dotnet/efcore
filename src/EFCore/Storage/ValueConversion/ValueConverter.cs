@@ -233,10 +233,12 @@ public abstract class ValueConverter
             throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
         }
 
-        var firstConverter
-            = !typesMatch
+        var needsCast = !typesMatch
             || (ProviderClrType.IsNullableType()
-                && !secondConverter.ModelClrType.IsNullableType())
+                && !secondConverter.ModelClrType.IsNullableType());
+
+        var firstConverter
+            = needsCast
                 ? ComposeWith(
                     (ValueConverter)Activator.CreateInstance(
                         typeof(CastingConverter<,>).MakeGenericType(
