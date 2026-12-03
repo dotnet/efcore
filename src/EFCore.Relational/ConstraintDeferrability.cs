@@ -29,10 +29,10 @@ public enum ConstraintDeferrability
     ///     The constraint is checked immediately after every statement by default, but checking can be deferred to the
     ///     end of the transaction (e.g. with <c>SET CONSTRAINTS ... DEFERRED</c>) (<c>DEFERRABLE INITIALLY IMMEDIATE</c>).
     /// </summary>
-    DeferrableInitiallyImmediate = 1,
+    InitiallyImmediate = 1,
 
     /// <summary>
     ///     The constraint is checked at the end of the transaction (<c>DEFERRABLE INITIALLY DEFERRED</c>).
     /// </summary>
-    DeferrableInitiallyDeferred = 2
+    InitiallyDeferred = 2
 }

@@ -1343,11 +1343,11 @@
       ],
       "Fields": [
         {
-          "Member": "const Microsoft.EntityFrameworkCore.ConstraintDeferrability DeferrableInitiallyDeferred",
+          "Member": "const Microsoft.EntityFrameworkCore.ConstraintDeferrability InitiallyDeferred",
           "Value": "2"
         },
         {
-          "Member": "const Microsoft.EntityFrameworkCore.ConstraintDeferrability DeferrableInitiallyImmediate",
+          "Member": "const Microsoft.EntityFrameworkCore.ConstraintDeferrability InitiallyImmediate",
           "Value": "1"
         },
         {
