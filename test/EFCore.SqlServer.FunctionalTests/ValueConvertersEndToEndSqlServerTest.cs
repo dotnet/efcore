@@ -283,6 +283,8 @@ WHERE [s].[GuidToDbTypeString] <> @guid
                 b.Property(e => e.ListOfInt).HasDefaultValue(new List<int>());
                 b.Property(e => e.NullableEnumerableOfInt).HasDefaultValue(Enumerable.Empty<int>());
                 b.Property(e => e.EnumerableOfInt).HasDefaultValue(Enumerable.Empty<int>());
+                b.Property(e => e.ListOfEnumToListOfInt).HasDefaultValue(new List<TheExperience>());
+                b.Property(e => e.ListOfEnumToArrayOfInt).HasDefaultValue(new List<TheExperience>());
             });
 
             modelBuilder.Entity<SqlServerConvertingEntity>(b =>

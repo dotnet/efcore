@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
@@ -61,4 +62,32 @@ public class CollectionToJsonStringConverter<TElement> : ValueConverter<IEnumera
     ///     The reader/writer to use.
     /// </summary>
     public virtual JsonValueReaderWriter JsonReaderWriter { get; }
+
+    // This converter takes any IEnumerable<TElement>, so the first converter may produce a more specific type, like List<TElement>.
+    // When reading, the collection that the JSON reader/writer creates is then cast to that type, so it must create that type. It
+    // adds the elements through IList<TElement>, so it can't create other collections, such as HashSet<TElement>.
+    internal override void ValidateComposedWithMismatchedType(ValueConverter firstConverter)
+    {
+        var collectionType = firstConverter.ProviderClrType;
+        if (!ModelClrType.IsAssignableFrom(collectionType)
+            || JsonReaderWriter is not IJsonCollectionReaderWriter collectionReaderWriter)
+        {
+            base.ValidateComposedWithMismatchedType(firstConverter);
+            return;
+        }
+
+        var createdType = collectionReaderWriter.CollectionType;
+        var canCreateList = typeof(IList<TElement>).IsAssignableFrom(createdType);
+        if (!canCreateList
+            || !collectionType.IsAssignableFrom(createdType))
+        {
+            throw new ArgumentException(
+                CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                    firstConverter.ModelClrType.ShortDisplayName(),
+                    collectionType.ShortDisplayName(),
+                    ModelClrType.ShortDisplayName(),
+                    ProviderClrType.ShortDisplayName(),
+                    (canCreateList ? createdType : typeof(List<TElement>)).ShortDisplayName()));
+        }
+    }
 }
