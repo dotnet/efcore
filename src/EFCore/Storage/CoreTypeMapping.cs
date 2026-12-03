@@ -120,23 +120,22 @@ public abstract class CoreTypeMapping
             CoreTypeMapping? elementMapping,
             JsonValueReaderWriter? jsonValueReaderWriter)
         {
-            var composedConverter = converter?.ComposeWith(Converter);
+            // The existing comparers are for values of the current model type, so they can't be used when the new converter's model
+            // type isn't one. Their own type isn't enough to tell, since the comparer for a collection of references compares objects.
+            var keepComparers = converter == null
+                || (Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType);
 
             return new CoreTypeMappingParameters(
                 ClrType,
-                composedConverter ?? Converter,
-                comparer ?? Comparer,
-                keyComparer ?? KeyComparer,
+                converter?.ComposeWith(Converter) ?? Converter,
+                comparer ?? (keepComparers ? Comparer : null),
+                keyComparer ?? (keepComparers ? KeyComparer : null),
                 ProviderValueComparer,
                 ValueGeneratorFactory,
                 elementMapping ?? ElementTypeMapping,
-                jsonValueReaderWriter ?? CreateReaderWriter(converter, composedConverter, Converter, JsonValueReaderWriter));
+                jsonValueReaderWriter ?? CreateReaderWriter(converter, JsonValueReaderWriter));
 
-            static JsonValueReaderWriter? CreateReaderWriter(
-                ValueConverter? converter,
-                ValueConverter? composedConverter,
-                ValueConverter? existingConverter,
-                JsonValueReaderWriter? readerWriter)
+            static JsonValueReaderWriter? CreateReaderWriter(ValueConverter? converter, JsonValueReaderWriter? readerWriter)
             {
                 if (converter == null || readerWriter == null)
                 {
@@ -154,9 +153,7 @@ public abstract class CoreTypeMapping
                 // HierarchyId's reader/writer handles the HierarchyId, not the SqlHierarchyId its converter produces.
                 if (readerWriter is IJsonConvertedValueReaderWriter convertedValueReaderWriter)
                 {
-                    converter = ReferenceEquals(convertedValueReaderWriter.Converter, existingConverter)
-                        ? composedConverter!
-                        : converter.ComposeWith(convertedValueReaderWriter.Converter);
+                    converter = converter.ComposeWith(convertedValueReaderWriter.Converter);
                     readerWriter = convertedValueReaderWriter.InnerReaderWriter;
                 }
 

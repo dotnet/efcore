@@ -215,15 +215,15 @@ public abstract class ValueConverter
             return this;
         }
 
-        if (!RuntimeFeature.IsDynamicCodeSupported)
-        {
-            throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
-        }
-
         var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
         if (!typesMatch)
         {
             secondConverter.ValidateComposedWithMismatchedType(this);
+        }
+
+        if (!RuntimeFeature.IsDynamicCodeSupported)
+        {
+            throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
         }
 
         var needsCast = !typesMatch
