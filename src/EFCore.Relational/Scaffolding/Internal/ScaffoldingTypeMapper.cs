@@ -162,7 +162,7 @@ public class ScaffoldingTypeMapper : IScaffoldingTypeMapper
             scaffoldFixedLength,
             scaffoldPrecision,
             scaffoldScale,
-            mapping.ElementTypeMapping != null),
+            mapping.ElementTypeMapping != null,
             mapping.Precision,
             mapping.Scale);
     }
