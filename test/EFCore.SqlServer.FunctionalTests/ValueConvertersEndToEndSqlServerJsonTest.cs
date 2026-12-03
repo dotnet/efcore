@@ -261,6 +261,8 @@ public class ValueConvertersEndToEndSqlServerJsonTest(
 
                     b.Property(e => e.ListOfEnumToArrayOfInt).HasConversion(
                         new ListOfEnumToArrayOfIntConverter(), new ListOfEnumComparer());
+
+                    b.Property(e => e.ListOfEnumToListOfString).HasConversion(new ListOfEnumToListOfStringConverter());
                 });
 
             var complexType = modelBuilder.Model.GetEntityTypes().Single(x => x.ClrType == typeof(RootEntity)).GetComplexProperties()

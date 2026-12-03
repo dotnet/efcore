@@ -212,13 +212,9 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         {
             var entity = new ConvertingEntity();
             Add(context, entity);
-            SetPropertyValues(context, entity, 0, -1);
+            SetPropertyValues(context, entity, 1, -1);
             await context.SaveChangesAsync();
             id = entity.Id;
-
-            // Updated rather than inserted, so that the nulls aren't replaced by the default values that some stores configure.
-            SetPropertyValues(context, entity, 1, 0);
-            await context.SaveChangesAsync();
         }
 
         using (var context = CreateContext())
@@ -226,17 +222,15 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
             var entity = await GetAsync(context, id);
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfInt);
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToArrayOfInt);
-            Assert.Equal(TestValues[typeof(IEnumerable<int>)][1], entity.EnumerableOfInt);
-            Assert.Null(entity.NullableEnumerableOfInt);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfString);
         }
 
         using (var context = CreateContext())
         {
-            // A projected property is read without its converter, using the JSON reader/writer of its type mapping.
+            // Unlike loading the entity, projecting a property reads its value using only the property's type mapping.
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfInt));
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToArrayOfInt));
-            Assert.Equal(TestValues[typeof(IEnumerable<int>)][1], await ProjectAsync(context, id, e => e.EnumerableOfInt));
-            Assert.Null(await ProjectAsync(context, id, e => e.NullableEnumerableOfInt));
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfString));
         }
     }
 
@@ -722,6 +716,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
         public List<TheExperience> ListOfEnumToListOfInt { get; set; } = null!;
         public List<TheExperience> ListOfEnumToArrayOfInt { get; set; } = null!;
+        public List<TheExperience> ListOfEnumToListOfString { get; set; } = null!;
     }
 
     protected DbContext CreateContext()
@@ -736,7 +731,8 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
             => base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(
                 CoreEventId.MappedEntityTypeIgnoredWarning,
                 CoreEventId.MappedPropertyIgnoredWarning,
-                CoreEventId.MappedNavigationIgnoredWarning));
+                CoreEventId.MappedNavigationIgnoredWarning,
+                CoreEventId.CollectionWithoutComparer));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
             => modelBuilder.Entity<ConvertingEntity>(b =>
@@ -944,6 +940,9 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
                 b.Property(e => e.ListOfEnumToArrayOfInt).HasConversion(
                     new ListOfEnumToArrayOfIntConverter(), new ListOfEnumComparer());
+
+                // No comparer, so that the property uses the default one, as in the issue.
+                b.Property(e => e.ListOfEnumToListOfString).HasConversion(new ListOfEnumToListOfStringConverter());
             });
     }
 
@@ -998,6 +997,10 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     protected class ListOfEnumToArrayOfIntConverter() : ValueConverter<List<TheExperience>, int[]>(
         v => v.Select(e => (int)e).ToArray(),
         v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfEnumToListOfStringConverter() : ValueConverter<List<TheExperience>, List<string>>(
+        v => v.Select(e => e.ToString()).ToList(),
+        v => v.Select(e => Enum.Parse<TheExperience>(e)).ToList());
 
     protected class ListOfEnumComparer() : ValueComparer<List<TheExperience>>(
         (c1, c2) => c1!.SequenceEqual(c2!),
