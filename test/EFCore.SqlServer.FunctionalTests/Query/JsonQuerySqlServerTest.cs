@@ -1645,6 +1645,33 @@ ORDER BY [j].[Id]
 """);
     }
 
+    public override async Task Json_collection_of_primitives_in_json_collection_contains_after_concat(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains_after_concat(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT [o].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o]
+            UNION ALL
+            SELECT [o0].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o0]
+        ) AS [u]
+        WHERE N'e1_c11' IN (
+            SELECT [n].[value]
+            FROM OPENJSON([u].[Names]) WITH ([value] nvarchar(max) '$') AS [n]
+        )) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+    }
+
     public override async Task Json_collection_of_primitives_contains_in_predicate(bool async)
     {
         await base.Json_collection_of_primitives_contains_in_predicate(async);

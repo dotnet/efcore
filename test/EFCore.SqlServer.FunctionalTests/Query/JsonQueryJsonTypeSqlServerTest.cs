@@ -1873,6 +1873,54 @@ ORDER BY [j].[Id]
         }
     }
 
+    public override async Task Json_collection_of_primitives_in_json_collection_contains_after_concat(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains_after_concat(async);
+
+        if (SqlServerTestEnvironment.IsAzureSql)
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT [o].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o]
+            UNION ALL
+            SELECT [o0].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o0]
+        ) AS [u]
+        WHERE JSON_CONTAINS(CAST([u].[Names] AS json), N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT [o].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] json '$.Names' AS JSON) AS [o]
+            UNION ALL
+            SELECT [o0].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] json '$.Names' AS JSON) AS [o0]
+        ) AS [u]
+        WHERE JSON_CONTAINS([u].[Names], N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+    }
+
     public override async Task Json_collection_of_primitives_contains_in_predicate(bool async)
     {
         await base.Json_collection_of_primitives_contains_in_predicate(async);
