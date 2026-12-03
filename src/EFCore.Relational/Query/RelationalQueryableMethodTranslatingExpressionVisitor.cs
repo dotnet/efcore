@@ -38,6 +38,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     private Expression? _rootExpression;
     private bool _isRootOperator;
 
+    // The query the next TranslateExpression call's SQL goes into, when its caller knows; see TranslateExpressionInScope.
+    private SelectExpression? _translationScope;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -111,9 +114,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     }
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (extensionExpression)
+        switch (node)
         {
             case FromSqlQueryRootExpression fromSqlQueryRootExpression:
             {
@@ -267,24 +270,24 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
 
             case JsonQueryExpression jsonQueryExpression:
-                return TransformJsonQueryToTable(jsonQueryExpression) ?? base.VisitExtension(extensionExpression);
+                return TransformJsonQueryToTable(jsonQueryExpression) ?? base.VisitExtension(node);
 
             default:
-                return base.VisitExtension(extensionExpression);
+                return base.VisitExtension(node);
         }
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
         // Operators are translated after their source has been visited, so this needs restoring rather than just clearing: by the time
         // the query's last operator is translated, the ones nested inside it have already had their turn.
         var parentIsRootOperator = _isRootOperator;
-        _isRootOperator = ReferenceEquals(methodCallExpression, _rootExpression);
+        _isRootOperator = ReferenceEquals(node, _rootExpression);
 
         try
         {
-            return VisitMethodCallCore(methodCallExpression);
+            return VisitMethodCallCore(node);
         }
         finally
         {
@@ -610,9 +613,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         => TranslateAggregateWithSelector(source, selector, QueryableMethods.GetAverageWithoutSelector, resultType);
 
     /// <inheritdoc />
-    protected override ShapedQueryExpression TranslateCast(ShapedQueryExpression source, Type resultType)
-        => source.ShaperExpression.Type != resultType
-            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, resultType))
+    protected override ShapedQueryExpression TranslateCast(ShapedQueryExpression source, Type castType)
+        => source.ShaperExpression.Type != castType
+            ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, castType))
             : source;
 
     /// <inheritdoc />
@@ -764,6 +767,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         return source1;
     }
 
+    /// <summary>
+    ///     Whether the provider supports looking up the winning nullable MinBy or MaxBy key using INTERSECT.
+    /// </summary>
+    protected virtual bool SupportsExtremalKeyLookup
+        => false;
+
     /// <inheritdoc />
     protected override ShapedQueryExpression? TranslateFirstOrDefault(
         ShapedQueryExpression source,
@@ -784,13 +793,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         var selectExpression = (SelectExpression)source.QueryExpression;
         if (selectExpression.Orderings.Count == 0
+            && selectExpression.Having == null
             && (selectExpression.Predicate == null
                 || (_subquery && IsFilteredOnlyByForeignKeyCorrelation(selectExpression))))
         {
             _queryCompilationContext.Logger.FirstWithoutOrderByAndFilterWarning();
         }
 
-        ApplyLimit(selectExpression, TranslateExpression(Expression.Constant(1))!);
+        var one = TranslateExpression(Expression.Constant(1))!;
+        if (SupportsExtremalKeyLookup && _isRootOperator && _queryCompilationContext.IsMinMaxBy == true)
+        {
+            selectExpression.TryApplyExtremalKeyLookup(_sqlExpressionFactory, one);
+        }
+
+        ApplyLimit(selectExpression, one);
 
         return source.ShaperExpression.Type != returnType
             ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
@@ -942,8 +958,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             {
                 // SQL applies OVER to the aggregate itself, so only an aggregate which translates to a bare function call can carry a
                 // window. An aggregate whose translation wraps the function - Sum and Average over a float become a CAST around it -
-                // keeps the regular GROUP BY translation, as does one the provider can't evaluate over a window.
-                if (_sqlTranslator.Translate(analyzer.Aggregates[i]) is not SqlFunctionExpression aggregate
+                // keeps the regular GROUP BY translation, as does one the provider can't evaluate over a window. The window is
+                // evaluated over this query's own rows, so the aggregate is translated in its scope (#27130).
+                if (_sqlTranslator.Translate(analyzer.Aggregates[i], selectExpression) is not SqlFunctionExpression aggregate
                     || !CanTranslateAggregateAsWindowFunction(aggregate))
                 {
                     return null;
@@ -1012,7 +1029,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         return source.UpdateShaperExpression(
             new RelationalGroupByShaperExpression(
-                groupByShaper.KeySelector, elementShaper, groupByShaper.GroupingEnumerable, resultSelector));
+                groupByShaper.KeySelector, elementShaper, groupByShaper.GroupingEnumerable, resultSelector)
+            {
+                OwningSelectExpression = groupByShaper.OwningSelectExpression
+            });
     }
 
     /// <summary>
@@ -1065,7 +1085,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     selectExpression,
                     ReplacingExpressionVisitor.Replace(
                         orderingKeySelector.Parameters[0], groupByShaper.ElementSelector, orderingKeySelector.Body),
-                    allowOwnerJoin: false));
+                    allowOwnerJoin: false),
+                selectExpression);
             if (translation == null)
             {
                 return null;
@@ -1517,13 +1538,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         // Note that some providers propagate NULL arguments (SQLite, MySQL), while others only return NULL if all arguments evaluate to
         // NULL (SQL Server, PostgreSQL). If the argument is a nullable value type, don't translate to GREATEST() if it propagates NULLs,
         // to match the .NET behavior.
-        return TryExtractBareInlineCollectionValues(source, out var values)
-            && _sqlTranslator.GenerateGreatest(values, resultType.UnwrapNullableType()) is SqlFunctionExpression greatestExpression
-            && (Nullable.GetUnderlyingType(resultType) is null
-                || greatestExpression.ArgumentsPropagateNullability?.All(a => !a) == true)
-                ? source.Update(new SelectExpression(greatestExpression, _sqlAliasManager), source.ShaperExpression)
-                : TranslateAggregateWithSelector(
-                    source, selector, t => QueryableMethods.MaxWithoutSelector.MakeGenericMethod(t), resultType);
+        return TryExtractBareInlineCollectionValues(source, out var values) && _sqlTranslator.GenerateGreatest(values, resultType.UnwrapNullableType()) is SqlFunctionExpression greatestExpression && (Nullable.GetUnderlyingType(resultType) is null || greatestExpression.ArgumentsPropagateNullability?.All(a => !a) == true) ? source.Update(new SelectExpression(greatestExpression, _sqlAliasManager), source.ShaperExpression) : TranslateAggregateWithSelector( source, selector, t => QueryableMethods.MaxWithoutSelector.MakeGenericMethod(t), resultType);
     }
 
     /// <inheritdoc />
@@ -1533,13 +1548,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         selectExpression.IsDistinct = false;
 
         // See comments above in TranslateMax()
-        return TryExtractBareInlineCollectionValues(source, out var values)
-            && _sqlTranslator.GenerateLeast(values, resultType.UnwrapNullableType()) is SqlFunctionExpression leastExpression
-            && (Nullable.GetUnderlyingType(resultType) is null
-                || leastExpression.ArgumentsPropagateNullability?.All(a => !a) == true)
-                ? source.Update(new SelectExpression(leastExpression, _sqlAliasManager), source.ShaperExpression)
-                : TranslateAggregateWithSelector(
-                    source, selector, t => QueryableMethods.MinWithoutSelector.MakeGenericMethod(t), resultType);
+        return TryExtractBareInlineCollectionValues(source, out var values) && _sqlTranslator.GenerateLeast(values, resultType.UnwrapNullableType()) is SqlFunctionExpression leastExpression && (Nullable.GetUnderlyingType(resultType) is null || leastExpression.ArgumentsPropagateNullability?.All(a => !a) == true) ? source.Update(new SelectExpression(leastExpression, _sqlAliasManager), source.ShaperExpression) : TranslateAggregateWithSelector( source, selector, t => QueryableMethods.MinWithoutSelector.MakeGenericMethod(t), resultType);
     }
 
     /// <inheritdoc />
@@ -1764,62 +1773,62 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return Visit(projection);
         }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            if (expression is null || _unsupported)
+            if (node is null || _unsupported)
             {
-                return expression;
+                return node;
             }
 
             // g.Key was replaced by the grouping's key selector when the lambda body was remapped; the materialized grouping exposes
             // the same value as its key.
-            if (ReferenceEquals(expression, groupByShaper.KeySelector))
+            if (ReferenceEquals(node, groupByShaper.KeySelector))
             {
                 return _groupingParameter is null
-                    ? expression
+                    ? node
                     : Expression.MakeMemberAccess(
                         _groupingParameter, _groupingParameter.Type.GetProperty(nameof(IGrouping<object, object>.Key))!);
             }
 
             if (_elements is null)
             {
-                if (TryMatchElements(expression, out var elementSelector, out var enumerationMethods))
+                if (TryMatchElements(node, out var elementSelector, out var enumerationMethods))
                 {
-                    _elements = expression;
+                    _elements = node;
                     ElementSelector = elementSelector;
                     _enumerationMethods = enumerationMethods;
 
-                    return _groupingParameter is null ? expression : RewriteElements();
+                    return _groupingParameter is null ? node : RewriteElements();
                 }
             }
-            else if (ReferenceEquals(expression, _elements))
+            else if (ReferenceEquals(node, _elements))
             {
-                return _groupingParameter is null ? expression : RewriteElements();
+                return _groupingParameter is null ? node : RewriteElements();
             }
 
             if (useWindowFunctionAggregates)
             {
                 // The same aggregate projected more than once is carried by a single window value.
-                var aggregateIndex = _aggregates.FindIndex(a => ExpressionEqualityComparer.Instance.Equals(a, expression));
+                var aggregateIndex = _aggregates.FindIndex(a => ExpressionEqualityComparer.Instance.Equals(a, node));
                 if (aggregateIndex >= 0)
                 {
-                    return _groupingParameter is null ? expression : RewriteAggregate(aggregateIndex);
+                    return _groupingParameter is null ? node : RewriteAggregate(aggregateIndex);
                 }
 
                 // A conversion around the aggregate is part of it, and gets translated with it: on the server it can be a CAST with
                 // semantics of its own (a decimal cast rounds), which moving it to the client would lose. If it translates to a CAST
                 // around the function, the aggregate can't carry a window and the projection keeps the GROUP BY translation; a conversion
                 // the server doesn't need, such as to a nullable type, translates to nothing and the aggregate is windowed as usual.
-                if (_groupingParameter is null && IsAggregateOverGrouping(RemoveConversions(expression)))
+                if (_groupingParameter is null && IsAggregateOverGrouping(RemoveConversions(node)))
                 {
-                    _aggregates.Add(expression);
+                    _aggregates.Add(node);
 
-                    return expression;
+                    return node;
                 }
             }
 
-            switch (expression)
+            switch (node)
             {
                 // Assembling the key and the elements into a result is all the client selector is allowed to do. Anything computed -
                 // g.Key.ToUpper(), EF.Functions.DateDiffDay(g.Key, ...), string.Join over the elements - has a server translation which
@@ -1829,7 +1838,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 case NewArrayExpression:
                 case ConstantExpression:
                 case ParameterExpression:
-                    return base.Visit(expression);
+                    return base.Visit(node);
 
                 // A conversion is computed too, unless it leaves the value as it is: (decimal)g.Key over a double key is a CAST on the
                 // server, which rounds to the mapped scale, and (int)g.Key over a long key is a CAST which fails on overflow rather than
@@ -1837,11 +1846,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 // up its hierarchy are the same in either place.
                 case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert
                     when IsValuePreservingConversion(convert):
-                    return base.Visit(expression);
+                    return base.Visit(node);
 
                 default:
                     _unsupported = true;
-                    return expression;
+                    return node;
             }
         }
 
@@ -2033,27 +2042,27 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         {
             public bool Unsupported { get; private set; }
 
-            [return: NotNullIfNotNull(nameof(expression))]
-            public override Expression? Visit(Expression? expression)
+            [return: NotNullIfNotNull(nameof(node))]
+            public override Expression? Visit(Expression? node)
             {
-                if (expression is null || Unsupported)
+                if (node is null || Unsupported)
                 {
-                    return expression;
+                    return node;
                 }
 
-                if (expression is GroupByShaperExpression
-                    || ReferenceEquals(expression, groupByShaper.KeySelector)
+                if (node is GroupByShaperExpression
+                    || ReferenceEquals(node, groupByShaper.KeySelector)
                     // A collection (navigation, subquery, ...) would be translated as a correlated collection over the element; once the
                     // GROUP BY is dropped, that correlation would be to the grouping rather than to the element.
-                    || (expression.Type != typeof(string)
-                        && expression.Type != typeof(byte[])
-                        && expression.Type.TryGetSequenceType() is not null))
+                    || (node.Type != typeof(string)
+                        && node.Type != typeof(byte[])
+                        && node.Type.TryGetSequenceType() is not null))
                 {
                     Unsupported = true;
-                    return expression;
+                    return node;
                 }
 
-                return base.Visit(expression);
+                return base.Visit(node);
             }
         }
     }
@@ -2148,29 +2157,29 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
         }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            switch (expression)
+            switch (node)
             {
                 case null:
-                    return expression;
+                    return node;
 
                 case SqlExpression or QueryParameterExpression:
-                    return expression;
+                    return node;
 
                 // A query root's children, e.g. the values of an inline collection, can use the grouping.
                 case QueryRootExpression:
-                    return _unsupported ? expression : base.Visit(expression);
+                    return _unsupported ? node : base.Visit(node);
 
                 // Any other use of the grouping, such as an aggregate, or an unknown node that could contain one.
                 case GroupByShaperExpression:
                 case { NodeType: ExpressionType.Extension }:
                     _unsupported = true;
-                    return expression;
+                    return node;
 
                 default:
-                    return _unsupported ? expression : base.Visit(expression);
+                    return _unsupported ? node : base.Visit(node);
             }
         }
 
@@ -2377,15 +2386,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     {
         public bool Found { get; private set; }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            if (expression is not null && predicate(expression))
+            if (node is not null && predicate(node))
             {
                 Found = true;
             }
 
-            return Found ? expression : base.Visit(expression);
+            return Found ? node : base.Visit(node);
         }
     }
 
@@ -2414,21 +2423,21 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return visitor._columns.Any(c => !visitor._tableAliases.Contains(c.TableAlias));
         }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            switch (expression)
+            switch (node)
             {
                 case ColumnExpression columnExpression:
                     _columns.Add(columnExpression);
-                    return expression;
+                    return node;
 
                 case TableExpressionBase { Alias: { } alias }:
                     _tableAliases.Add(alias);
                     break;
             }
 
-            return base.Visit(expression);
+            return base.Visit(node);
         }
     }
 
@@ -2439,7 +2448,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         private bool _defaultIfEmpty;
         private bool _canLiftDefaultIfEmpty;
 
-        public (LambdaExpression, bool, bool) IsCorrelated(LambdaExpression lambdaExpression)
+        public (LambdaExpression Lambda, bool Correlated, bool DefaultIfEmpty) IsCorrelated(LambdaExpression lambdaExpression)
         {
             Check.DebugAssert(
                 lambdaExpression.Parameters.Count == 1, "Multi-parameter lambda passed to CorrelationFindingExpressionVisitor");
@@ -2454,30 +2463,30 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return (Expression.Lambda(result, _outerParameter), _correlated, _defaultIfEmpty);
         }
 
-        protected override Expression VisitParameter(ParameterExpression parameterExpression)
+        protected override Expression VisitParameter(ParameterExpression node)
         {
-            if (parameterExpression == _outerParameter)
+            if (node == _outerParameter)
             {
                 _correlated = true;
             }
 
-            return base.VisitParameter(parameterExpression);
+            return base.VisitParameter(node);
         }
 
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             if (_canLiftDefaultIfEmpty
-                && methodCallExpression.Method.IsGenericMethod
-                && methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.DefaultIfEmptyWithoutArgument)
+                && node.Method.IsGenericMethod
+                && node.Method.GetGenericMethodDefinition() == QueryableMethods.DefaultIfEmptyWithoutArgument)
             {
                 _defaultIfEmpty = true;
 
                 return Expression.Call(
-                    _fakeDefaultIfEmptyMethodInfo.Value.MakeGenericMethod(methodCallExpression.Method.GetGenericArguments()[0]),
-                    Visit(methodCallExpression.Arguments[0]));
+                    _fakeDefaultIfEmptyMethodInfo.Value.MakeGenericMethod(node.Method.GetGenericArguments()[0]),
+                    Visit(node.Arguments[0]));
             }
 
-            if (!SupportsLiftingDefaultIfEmpty(methodCallExpression.Method))
+            if (!SupportsLiftingDefaultIfEmpty(node.Method))
             {
                 // Set state to indicate that any DefaultIfEmpty encountered below this operator cannot be lifted out, since
                 // doing so would change meaning.
@@ -2488,9 +2497,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 _canLiftDefaultIfEmpty = false;
             }
 
-            if (methodCallExpression.Arguments.Count == 0)
+            if (node.Arguments.Count == 0)
             {
-                return base.VisitMethodCall(methodCallExpression);
+                return base.VisitMethodCall(node);
             }
 
             // We need to visit the method call as usual, but the first argument - the source (other operators we're composed over) -
@@ -2498,9 +2507,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             // operator chain, and not some DIE embedded in e.g. the lambda argument of a Where clause. So we visit the source first,
             // and then set _canLiftDefaultIfEmpty to false to avoid lifting any DIEs encountered there (see e.g. #33343).
             // Note: we assume that the first argument is the source.
-            var newObject = Visit(methodCallExpression.Object);
+            var newObject = Visit(node.Object);
 
-            var arguments = methodCallExpression.Arguments;
+            var arguments = node.Arguments;
             Expression[]? newArguments = null;
 
             var newSource = Visit(arguments[0]);
@@ -2537,7 +2546,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
             _canLiftDefaultIfEmpty = previousCanLiftDefaultIfEmpty;
 
-            return methodCallExpression.Update(newObject, newArguments ?? (IEnumerable<Expression>)arguments);
+            return node.Update(newObject, newArguments ?? (IEnumerable<Expression>)arguments);
 
             static bool SupportsLiftingDefaultIfEmpty(MethodInfo methodInfo)
                 => methodInfo.IsGenericMethod
@@ -2738,7 +2747,19 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     /// <returns>A <see cref="SqlExpression" /> which is translation of given expression or <see langword="null" />.</returns>
     protected virtual SqlExpression? TranslateExpression(Expression expression, bool applyDefaultTypeMapping = true)
     {
-        var translation = _sqlTranslator.Translate(expression, applyDefaultTypeMapping);
+        // Taken for this translation only, so that nothing translated from within it sees a scope that isn't its own.
+        var scope = _translationScope;
+        _translationScope = null;
+
+        SqlExpression? translation;
+        try
+        {
+            translation = _sqlTranslator.Translate(expression, scope, applyDefaultTypeMapping);
+        }
+        finally
+        {
+            _translationScope = scope;
+        }
 
         if (translation is null)
         {
@@ -2775,7 +2796,26 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     protected virtual SqlExpression? TranslateLambdaExpression(
         ShapedQueryExpression shapedQueryExpression,
         LambdaExpression lambdaExpression)
-        => TranslateExpression(RemapLambdaBody(shapedQueryExpression, lambdaExpression));
+        => TranslateExpressionInScope(
+            RemapLambdaBody(shapedQueryExpression, lambdaExpression),
+            shapedQueryExpression.QueryExpression as SelectExpression);
+
+    // Translates through TranslateExpression, telling the SQL translator that the result goes into the given query, so that an
+    // aggregate over a grouping can tell whether SQL would evaluate it over that grouping (#27130).
+    private SqlExpression? TranslateExpressionInScope(Expression expression, SelectExpression? scope)
+    {
+        var previous = _translationScope;
+        _translationScope = scope;
+
+        try
+        {
+            return TranslateExpression(expression);
+        }
+        finally
+        {
+            _translationScope = previous;
+        }
+    }
 
     // Expanding a collection navigation produces a subquery filtered only by the correlation to the outer query, i.e. an equality
     // between the foreign key columns and the principal key columns, optionally with a null check on the principal key. That doesn't
@@ -2792,9 +2832,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
 
         var keyComparisons = new List<(ColumnExpression Outer, ColumnExpression Inner)>();
+        var nullChecks = new List<ColumnExpression>();
         if (!IsCorrelation(selectExpression.Predicate!)
             || keyComparisons.Count == 0
-            || keyComparisons[0].Inner.Column is not IColumn { Table: var dependentTable })
+            || keyComparisons[0].Inner.Column is not IColumn { Table: var dependentTable }
+            // A null check is only a navigation-generated guard if it is on one of the compared principal key columns.
+            // Any other one, e.g. c.City != null, is a user filter.
+            || nullChecks.Any(n => !keyComparisons.Any(c => c.Outer.TableAlias == n.TableAlias && c.Outer.Name == n.Name)))
         {
             return false;
         }
@@ -2815,6 +2859,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 {
                     OperatorType: ExpressionType.NotEqual, Left: ColumnExpression column, Right: SqlConstantExpression { Value: null }
                 }:
+                    nullChecks.Add(column);
                     return IsOuter(column);
 
                 case SqlBinaryExpression
@@ -2941,24 +2986,24 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
         }
 
-        protected override Expression VisitMember(MemberExpression memberExpression)
+        protected override Expression VisitMember(MemberExpression node)
         {
-            var innerExpression = Visit(memberExpression.Expression);
+            var innerExpression = Visit(node.Expression);
 
-            return TryExpand(innerExpression, MemberIdentity.Create(memberExpression.Member))
-                ?? TryBindPropertyAccess(innerExpression, memberExpression.Member.Name)
-                ?? memberExpression.Update(innerExpression);
+            return TryExpand(innerExpression, MemberIdentity.Create(node.Member))
+                ?? TryBindPropertyAccess(innerExpression, node.Member.Name)
+                ?? node.Update(innerExpression);
         }
 
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (methodCallExpression.TryGetEFPropertyArguments(out var source, out var navigationName))
+            if (node.TryGetEFPropertyArguments(out var source, out var navigationName))
             {
                 source = Visit(source);
 
                 return TryExpand(source, MemberIdentity.Create(navigationName))
                     ?? TryBindPropertyAccess(source, navigationName)
-                    ?? methodCallExpression.Update(null!, [source, methodCallExpression.Arguments[1]]);
+                    ?? node.Update(null!, [source, node.Arguments[1]]);
             }
 
             // The following is a hack.
@@ -2968,11 +3013,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             // Here, we pattern match the resulting Select(s => s.Int).ElementAt(0) over JsonQueryExpression to properly identify the
             // indexing operation and translate it.
             // Note that this happens for both owned and complex JSON-mapped types.
-            if (methodCallExpression.Method.IsGenericMethod
-                && (methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.ElementAt
-                    || methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.ElementAtOrDefault))
+            if (node.Method.IsGenericMethod
+                && (node.Method.GetGenericMethodDefinition() == QueryableMethods.ElementAt
+                    || node.Method.GetGenericMethodDefinition() == QueryableMethods.ElementAtOrDefault))
             {
-                source = methodCallExpression.Arguments[0];
+                source = node.Arguments[0];
                 var selectMethodCallExpression = default(MethodCallExpression);
 
                 if (source is MethodCallExpression { Method.IsGenericMethod: true } sourceMethodCall
@@ -3003,7 +3048,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
                 if (source is JsonQueryExpression jsonQueryExpression)
                 {
-                    var collectionIndexExpression = queryableTranslator._sqlTranslator.Translate(methodCallExpression.Arguments[1]);
+                    var collectionIndexExpression = queryableTranslator._sqlTranslator.Translate(node.Arguments[1]);
                     if (collectionIndexExpression == null)
                     {
                         // before we return from failed translation
@@ -3014,7 +3059,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                             source,
                             asQueryableMethodCallExpression,
                             selectMethodCallExpression,
-                            methodCallExpression);
+                            node);
                     }
 
                     var newJsonQuery = jsonQueryExpression.BindCollectionElement(collectionIndexExpression);
@@ -3038,7 +3083,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                             source,
                             asQueryableMethodCallExpression,
                             selectMethodCallExpression,
-                            methodCallExpression);
+                            node);
                     }
 
                     var replaced = ReplacingExpressionVisitor.Replace(selectorLambda.Parameters[0], entityShaper, selectorLambda.Body);
@@ -3050,11 +3095,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                             source,
                             asQueryableMethodCallExpression,
                             selectMethodCallExpression,
-                            methodCallExpression);
+                            node);
                 }
             }
 
-            return base.VisitMethodCall(methodCallExpression);
+            return base.VisitMethodCall(node);
 
             static Expression PrepareFailedTranslationResult(
                 Expression source,
@@ -3147,10 +3192,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
         }
 
-        protected override Expression VisitExtension(Expression extensionExpression)
-            => extensionExpression is StructuralTypeShaperExpression or ShapedQueryExpression or GroupByShaperExpression
-                ? extensionExpression
-                : base.VisitExtension(extensionExpression);
+        protected override Expression VisitExtension(Expression node)
+            => node is StructuralTypeShaperExpression or ShapedQueryExpression or GroupByShaperExpression
+                ? node
+                : base.VisitExtension(node);
 
         private Expression? TryExpand(Expression? source, MemberIdentity member)
         {
@@ -3399,10 +3444,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         private sealed class AnnotationApplyingExpressionVisitor(IReadOnlyList<IAnnotation> annotations) : ExpressionVisitor
         {
-            [return: NotNullIfNotNull(nameof(expression))]
-            public override Expression? Visit(Expression? expression)
+            [return: NotNullIfNotNull(nameof(node))]
+            public override Expression? Visit(Expression? node)
             {
-                if (expression is TableExpression te)
+                if (node is TableExpression te)
                 {
                     TableExpressionBase ownedTable = te;
                     foreach (var annotation in annotations)
@@ -3413,7 +3458,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return ownedTable;
                 }
 
-                return base.Visit(expression);
+                return base.Visit(node);
             }
         }
 
@@ -3593,9 +3638,22 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
 
         if (selector == null
-            || TranslateExpression(selector) is not { } translatedSelector)
+            || TranslateExpressionInScope(selector, selectExpression) is not { } translatedSelector)
         {
             return null;
+        }
+
+        // SQL evaluates an aggregate in the innermost query whose columns its argument references, so over a selector naming only
+        // columns of enclosing queries - Sum(e => outer.Value), or the fallback for a grouping aggregate that couldn't be folded -
+        // the aggregate would be computed by an enclosing query rather than over this one's rows (#27130). Projecting the selector
+        // out of a subquery first gives the aggregate a column of this query to be evaluated over.
+        if (RelationalSqlTranslatingExpressionVisitor.ReferencesOnlyOuterColumns(translatedSelector, selectExpression))
+        {
+            selectExpression.ReplaceProjection(
+                new Dictionary<ProjectionMember, Expression> { { new ProjectionMember(), translatedSelector } });
+            selectExpression.PushdownIntoSubquery();
+            translatedSelector = (SqlExpression)selectExpression.GetProjection(
+                new ProjectionBindingExpression(selectExpression, new ProjectionMember(), translatedSelector.Type));
         }
 
         var methodCall = Expression.Call(

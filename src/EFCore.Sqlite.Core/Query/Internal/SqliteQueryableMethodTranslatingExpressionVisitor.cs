@@ -75,6 +75,10 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         _areJsonFunctionsSupported = parentVisitor._areJsonFunctionsSupported;
     }
 
+    /// <inheritdoc />
+    protected override bool SupportsExtremalKeyLookup
+        => true;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -619,11 +623,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override string GetJsonElementColumnName(TableExpressionBase tableExpressionBase, string jsonPropertyName)
-        => tableExpressionBase is SelectExpression subquery
-            && subquery.Projection.FirstOrDefault(p => p.Expression is JsonScalarExpression { Path: [{ PropertyName: var propertyName }] }
-                && propertyName == jsonPropertyName) is { } projection
-                ? projection.Alias
-                : jsonPropertyName;
+        => tableExpressionBase is SelectExpression subquery && subquery.Projection.FirstOrDefault(p => p.Expression is JsonScalarExpression { Path: [{ PropertyName: var propertyName }] } && propertyName == jsonPropertyName) is { } projection ? projection.Alias : jsonPropertyName;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

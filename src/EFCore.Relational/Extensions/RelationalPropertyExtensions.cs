@@ -250,46 +250,6 @@ public static class RelationalPropertyExtensions
 
         return Uniquifier.Truncate(baseName, property.DeclaringType.Model.GetMaxIdentifierLength());
 
-        [return: NotNullIfNotNull("builder")]
-        static StringBuilder? CreateOwnershipPrefix(
-            IReadOnlyEntityType entityType,
-            in StoreObjectIdentifier storeObject,
-            StringBuilder? builder)
-        {
-            while (true)
-            {
-                var ownership = entityType.GetForeignKeys().SingleOrDefault(fk => fk.IsOwnership);
-                if (ownership == null)
-                {
-                    return builder;
-                }
-
-                var ownerType = ownership.PrincipalEntityType;
-                if (StoreObjectIdentifier.Create(ownerType, storeObject.StoreObjectType) != storeObject)
-                {
-                    var foundMappedFragment = false;
-                    foreach (var fragment in ownerType.GetMappingFragments(storeObject.StoreObjectType))
-                    {
-                        if (fragment.StoreObject == storeObject)
-                        {
-                            foundMappedFragment = true;
-                        }
-                    }
-
-                    if (!foundMappedFragment)
-                    {
-                        return builder;
-                    }
-                }
-
-                builder ??= new StringBuilder();
-
-                builder.Insert(0, "_");
-                builder.Insert(0, ownership.PrincipalToDependent!.Name);
-                entityType = ownerType;
-            }
-        }
-
         static StringBuilder CreateComplexPrefix(
             IReadOnlyComplexType complexType,
             in StoreObjectIdentifier storeObject,
@@ -312,6 +272,46 @@ public static class RelationalPropertyExtensions
                         return builder;
                 }
             }
+        }
+    }
+
+    [return: NotNullIfNotNull("builder")]
+    internal static StringBuilder? CreateOwnershipPrefix(
+        IReadOnlyEntityType entityType,
+        in StoreObjectIdentifier storeObject,
+        StringBuilder? builder)
+    {
+        while (true)
+        {
+            var ownership = entityType.GetForeignKeys().SingleOrDefault(fk => fk.IsOwnership);
+            if (ownership == null)
+            {
+                return builder;
+            }
+
+            var ownerType = ownership.PrincipalEntityType;
+            if (StoreObjectIdentifier.Create(ownerType, storeObject.StoreObjectType) != storeObject)
+            {
+                var foundMappedFragment = false;
+                foreach (var fragment in ownerType.GetMappingFragments(storeObject.StoreObjectType))
+                {
+                    if (fragment.StoreObject == storeObject)
+                    {
+                        foundMappedFragment = true;
+                    }
+                }
+
+                if (!foundMappedFragment)
+                {
+                    return builder;
+                }
+            }
+
+            builder ??= new StringBuilder();
+
+            builder.Insert(0, "_");
+            builder.Insert(0, ownership.PrincipalToDependent!.Name);
+            entityType = ownerType;
         }
     }
 
@@ -1263,15 +1263,7 @@ public static class RelationalPropertyExtensions
         }
 
         var sharedTableRootProperty = property.FindSharedStoreObjectRootProperty(storeObject);
-        return sharedTableRootProperty != null
-            ? sharedTableRootProperty.IsColumnNullable(storeObject)
-            : property.IsNullable
-            || (property.DeclaringType.ContainingEntityType is { } entityType
-                && ((entityType.BaseType != null
-                        && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy)
-                    || entityType.IsOptionalSharingDependent(storeObject)))
-            || (property.DeclaringType is IReadOnlyComplexType complexType
-                && IsNullable(complexType.ComplexProperty));
+        return sharedTableRootProperty != null ? sharedTableRootProperty.IsColumnNullable(storeObject) : property.IsNullable || (property.DeclaringType.ContainingEntityType is { } entityType && ((entityType.BaseType != null && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy) || entityType.IsOptionalSharingDependent(storeObject))) || (property.DeclaringType is IReadOnlyComplexType complexType && IsNullable(complexType.ComplexProperty));
     }
 
     /// <summary>
@@ -2087,13 +2079,7 @@ public static class RelationalPropertyExtensions
     /// </summary>
     /// <param name="property">The property.</param>
     public static string? GetDefaultConstraintName(this IReadOnlyProperty property)
-        => property is RuntimeProperty
-            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
-            : (string?)property[RelationalAnnotationNames.DefaultConstraintName]
-            ?? (ShouldHaveDefaultConstraintName(property)
-                && StoreObjectIdentifier.Create(property.DeclaringType, StoreObjectType.Table) is { } table
-                    ? property.GetDefaultDefaultConstraintName(table)
-                    : null);
+        => property is RuntimeProperty ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData) : (string?)property[RelationalAnnotationNames.DefaultConstraintName] ?? (ShouldHaveDefaultConstraintName(property) && StoreObjectIdentifier.Create(property.DeclaringType, StoreObjectType.Table) is { } table ? property.GetDefaultDefaultConstraintName(table) : null);
 
     /// <summary>
     ///     Gets the default constraint name.
@@ -2101,12 +2087,7 @@ public static class RelationalPropertyExtensions
     /// <param name="property">The property.</param>
     /// <param name="storeObject">The store object identifier to generate the name for.</param>
     public static string? GetDefaultConstraintName(this IReadOnlyProperty property, in StoreObjectIdentifier storeObject)
-        => property is RuntimeProperty
-            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
-            : (string?)property[RelationalAnnotationNames.DefaultConstraintName]
-            ?? (ShouldHaveDefaultConstraintName(property)
-                ? property.GetDefaultDefaultConstraintName(storeObject)
-                : null);
+        => property is RuntimeProperty ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData) : (string?)property[RelationalAnnotationNames.DefaultConstraintName] ?? (ShouldHaveDefaultConstraintName(property) ? property.GetDefaultDefaultConstraintName(storeObject) : null);
 
     private static bool ShouldHaveDefaultConstraintName(IReadOnlyProperty property)
         => property.DeclaringType.Model.AreNamedDefaultConstraintsUsed()

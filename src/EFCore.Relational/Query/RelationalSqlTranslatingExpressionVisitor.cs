@@ -53,6 +53,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     private readonly QueryableMethodTranslatingExpressionVisitor _queryableMethodTranslatingExpressionVisitor;
     private readonly RelationalQueryableMethodTranslatingExpressionVisitor? _relationalQueryableTranslator;
 
+    // The queries the SQL being translated may end up in, outermost first; see RelationalQueryCompilationContext.TranslationScopes.
+    private readonly List<SelectExpression?> _translationScopes;
+
+    // The scope a caller of the internal scoped overloads passes on to the public virtual entry point they dispatch through.
+    private SelectExpression? _pendingTranslationScope;
+
     private bool _throwForNotTranslatedEfProperty;
 
     /// <summary>
@@ -73,6 +79,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         _queryableMethodTranslatingExpressionVisitor = queryableMethodTranslatingExpressionVisitor;
         _relationalQueryableTranslator =
             queryableMethodTranslatingExpressionVisitor as RelationalQueryableMethodTranslatingExpressionVisitor;
+        _translationScopes = (queryCompilationContext as RelationalQueryCompilationContext)?.TranslationScopes ?? [];
         _throwForNotTranslatedEfProperty = true;
     }
 
@@ -114,8 +121,53 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     {
         TranslationErrorDetails = null;
 
-        return TranslateInternal(expression, applyDefaultTypeMapping) as SqlExpression;
+        PushTranslationScope(TakePendingTranslationScope());
+        try
+        {
+            return TranslateInternal(expression, applyDefaultTypeMapping) as SqlExpression;
+        }
+        finally
+        {
+            PopTranslationScope();
+        }
     }
+
+    /// <summary>
+    ///     Translates an expression whose SQL will be placed into <paramref name="scope" />, or into a query the caller doesn't
+    ///     know when it is <see langword="null" />, in which case no aggregate over an enclosing grouping is folded into it.
+    ///     Dispatches through <see cref="Translate(Expression, bool)" />, so that a provider override of it still runs.
+    /// </summary>
+    internal SqlExpression? Translate(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
+    {
+        _pendingTranslationScope = scope;
+        try
+        {
+            return Translate(expression, applyDefaultTypeMapping);
+        }
+        finally
+        {
+            _pendingTranslationScope = null;
+        }
+    }
+
+    // Taken by the first public entry point to run, so that nothing it translates in turn, nor a later unscoped call, sees the scope.
+    private SelectExpression? TakePendingTranslationScope()
+    {
+        var scope = _pendingTranslationScope;
+        _pendingTranslationScope = null;
+
+        return scope;
+    }
+
+    /// <summary>
+    ///     Records that SQL translated until the matching <see cref="PopTranslationScope" /> is placed into
+    ///     <paramref name="scope" />, or into a query the caller doesn't know when it is <see langword="null" />.
+    /// </summary>
+    internal void PushTranslationScope(SelectExpression? scope)
+        => _translationScopes.Add(scope);
+
+    internal void PopTranslationScope()
+        => _translationScopes.RemoveAt(_translationScopes.Count - 1);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -126,6 +178,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     [EntityFrameworkInternal]
     public virtual Expression? TranslateProjection(Expression expression, bool applyDefaultTypeMapping = true)
     {
+        var scope = TakePendingTranslationScope();
         TranslationErrorDetails = null;
 
         // Primitive collections are required to be arrays, constructable from List<T> or castable to IList<T>
@@ -137,7 +190,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return null;
         }
 
-        return TranslateInternal(expression, applyDefaultTypeMapping) switch
+        Expression? translation;
+        PushTranslationScope(scope);
+        try
+        {
+            translation = TranslateInternal(expression, applyDefaultTypeMapping);
+        }
+        finally
+        {
+            PopTranslationScope();
+        }
+
+        return translation switch
         {
             // This is the case of a structural type getting projected out via Select (possibly also an owned entity one day, if we stop
             // expanding them in pre-visitation)
@@ -155,6 +219,40 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
             _ => null
         };
+    }
+
+    /// <summary>
+    ///     Translates a projection whose SQL will be placed into <paramref name="scope" />, or into a query the caller doesn't
+    ///     know when it is <see langword="null" />. Dispatches through <see cref="TranslateProjection(Expression, bool)" />, so that
+    ///     a provider override of it still runs.
+    /// </summary>
+    internal Expression? TranslateProjection(Expression expression, SelectExpression? scope, bool applyDefaultTypeMapping = true)
+    {
+        _pendingTranslationScope = scope;
+        try
+        {
+            return TranslateProjection(expression, applyDefaultTypeMapping);
+        }
+        finally
+        {
+            _pendingTranslationScope = null;
+        }
+    }
+
+    // Translates the selector, predicate or ordering of an aggregate over a grouping element: SQL that ends up in the aggregate's
+    // argument, which isn't a query an aggregate over a grouping can be evaluated in. SQL doesn't allow an aggregate inside another
+    // aggregate's argument, so with no known scope a nested aggregate over a grouping is refused and falls back to a subquery (#27130).
+    private Expression? TranslateAggregateArgument(Expression expression)
+    {
+        PushTranslationScope(null);
+        try
+        {
+            return TranslateInternal(expression);
+        }
+        finally
+        {
+            PopTranslationScope();
+        }
     }
 
     private Expression? TranslateInternal(Expression expression, bool applyDefaultTypeMapping = true)
@@ -187,33 +285,33 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <inheritdoc />
-    protected override Expression VisitBinary(BinaryExpression binaryExpression)
+    protected override Expression VisitBinary(BinaryExpression node)
     {
-        if (binaryExpression.Left.Type == typeof(object[])
-            && binaryExpression is { Left: NewArrayExpression, NodeType: ExpressionType.Equal })
+        if (node.Left.Type == typeof(object[])
+            && node is { Left: NewArrayExpression, NodeType: ExpressionType.Equal })
         {
-            return Visit(ConvertObjectArrayEqualityComparison(binaryExpression.Left, binaryExpression.Right));
+            return Visit(ConvertObjectArrayEqualityComparison(node.Left, node.Right));
         }
 
-        if (binaryExpression.NodeType == ExpressionType.Equal
-            || (binaryExpression.NodeType == ExpressionType.NotEqual
-                && binaryExpression.Left.Type == typeof(Type)))
+        if (node.NodeType == ExpressionType.Equal
+            || (node.NodeType == ExpressionType.NotEqual
+                && node.Left.Type == typeof(Type)))
         {
-            if (IsGetTypeMethodCall(binaryExpression.Left, out var entityReference1)
-                && IsTypeConstant(binaryExpression.Right, out var type1))
+            if (IsGetTypeMethodCall(node.Left, out var entityReference1)
+                && IsTypeConstant(node.Right, out var type1))
             {
-                return ProcessGetType(entityReference1!, type1!, binaryExpression.NodeType == ExpressionType.Equal);
+                return ProcessGetType(entityReference1!, type1!, node.NodeType == ExpressionType.Equal);
             }
 
-            if (IsGetTypeMethodCall(binaryExpression.Right, out var entityReference2)
-                && IsTypeConstant(binaryExpression.Left, out var type2))
+            if (IsGetTypeMethodCall(node.Right, out var entityReference2)
+                && IsTypeConstant(node.Left, out var type2))
             {
-                return ProcessGetType(entityReference2!, type2!, binaryExpression.NodeType == ExpressionType.Equal);
+                return ProcessGetType(entityReference2!, type2!, node.NodeType == ExpressionType.Equal);
             }
         }
 
-        var left = TryRemoveImplicitConvert(binaryExpression.Left);
-        var right = TryRemoveImplicitConvert(binaryExpression.Right);
+        var left = TryRemoveImplicitConvert(node.Left);
+        var right = TryRemoveImplicitConvert(node.Right);
 
         // Remove convert-to-object nodes if both sides have them, or if the other side is null constant
         var isLeftConvertToObject = TryUnwrapConvertToObject(left, out var leftOperand);
@@ -232,7 +330,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             right = rightOperand!;
         }
 
-        if (binaryExpression.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
+        if (node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
             && (left.IsNullConstantExpression() || right.IsNullConstantExpression()))
         {
             var nonNullExpression = left.IsNullConstantExpression() ? right : left;
@@ -277,7 +375,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                             translatedSubquery);
 
                         return Visit(
-                            binaryExpression.NodeType == ExpressionType.Equal
+                            node.NodeType == ExpressionType.Equal
                                 ? Expression.Not(anySubquery)
                                 : anySubquery);
                     }
@@ -293,10 +391,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         var visitedLeft = Visit(left);
         var visitedRight = Visit(right);
 
-        if (binaryExpression.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
+        if (node.NodeType is ExpressionType.Equal or ExpressionType.NotEqual
             // Visited expression could be null, We need to pass MemberInitExpression
             && TryRewriteStructuralTypeEquality(
-                binaryExpression.NodeType,
+                node.NodeType,
                 visitedLeft == QueryCompilationContext.NotTranslatedExpression ? left : visitedLeft,
                 visitedRight == QueryCompilationContext.NotTranslatedExpression ? right : visitedRight,
                 equalsMethod: false, out var result))
@@ -304,28 +402,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return result;
         }
 
-        var isBooleanExpression = binaryExpression.Type == typeof(bool) || binaryExpression.Type == typeof(bool?);
-        var uncheckedNodeTypeVariant = binaryExpression.NodeType switch
+        var isBooleanExpression = node.Type == typeof(bool) || node.Type == typeof(bool?);
+        var uncheckedNodeTypeVariant = node.NodeType switch
         {
             ExpressionType.AddChecked => ExpressionType.Add,
             ExpressionType.SubtractChecked => ExpressionType.Subtract,
             ExpressionType.MultiplyChecked => ExpressionType.Multiply,
             ExpressionType.And when isBooleanExpression => ExpressionType.AndAlso,
             ExpressionType.Or when isBooleanExpression => ExpressionType.OrElse,
-            _ => binaryExpression.NodeType
+            _ => node.NodeType
         };
 
-        return TranslationFailed(binaryExpression.Left, visitedLeft, out var sqlLeft)
-            || TranslationFailed(binaryExpression.Right, visitedRight, out var sqlRight)
-                ? QueryCompilationContext.NotTranslatedExpression
-                : uncheckedNodeTypeVariant == ExpressionType.Coalesce
-                    ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!)
-                    : _sqlExpressionFactory.MakeBinary(
-                        uncheckedNodeTypeVariant,
-                        sqlLeft!,
-                        sqlRight!,
-                        typeMapping: null)
-                    ?? QueryCompilationContext.NotTranslatedExpression;
+        return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : uncheckedNodeTypeVariant == ExpressionType.Coalesce ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!) : _sqlExpressionFactory.MakeBinary( uncheckedNodeTypeVariant, sqlLeft!, sqlRight!, typeMapping: null) ?? QueryCompilationContext.NotTranslatedExpression;
 
         Expression ProcessGetType(StructuralTypeReferenceExpression typeReference, Type comparisonType, bool match)
         {
@@ -484,34 +572,34 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <inheritdoc />
-    protected override Expression VisitConditional(ConditionalExpression conditionalExpression)
+    protected override Expression VisitConditional(ConditionalExpression node)
     {
-        var test = Visit(conditionalExpression.Test);
-        var ifTrue = Visit(conditionalExpression.IfTrue);
-        var ifFalse = Visit(conditionalExpression.IfFalse);
+        var test = Visit(node.Test);
+        var ifTrue = Visit(node.IfTrue);
+        var ifFalse = Visit(node.IfFalse);
 
-        return TranslationFailed(conditionalExpression.Test, test, out var sqlTest)
-            || TranslationFailed(conditionalExpression.IfTrue, ifTrue, out var sqlIfTrue)
-            || TranslationFailed(conditionalExpression.IfFalse, ifFalse, out var sqlIfFalse)
+        return TranslationFailed(node.Test, test, out var sqlTest)
+            || TranslationFailed(node.IfTrue, ifTrue, out var sqlIfTrue)
+            || TranslationFailed(node.IfFalse, ifFalse, out var sqlIfFalse)
                 ? QueryCompilationContext.NotTranslatedExpression
                 : _sqlExpressionFactory.Case([new CaseWhenClause(sqlTest!, sqlIfTrue!)], sqlIfFalse);
     }
 
     /// <inheritdoc />
-    protected override Expression VisitConstant(ConstantExpression constantExpression)
-        => new SqlConstantExpression(constantExpression.Value, constantExpression.Type, typeMapping: null);
+    protected override Expression VisitConstant(ConstantExpression node)
+        => new SqlConstantExpression(node.Value, node.Type, typeMapping: null);
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (extensionExpression)
+        switch (node)
         {
             case StructuralTypeProjectionExpression:
             case StructuralTypeReferenceExpression:
             case SqlExpression:
             case EnumerableExpression:
             case JsonQueryExpression:
-                return extensionExpression;
+                return node;
 
             case QueryParameterExpression queryParameter:
                 // If we're precompiling a query, nullability information about reference type parameters has been extracted by the
@@ -627,23 +715,23 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <inheritdoc />
-    protected override Expression VisitInvocation(InvocationExpression invocationExpression)
+    protected override Expression VisitInvocation(InvocationExpression node)
         => QueryCompilationContext.NotTranslatedExpression;
 
     /// <inheritdoc />
-    protected override Expression VisitLambda<T>(Expression<T> lambdaExpression)
-        => throw new InvalidOperationException(CoreStrings.TranslationFailed(lambdaExpression.Print()));
+    protected override Expression VisitLambda<T>(Expression<T> node)
+        => throw new InvalidOperationException(CoreStrings.TranslationFailed(node.Print()));
 
     /// <inheritdoc />
-    protected override Expression VisitListInit(ListInitExpression listInitExpression)
+    protected override Expression VisitListInit(ListInitExpression node)
         => QueryCompilationContext.NotTranslatedExpression;
 
     /// <inheritdoc />
-    protected override Expression VisitMember(MemberExpression memberExpression)
+    protected override Expression VisitMember(MemberExpression node)
     {
-        var member = memberExpression.Member;
+        var member = node.Member;
 
-        switch (memberExpression.Expression)
+        switch (node.Expression)
         {
             // Fold member access into conditional, i.e. transform
             // (test ? expr1 : expr2).Member -> (test ? expr1.Member : expr2.Member)
@@ -659,7 +747,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 return Visit(@new.Arguments[index]);
         }
 
-        var inner = Visit(memberExpression.Expression);
+        var inner = Visit(node.Expression);
 
         // Try binding the member to a property on the structural type
         if (TryBindMember(inner, MemberIdentity.Create(member), out var expression))
@@ -683,37 +771,37 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 case nameof(Nullable<>.HasValue)
                     when inner is StructuralTypeReferenceExpression
                     && TryRewriteStructuralTypeEquality(
-                        ExpressionType.NotEqual, inner, new SqlConstantExpression(null, memberExpression.Expression!.Type, null),
+                        ExpressionType.NotEqual, inner, new SqlConstantExpression(null, node.Expression!.Type, null),
                         equalsMethod: false, out var result):
                     return result;
             }
         }
 
-        return (TranslationFailed(memberExpression.Expression, inner, out var sqlInnerExpression)
+        return (TranslationFailed(node.Expression, inner, out var sqlInnerExpression)
                 ? QueryCompilationContext.NotTranslatedExpression
                 : Dependencies.MemberTranslatorProvider.Translate(
-                    sqlInnerExpression, member, memberExpression.Type, _queryCompilationContext.Logger))
+                    sqlInnerExpression, member, node.Type, _queryCompilationContext.Logger))
             ?? QueryCompilationContext.NotTranslatedExpression;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMemberInit(MemberInitExpression memberInitExpression)
-        => TryEvaluateToConstant(memberInitExpression, out var sqlConstantExpression)
+    protected override Expression VisitMemberInit(MemberInitExpression node)
+        => TryEvaluateToConstant(node, out var sqlConstantExpression)
             ? sqlConstantExpression
             : QueryCompilationContext.NotTranslatedExpression;
 
     /// <inheritdoc />
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
         // EF.Property case
-        if (methodCallExpression.TryGetEFPropertyArguments(out var source, out var propertyName))
+        if (node.TryGetEFPropertyArguments(out var source, out var propertyName))
         {
             if (TryBindMember(Visit(source), MemberIdentity.Create(propertyName), out var result))
             {
                 return result;
             }
 
-            var message = CoreStrings.QueryUnableToTranslateEFProperty(methodCallExpression.Print());
+            var message = CoreStrings.QueryUnableToTranslateEFProperty(node.Print());
             if (_throwForNotTranslatedEfProperty)
             {
                 throw new InvalidOperationException(message);
@@ -725,20 +813,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         }
 
         // EF Indexer property
-        if (methodCallExpression.TryGetIndexerArguments(_model, out source, out propertyName)
+        if (node.TryGetIndexerArguments(_model, out source, out propertyName)
             && TryBindMember(Visit(source), MemberIdentity.Create(propertyName), out var indexerResult))
         {
             return indexerResult;
         }
 
-        var method = methodCallExpression.Method;
-        var arguments = methodCallExpression.Arguments;
+        var method = node.Method;
+        var arguments = node.Arguments;
 
         EnumerableExpression? enumerableExpression = null;
         SqlExpression? sqlObject = null;
         List<SqlExpression> scalarArguments;
 
-        switch (methodCallExpression)
+        switch (node)
         {
             case
             {
@@ -747,12 +835,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 Arguments.Count: 1
             }:
             {
-                var left = Visit(methodCallExpression.Object);
+                var left = Visit(node.Object);
                 var right = Visit(RemoveObjectConvert(arguments[0]));
 
                 if (TryRewriteStructuralTypeEquality(
                         ExpressionType.Equal,
-                        left == QueryCompilationContext.NotTranslatedExpression ? methodCallExpression.Object : left,
+                        left == QueryCompilationContext.NotTranslatedExpression ? node.Object : left,
                         right == QueryCompilationContext.NotTranslatedExpression ? arguments[0] : right,
                         equalsMethod: true,
                         out var result))
@@ -849,7 +937,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
             case { Arguments: [var argument] } when method.IsContainsMethod():
             {
-                var enumerable = Visit(methodCallExpression.Object);
+                var enumerable = Visit(node.Object);
                 var item = Visit(argument);
 
                 if (TryRewriteContainsEntity(
@@ -955,17 +1043,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 when method.DeclaringType == typeof(Queryable)
                 || method.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
                 || method.DeclaringType == typeof(RelationalQueryableExtensions):
-                return TryTranslateAggregateMethodCall(methodCallExpression, out var translatedAggregate)
+                return TryTranslateAggregateMethodCall(node, out var translatedAggregate)
                     ? translatedAggregate
-                    : TranslateAsSubquery(methodCallExpression);
+                    : TranslateAsSubquery(node);
 
             default:
             {
                 scalarArguments = [];
-                if (!TryTranslateAsEnumerableExpression(methodCallExpression.Object, out enumerableExpression)
-                    && TranslationFailed(methodCallExpression.Object, Visit(methodCallExpression.Object), out sqlObject))
+                if (!TryTranslateAsEnumerableExpression(node.Object, out enumerableExpression)
+                    && TranslationFailed(node.Object, Visit(node.Object), out sqlObject))
                 {
-                    return TranslateAsSubquery(methodCallExpression);
+                    return TranslateAsSubquery(node);
                 }
 
                 for (var i = 0; i < arguments.Count; i++)
@@ -975,7 +1063,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     {
                         if (enumerableExpression != null)
                         {
-                            return TranslateAsSubquery(methodCallExpression);
+                            return TranslateAsSubquery(node);
                         }
 
                         enumerableExpression = eea;
@@ -985,7 +1073,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     var visitedArgument = Visit(argument);
                     if (TranslationFailed(argument, visitedArgument, out var sqlArgument))
                     {
-                        return TranslateAsSubquery(methodCallExpression);
+                        return TranslateAsSubquery(node);
                     }
 
                     scalarArguments.Add(sqlArgument!);
@@ -995,8 +1083,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             }
         }
 
+        RefusedGroupingAggregate? refusedGroupingAggregate = null;
         Expression? translation = enumerableExpression != null
-            ? TranslateAggregateMethod(enumerableExpression, method, scalarArguments)
+            ? TranslateAggregateMethod(enumerableExpression, method, scalarArguments, out refusedGroupingAggregate)
             : Dependencies.MethodCallTranslatorProvider.Translate(
                 _model, sqlObject, method, scalarArguments, _queryCompilationContext.Logger);
 
@@ -1005,7 +1094,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return translation;
         }
 
-        translation = TranslateAsSubquery(methodCallExpression);
+        translation = WithRefusedGroupingAggregate(
+            TranslateAsSubquery(node), refusedGroupingAggregate, node);
         if (translation != QueryCompilationContext.NotTranslatedExpression)
         {
             return translation;
@@ -1025,45 +1115,45 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         }
 
         return QueryCompilationContext.NotTranslatedExpression;
+    }
 
-        Expression TranslateAsSubquery(Expression expression)
-        {
-            var subqueryTranslation = _queryableMethodTranslatingExpressionVisitor.TranslateSubquery(expression);
+    private Expression TranslateAsSubquery(Expression expression)
+    {
+        var subqueryTranslation = _queryableMethodTranslatingExpressionVisitor.TranslateSubquery(expression);
 
-            return subqueryTranslation == null
-                ? QueryCompilationContext.NotTranslatedExpression
-                : Visit(subqueryTranslation);
-        }
+        return subqueryTranslation == null
+            ? QueryCompilationContext.NotTranslatedExpression
+            : Visit(subqueryTranslation);
     }
 
     /// <inheritdoc />
-    protected override Expression VisitNew(NewExpression newExpression)
-        => TryEvaluateToConstant(newExpression, out var sqlConstantExpression)
+    protected override Expression VisitNew(NewExpression node)
+        => TryEvaluateToConstant(node, out var sqlConstantExpression)
             ? sqlConstantExpression
             : QueryCompilationContext.NotTranslatedExpression;
 
     /// <inheritdoc />
-    protected override Expression VisitNewArray(NewArrayExpression newArrayExpression)
+    protected override Expression VisitNewArray(NewArrayExpression node)
     {
-        if (TryEvaluateToConstant(newArrayExpression, out var sqlConstantExpression))
+        if (TryEvaluateToConstant(node, out var sqlConstantExpression))
         {
             return sqlConstantExpression;
         }
 
-        AddTranslationErrorDetails(RelationalStrings.CannotTranslateNonConstantNewArrayExpression(newArrayExpression.Print()));
+        AddTranslationErrorDetails(RelationalStrings.CannotTranslateNonConstantNewArrayExpression(node.Print()));
         return QueryCompilationContext.NotTranslatedExpression;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitParameter(ParameterExpression parameterExpression)
-        => throw new InvalidOperationException(CoreStrings.TranslationFailed(parameterExpression.Print()));
+    protected override Expression VisitParameter(ParameterExpression node)
+        => throw new InvalidOperationException(CoreStrings.TranslationFailed(node.Print()));
 
     /// <inheritdoc />
-    protected override Expression VisitTypeBinary(TypeBinaryExpression typeBinaryExpression)
+    protected override Expression VisitTypeBinary(TypeBinaryExpression node)
     {
-        var innerExpression = Visit(typeBinaryExpression.Expression);
+        var innerExpression = Visit(node.Expression);
 
-        if (typeBinaryExpression.NodeType != ExpressionType.TypeIs
+        if (node.NodeType != ExpressionType.TypeIs
             || innerExpression is not StructuralTypeReferenceExpression typeReference)
         {
             return QueryCompilationContext.NotTranslatedExpression;
@@ -1071,15 +1161,15 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
         if (typeReference.StructuralType is not IEntityType entityType)
         {
-            return _sqlExpressionFactory.Constant(typeReference.StructuralType.ClrType == typeBinaryExpression.TypeOperand);
+            return _sqlExpressionFactory.Constant(typeReference.StructuralType.ClrType == node.TypeOperand);
         }
 
-        if (entityType.GetAllBaseTypesInclusive().Any(et => et.ClrType == typeBinaryExpression.TypeOperand))
+        if (entityType.GetAllBaseTypesInclusive().Any(et => et.ClrType == node.TypeOperand))
         {
             return _sqlExpressionFactory.Constant(true);
         }
 
-        var derivedType = entityType.GetDerivedTypes().SingleOrDefault(et => et.ClrType == typeBinaryExpression.TypeOperand);
+        var derivedType = entityType.GetDerivedTypes().SingleOrDefault(et => et.ClrType == node.TypeOperand);
         if (derivedType == null)
         {
             return QueryCompilationContext.NotTranslatedExpression;
@@ -1168,22 +1258,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     /// <inheritdoc />
-    protected override Expression VisitUnary(UnaryExpression unaryExpression)
+    protected override Expression VisitUnary(UnaryExpression node)
     {
-        var operand = Visit(unaryExpression.Operand);
+        var operand = Visit(node.Operand);
 
         if (operand is StructuralTypeReferenceExpression typeReference
-            && unaryExpression.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs)
+            && node.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs)
         {
-            return typeReference.Convert(unaryExpression.Type);
+            return typeReference.Convert(node.Type);
         }
 
-        if (TranslationFailed(unaryExpression.Operand, operand, out var sqlOperand))
+        if (TranslationFailed(node.Operand, operand, out var sqlOperand))
         {
             return QueryCompilationContext.NotTranslatedExpression;
         }
 
-        switch (unaryExpression.NodeType)
+        switch (node.NodeType)
         {
             case ExpressionType.Not:
                 return _sqlExpressionFactory.Not(sqlOperand!);
@@ -1197,20 +1287,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             case ExpressionType.TypeAs:
                 // Object convert needs to be converted to explicit cast when mismatching types
                 if ((operand.Type.IsInterface
-                        && unaryExpression.Type.GetInterfaces().Any(e => e == operand.Type))
-                    || unaryExpression.Type.UnwrapNullableType() == operand.Type.UnwrapNullableType()
-                    || unaryExpression.Type.UnwrapNullableType() == typeof(Enum))
+                        && node.Type.GetInterfaces().Any(e => e == operand.Type))
+                    || node.Type.UnwrapNullableType() == operand.Type.UnwrapNullableType()
+                    || node.Type.UnwrapNullableType() == typeof(Enum))
                 {
                     return sqlOperand!;
                 }
 
                 // Introduce explicit cast only if the target type is mapped else we need to client eval
-                if (unaryExpression.Type == typeof(object)
-                    || Dependencies.TypeMappingSource.FindMapping(unaryExpression.Type, Dependencies.Model) != null)
+                if (node.Type == typeof(object)
+                    || Dependencies.TypeMappingSource.FindMapping(node.Type, Dependencies.Model) != null)
                 {
                     sqlOperand = _sqlExpressionFactory.ApplyDefaultTypeMapping(sqlOperand);
 
-                    return _sqlExpressionFactory.Convert(sqlOperand!, unaryExpression.Type);
+                    return _sqlExpressionFactory.Convert(sqlOperand!, node.Type);
                 }
 
                 break;
@@ -1442,6 +1532,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 : methodCallExpression.Method;
             var arguments = methodCallExpression.Arguments;
             var abortTranslation = false;
+            RefusedGroupingAggregate? refusedGroupingAggregate = null;
             if (TryTranslateAsEnumerableExpression(arguments[0], out var enumerableExpression))
             {
                 switch (genericMethod.Name)
@@ -1505,7 +1596,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                                 genericMethod,
                                 enumerableExpression,
                                 arguments.Count > 1 ? arguments[1].UnwrapLambdaFromQuote() : null,
-                                out translation))
+                                out translation,
+                                out refusedGroupingAggregate))
                         {
                             return true;
                         }
@@ -1521,10 +1613,25 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 if (!abortTranslation)
                 {
                     translation = TranslateAggregateMethod(
-                        enumerableExpression, methodCallExpression.Method, []);
+                        enumerableExpression, methodCallExpression.Method, [], out refusedGroupingAggregate);
 
-                    return translation != null;
+                    if (translation != null)
+                    {
+                        return true;
+                    }
                 }
+            }
+
+            // A refused aggregate is a scalar that did translate, so its fallback is a scalar subquery, or nothing when it can't
+            // be translated as one. Either way the complete translation is returned here, with the folded aggregate kept for
+            // GroupingAggregateFoldingExpressionVisitor.
+            if (refusedGroupingAggregate != null
+                && WithRefusedGroupingAggregate(
+                    TranslateAsSubquery(methodCallExpression), refusedGroupingAggregate, methodCallExpression) is SqlExpression
+                    complete)
+            {
+                translation = complete;
+                return true;
             }
         }
 
@@ -1544,9 +1651,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         MethodInfo genericMethod,
         EnumerableExpression enumerableExpression,
         LambdaExpression? predicateLambda,
-        [NotNullWhen(true)] out SqlExpression? translation)
+        [NotNullWhen(true)] out SqlExpression? translation,
+        out RefusedGroupingAggregate? refusedGroupingAggregate)
     {
         translation = null;
+        refusedGroupingAggregate = null;
 
         // DISTINCT cannot change whether any/all rows satisfy a predicate.
         enumerableExpression = enumerableExpression.SetDistinct(false);
@@ -1566,7 +1675,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
         if (predicateLambda != null)
         {
-            if (TranslateInternal(RemapLambda(enumerableExpression, predicateLambda)) is not SqlExpression predicate)
+            if (TranslateAggregateArgument(RemapLambda(enumerableExpression, predicateLambda)) is not SqlExpression predicate)
             {
                 return false;
             }
@@ -1591,21 +1700,34 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             }
         }
 
-        if (!TryTranslateCount(enumerableExpression, marker, out var count))
+        if (!TryTranslateCount(enumerableExpression, marker, out var count, out var refusedCount))
         {
+            // The caller's EXISTS fallback replaces the whole quantifier, so what can be folded in its place is the comparison.
+            if (refusedCount is { } refused)
+            {
+                refusedGroupingAggregate = refused with { Aggregate = CompareCount(refused.Aggregate) };
+            }
+
             return false;
         }
 
         // Any(p) is "at least one row matched"; All(p) is "no row failed". A count is non-nullable, so no null guard is
         // wrapped around either comparison, and both stay correct when the grouping element was already filtered down to no
         // rows: Any is false, All is true.
-        translation = isAll
-            ? _sqlExpressionFactory.Equal(count, _sqlExpressionFactory.Constant(0))
-            : _sqlExpressionFactory.GreaterThan(count, _sqlExpressionFactory.Constant(0));
+        translation = CompareCount(count);
 
         return true;
 
-        bool TryTranslateCount(EnumerableExpression source, SqlExpression selector, [NotNullWhen(true)] out SqlExpression? count)
+        SqlExpression CompareCount(SqlExpression count)
+            => isAll
+                ? _sqlExpressionFactory.Equal(count, _sqlExpressionFactory.Constant(0))
+                : _sqlExpressionFactory.GreaterThan(count, _sqlExpressionFactory.Constant(0));
+
+        bool TryTranslateCount(
+            EnumerableExpression source,
+            SqlExpression selector,
+            [NotNullWhen(true)] out SqlExpression? count,
+            out RefusedGroupingAggregate? refused)
         {
             // Count the caller's marker rather than the grouping element: a count ignores NULL values, so counting the
             // element would drop every row whose element is NULL - including, for Any, the very rows a predicate such as
@@ -1619,7 +1741,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             count = TranslateAggregateMethod(
                 source,
                 QueryableMethods.LongCountWithoutPredicate.MakeGenericMethod(source.Selector.Type),
-                []) as SqlExpression;
+                [],
+                out refused);
 
             return count != null;
         }
@@ -1643,7 +1766,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     {
         if (expression is RelationalGroupByShaperExpression relationalGroupByShaperExpression)
         {
-            enumerableExpression = new EnumerableExpression(relationalGroupByShaperExpression.ElementSelector);
+            enumerableExpression = new EnumerableExpression(relationalGroupByShaperExpression.ElementSelector)
+            {
+                GroupingOwner = relationalGroupByShaperExpression.OwningSelectExpression
+            };
             return true;
         }
 
@@ -1731,10 +1857,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     private SqlExpression? TranslateAggregateMethod(
         EnumerableExpression enumerableExpression,
         MethodInfo method,
-        List<SqlExpression> scalarArguments)
+        List<SqlExpression> scalarArguments,
+        out RefusedGroupingAggregate? refusedGroupingAggregate)
     {
+        refusedGroupingAggregate = null;
+
         _throwForNotTranslatedEfProperty = false;
-        var selector = TranslateInternal(enumerableExpression.Selector);
+        var selector = TranslateAggregateArgument(enumerableExpression.Selector);
         _throwForNotTranslatedEfProperty = true;
         if (selector is SqlExpression)
         {
@@ -1748,12 +1877,31 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             && IsCountOverNullableColumnSupported(nullCheckedColumn, selector))
         {
             // Counting rows where x isn't null is just COUNT(x), which unlike COUNT(CASE WHEN x IS NOT NULL THEN 1 END) can use
-            // an index on x. With DISTINCT applied this would instead count the distinct values of x.
-            enumerableExpression = new EnumerableExpression(nullCheckedColumn);
+            // an index on x. With DISTINCT applied this would instead count the distinct values of x. The grouping owner is
+            // kept, since x can be a column of a query other than the one that owns the grouping (#27130).
+            enumerableExpression = new EnumerableExpression(nullCheckedColumn) { GroupingOwner = enumerableExpression.GroupingOwner };
         }
 
-        return Dependencies.AggregateMethodCallTranslatorProvider.Translate(
+        var translation = Dependencies.AggregateMethodCallTranslatorProvider.Translate(
             _model, method, enumerableExpression, scalarArguments, _queryCompilationContext.Logger);
+
+        // #27130: SQL evaluates an aggregate in the innermost query whose columns its argument references - or, when it references
+        // none (COUNT(*)), in the query it is written in. A grouping from an enclosing query stays in scope inside subqueries, so an
+        // aggregate over it isn't necessarily written in the query owning that grouping, and even one that is can name only columns
+        // of a query further out (g.Sum(e => outer.Key)). Leave the aggregate folded in only when SQL will evaluate it over the
+        // owner's own GROUP BY; otherwise refusing makes the caller fall back to a subquery over the grouping element.
+        if (translation is not null
+            && enumerableExpression.GroupingOwner is { } groupingOwner
+            && !IsEvaluatedIn(translation, groupingOwner))
+        {
+            // The query this was translated for may not be the one the SQL ends up in, so the folded aggregate goes back to the
+            // caller, to keep for GroupingAggregateFoldingExpressionVisitor to use if the final SQL tree shows it would be
+            // evaluated over the grouping.
+            refusedGroupingAggregate = new RefusedGroupingAggregate(translation, [.. groupingOwner.GroupBy]);
+            return null;
+        }
+
+        return translation;
 
         // Only a column: null semantics later reduce a null check over a function or an operator to null checks over its
         // operands, so f(x) IS NOT NULL never evaluates f, while COUNT(f(x)) would evaluate it for every row.
@@ -1775,6 +1923,169 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     } => column,
                 _ => null
             };
+    }
+
+    // An aggregate TranslateAggregateMethod refused to fold, with the GROUP BY of the query owning its grouping. The caller that owns
+    // the aggregate call wraps its subquery fallback in a GroupingAggregateFallbackExpression with it.
+    private readonly record struct RefusedGroupingAggregate(SqlExpression Aggregate, IReadOnlyList<SqlExpression> GroupingKeys);
+
+    // The refused aggregate hasn't had a type mapping applied, and nothing will apply one through the marker, so it is given the
+    // fallback's; a fallback without one is left on its own. When the aggregate can't be translated as a subquery at all - a provider
+    // aggregate such as STDEVP or STRING_AGG - it is kept without a fallback, so that it can still be folded in where that's safe.
+    private Expression WithRefusedGroupingAggregate(
+        Expression fallback,
+        RefusedGroupingAggregate? refusedGroupingAggregate,
+        MethodCallExpression aggregateCall)
+        => refusedGroupingAggregate is var (aggregate, groupingKeys)
+            ? fallback switch
+            {
+                SqlExpression { TypeMapping: { } typeMapping } sqlFallback
+                    => new GroupingAggregateFallbackExpression(
+                        sqlFallback, _sqlExpressionFactory.ApplyTypeMapping(aggregate, typeMapping), groupingKeys, aggregateCall),
+                _ when fallback == QueryCompilationContext.NotTranslatedExpression
+                    => new GroupingAggregateFallbackExpression(
+                        fallback: null, _sqlExpressionFactory.ApplyDefaultTypeMapping(aggregate), groupingKeys, aggregateCall),
+                _ => fallback
+            }
+            : fallback;
+
+    // Whether SQL evaluates an aggregate written in the innermost translation scope over the rows of the given query. Unknown scopes
+    // (null) and columns from tables of no known scope count against it, so a translation path which doesn't say where its SQL goes
+    // can only lose the folded aggregate, never fold it into the wrong query.
+    private bool IsEvaluatedIn(SqlExpression aggregate, SelectExpression query)
+    {
+        var scopes = _translationScopes;
+        if (scopes.Count == 0 || scopes[^1] is null)
+        {
+            return false;
+        }
+
+        var evaluatedIn = scopes.Count - 1;
+        var referencedAliases = ReferencedTableAliasCollector.Collect(aggregate);
+        if (referencedAliases.Count > 0)
+        {
+            evaluatedIn = -1;
+            foreach (var alias in referencedAliases)
+            {
+                var level = scopes.FindLastIndex(s => s is not null && ContainsTable(s, alias));
+                if (level < 0)
+                {
+                    return false;
+                }
+
+                evaluatedIn = Math.Max(evaluatedIn, level);
+            }
+        }
+
+        // Every scope between the query evaluating it and the one it's written in must be known, or a column of an unknown one could
+        // have been missed.
+        for (var i = evaluatedIn + 1; i < scopes.Count; i++)
+        {
+            if (scopes[i] is null)
+            {
+                return false;
+            }
+        }
+
+        // An aggregate written in a query nested inside the owner is evaluated over the owner's rows only through its outer
+        // references. When its argument contains a subquery, providers don't keep it there: SQL Server can't aggregate over a
+        // subquery, and SqlServerAggregateArgumentPostprocessor lifts the subquery to an APPLY on the query the aggregate is written
+        // in, so that the aggregate is then evaluated over that query's rows instead. Such an aggregate falls back to a subquery
+        // over the grouping element.
+        if (evaluatedIn < scopes.Count - 1 && SubqueryFinder.ContainsSubquery(aggregate))
+        {
+            return false;
+        }
+
+        return scopes[evaluatedIn] == query;
+    }
+
+    private sealed class SubqueryFinder : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool ContainsSubquery(Expression expression)
+        {
+            var finder = new SubqueryFinder();
+            finder.Visit(expression);
+
+            return finder._found;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (_found)
+            {
+                return node;
+            }
+
+            if (node is SelectExpression)
+            {
+                _found = true;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
+    }
+
+    // Whether the selector of an aggregate over the given query references columns, but none of the query's own, so that SQL would
+    // evaluate the aggregate in an enclosing query rather than over this one's rows.
+    internal static bool ReferencesOnlyOuterColumns(SqlExpression selector, SelectExpression query)
+    {
+        var referencedAliases = ReferencedTableAliasCollector.Collect(selector);
+
+        return referencedAliases.Count > 0 && !referencedAliases.Any(a => ContainsTable(query, a));
+    }
+
+    private static bool ContainsTable(SelectExpression query, string alias)
+        => query.Tables.Any(t => t.UnwrapJoin().Alias == alias);
+
+    // Collects the aliases of the tables whose columns an expression references, leaving out tables of subqueries nested inside the
+    // expression. Mirrors how SelectExpressionCorrelationFindingExpressionVisitor and SqlServerAggregateArgumentPostprocessor
+    // decide whether a subquery is correlated.
+    internal sealed class ReferencedTableAliasCollector : ExpressionVisitor
+    {
+        private readonly HashSet<string> _nestedAliases = [];
+        private readonly HashSet<string> _referencedAliases = [];
+
+        public static HashSet<string> Collect(Expression expression)
+        {
+            var collector = new ReferencedTableAliasCollector();
+            collector.Visit(expression);
+
+            return collector._referencedAliases;
+        }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            switch (node)
+            {
+                // A nested subquery brings its own tables into scope; without tracking them its columns would look outer.
+                case SelectExpression selectExpression:
+                {
+                    List<string> tableAliases =
+                        selectExpression.Tables.Select(t => t.UnwrapJoin().Alias).Where(a => a is not null).ToList()!;
+                    _nestedAliases.UnionWith(tableAliases);
+                    var visited = base.VisitExtension(selectExpression);
+                    _nestedAliases.ExceptWith(tableAliases);
+
+                    return visited;
+                }
+
+                case ColumnExpression columnExpression:
+                    if (!_nestedAliases.Contains(columnExpression.TableAlias))
+                    {
+                        _referencedAliases.Add(columnExpression.TableAlias);
+                    }
+
+                    return columnExpression;
+
+                default:
+                    return base.VisitExtension(node);
+            }
+        }
     }
 
     /// <summary>
@@ -1860,7 +2171,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         bool ascending)
     {
         var lambdaBody = RemapLambda(enumerableExpression, lambdaExpression);
-        if (TranslateInternal(lambdaBody) is not SqlExpression keySelector)
+        if (TranslateAggregateArgument(lambdaBody) is not SqlExpression keySelector)
         {
             return null;
         }
@@ -1872,7 +2183,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     }
 
     private EnumerableExpression? ProcessPredicate(EnumerableExpression enumerableExpression, LambdaExpression lambdaExpression)
-        => TranslateInternal(RemapLambda(enumerableExpression, lambdaExpression)) is SqlExpression predicate
+        => TranslateAggregateArgument(RemapLambda(enumerableExpression, lambdaExpression)) is SqlExpression predicate
             ? enumerableExpression.ApplyPredicate(predicate)
             : null;
 

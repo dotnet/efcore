@@ -577,10 +577,7 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
             }
 
             // elementType is the collection element type for collection navigations and null for reference navigations.
-            var targetType = Dependencies.MemberClassifier.IsCandidateNavigationProperty(
-                clrProperty, conventionModel, useAttributes: true, out var elementType, out var targetOwned, out _)
-                ? elementType ?? propertyType
-                : null;
+            var targetType = Dependencies.MemberClassifier.IsCandidateNavigationProperty( clrProperty, conventionModel, useAttributes: true, out var elementType, out var targetOwned, out _) ? elementType ?? propertyType : null;
             if (targetType == null
                 && clrProperty.FindSetterProperty() == null)
             {
@@ -1433,6 +1430,15 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         var elementType = property.GetElementType();
         if (elementType == null)
         {
+            if (((IConventionProperty)property).GetConfigurationSource() == ConfigurationSource.Explicit
+                && property.ClrType != typeof(string)
+                && property.ClrType != typeof(byte[])
+                && property.ClrType.TryGetSequenceType() != null
+                && property.GetValueConverter() == null)
+            {
+                logger.AccidentalScalarCollection(property);
+            }
+
             return;
         }
 

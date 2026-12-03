@@ -233,6 +233,26 @@ FROM [Customers] AS [c]
 """);
     }
 
+    public override async Task Select_anonymous_conditional_non_numeric_constants(bool async)
+    {
+        await base.Select_anonymous_conditional_non_numeric_constants(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], CASE
+    WHEN [c].[CustomerID] = N'ALFKI' THEN CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier)
+    ELSE CAST('8a4d1d6c-5ad8-4b1e-9b0e-2f1c2d3e4f50' AS uniqueidentifier)
+END AS [ConditionalGuid], CASE
+    WHEN [c].[CustomerID] = N'ALFKI' THEN CAST('0001-01-01T00:00:00.0000000' AS datetime2)
+    ELSE CAST('9999-12-31T23:59:59.9999999' AS datetime2)
+END AS [ConditionalDateTime], CASE
+    WHEN [c].[CustomerID] = N'ALFKI' THEN CAST('00:00:00' AS time)
+    ELSE CAST('01:00:00' AS time)
+END AS [ConditionalTimeSpan]
+FROM [Customers] AS [c]
+""");
+    }
+
     public override async Task Select_anonymous_constant_in_expression(bool async)
     {
         await base.Select_anonymous_constant_in_expression(async);
@@ -682,9 +702,9 @@ FROM [Customers] AS [c]
 """);
     }
 
-    public override async Task Select_conditional_drops_false(bool isAsync)
+    public override async Task Select_conditional_drops_false(bool async)
     {
-        await base.Select_conditional_drops_false(isAsync);
+        await base.Select_conditional_drops_false(async);
 
         AssertSql(
             """
@@ -696,9 +716,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_terminates_at_true(bool isAsync)
+    public override async Task Select_conditional_terminates_at_true(bool async)
     {
-        await base.Select_conditional_terminates_at_true(isAsync);
+        await base.Select_conditional_terminates_at_true(async);
 
         AssertSql(
             """
@@ -710,9 +730,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_flatten_nested_results(bool isAsync)
+    public override async Task Select_conditional_flatten_nested_results(bool async)
     {
-        await base.Select_conditional_flatten_nested_results(isAsync);
+        await base.Select_conditional_flatten_nested_results(async);
 
         AssertSql(
             """
@@ -724,9 +744,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_flatten_nested_tests(bool isAsync)
+    public override async Task Select_conditional_flatten_nested_tests(bool async)
     {
-        await base.Select_conditional_flatten_nested_tests(isAsync);
+        await base.Select_conditional_flatten_nested_tests(async);
 
         AssertSql(
             """

@@ -7,12 +7,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
-/// <summary>
-///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-///     any release. You should only use it directly in your code with extreme caution and knowing that
-///     doing so can result in application failures when updating to a new Entity Framework Core release.
-/// </summary>
 public abstract partial class InternalEntryBase : IInternalEntry
 {
     private OriginalValues _originalValues;
@@ -264,6 +258,13 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
 
+        // Marking a detached entry as Modified snapshots the original values. If tracking then fails, the entry
+        // stays detached and must not keep them, since its values can still change before it is tracked again.
+        var clearOriginalValuesOnFailure = oldState == EntityState.Detached
+            && newState == EntityState.Modified
+            && modifyProperties
+            && _originalValues.IsEmpty;
+
         // The entity state can be Modified even if some properties are not modified so always
         // set all properties to modified if the entity state is explicitly set to Modified.
         if (newState == EntityState.Modified
@@ -331,7 +332,20 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         EntityState = oldState;
 
-        OnStateChanging(newState);
+        try
+        {
+            OnStateChanging(newState);
+        }
+        catch
+        {
+            if (clearOriginalValuesOnFailure)
+            {
+                _originalValues.Clear();
+                _stateData.FlagAllProperties(StructuralType.PropertyCount, PropertyFlag.Modified, flagged: false);
+            }
+
+            throw;
+        }
 
         if (newState == EntityState.Unchanged
             && EntityState == EntityState.Modified)
@@ -605,10 +619,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
     {
         StructuralType.CheckContains(property);
 
-        return property.IsCollection
-            ? _complexCollectionEntries[property.GetIndex()].IsModified()
-            : property.ComplexType.GetFlattenedProperties().Any(IsModified)
-            || property.ComplexType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && IsModified(cp));
+        return property.IsCollection ? _complexCollectionEntries[property.GetIndex()].IsModified() : property.ComplexType.GetFlattenedProperties().Any(IsModified) || property.ComplexType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && IsModified(cp));
     }
 
     /// <summary>
@@ -1224,12 +1235,12 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public InternalComplexEntry GetComplexCollectionOriginalEntry(IComplexProperty property, int ordinal)
+    public InternalComplexEntry GetComplexCollectionOriginalEntry(IComplexProperty property, int originalOrdinal)
     {
         StructuralType.CheckContains(property);
         Check.DebugAssert(property.IsCollection, $"Property {property.Name} should be a collection");
 
-        return _complexCollectionEntries[property.GetIndex()].GetEntry(ordinal, original: true);
+        return _complexCollectionEntries[property.GetIndex()].GetEntry(originalOrdinal, original: true);
     }
 
     /// <summary>

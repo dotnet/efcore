@@ -3144,9 +3144,9 @@ WHERE [c].[CustomerID] LIKE @NewLine_contains ESCAPE N'\'
 """);
     }
 
-    public override async Task Concat_string_int(bool async)
+    public override async Task Concat_string_int(bool isAsync)
     {
-        await base.Concat_string_int(async);
+        await base.Concat_string_int(isAsync);
 
         AssertSql(
             """
@@ -3155,9 +3155,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_int_string(bool async)
+    public override async Task Concat_int_string(bool isAsync)
     {
-        await base.Concat_int_string(async);
+        await base.Concat_int_string(isAsync);
 
         AssertSql(
             """
@@ -3166,9 +3166,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_parameter_string_int(bool async)
+    public override async Task Concat_parameter_string_int(bool isAsync)
     {
-        await base.Concat_parameter_string_int(async);
+        await base.Concat_parameter_string_int(isAsync);
 
         AssertSql(
             """
@@ -3179,9 +3179,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_constant_string_int(bool async)
+    public override async Task Concat_constant_string_int(bool isAsync)
     {
-        await base.Concat_constant_string_int(async);
+        await base.Concat_constant_string_int(isAsync);
 
         AssertSql(
             """
@@ -7170,19 +7170,12 @@ WHERE (
 @ids1='10248'
 @ids2='10249'
 
-SELECT [o].[Quantity] AS [Key], (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity]) AS [MaxTimestamp]
+SELECT [o].[Quantity] AS [Key], MAX([o0].[OrderDate]) AS [MaxTimestamp]
 FROM [Order Details] AS [o]
+INNER JOIN [Orders] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
 WHERE [o].[OrderID] IN (@ids1, @ids2)
 GROUP BY [o].[Quantity]
-ORDER BY (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity])
+ORDER BY MAX([o0].[OrderDate])
 """);
     }
 

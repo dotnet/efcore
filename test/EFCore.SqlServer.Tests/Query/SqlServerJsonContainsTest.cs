@@ -24,7 +24,6 @@ public class SqlServerJsonContainsTest
 
         using var context = new ContainsContext(options.Options);
         var id = new Guid("12345678-1234-1234-1234-123456789abc");
-
         var guidSql = context.Entities.Where(e => e.Guids.Contains(id)).ToQueryString();
         Assert.Contains("OPENJSON", guidSql);
         Assert.Contains("[value] uniqueidentifier '$'", guidSql);

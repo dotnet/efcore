@@ -286,10 +286,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         IReadOnlyList<SqlExpression> expressions,
         IntTypeMapping intTypeMapping,
         ref int counter)
-        => RelationalQueryableMethodTranslatingExpressionVisitor.ValuesOrderingColumnName.Equals(
-            valuesExpression.ColumnNames[0], StringComparison.Ordinal)
-            ? [_sqlExpressionFactory.Constant(counter++, intTypeMapping), .. expressions]
-            : expressions;
+        => RelationalQueryableMethodTranslatingExpressionVisitor.ValuesOrderingColumnName.Equals( valuesExpression.ColumnNames[0], StringComparison.Ordinal) ? [_sqlExpressionFactory.Constant(counter++, intTypeMapping), .. expressions] : expressions;
 
     /// <summary>
     ///     Visits a <see cref="SelectExpression" />.
@@ -592,6 +589,9 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         var whenClauses = new List<CaseWhenClause>();
         var testIsCondition = caseExpression.Operand == null;
 
+        // Column nullability known to hold for the clause being visited, because all the earlier tests have failed.
+        var previousTestsNonNullableColumnsCount = currentNonNullableColumnsCount;
+
         var testEvaluatesToTrue = false;
         foreach (var whenClause in caseExpression.WhenClauses)
         {
@@ -612,7 +612,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             else if (IsFalse(testCondition))
             {
                 // if test evaluates to 'false' we can remove the WhenClause
-                RestoreNonNullableColumnsList(currentNonNullableColumnsCount);
+                RestoreNonNullableColumnsList(previousTestsNonNullableColumnsCount);
                 RestoreNullValueColumnsList(currentNullValueColumnsCount);
 
                 continue;
@@ -622,8 +622,14 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
             nullable |= resultNullable;
             whenClauses.Add(new CaseWhenClause(test, newResult));
-            RestoreNonNullableColumnsList(currentNonNullableColumnsCount);
-            RestoreNullValueColumnsList(currentNonNullableColumnsCount);
+            RestoreNonNullableColumnsList(previousTestsNonNullableColumnsCount);
+            RestoreNullValueColumnsList(currentNullValueColumnsCount);
+
+            if (testIsCondition)
+            {
+                AddColumnNonNullabilityForFailedTest(test);
+                previousTestsNonNullableColumnsCount = _nonNullableColumns.Count;
+            }
 
             // if test evaluates to 'true' we can remove every condition that comes after, including ElseResult
             if (testEvaluatesToTrue)
@@ -1685,16 +1691,18 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             );
         }
 
-        return result is { } sqlBinaryResult
-            && sqlBinaryResult.OperatorType is ExpressionType.AndAlso or ExpressionType.OrElse
-                ? _sqlExpressionFactory.MakeBinary( // invoke MakeBinary simplifications
-                    sqlBinaryResult.OperatorType,
-                    sqlBinaryResult.Left,
-                    sqlBinaryResult.Right,
-                    sqlBinaryResult.TypeMapping,
-                    sqlBinaryResult
-                )!
-                : result;
+        if (result is { } sqlBinaryResult
+            && sqlBinaryResult.OperatorType is ExpressionType.AndAlso or ExpressionType.OrElse)
+        {
+            return _sqlExpressionFactory.MakeBinary( // invoke MakeBinary simplifications
+                sqlBinaryResult.OperatorType,
+                sqlBinaryResult.Left,
+                sqlBinaryResult.Right,
+                sqlBinaryResult.TypeMapping,
+                sqlBinaryResult)!;
+        }
+
+        return result;
 
         SqlExpression AddNullConcatenationProtection(SqlExpression argument, RelationalTypeMapping typeMapping)
             => argument is SqlConstantExpression or SqlParameterExpression
@@ -1765,13 +1773,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
             nullable = coalesceNullable;
 
-            return coalesceArguments.Count == 1
-                ? coalesceArguments[0]
-                : sqlFunctionExpression.Update(
-                    sqlFunctionExpression.Instance,
-                    coalesceArguments,
-                    argumentsPropagateNullability: coalesceArguments.Select(_ => false).ToArray()
-                );
+            return coalesceArguments.Count == 1 ? coalesceArguments[0] : sqlFunctionExpression.Update( sqlFunctionExpression.Instance, coalesceArguments, argumentsPropagateNullability: coalesceArguments.Select(_ => false).ToArray() );
         }
 
         var useNullabilityPropagation = sqlFunctionExpression is { InstancePropagatesNullability: true };
@@ -1984,6 +1986,23 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
         value = false;
         return false;
+    }
+
+    // A failed test is either false or null; only null checks are guaranteed to be false then, as they never evaluate to null.
+    // A failed IS NOT NULL isn't recorded, as only OrElse consumes null value columns, and only those added within it.
+    private void AddColumnNonNullabilityForFailedTest(SqlExpression test)
+    {
+        switch (test)
+        {
+            case SqlUnaryExpression { OperatorType: ExpressionType.Equal, Operand: ColumnExpression column }:
+                _nonNullableColumns.Add(column);
+                break;
+
+            case SqlBinaryExpression { OperatorType: ExpressionType.OrElse } orElse:
+                AddColumnNonNullabilityForFailedTest(orElse.Left);
+                AddColumnNonNullabilityForFailedTest(orElse.Right);
+                break;
+        }
     }
 
     private void RestoreNonNullableColumnsList(int counter)

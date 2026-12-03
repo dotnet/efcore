@@ -314,7 +314,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     }
             }
 
-            if (targetProperty.DeclaringType is IEntityType entityType && entityType.IsMappedToJson())
+            // Includes members of complex types declared on owned entity types mapped to JSON
+            if (targetProperty.DeclaringType.ContainingEntityType is var entityType
+                && entityType.IsMappedToJson())
             {
                 throw new InvalidOperationException(
                     RelationalStrings.ExecuteOperationOnOwnedJsonIsNotSupported("ExecuteUpdate", entityType.DisplayName()));
@@ -479,13 +481,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             // Find the container column in the relational model to get its type mapping
                             // Note that we assume exactly one column with the given name mapped to the entity (despite entity splitting).
                             // See #28520 about improving this.
-                            var containerColumnName = complexType.GetContainerColumnName();
-                            if (containerColumnName != null)
-                            {
-                                targetColumnModel = complexType.GetTableMappings()
-                                    .Select(m => m.Table.FindColumn(containerColumnName))
-                                    .SingleOrDefault(c => c is not null);
-                            }
+                            targetColumnModel = complexType.GetTableMappings()
+                                .Select(m => m.Table.FindColumn(complexProperty))
+                                .SingleOrDefault(c => c is not null);
 
                             break;
                         }
@@ -560,16 +558,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     // different than the target complex type, despite the two having the same CLR type, e.g. compare ShippingAddress to
                     // BillingAddress).
                     // Otherwise, if the value expression is a constant/parameter, just use the target complex property.
-                    var nestedValueComplexProperty = valueExpression is StructuralTypeShaperExpression
-                    {
-                        StructuralType: IComplexType valueNestedComplexType
-                    }
-                        ? valueNestedComplexType!.FindComplexProperty(nestedTargetComplexProperty.Name)
-                        ?? throw new InvalidOperationException(
-                            RelationalStrings.IncompatibleComplexTypesInAssignment(
-                                targetNestedComplexType.DisplayName(), valueNestedComplexType.DisplayName(),
-                                nestedTargetComplexProperty.Name))
-                        : nestedTargetComplexProperty;
+                    var nestedValueComplexProperty = valueExpression is StructuralTypeShaperExpression { StructuralType: IComplexType valueNestedComplexType } ? valueNestedComplexType!.FindComplexProperty(nestedTargetComplexProperty.Name) ?? throw new InvalidOperationException( RelationalStrings.IncompatibleComplexTypesInAssignment( targetNestedComplexType.DisplayName(), valueNestedComplexType.DisplayName(), nestedTargetComplexProperty.Name)) : nestedTargetComplexProperty;
 
                     var nestedValueExpression = CreateComplexPropertyAccessExpression(valueExpression, nestedValueComplexProperty);
 
