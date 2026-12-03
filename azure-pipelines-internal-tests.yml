@@ -218,9 +218,10 @@ extends:
             steps:
               - template: /eng/common/templates-official/steps/enable-internal-sources.yml
               - template: /eng/common/templates-official/steps/enable-internal-runtimes.yml
+              - template: /eng/testing/start-docker-macos.yml
               - script: eng/common/build.sh --restore --build --test --pack --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs) /p:CollectCoverage=true /p:SkipApiBaselineTests=true
                 env:
-                  Test__Cosmos__DefaultConnection: $(_CosmosConnectionUrl)
+                  Test__Cosmos__DefaultConnection: ''
                   # Work-around for https://github.com/dotnet/runtime/issues/70758
                   COMPlus_EnableWriteXorExecute: 0
                 displayName: Build
@@ -257,7 +258,7 @@ extends:
               - template: /eng/common/templates-official/steps/enable-internal-runtimes.yml
               - script: eng/common/build.sh --restore --build --test --pack --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs) /p:CollectCoverage=true /p:SkipApiBaselineTests=true
                 env:
-                  Test__Cosmos__DefaultConnection: $(_CosmosConnectionUrl)
+                  Test__Cosmos__DefaultConnection: ''
                 displayName: Build
               - pwsh: . ./eng/merge-coverage.ps1 -CoverageDirectory artifacts/coverage -OutputFile artifacts/coverage/coverage.cobertura.xml
                 displayName: Merge coverage reports

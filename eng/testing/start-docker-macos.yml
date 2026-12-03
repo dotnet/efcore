@@ -1,0 +1,10 @@
+steps:
+  - bash: |
+      set -euo pipefail
+      brew install colima docker qemu
+      # Use software emulation to avoid requiring nested virtualization on hosted ARM64 agents.
+      colima start --vm-type qemu --arch aarch64 --cpus 2 --memory 4 --disk 20
+      export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+      docker info
+      echo "##vso[task.setvariable variable=DOCKER_HOST]$DOCKER_HOST"
+    displayName: Start Docker
