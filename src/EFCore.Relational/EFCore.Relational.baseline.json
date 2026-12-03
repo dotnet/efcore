@@ -14513,6 +14513,9 @@
           "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled);"
         },
         {
+          "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping GetRelationalTypeMapping(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty property);"
         },
         {

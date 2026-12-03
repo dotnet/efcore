@@ -44,32 +44,21 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
     /// </summary>
     public virtual CosmosSqlQuery GetSqlQuery(
         SelectExpression selectExpression,
-        IReadOnlyDictionary<string, object?> parameterValues)
-    {
-        _sqlBuilder.Clear();
-        _parameterValues = parameterValues;
-        _sqlParameters = [];
-        _sqlParametersByOriginalName = [];
-        _parameterNameGenerator = new ParameterNameGenerator();
-
-        Visit(selectExpression);
-
-        return new CosmosSqlQuery(_sqlBuilder.ToString(), _sqlParameters);
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs.
-    /// </summary>
-    public virtual CosmosSqlQuery GetSqlQuery(
-        SelectExpression selectExpression,
         IReadOnlyDictionary<string, object?> parameterValues,
-        DbContext? context)
+        DbContext? context = null)
     {
         _context = context;
         try
         {
-            return GetSqlQuery(selectExpression, parameterValues);
+            _sqlBuilder.Clear();
+            _parameterValues = parameterValues;
+            _sqlParameters = [];
+            _sqlParametersByOriginalName = [];
+            _parameterNameGenerator = new ParameterNameGenerator();
+
+            Visit(selectExpression);
+
+            return new CosmosSqlQuery(_sqlBuilder.ToString(), _sqlParameters);
         }
         finally
         {
