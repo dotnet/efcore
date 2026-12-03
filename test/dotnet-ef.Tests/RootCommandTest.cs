@@ -5,7 +5,7 @@ using Microsoft.DotNet.Cli.CommandLine;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-public class ValidateCommandTest
+public class RootCommandTest
 {
     [Theory]
     [InlineData("update")]
