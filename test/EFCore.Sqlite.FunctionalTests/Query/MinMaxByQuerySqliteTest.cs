@@ -47,9 +47,10 @@ LIMIT 1
         await base.Nullable_keys(async, maximum, stringKey, scenario);
 
         var key = stringKey ? "StringKey" : "Key";
-        AssertSql(
-            scenario == 4
-                ? $$"""
+        if (scenario == 4)
+        {
+            AssertSql(
+                $$"""
 @scenario='4'
 @p2='2'
 @p='1'
@@ -64,8 +65,12 @@ FROM (
 ) AS "i0"
 ORDER BY "i0"."{{key}}" IS NULL, "i0"."{{key}}"{{(maximum ? " DESC" : "")}}, "i0"."Scenario", "i0"."Id" DESC
 LIMIT 1
-"""
-                : $$"""
+""");
+        }
+        else
+        {
+            AssertSql(
+                $$"""
 @scenario='{{scenario}}'
 
 SELECT "i"."Id", "i"."Key", "i"."Scenario", "i"."StringKey"
@@ -79,6 +84,7 @@ WHERE "i"."Scenario" = @scenario AND ("i"."{{key}}" IS (
 ORDER BY "i"."Id"{{(scenario == 5 ? " DESC" : "")}}
 LIMIT 1
 """);
+        }
     }
 
     [Theory]
@@ -158,8 +164,10 @@ LIMIT 1
     {
         var factory = await InitializeNonSharedTest<MinMaxByContext>(
             onModelCreating: b => b.Entity<Item>().Property(i => i.Id).ValueGeneratedNever(),
-            addServices: explicitOrdering ? null : s => s.AddScoped<IQueryableMethodTranslatingExpressionVisitorFactory,
-                RelationalQueryableMethodTranslatingExpressionVisitorFactory>(),
+            addServices: explicitOrdering
+                ? null
+                : s => s.AddScoped<IQueryableMethodTranslatingExpressionVisitorFactory,
+                    RelationalQueryableMethodTranslatingExpressionVisitorFactory>(),
             seed: c =>
             {
                 c.AddRange(new Item { Id = 1 }, new Item { Id = 2, Key = 3 });

@@ -597,7 +597,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         typeof(QueryContext).GetProperty(nameof(QueryContext.Parameters))!;
 
     // As in a regular projection, translatable parts that read the target row are returned by the database; the rest is client-evaluated.
-    private (IReadOnlyList<ProjectionExpression>, LambdaExpression) BuildReturning(
+    private (IReadOnlyList<ProjectionExpression> Projections, LambdaExpression Shaper) BuildReturning(
         ShapedQueryExpression target,
         LambdaExpression returningSelector,
         string targetAlias,
@@ -738,10 +738,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             }
 
             // The rest of the selector is evaluated client-side over the values that can be translated.
-            return node is MethodCallExpression or UnaryExpression or BinaryExpression or ConditionalExpression or InvocationExpression
-                or MemberExpression { Expression: not ParameterExpression }
-                ? base.Visit(node)
-                : throw new InvalidOperationException(RelationalStrings.ExecuteMergeReturningUnsupportedExpression(node.Print()));
+            if (node is MethodCallExpression or UnaryExpression or BinaryExpression or ConditionalExpression or InvocationExpression
+                or MemberExpression { Expression: not ParameterExpression })
+            {
+                return base.Visit(node);
+            }
+
+            throw new InvalidOperationException(RelationalStrings.ExecuteMergeReturningUnsupportedExpression(node.Print()));
         }
 
         private Expression ReadValue(SqlExpression translation, Type type)
