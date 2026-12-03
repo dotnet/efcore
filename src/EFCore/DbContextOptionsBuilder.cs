@@ -518,7 +518,7 @@ public class DbContextOptionsBuilder : IDbContextOptionsBuilderInfrastructure
     ///     </para>
     ///     <para>
     ///         Note that if the application is setting the internal service provider through a call to
-    ///         <see cref="UseInternalServiceProvider" />, then this option must configured the same way
+    ///         <see cref="UseInternalServiceProvider" />, then this option must be configured the same way
     ///         for all uses of that service provider. Consider instead not calling <see cref="UseInternalServiceProvider" />
     ///         so that EF will manage the service providers and can create new instances as required.
     ///     </para>
