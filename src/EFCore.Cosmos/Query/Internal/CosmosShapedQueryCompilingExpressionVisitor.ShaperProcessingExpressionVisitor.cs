@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 {
     private sealed partial class ShaperProcessingExpressionVisitor : ExpressionVisitor
     {
+        private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
         private static readonly MethodInfo StartTrackingMethodInfo
             = typeof(QueryContext).GetMethod(
                 nameof(QueryContext.StartTracking), [typeof(IEntityType), typeof(object), typeof(ISnapshot).MakeByRefType()])
@@ -1553,9 +1556,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         {
             var jsonValueReaderWriterConstant = Constant(jsonValueReaderWriter);
 
-            var fromJsonMethod = jsonValueReaderWriterConstant.Type.GetMethod(
-                nameof(JsonValueReaderWriter<>.FromJsonTyped),
-                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])!;
+            var fromJsonMethod = FromJsonTypedMethodCache.GetOrAdd(
+                jsonValueReaderWriterConstant.Type,
+                static type => type.GetMethod(
+                    nameof(JsonValueReaderWriter<object>.FromJsonTyped),
+                    [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])
+                    ?? throw new UnreachableException());
 
             Expression resultExpression = Call(
                 jsonValueReaderWriterConstant,

@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
@@ -21,6 +22,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
         public sealed partial class ShaperProcessingExpressionVisitor : ExpressionVisitor
     {
+        private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
         private ShaperProcessingExpressionVisitor? _parentShaperProcessor;
 
         /// <summary>
@@ -3436,9 +3439,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 property.Name + "PropertyName",
                 jsonReaderWriter.GetType());
 
-            var fromJsonMethod = jsonReaderWriterExpression.Type.GetMethod(
-                nameof(JsonValueReaderWriter<object>.FromJsonTyped),
-                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])!;
+            var fromJsonMethod = FromJsonTypedMethodCache.GetOrAdd(
+                jsonReaderWriterExpression.Type,
+                static type => type.GetMethod(
+                    nameof(JsonValueReaderWriter<object>.FromJsonTyped),
+                    [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])
+                    ?? throw new UnreachableException());
 
             Expression resultExpression = Convert(
                 Call(
