@@ -10,12 +10,7 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 ///     different type in the store.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
-///     </para>
-///     <para>
-///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
-///     </para>
+///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 /// </remarks>
 public class ValueConverter<TModel, TProvider> : ValueConverter
 {
@@ -137,6 +132,12 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class with conversions
     ///     that receive the current context, when available.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
     /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
     /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
     public ValueConverter(
@@ -154,6 +155,12 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class with conversions
     ///     that receive the current context, when available.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
     /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
     /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
     /// <param name="mappingHints">Hints for the provider type mapping.</param>
@@ -180,6 +187,12 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///         for more information and examples.
     ///     </para>
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
     /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
     /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
     /// <param name="convertsNulls">
@@ -210,6 +223,12 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///         for more information and examples.
     ///     </para>
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
     /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
     /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
     /// <param name="convertsNulls">
@@ -268,7 +287,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     [field: AllowNull, MaybeNull]
     public override Func<object?, DbContext?, object?> ConvertToProvider
         => NonCapturingLazyInitializer.EnsureInitialized(
-            ref field, this, static c => SanitizeContextConverter(c.ConvertToProviderTyped, c.ConvertsNulls));
+            ref field, this, static c => SanitizeConverter(c.ConvertToProviderTyped, c.ConvertsNulls));
 
     /// <summary>
     ///     Gets the function to convert objects when reading data from the store,
@@ -280,7 +299,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     [field: AllowNull, MaybeNull]
     public override Func<object?, DbContext?, object?> ConvertFromProvider
         => NonCapturingLazyInitializer.EnsureInitialized(
-            ref field, this, static c => SanitizeContextConverter(c.ConvertFromProviderTyped, c.ConvertsNulls));
+            ref field, this, static c => SanitizeConverter(c.ConvertFromProviderTyped, c.ConvertsNulls));
 
     /// <summary>
     ///     Gets the function to convert objects when writing data to the store.
@@ -326,7 +345,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     public new virtual Expression<Func<TProvider, DbContext?, TModel>> ConvertFromProviderExpression
         => (Expression<Func<TProvider, DbContext?, TModel>>)base.ConvertFromProviderExpression;
 
-    private static Func<object?, DbContext?, object?> SanitizeContextConverter<TIn, TOut>(
+    private static Func<object?, DbContext?, object?> SanitizeConverter<TIn, TOut>(
         Func<TIn, DbContext?, TOut> convertFunc,
         bool convertsNulls)
         => convertsNulls
@@ -353,21 +372,21 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     public override Type ProviderClrType
         => typeof(TProvider);
 
-    private readonly ConstructorInfo _constructorInfoWithContext = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    private readonly ConstructorInfo _constructorInfo = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
         typeof(Expression<Func<TModel, DbContext?, TProvider>>),
         typeof(Expression<Func<TProvider, DbContext?, TModel>>),
         typeof(ConverterMappingHints)
     ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithContextWithoutMappingHints =
+    private readonly ConstructorInfo _constructorInfoWithoutMappingHints =
         typeof(ValueConverter<TModel, TProvider>).GetConstructor(
         [
             typeof(Expression<Func<TModel, DbContext?, TProvider>>),
             typeof(Expression<Func<TProvider, DbContext?, TModel>>)
         ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithContextAndConvertsNulls = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    private readonly ConstructorInfo _constructorInfoWithConvertsNulls = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
         typeof(Expression<Func<TModel, DbContext?, TProvider>>),
         typeof(Expression<Func<TProvider, DbContext?, TModel>>),
@@ -375,7 +394,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         typeof(ConverterMappingHints)
     ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithContextAndConvertsNullsWithoutMappingHints =
+    private readonly ConstructorInfo _constructorInfoWithConvertsNullsWithoutMappingHints =
         typeof(ValueConverter<TModel, TProvider>).GetConstructor(
         [
             typeof(Expression<Func<TModel, DbContext?, TProvider>>),
@@ -389,12 +408,12 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         {
             return ConvertsNulls
                 ? Expression.New(
-                    _constructorInfoWithContextAndConvertsNullsWithoutMappingHints,
+                    _constructorInfoWithConvertsNullsWithoutMappingHints,
                     ConvertToProviderExpression,
                     ConvertFromProviderExpression,
                     Expression.Constant(true))
                 : Expression.New(
-                    _constructorInfoWithContextWithoutMappingHints,
+                    _constructorInfoWithoutMappingHints,
                     ConvertToProviderExpression,
                     ConvertFromProviderExpression);
         }
@@ -410,13 +429,13 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
 
         return ConvertsNulls
             ? Expression.New(
-                _constructorInfoWithContextAndConvertsNulls,
+                _constructorInfoWithConvertsNulls,
                 ConvertToProviderExpression,
                 ConvertFromProviderExpression,
                 Expression.Constant(true),
                 mappingHintsExpression)
             : Expression.New(
-                _constructorInfoWithContext,
+                _constructorInfo,
                 ConvertToProviderExpression,
                 ConvertFromProviderExpression,
                 mappingHintsExpression);

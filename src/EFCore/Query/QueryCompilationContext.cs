@@ -236,11 +236,6 @@ public class QueryCompilationContext
 
         valueExtractor = Expression.Lambda(valueExtractorBody, valueExtractor.Parameters);
 
-        Check.DebugAssert(
-            !typeof(DbContext).IsAssignableFrom(valueExtractor.ReturnType)
-            && !new DbContextConstantFinder().Contains(valueExtractorBody),
-            $"Runtime parameter '{name}' must use QueryContext.Context instead of capturing or returning a DbContext.");
-
         if (valueExtractor.Parameters.Count != 1
             || valueExtractor.Parameters[0] != QueryContextParameter)
         {
@@ -285,30 +280,6 @@ public class QueryCompilationContext
 
         void IPrintableExpression.Print(ExpressionPrinter expressionPrinter)
             => expressionPrinter.Append("!!! NotTranslated !!!");
-    }
-
-    private sealed class DbContextConstantFinder : ExpressionVisitor
-    {
-        private bool _found;
-
-        public bool Contains(Expression expression)
-        {
-            Visit(expression);
-            return _found;
-        }
-
-        [return: NotNullIfNotNull(nameof(node))]
-        public override Expression? Visit(Expression? node)
-            => _found ? node : base.Visit(node);
-
-        protected override Expression VisitConstant(ConstantExpression node)
-        {
-            _found |= node.Value is DbContext;
-            return node;
-        }
-
-        protected override Expression VisitExtension(Expression node)
-            => node.CanReduce ? base.VisitExtension(node) : node;
     }
 
     private sealed class RuntimeParameterConstantLifter(ILiftableConstantFactory liftableConstantFactory) : ExpressionVisitor

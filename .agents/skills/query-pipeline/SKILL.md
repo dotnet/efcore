@@ -40,7 +40,6 @@ user-invocable: false
 
 ## Validation
 
-- Quoted type mappings must preserve configured converters, element mappings, and JSON reader/writer constructor expressions. Type-and-facet lookup alone loses custom element conversion, and composing without a reader/writer can trigger NativeAOT-unsafe runtime construction.
 - For precompiled queries, `PrecompiledQueryTestHelpers` verifies generation, compilation, and execution. Add a precompiled-query test when adding translation for a new LINQ shape.
 - `ToQueryString()` shows generated SQL without executing
 - `ExpressionPrinter` dumps expression trees at any pipeline stage

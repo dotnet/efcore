@@ -11,12 +11,7 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 ///     different type in the store.
 /// </summary>
 /// <remarks>
-///     <para>
-///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
-///     </para>
-///     <para>
-///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
-///     </para>
+///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 /// </remarks>
 public abstract class ValueConverter
 {
