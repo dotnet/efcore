@@ -191,7 +191,8 @@ public sealed class InternalComplexEntry : InternalEntryBase
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    protected override bool SetEntityState(
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         if (oldState is EntityState.Detached or EntityState.Deleted
             && newState is not EntityState.Detached and not EntityState.Deleted)
@@ -216,7 +217,7 @@ public sealed class InternalComplexEntry : InternalEntryBase
             throw new InvalidOperationException(CoreStrings.ComplexCollectionEntryInvalidStateChange(ComplexProperty.Name));
         }
 
-        base.SetEntityState(oldState, newState, acceptChanges, modifyProperties);
+        return base.SetEntityState(oldState, newState, acceptChanges, modifyProperties, deferCascade);
     }
 
     /// <summary>
@@ -242,7 +243,7 @@ public sealed class InternalComplexEntry : InternalEntryBase
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void OnStateChanged(EntityState oldState)
+    protected override bool OnStateChanged(EntityState oldState, bool deferCascade = false)
     {
         if ((EntityState == EntityState.Detached && oldState != EntityState.Deleted)
             || (EntityState == EntityState.Deleted && oldState != EntityState.Detached))
@@ -250,9 +251,10 @@ public sealed class InternalComplexEntry : InternalEntryBase
             StateManager.StopTracking(this, oldState);
         }
 
-        base.OnStateChanged(oldState);
+        var cascade = base.OnStateChanged(oldState, deferCascade);
 
         ContainingEntry.OnComplexElementStateChange(this, oldState, EntityState);
+        return cascade;
     }
 
     /// <summary>
