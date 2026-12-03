@@ -3039,7 +3039,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     }
 
     [Fact]
-    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_list()
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_list_JSON_values()
         => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
             b => b.HasConversion<EnumsToInt32ListConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
             nameof(Enum32CollectionType.Enum32),
@@ -3047,7 +3047,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             """{"Prop":[-2147483648,0,1,2147483647]}""");
 
     [Fact]
-    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_array()
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_array_JSON_values()
         => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
             b => b.HasConversion<EnumsToInt32ArrayConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
             nameof(Enum32CollectionType.Enum32),
@@ -3055,7 +3055,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             """{"Prop":[-2147483648,0,1,2147483647]}""");
 
     [Fact]
-    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_enumerable()
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_enumerable_JSON_values()
         => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
             b => b.HasConversion<EnumsToInt32EnumerableConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
             nameof(Enum32CollectionType.Enum32),

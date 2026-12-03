@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -16,13 +15,6 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 /// </remarks>
 public abstract class ValueConverter
 {
-    private static readonly Type[] JsonCollectionReaderWriterTypes =
-    [
-        typeof(JsonCollectionOfStructsReaderWriter<,>),
-        typeof(JsonCollectionOfNullableStructsReaderWriter<,>),
-        typeof(JsonCollectionOfReferencesReaderWriter<,>)
-    ];
-
     internal static readonly ConstructorInfo MappingHintsCtor
         = typeof(ConverterMappingHints).GetConstructor(
             [typeof(int?), typeof(int?), typeof(int?), typeof(bool?)])!;
@@ -231,30 +223,7 @@ public abstract class ValueConverter
         var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
         if (!typesMatch)
         {
-            var jsonCollectionConverterType = secondConverter.GetType()
-                .GetGenericTypeImplementations(typeof(CollectionToJsonStringConverter<>))
-                .FirstOrDefault();
-
-            if (jsonCollectionConverterType == null
-                || !secondConverter.ModelClrType.IsAssignableFrom(ProviderClrType))
-            {
-                throw new ArgumentException(
-                    CoreStrings.ConvertersCannotBeComposed(
-                        ModelClrType.ShortDisplayName(),
-                        ProviderClrType.ShortDisplayName(),
-                        secondConverter.ModelClrType.ShortDisplayName(),
-                        secondConverter.ProviderClrType.ShortDisplayName()));
-            }
-
-            if (!CanReadJsonCollectionAs(ProviderClrType, secondConverter, jsonCollectionConverterType))
-            {
-                throw new ArgumentException(
-                    CoreStrings.ConvertersCannotBeComposedForJsonCollection(
-                        ModelClrType.ShortDisplayName(),
-                        ProviderClrType.ShortDisplayName(),
-                        secondConverter.ModelClrType.ShortDisplayName(),
-                        secondConverter.ProviderClrType.ShortDisplayName()));
-            }
+            secondConverter.ValidateComposedWithMismatchedType(this);
         }
 
         var needsCast = !typesMatch
@@ -283,25 +252,15 @@ public abstract class ValueConverter
                 : secondConverter.MappingHints.With(firstConverter.MappingHints))!;
     }
 
-    // A collection-to-JSON converter takes any IEnumerable<T>, so the first converter may produce a more specific type, like List<T>.
-    // When reading, the collection that the JSON reader/writer creates is then cast to that type, so the cast must always succeed.
-    // The reader/writer adds the elements through IList<T>, so it can't create other collections, such as HashSet<T>.
-    private static bool CanReadJsonCollectionAs(Type collectionType, ValueConverter jsonCollectionConverter, Type jsonCollectionConverterType)
-    {
-        var readerWriterType = ((JsonValueReaderWriter)jsonCollectionConverterType
-                .GetProperty(nameof(CollectionToJsonStringConverter<object>.JsonReaderWriter))!
-                .GetValue(jsonCollectionConverter)!)
-            .GetType();
-
-        var createdType = JsonCollectionReaderWriterTypes
-            .SelectMany(readerWriterType.GetGenericTypeImplementations)
-            .FirstOrDefault()?
-            .GenericTypeArguments[0];
-
-        return createdType != null
-            && createdType.GetGenericTypeImplementations(typeof(IList<>)).Any()
-            && collectionType.IsAssignableFrom(createdType);
-    }
+    // Called when the provider type of the first converter is not the model type of this converter. Composing then needs a cast in
+    // both directions, which this converter must be able to support, so by default the converters can't be composed.
+    internal virtual void ValidateComposedWithMismatchedType(ValueConverter firstConverter)
+        => throw new ArgumentException(
+            CoreStrings.ConvertersCannotBeComposed(
+                firstConverter.ModelClrType.ShortDisplayName(),
+                firstConverter.ProviderClrType.ShortDisplayName(),
+                ModelClrType.ShortDisplayName(),
+                ProviderClrType.ShortDisplayName()));
 
     /// <summary>
     ///     The expression representing construction of this object.

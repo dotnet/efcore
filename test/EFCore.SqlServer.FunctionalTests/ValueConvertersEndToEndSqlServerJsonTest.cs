@@ -19,6 +19,21 @@ public class ValueConvertersEndToEndSqlServerJsonTest(
             .Where(e => e.Id == id)
             .SingleAsync()).ConvertingEntity;
 
+    protected override Task<TProperty> ProjectAsync<TProperty>(
+        DbContext context,
+        Guid id,
+        Expression<Func<ConvertingEntity, TProperty>> selector)
+    {
+        var root = Expression.Parameter(typeof(RootEntity), "r");
+        var body = ReplacingExpressionVisitor.Replace(
+            selector.Parameters[0], Expression.Property(root, nameof(RootEntity.ConvertingEntity)), selector.Body);
+
+        return context.Set<RootEntity>()
+            .Where(e => e.Id == id)
+            .Select(Expression.Lambda<Func<RootEntity, TProperty>>(body, root))
+            .SingleAsync();
+    }
+
     protected override PropertyEntry Property(DbContext context, ConvertingEntity entity, IProperty property)
         => context.ChangeTracker.Entries<RootEntity>().Single(x => x.Entity.ConvertingEntity == entity).Property(property);
 

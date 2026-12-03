@@ -76,6 +76,23 @@ public class TypeMappingTests
         Assert.Equal("/1/3/", jsonReaderWriter.FromJsonString("\"/1/3/\""));
     }
 
+    [Fact]
+    public void Convert_property_converted_twice_to_HierarchyId_to_and_from_JSON()
+    {
+        // The second composition finds a JSON reader/writer that applies only the first property converter, not the mapping's
+        // composed converter, so the new converter is composed with that one.
+        var mapping = SqlServerHierarchyIdTypeMapping.Default
+            .WithComposedConverter(new ValueConverter<string, HierarchyId>(v => HierarchyId.Parse(v), v => v.ToString()))
+            .WithComposedConverter(new ValueConverter<HierarchyPath, string>(v => v.Path, v => new HierarchyPath(v)));
+
+        var jsonReaderWriter = mapping.JsonValueReaderWriter!;
+
+        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString(new HierarchyPath("/1/3/")));
+        Assert.Equal(new HierarchyPath("/1/3/"), jsonReaderWriter.FromJsonString("\"/1/3/\""));
+    }
+
+    private record HierarchyPath(string Path);
+
     private void Convert_to_and_from_JSON<TValue>(
         JsonValueReaderWriter<TValue> jsonReaderWriter,
         TValue one,

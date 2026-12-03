@@ -204,8 +204,50 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         }
     }
 
+    [Fact]
+    public virtual async Task Can_read_and_project_collections_converted_to_primitive_collections()
+    {
+        Guid id;
+        using (var context = CreateContext())
+        {
+            var entity = new ConvertingEntity();
+            Add(context, entity);
+            SetPropertyValues(context, entity, 0, -1);
+            await context.SaveChangesAsync();
+            id = entity.Id;
+
+            // Updated rather than inserted, so that the nulls aren't replaced by the default values that some stores configure.
+            SetPropertyValues(context, entity, 1, 0);
+            await context.SaveChangesAsync();
+        }
+
+        using (var context = CreateContext())
+        {
+            var entity = await GetAsync(context, id);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfInt);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToArrayOfInt);
+            Assert.Equal(TestValues[typeof(IEnumerable<int>)][1], entity.EnumerableOfInt);
+            Assert.Null(entity.NullableEnumerableOfInt);
+        }
+
+        using (var context = CreateContext())
+        {
+            // A projected property is read without its converter, using the JSON reader/writer of its type mapping.
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfInt));
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToArrayOfInt));
+            Assert.Equal(TestValues[typeof(IEnumerable<int>)][1], await ProjectAsync(context, id, e => e.EnumerableOfInt));
+            Assert.Null(await ProjectAsync(context, id, e => e.NullableEnumerableOfInt));
+        }
+    }
+
     protected virtual void Add(DbContext context, ConvertingEntity entity)
         => context.Add(entity);
+
+    protected virtual Task<TProperty> ProjectAsync<TProperty>(
+        DbContext context,
+        Guid id,
+        Expression<Func<ConvertingEntity, TProperty>> selector)
+        => context.Set<ConvertingEntity>().Where(e => e.Id == id).Select(selector).SingleAsync();
 
     protected virtual Task<ConvertingEntity> GetAsync(DbContext context, Guid id)
         => context.Set<ConvertingEntity>().SingleAsync(e => e.Id == id);

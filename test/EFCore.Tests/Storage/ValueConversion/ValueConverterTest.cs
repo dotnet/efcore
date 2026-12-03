@@ -407,22 +407,6 @@ public class ValueConverterTest
     }
 
     [Fact]
-    public void Cannot_compose_with_collection_to_JSON_converter_when_provider_type_is_not_a_list()
-    {
-        var first = new ValueConverter<List<Beatles>, HashSet<int>>(
-            v => v.Select(e => (int)e).ToHashSet(),
-            v => v.Select(e => (Beatles)e).ToList());
-
-        // The JSON reader/writer creates a List<int>, so fail now rather than when reading data.
-        var second = new CollectionToJsonStringConverter<int>(
-            new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance));
-
-        Assert.Equal(
-            CoreStrings.ConvertersCannotBeComposedForJsonCollection("List<Beatles>", "HashSet<int>", "IEnumerable<int>", "string"),
-            Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
-    }
-
-    [Fact]
     public void Cannot_compose_with_collection_to_JSON_converter_whose_reader_writer_cannot_create_the_collection()
     {
         var first = new ValueConverter<List<Beatles>, HashSet<int>>(
@@ -434,7 +418,8 @@ public class ValueConverterTest
             new JsonCollectionOfStructsReaderWriter<HashSet<int>, int>(JsonInt32ReaderWriter.Instance));
 
         Assert.Equal(
-            CoreStrings.ConvertersCannotBeComposedForJsonCollection("List<Beatles>", "HashSet<int>", "IEnumerable<int>", "string"),
+            CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                "List<Beatles>", "HashSet<int>", "IEnumerable<int>", "string", "List<int>"),
             Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
     }
 
@@ -450,7 +435,22 @@ public class ValueConverterTest
             new JsonCollectionOfStructsReaderWriter<int[], int>(JsonInt32ReaderWriter.Instance));
 
         Assert.Equal(
-            CoreStrings.ConvertersCannotBeComposedForJsonCollection("List<Beatles>", "List<int>", "IEnumerable<int>", "string"),
+            CoreStrings.ConvertersCannotBeComposedForJsonCollection("List<Beatles>", "List<int>", "IEnumerable<int>", "string", "int[]"),
+            Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
+    }
+
+    [Fact]
+    public void Cannot_compose_with_collection_to_JSON_converter_when_provider_type_has_another_element_type()
+    {
+        var first = new ValueConverter<List<Beatles>, List<long>>(
+            v => v.Select(e => (long)e).ToList(),
+            v => v.Select(e => (Beatles)e).ToList());
+
+        var second = new CollectionToJsonStringConverter<int>(
+            new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance));
+
+        Assert.Equal(
+            CoreStrings.ConvertersCannotBeComposed("List<Beatles>", "List<long>", "IEnumerable<int>", "string"),
             Assert.Throws<ArgumentException>(() => first.ComposeWith(second)).Message);
     }
 
