@@ -229,6 +229,34 @@ public class ContextValueConverterSqliteTest
         Assert.Equal(secondConversions, second.ConstantConversions);
     }
 
+    [Fact]
+    public void Non_composed_raw_sql_to_query_string_uses_current_context()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<ContextConverterContext>()
+            .UseSqlite(connection)
+            .ReplaceService<IRelationalTypeMappingSource, ContextSqliteTypeMappingSource>()
+            .Options;
+        using var first = new ContextConverterContext(options, "A");
+        using var second = new ContextConverterContext(options, "B");
+        first.Database.EnsureCreated();
+        first.Add(new ContextConvertedEntity { Id = 1, Value = "x" });
+        second.Add(new ContextConvertedEntity { Id = 2, Value = "x" });
+        first.SaveChanges();
+        second.SaveChanges();
+
+        foreach (var (context, id) in new[] { (first, 1), (second, 2) })
+        {
+            var query = context.Set<ContextConvertedEntity>().FromSqlRaw(
+                """SELECT * FROM "ContextConvertedEntity" WHERE "Value" = {0}""",
+                new ContextRawSqlValue("x"));
+
+            Assert.Contains($"'x:{context.Marker}'", query.ToQueryString());
+            Assert.Equal(id, query.Single().Id);
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Raw_sql_parameter_is_converted_with_executing_context(bool async)
     {
@@ -255,6 +283,45 @@ public class ContextValueConverterSqliteTest
             var conversions = context.ConstantConversions;
             Assert.Equal($"x:A:{context.Marker}", async ? await query.SingleAsync() : query.Single());
             Assert.True(context.ConstantConversions > conversions);
+        }
+    }
+
+    [Fact]
+    public void Split_query_to_query_string_uses_current_context()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<ContextConverterContext>().UseSqlite(connection).Options;
+        using var first = new ContextConverterContext(options, "A");
+        using var second = new ContextConverterContext(options, "B");
+        first.Database.EnsureCreated();
+        first.Add(new ContextConvertedEntity
+        {
+            Id = 1,
+            Value = "x",
+            Children = [new ContextConvertedChild { Id = 1, Value = "A child" }]
+        });
+        second.Add(new ContextConvertedEntity
+        {
+            Id = 2,
+            Value = "x",
+            Children = [new ContextConvertedChild { Id = 2, Value = "B child" }]
+        });
+        first.SaveChanges();
+        second.SaveChanges();
+
+        var value = "x";
+        foreach (var (context, id, childValue) in new[] { (first, 1, "A child"), (second, 2, "B child") })
+        {
+            var query = context.Set<ContextConvertedEntity>()
+                .Where(e => e.Value == value)
+                .Include(e => e.Children)
+                .AsSplitQuery();
+
+            Assert.Contains($"'x:{context.Marker}'", query.ToQueryString());
+            var entity = query.Single();
+            Assert.Equal(id, entity.Id);
+            Assert.Equal(childValue, entity.Children.Single().Value);
         }
     }
 
@@ -513,10 +580,16 @@ public class ContextValueConverterSqliteTest
             modelBuilder.Entity<ContextConvertedEntity>().PrimitiveCollection(e => e.Values).ElementType()
                 .HasConversion(new ValueConverter<string, string>(
                     (v, c) => AppendContext(v, c), (v, c) => AppendContext(v, c)));
+
+            modelBuilder.Entity<ContextConvertedEntity>()
+                .HasMany(e => e.Children)
+                .WithOne()
+                .HasForeignKey(e => e.ContextConvertedEntityId);
         }
     }
 
     private sealed record RawSqlValue(string Value);
+    private sealed record ContextRawSqlValue(string Value);
 
     private sealed class ContextSqliteTypeMappingSource(
         TypeMappingSourceDependencies dependencies,
@@ -529,7 +602,12 @@ public class ContextValueConverterSqliteTest
                     converter: new ValueConverter<RawSqlValue, string>(
                         (value, context) => EncodeConstant(value.Value, context),
                         (value, context) => new RawSqlValue(value)))
-                : base.FindMapping(mappingInfo);
+                : mappingInfo.ClrType == typeof(ContextRawSqlValue)
+                    ? SqliteStringTypeMapping.Default.Clone(
+                        converter: new ValueConverter<ContextRawSqlValue, string>(
+                            (value, context) => AppendContext(value.Value, context),
+                            (value, context) => new ContextRawSqlValue(value)))
+                    : base.FindMapping(mappingInfo);
     }
 
     private sealed class PooledContext(DbContextOptions<PooledContext> options) : DbContext(options)
@@ -655,5 +733,13 @@ public class ContextValueConverterSqliteTest
         public string GeneratedValue { get; set; } = "";
         public string ConstantValue { get; set; } = "x";
         public List<string> Values { get; set; } = [];
+        public List<ContextConvertedChild> Children { get; set; } = [];
+    }
+
+    private sealed class ContextConvertedChild
+    {
+        public int Id { get; set; }
+        public int ContextConvertedEntityId { get; set; }
+        public string Value { get; set; } = "";
     }
 }

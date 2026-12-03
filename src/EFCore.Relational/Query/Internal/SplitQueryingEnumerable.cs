@@ -142,7 +142,7 @@ public class SplitQueryingEnumerable<T> : IEnumerable<T>, IAsyncEnumerable<T>, I
                     _relationalQueryContext.Connection,
                     _relationalQueryContext.Parameters,
                     null,
-                    null,
+                    _relationalQueryContext.Context,
                     null,
                     _detailedErrorsEnabled, CommandSource.LinqQuery),
                 Guid.Empty,

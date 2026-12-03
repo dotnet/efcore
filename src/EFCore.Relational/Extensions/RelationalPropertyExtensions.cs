@@ -1871,7 +1871,7 @@ public static class RelationalPropertyExtensions
         RelationalDataReader relationalReader,
         int ordinal,
         bool detailedErrorsEnabled)
-        => GetReaderFieldValue(property, relationalReader, ordinal, detailedErrorsEnabled, null);
+        => GetReaderFieldValue(property, relationalReader, ordinal, detailedErrorsEnabled, context: null);
 
     /// <summary>
     ///     Reads a value for this property from the given <paramref name="relationalReader" />.
@@ -1881,12 +1881,12 @@ public static class RelationalPropertyExtensions
     /// <param name="ordinal">The ordinal to read in the <paramref name="relationalReader" />.</param>
     /// <param name="detailedErrorsEnabled">Whether detailed errors should be logged.</param>
     /// <param name="context">The context to use when converting the read value.</param>
-    internal static object? GetReaderFieldValue(
+    public static object? GetReaderFieldValue(
         this IProperty property,
         RelationalDataReader relationalReader,
         int ordinal,
         bool detailedErrorsEnabled,
-        DbContext? context)
+        DbContext? context = null)
     {
 #if DEBUG
         // DetailedErrorsEnabled is a singleton option, meaning that we should never get differing values for the same model.

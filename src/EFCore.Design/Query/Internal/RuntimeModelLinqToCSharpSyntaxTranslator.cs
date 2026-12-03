@@ -137,6 +137,8 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
     /// <inheritdoc />
     protected override Expression VisitNew(NewExpression node)
     {
+        // JsonConvertedValueReaderWriter keeps its converter as a constant to avoid recreating it and recompiling its expression.
+        // TODO: Remove this once JsonConvertedValueReaderWriter no longer needs to keep converters as constants.
         if (node.Type.IsGenericType
             && node.Type.GetGenericTypeDefinition() == typeof(JsonConvertedValueReaderWriter<,>)
             && node.Arguments[1] is ConstantExpression { Value: ValueConverter converter })
