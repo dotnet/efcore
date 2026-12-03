@@ -3805,6 +3805,9 @@
           "Member": "static string ConvertersCannotBeComposed(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut);"
         },
         {
+          "Member": "static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut);"
+        },
+        {
           "Member": "static string DbContextMissingConstructor(object? contextType);"
         },
         {
