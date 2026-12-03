@@ -205,11 +205,12 @@ extends:
                 targetPath: artifacts/TestResults/$(_BuildConfig)/
                 artifactName: $(Agent.Os)_$(Agent.JobName) TestResults_Attempt_$(System.JobAttempt)
 
-          - job: macOS
-            condition: ${{ or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"macOS"')) }}
+          - job: macOS_ARM64
+            displayName: 'macOS ARM64'
+            condition: ${{ or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"macOS_ARM64"'), contains(parameters.jobs, '"macOS"')) }}
             pool:
               name: Azure Pipelines
-              image: macOS-15
+              image: macOS-15-arm64
               os: macOS
             variables:
               # Rely on task Arcade injects, not auto-injected build step.
@@ -688,7 +689,7 @@ extends:
           LinuxResult: $[ stageDependencies.build.Linux.result ]
           HelixUbuntuResult: $[ stageDependencies.build.Helix_Ubuntu.result ]
           HelixUbuntuSqlServerResult: $[ stageDependencies.build.Helix_Ubuntu_SqlServer.result ]
-          MacOsResult: $[ stageDependencies.build.macOS.result ]
+          MacOsArm64Result: $[ stageDependencies.build.macOS_ARM64.result ]
           HelixMacOsX64Result: $[ stageDependencies.build.Helix_macOS_x64.result ]
           HelixMacOsArm64Result: $[ stageDependencies.build.Helix_macOS_ARM64.result ]
           HelixWindowsArm64Result: $[ stageDependencies.build.Helix_Windows_Arm64.result ]
@@ -728,7 +729,7 @@ extends:
                 Linux = "$(LinuxResult)"
                 Helix_Ubuntu = "$(HelixUbuntuResult)"
                 Helix_Ubuntu_SqlServer = "$(HelixUbuntuSqlServerResult)"
-                macOS = "$(MacOsResult)"
+                macOS_ARM64 = "$(MacOsArm64Result)"
                 Helix_macOS_x64 = "$(HelixMacOsX64Result)"
                 Helix_macOS_ARM64 = "$(HelixMacOsArm64Result)"
                 Helix_Windows_Arm64 = "$(HelixWindowsArm64Result)"
