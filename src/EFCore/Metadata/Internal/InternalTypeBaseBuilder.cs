@@ -230,6 +230,16 @@ public abstract class InternalTypeBaseBuilder :
                         return null;
                     }
 
+                    // The type of a property backed by a CLR member can't be changed. Only an explicit request
+                    // goes on to throw, so that conventions don't fail on a CLR member that has the same name.
+                    if (memberInfo == null
+                        && typeConfigurationSource is not null and not ConfigurationSource.Explicit
+                        && !existingProperty.IsShadowProperty()
+                        && !existingProperty.IsIndexerProperty())
+                    {
+                        return null;
+                    }
+
                     memberInfo ??= existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo;
                 }
                 else if (!configurationSource.Overrides(existingProperty.GetConfigurationSource()))
