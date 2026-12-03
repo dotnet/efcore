@@ -32,7 +32,7 @@ public partial class ManyTypesEntityType
             baseEntityType,
             discriminatorProperty: "Discriminator",
             discriminatorValue: "ManyTypes",
-            propertyCount: 168,
+            propertyCount: 169,
             keyCount: 1);
 
         var id = runtimeEntityType.AddProperty(
@@ -431,6 +431,14 @@ public partial class ManyTypesEntityType
             fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<EnumU8AsString>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             providerPropertyType: typeof(string));
         enumU8AsString.SetSentinelFromProviderValue("Min");
+
+        var enumsToInt32ListConverterProperty = runtimeEntityType.AddProperty(
+            "EnumsToInt32ListConverterProperty",
+            typeof(List<CompiledModelTestBase.Enum32>),
+            propertyInfo: typeof(CompiledModelTestBase.ManyTypes).GetProperty("EnumsToInt32ListConverterProperty", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<EnumsToInt32ListConverterProperty>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueConverter: new CompiledModelTestBase.EnumsToInt32ListConverter(),
+            valueComparer: new CompiledModelTestBase.EnumsListComparer());
 
         var @float = runtimeEntityType.AddProperty(
             "Float",

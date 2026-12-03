@@ -262,6 +262,9 @@ public static class ManyTypesUnsafeAccessors
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<EnumU8Collection>k__BackingField")]
     public static extern ref List<CompiledModelTestBase.EnumU8> EnumU8Collection(CompiledModelTestBase.ManyTypes @this);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<EnumsToInt32ListConverterProperty>k__BackingField")]
+    public static extern ref List<CompiledModelTestBase.Enum32> EnumsToInt32ListConverterProperty(CompiledModelTestBase.ManyTypes @this);
+
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Float>k__BackingField")]
     public static extern ref float Float(CompiledModelTestBase.ManyTypes @this);
 

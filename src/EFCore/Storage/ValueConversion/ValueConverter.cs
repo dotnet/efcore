@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -15,6 +16,13 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 /// </remarks>
 public abstract class ValueConverter
 {
+    private static readonly Type[] JsonCollectionReaderWriterTypes =
+    [
+        typeof(JsonCollectionOfStructsReaderWriter<,>),
+        typeof(JsonCollectionOfNullableStructsReaderWriter<,>),
+        typeof(JsonCollectionOfReferencesReaderWriter<,>)
+    ];
+
     internal static readonly ConstructorInfo MappingHintsCtor
         = typeof(ConverterMappingHints).GetConstructor(
             [typeof(int?), typeof(int?), typeof(int?), typeof(bool?)])!;
@@ -215,22 +223,38 @@ public abstract class ValueConverter
             return this;
         }
 
-        var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
-
-        if (!typesMatch
-            && !CanCastToCollectionToJsonModelType(secondConverter))
-        {
-            throw new ArgumentException(
-                CoreStrings.ConvertersCannotBeComposed(
-                    ModelClrType.ShortDisplayName(),
-                    ProviderClrType.ShortDisplayName(),
-                    secondConverter.ModelClrType.ShortDisplayName(),
-                    secondConverter.ProviderClrType.ShortDisplayName()));
-        }
-
         if (!RuntimeFeature.IsDynamicCodeSupported)
         {
             throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
+        }
+
+        var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
+        if (!typesMatch)
+        {
+            var jsonCollectionConverterType = secondConverter.GetType()
+                .GetGenericTypeImplementations(typeof(CollectionToJsonStringConverter<>))
+                .FirstOrDefault();
+
+            if (jsonCollectionConverterType == null
+                || !secondConverter.ModelClrType.IsAssignableFrom(ProviderClrType))
+            {
+                throw new ArgumentException(
+                    CoreStrings.ConvertersCannotBeComposed(
+                        ModelClrType.ShortDisplayName(),
+                        ProviderClrType.ShortDisplayName(),
+                        secondConverter.ModelClrType.ShortDisplayName(),
+                        secondConverter.ProviderClrType.ShortDisplayName()));
+            }
+
+            if (!CanReadJsonCollectionAs(ProviderClrType, secondConverter, jsonCollectionConverterType))
+            {
+                throw new ArgumentException(
+                    CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                        ModelClrType.ShortDisplayName(),
+                        ProviderClrType.ShortDisplayName(),
+                        secondConverter.ModelClrType.ShortDisplayName(),
+                        secondConverter.ProviderClrType.ShortDisplayName()));
+            }
         }
 
         var needsCast = !typesMatch
@@ -259,21 +283,24 @@ public abstract class ValueConverter
                 : secondConverter.MappingHints.With(firstConverter.MappingHints))!;
     }
 
-    // A collection-to-JSON converter takes any IEnumerable<T>, so this converter may produce a more specific type, like List<T>.
-    // The value must then be cast back when reading. That's safe when the JSON reader/writer was created for that type, as EF
-    // does, but it can only create arrays and ordered lists. Nothing is known about other converters, so their types must match.
-    private bool CanCastToCollectionToJsonModelType(ValueConverter secondConverter)
+    // A collection-to-JSON converter takes any IEnumerable<T>, so the first converter may produce a more specific type, like List<T>.
+    // When reading, the collection that the JSON reader/writer creates is then cast to that type, so the cast must always succeed.
+    // The reader/writer adds the elements through IList<T>, so it can't create other collections, such as HashSet<T>.
+    private static bool CanReadJsonCollectionAs(Type collectionType, ValueConverter jsonCollectionConverter, Type jsonCollectionConverterType)
     {
-        if (secondConverter.GetType() is not { IsGenericType: true } converterType
-            || converterType.GetGenericTypeDefinition() != typeof(CollectionToJsonStringConverter<>)
-            || !secondConverter.ModelClrType.IsAssignableFrom(ProviderClrType))
-        {
-            return false;
-        }
+        var readerWriterType = ((JsonValueReaderWriter)jsonCollectionConverterType
+                .GetProperty(nameof(CollectionToJsonStringConverter<object>.JsonReaderWriter))!
+                .GetValue(jsonCollectionConverter)!)
+            .GetType();
 
-        var elementType = converterType.GenericTypeArguments[0];
+        var createdType = JsonCollectionReaderWriterTypes
+            .SelectMany(readerWriterType.GetGenericTypeImplementations)
+            .FirstOrDefault()?
+            .GenericTypeArguments[0];
 
-        return ProviderClrType.FindJsonCollectionTypeToInstantiate(elementType).TryGetElementType(typeof(IList<>)) == elementType;
+        return createdType != null
+            && createdType.GetGenericTypeImplementations(typeof(IList<>)).Any()
+            && collectionType.IsAssignableFrom(createdType);
     }
 
     /// <summary>

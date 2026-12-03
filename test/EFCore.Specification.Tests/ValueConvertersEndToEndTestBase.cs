@@ -49,6 +49,14 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         { typeof(TimeSpan), [_timeSpan1, _timeSpan2, _timeSpan1, _timeSpan2] },
         { typeof(Uri), [_uri1, _uri2, _uri1, _uri2] },
         {
+            typeof(List<TheExperience>), [
+                new List<TheExperience> { TheExperience.Jimi, TheExperience.Mitch },
+                new List<TheExperience> { TheExperience.Noel },
+                new List<TheExperience>(),
+                new List<TheExperience> { TheExperience.Mitch, TheExperience.Jimi, TheExperience.Noel }
+            ]
+        },
+        {
             typeof(List<int>), [
                 new List<int>
                 {
@@ -669,6 +677,9 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
         public IEnumerable<int>? NullableEnumerableOfInt { get; set; }
         public IEnumerable<int> EnumerableOfInt { get; set; } = null!;
+
+        public List<TheExperience> ListOfEnumToListOfInt { get; set; } = null!;
+        public List<TheExperience> ListOfEnumToArrayOfInt { get; set; } = null!;
     }
 
     protected DbContext CreateContext()
@@ -885,6 +896,12 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
                 b.Property(e => e.EnumerableOfInt).HasConversion(
                     new EnumerableOfIntToJsonConverter(), new EnumerableOfIntComparer());
+
+                b.Property(e => e.ListOfEnumToListOfInt).HasConversion(
+                    new ListOfEnumToListOfIntConverter(), new ListOfEnumComparer());
+
+                b.Property(e => e.ListOfEnumToArrayOfInt).HasConversion(
+                    new ListOfEnumToArrayOfIntConverter(), new ListOfEnumComparer());
             });
     }
 
@@ -930,4 +947,18 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         (c1, c2) => (c1 == null && c2 == null) || (c1 != null && c2 != null && c1.SequenceEqual(c2)),
         c => c == null ? 0 : c.Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
         c => c == null ? null : c.ToList());
+
+    // The provider types are primitive collections, so these are composed with the collection's JSON converter.
+    protected class ListOfEnumToListOfIntConverter() : ValueConverter<List<TheExperience>, List<int>>(
+        v => v.Select(e => (int)e).ToList(),
+        v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfEnumToArrayOfIntConverter() : ValueConverter<List<TheExperience>, int[]>(
+        v => v.Select(e => (int)e).ToArray(),
+        v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfEnumComparer() : ValueComparer<List<TheExperience>>(
+        (c1, c2) => c1!.SequenceEqual(c2!),
+        c => c.Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
+        c => c.ToList());
 }
