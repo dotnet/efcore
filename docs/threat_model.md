@@ -27,6 +27,9 @@ A query, usually with data in parameters, is sent to the database, then a respon
 * Assembly loading by tooling during design and build-time
   * The EF tools build the specified project and load the assembly specified by the `TargetFileName` MSBuild property.
   * The EF tools are distributed in separate NuGet packages - `dotnet-ef`, `Microsoft.EntityFrameworkCore.Tools`, `Microsoft.EntityFrameworkCore.Tasks`. These are meant only to provide design-time functionality and shouldn't be deployed with the app.
+* Local configuration discovery by `dotnet ef`
+  * The tool searches for `.config/dotnet-ef.json` starting in the current working directory and walking through parents to the filesystem root. It uses the nearest file, without merging files or stopping at a repository boundary.
+  * The selected file and the locations it references must be trusted, including when the file is outside the current repository.
 * Multi-tenant applications
   * This threat model assumes that all tenants using a given app instance have the same trust level. Developers are responsible for isolating untrusted tenants.
 
