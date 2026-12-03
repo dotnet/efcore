@@ -14,6 +14,41 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal
         : ModelCodeGeneratorTestBase(fixture, output)
     {
         [Fact]
+        public Task Primitive_collections_use_primitive_collection_configuration()
+            => TestAsync(
+                modelBuilder => modelBuilder.Entity("Entity", entity =>
+                {
+                    entity.PrimitiveCollection(typeof(List<int>), "Values")
+                        .HasColumnName("values")
+                        .HasComment("Collection comment")
+                        .HasDefaultValueSql("N'[]'");
+                    entity.Property<byte[]>("Binary").HasColumnName("binary");
+                    entity.Property<string>("Text").HasColumnName("text");
+                }),
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains("entity.PrimitiveCollection(e => e.Values)", code.ContextFile.Code);
+                    Assert.Contains(".HasColumnName(\"values\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Binary).HasColumnName(\"binary\")", code.ContextFile.Code);
+                    Assert.Contains(".HasComment(\"Collection comment\")", code.ContextFile.Code);
+                    Assert.Contains(".HasDefaultValueSql(\"N'[]'\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Text).HasColumnName(\"text\")", code.ContextFile.Code);
+                },
+                model =>
+                {
+                    var entity = Assert.Single(model.GetEntityTypes());
+                    var values = entity.FindProperty("Values")!;
+                    Assert.True(values.IsPrimitiveCollection);
+                    Assert.Equal(typeof(int), values.GetElementType()!.ClrType);
+                    Assert.Equal("values", values.GetColumnName());
+                    Assert.Equal("Collection comment", values.GetComment());
+                    Assert.Equal("N'[]'", values.GetDefaultValueSql());
+                    Assert.False(entity.FindProperty("Binary")!.IsPrimitiveCollection);
+                    Assert.False(entity.FindProperty("Text")!.IsPrimitiveCollection);
+                });
+
+        [Fact]
         public Task Empty_model()
             => TestAsync(
                 modelBuilder => { },
