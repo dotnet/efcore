@@ -46,8 +46,8 @@ public static class RelationalExpressionQuotingUtilities
             .GetMethod(
                 nameof(RelationalTypeMappingSource.FindMapping),
                 [
-                    typeof(Type), typeof(string), typeof(bool), typeof(bool), typeof(int), typeof(bool), typeof(bool), typeof(int),
-                    typeof(int)
+                    typeof(IModel), typeof(Type), typeof(string), typeof(bool), typeof(bool?), typeof(int?), typeof(bool?), typeof(bool?),
+                    typeof(int?), typeof(int?)
                 ])!;
 
     /// <summary>
@@ -62,15 +62,13 @@ public static class RelationalExpressionQuotingUtilities
     ///     Quotes a relational type mapping.
     /// </summary>
     public static Expression QuoteTypeMapping(RelationalTypeMapping? typeMapping)
-        => typeMapping switch
-        {
-            null => Constant(null, typeof(RelationalTypeMapping)),
-            IRelationalQuotableExpression quotable => quotable.Quote(),
-            _ => QuoteTypeMapping(typeMapping, typeMapping.ClrType)
-        };
+        => typeMapping is null
+            ? Constant(null, typeof(RelationalTypeMapping))
+            : QuoteTypeMapping(
+                typeMapping, typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType);
 
     /// <summary>
-    ///     Quotes a type mapping lookup using the given CLR type and the mapping's relational facets.
+    ///     Quotes a type mapping lookup using the given CLR type, the mapping's relational facets, and the runtime model.
     /// </summary>
     /// <param name="typeMapping">The mapping supplying the relational facets.</param>
     /// <param name="clrType">The CLR type to look up, such as a converted mapping's provider type.</param>
@@ -79,12 +77,13 @@ public static class RelationalExpressionQuotingUtilities
         => Call(
             RelationalTypeMappingSourceParameter,
             RelationalTypeMappingSourceFindMappingMethod,
+            Property(RelationalModelParameter, nameof(RelationalModel.Model)),
             Constant(clrType, typeof(Type)),
             Constant(typeMapping.StoreType, typeof(string)),
             Constant(false), // TODO: keyOrIndex not accessible
             Constant(typeMapping.IsUnicode, typeof(bool?)),
             Constant(typeMapping.Size, typeof(int?)),
-            Constant(false, typeof(bool?)), // TODO: rowversion not accessible
+            Constant(null, typeof(bool?)), // TODO: rowversion not accessible
             Constant(typeMapping.IsFixedLength, typeof(bool?)),
             Constant(typeMapping.Precision, typeof(int?)),
             Constant(typeMapping.Scale, typeof(int?)));
