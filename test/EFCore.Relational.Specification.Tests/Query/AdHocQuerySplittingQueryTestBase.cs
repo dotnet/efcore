@@ -623,14 +623,14 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
 
     #region 39206
 
-    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_navigation_in_projection(bool async)
     {
-        var contextFactory = await InitializeAsync<Context39206>(
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
             seed: c => c.SeedAsync(),
             onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
 
-        using var context = contextFactory.CreateContext();
+        using var context = contextFactory.CreateDbContext();
 
         // All parents have the same Name, so the page is only deterministic if the key is part of the
         // ordering in the subquery that applies Skip/Take (the reference navigation forces that subquery).
@@ -657,14 +657,14 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
         }
     }
 
-    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Split_query_paging_with_non_unique_ordering_and_reference_include(bool async)
     {
-        var contextFactory = await InitializeAsync<Context39206>(
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
             seed: c => c.SeedAsync(),
             onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
 
-        using var context = contextFactory.CreateContext();
+        using var context = contextFactory.CreateDbContext();
 
         var query = context.Parents
             .Include(p => p.Location)
@@ -685,14 +685,14 @@ public abstract class AdHocQuerySplittingQueryTestBase(NonSharedFixture fixture)
         }
     }
 
-    [ConditionalTheory, MemberData(nameof(IsAsyncData))]
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Split_query_paging_with_non_unique_ordering_and_distinct_before_reference_and_collection_includes(bool async)
     {
-        var contextFactory = await InitializeAsync<Context39206>(
+        var contextFactory = await InitializeNonSharedTest<Context39206>(
             seed: c => c.SeedAsync(),
             onConfiguring: o => SetQuerySplittingBehavior(o, QuerySplittingBehavior.SplitQuery));
 
-        using var context = contextFactory.CreateContext();
+        using var context = contextFactory.CreateDbContext();
 
         var query = context.Parents
             .OrderBy(p => p.Name)
