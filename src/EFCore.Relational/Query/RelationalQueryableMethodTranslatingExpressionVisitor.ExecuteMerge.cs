@@ -458,13 +458,58 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     }
 
     // Replaces source member chains (s.Name, s.Address.City) with per-row values, leaving members of mapped values (s.Name.Length) to SQL.
+    // A value passed through as-is (possibly via a conditional or coalesce) or compared is left unmapped, to take its mapping (and
+    // converter) from the column or the other operand; one used in a computation gets its own default mapping, since translators may
+    // require one and a CASE could otherwise apply another branch's converter to it.
     private sealed class MergeSourceMemberBinder(
         RelationalQueryableMethodTranslatingExpressionVisitor visitor,
         ParameterExpression sourceParam,
         IEntityType entityType,
         Expression originalExpression) : ExpressionVisitor
     {
-        protected override Expression VisitMember(MemberExpression node)
+        private bool _inferMapping = true;
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            var inferMapping = _inferMapping;
+            try
+            {
+                switch (node)
+                {
+                    case MemberExpression member when BindSourceMember(member, inferMapping) is { } bound:
+                        return bound;
+
+                    case ConditionalExpression conditional:
+                        _inferMapping = false;
+                        var test = Visit(conditional.Test);
+                        _inferMapping = inferMapping;
+                        return conditional.Update(test, Visit(conditional.IfTrue), Visit(conditional.IfFalse));
+
+                    case BinaryExpression { NodeType: ExpressionType.Coalesce }
+                        or UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked }:
+                        return base.Visit(node);
+
+                    case BinaryExpression
+                    {
+                        NodeType: ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.LessThan
+                        or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
+                    }:
+                        _inferMapping = true;
+                        return base.Visit(node);
+
+                    default:
+                        _inferMapping = false;
+                        return base.Visit(node);
+                }
+            }
+            finally
+            {
+                _inferMapping = inferMapping;
+            }
+        }
+
+        private Expression? BindSourceMember(MemberExpression node, bool inferMapping)
         {
             var chain = new List<MemberExpression>();
             Expression? current = node;
@@ -476,7 +521,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
             if (current != sourceParam)
             {
-                return base.VisitMember(node);
+                return null;
             }
 
             chain.Reverse();
@@ -487,6 +532,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             if (cut < 0)
             {
                 cut = chain.Count - 1;
+            }
+
+            // Nullable<T>.Value passes the value through, while e.g. string.Length computes over it.
+            if (chain.Skip(cut + 1).Any(m => !m.Expression!.Type.IsNullableValueType()))
+            {
+                inferMapping = false;
             }
 
             var members = chain.Take(cut + 1).Select(m => m.Member).ToArray();
@@ -500,7 +551,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 members[0] = property.GetMemberInfo(forMaterialization: false, forSet: false);
             }
 
-            Expression bound = new MergeSourceMemberExpression(members, chain[cut].Type, typeMapping: null);
+            Expression bound = new MergeSourceMemberExpression(
+                members, chain[cut].Type, inferMapping ? null : visitor._typeMappingSource.FindMapping(chain[cut].Type, model));
 
             // The SQL expression's type is never nullable; restore it so that e.g. .Value can be applied.
             if (bound.Type != chain[cut].Type)
@@ -729,6 +781,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             if (node is NewExpression or MemberInitExpression or ListInitExpression or NewArrayExpression)
             {
                 return base.Visit(node);
+            }
+
+            // Translation drops the unwrapping of a nullable value, which must still throw for null, so it's applied client-side.
+            switch (node)
+            {
+                case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert
+                    when convert.Operand.Type.IsNullableValueType() && convert.Operand.Type.UnwrapNullableType() == convert.Type:
+                    return convert.Update(Visit(convert.Operand));
+
+                case MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } nullable } member
+                    when nullable.Type.IsNullableValueType():
+                    return member.Update(Visit(nullable));
             }
 
             if (visitor.TranslateMergeExpression(target, node, targetParam, targetAlias, targetTable, applyDefaultTypeMapping: true)

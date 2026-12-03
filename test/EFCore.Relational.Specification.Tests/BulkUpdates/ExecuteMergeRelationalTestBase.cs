@@ -262,6 +262,38 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_computed_from_source_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? s.Value + 1 : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch(
+                "t.Id == 1 ? s.Value + 1 : t.ConvertedValue", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Source_values_in_functions_requiring_type_mapping(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [new Blog { Id = 1, Name = "Blog1", Note = " n1 " }, new Blog { Id = 3, Name = " Blog3 ", Note = " n3 " }],
+                    merge => merge
+                        .WhenMatched(u => u.SetProperty(t => t.Note, (t, s) => s.Note!.Trim()))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Name, s => s.Name.Trim())
+                            .SetProperty(t => t.Note, s => s.Note)));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.Where(b => b.Id != 2).OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal(["Blog1", "Blog3"], blogs.Select(b => b.Name));
+                Assert.Equal(["n1", " n3 "], blogs.Select(b => b.Note));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
         => AssertMergeThrows(
             context => Merge(
@@ -916,6 +948,45 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             t => t.Stars);
 
         Assert.Equal(new int?[] { null, 5 }, stars.OrderBy(s => s));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Returning_unwrapped_nullable_value(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<StarredContext>(
+            seed: context =>
+            {
+                context.Add(new Starred { Id = 1, Stars = 3 });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        var stars = await MergeReturning(
+            async, context.Set<Starred>(),
+            [new Starred { Id = 1, Stars = 5 }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
+            t => (int)t.Stars!);
+
+        Assert.Equal(5, Assert.Single(stars));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Returning_unwrapped_null_value_throws(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<StarredContext>(
+            seed: context =>
+            {
+                context.Add(new Starred { Id = 1, Stars = 3 });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => MergeReturning(
+                async, context.Set<Starred>(),
+                [new Starred { Id = 1, Stars = null }],
+                merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
+                t => (int)t.Stars!));
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]

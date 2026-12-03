@@ -1018,6 +1018,41 @@ ORDER BY "b"."Id"
         AssertSql();
     }
 
+    public override async Task When_matched_conditional_branch_computed_from_source_with_other_converter_throws(bool async)
+    {
+        await base.When_matched_conditional_branch_computed_from_source_with_other_converter_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Source_values_in_functions_requiring_type_mapping(bool async)
+    {
+        await base.Source_values_in_functions_requiring_type_mapping(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='Blog1' (Size = 5)
+@p3=' n1 ' (Size = 4)
+@p4='3'
+@p5=' Blog3 ' (Size = 7)
+@p6=' n3 ' (Size = 4)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, trim(@p2), @p3),
+(@p4, trim(@p5), @p6)
+ON CONFLICT ("Id") DO UPDATE SET
+"Note" = trim(excluded."Note");
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" <> 2
+ORDER BY "b"."Id"
+""");
+    }
+
     public override async Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
     {
         await base.When_matched_collated_conditional_branch_with_other_converter_throws(async);
@@ -1721,6 +1756,39 @@ ORDER BY "t"."Id"
 INSERT INTO "Starred" ("Id", "Stars")
 VALUES (@p1, NULL),
 (@p3, @p4)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
+""");
+    }
+
+    public override async Task Returning_unwrapped_nullable_value(bool async)
+    {
+        await base.Returning_unwrapped_nullable_value(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='5' (Nullable = true)
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, @p2)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
+""");
+    }
+
+    public override async Task Returning_unwrapped_null_value_throws(bool async)
+    {
+        await base.Returning_unwrapped_null_value_throws(async);
+
+        AssertSql(
+            """
+@p1='1'
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, NULL)
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
