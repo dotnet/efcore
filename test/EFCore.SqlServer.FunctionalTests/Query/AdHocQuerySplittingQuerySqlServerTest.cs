@@ -313,4 +313,121 @@ FROM [Tests] AS [t]
 ORDER BY [t].[Id]
 """);
     }
+
+    public override async Task Split_query_paging_with_non_unique_ordering_and_reference_navigation_in_projection(bool async)
+    {
+        await base.Split_query_paging_with_non_unique_ordering_and_reference_navigation_in_projection(async);
+
+        AssertSql(
+            """
+@p='1'
+@p1='2'
+
+SELECT [p0].[Id], [p0].[Name], [l].[Name], [l].[Id]
+FROM (
+    SELECT [p].[Id], [p].[LocationId], [p].[Name]
+    FROM [Parents] AS [p]
+    ORDER BY [p].[Name], [p].[Id]
+    OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+) AS [p0]
+INNER JOIN [Location39206] AS [l] ON [p0].[LocationId] = [l].[Id]
+ORDER BY [p0].[Name], [p0].[Id], [l].[Id]
+""",
+            //
+            """
+@p='1'
+@p1='2'
+
+SELECT [c1].[Id], [p0].[Id], [l].[Id]
+FROM (
+    SELECT [p].[Id], [p].[LocationId], [p].[Name]
+    FROM [Parents] AS [p]
+    ORDER BY [p].[Name], [p].[Id]
+    OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+) AS [p0]
+INNER JOIN [Location39206] AS [l] ON [p0].[LocationId] = [l].[Id]
+INNER JOIN [Child39206] AS [c1] ON [p0].[Id] = [c1].[Parent39206Id]
+ORDER BY [p0].[Name], [p0].[Id], [l].[Id]
+""");
+    }
+
+    public override async Task Split_query_paging_with_non_unique_ordering_and_reference_include(bool async)
+    {
+        await base.Split_query_paging_with_non_unique_ordering_and_reference_include(async);
+
+        AssertSql(
+            """
+@p='1'
+@p1='2'
+
+SELECT [p0].[Id], [p0].[LocationId], [p0].[Name], [l].[Id], [l].[Name]
+FROM (
+    SELECT [p].[Id], [p].[LocationId], [p].[Name]
+    FROM [Parents] AS [p]
+    ORDER BY [p].[Name], [p].[Id]
+    OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+) AS [p0]
+INNER JOIN [Location39206] AS [l] ON [p0].[LocationId] = [l].[Id]
+ORDER BY [p0].[Name], [p0].[Id], [l].[Id]
+""",
+            //
+            """
+@p='1'
+@p1='2'
+
+SELECT [c].[Id], [c].[Parent39206Id], [p0].[Id], [l].[Id]
+FROM (
+    SELECT [p].[Id], [p].[LocationId], [p].[Name]
+    FROM [Parents] AS [p]
+    ORDER BY [p].[Name], [p].[Id]
+    OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+) AS [p0]
+INNER JOIN [Location39206] AS [l] ON [p0].[LocationId] = [l].[Id]
+INNER JOIN [Child39206] AS [c] ON [p0].[Id] = [c].[Parent39206Id]
+ORDER BY [p0].[Name], [p0].[Id], [l].[Id]
+""");
+    }
+
+    public override async Task Split_query_paging_with_non_unique_ordering_and_distinct_before_reference_and_collection_includes(bool async)
+    {
+        await base.Split_query_paging_with_non_unique_ordering_and_distinct_before_reference_and_collection_includes(async);
+
+        AssertSql(
+            """
+@p='1'
+@p1='2'
+
+SELECT [p1].[Id], [p1].[LocationId], [p1].[Name], [l].[Id], [l].[Name]
+FROM (
+    SELECT DISTINCT [p0].[Id], [p0].[LocationId], [p0].[Name]
+    FROM (
+        SELECT [p].[Id], [p].[LocationId], [p].[Name]
+        FROM [Parents] AS [p]
+        ORDER BY [p].[Name], [p].[Id]
+        OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+    ) AS [p0]
+) AS [p1]
+INNER JOIN [Location39206] AS [l] ON [p1].[LocationId] = [l].[Id]
+ORDER BY [p1].[Id], [l].[Id]
+""",
+            //
+            """
+@p='1'
+@p1='2'
+
+SELECT [c].[Id], [c].[Parent39206Id], [p1].[Id], [l].[Id]
+FROM (
+    SELECT DISTINCT [p0].[Id], [p0].[LocationId], [p0].[Name]
+    FROM (
+        SELECT [p].[Id], [p].[LocationId], [p].[Name]
+        FROM [Parents] AS [p]
+        ORDER BY [p].[Name], [p].[Id]
+        OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+    ) AS [p0]
+) AS [p1]
+INNER JOIN [Location39206] AS [l] ON [p1].[LocationId] = [l].[Id]
+INNER JOIN [Child39206] AS [c] ON [p1].[Id] = [c].[Parent39206Id]
+ORDER BY [p1].[Id], [l].[Id]
+""");
+    }
 }

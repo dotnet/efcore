@@ -56,6 +56,9 @@ public sealed partial class SelectExpression : TableExpressionBase
     private static readonly bool UseOldBehavior37178 =
         AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue37178", out var enabled) && enabled;
 
+    private static readonly bool UseOldBehavior39206 =
+        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39206", out var enabled) && enabled;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -957,6 +960,16 @@ public sealed partial class SelectExpression : TableExpressionBase
                                 AppendOrderingInternal(new OrderingExpression(actualParentIdentifier[j].Column, ascending: true));
                                 outerSelectExpression.AppendOrderingInternal(
                                     new OrderingExpression(outerSelectExpression._identifier[j].Column, ascending: true));
+
+                                // If the limit/offset was already pushed down into a subquery (e.g. because a reference navigation
+                                // was joined after Skip/Take), the orderings above only reach the outer query, and the subquery
+                                // that selects the page can still return different rows for the main and the split query (#39206).
+                                if (!UseOldBehavior39206)
+                                {
+                                    AppendIdentifierOrderingToPagedSubquery(actualParentIdentifier[j].Column);
+                                    outerSelectExpression.AppendIdentifierOrderingToPagedSubquery(
+                                        outerSelectExpression._identifier[j].Column);
+                                }
                             }
 
                             if (outerSelectExpression.Limit != null
@@ -1964,6 +1977,25 @@ public sealed partial class SelectExpression : TableExpressionBase
         if (!_orderings.Any(o => o.Expression.Equals(orderingExpression.Expression)))
         {
             _orderings.Add(orderingExpression);
+        }
+    }
+
+    private void AppendIdentifierOrderingToPagedSubquery(ColumnExpression identifierColumn)
+    {
+        if (TryGetTable(identifierColumn, out var table, out _)
+            && table.UnwrapJoin() is SelectExpression subquery
+            && subquery._projection.FirstOrDefault(p => p.Alias == identifierColumn.Name) is { } projection)
+        {
+            if (subquery.Limit != null
+                || subquery.Offset != null)
+            {
+                subquery.AppendOrderingInternal(new OrderingExpression(projection.Expression, ascending: true));
+            }
+
+            if (projection.Expression is ColumnExpression innerColumn)
+            {
+                subquery.AppendIdentifierOrderingToPagedSubquery(innerColumn);
+            }
         }
     }
 
