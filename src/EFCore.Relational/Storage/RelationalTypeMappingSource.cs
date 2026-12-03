@@ -508,6 +508,46 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
     }
 
     /// <inheritdoc />
+    public virtual RelationalTypeMapping? FindMapping(
+        IModel model,
+        Type type,
+        string? storeTypeName,
+        bool keyOrIndex = false,
+        bool? unicode = null,
+        int? size = null,
+        bool? rowVersion = null,
+        bool? fixedLength = null,
+        int? precision = null,
+        int? scale = null)
+    {
+        type = type.UnwrapNullableType();
+        var typeConfiguration = model.FindTypeMappingConfiguration(type);
+        storeTypeName ??= (string?)typeConfiguration?[RelationalAnnotationNames.ColumnType];
+        string? storeTypeNameBase = null;
+        if (storeTypeName != null)
+        {
+            storeTypeNameBase = ParseStoreTypeName(storeTypeName, ref unicode, ref size, ref precision, ref scale);
+        }
+
+        var mappingInfo = typeConfiguration is null
+            ? new RelationalTypeMappingInfo(
+                type, null, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale)
+            : new RelationalTypeMappingInfo(
+                type, typeConfiguration, storeTypeName: storeTypeName, storeTypeNameBase: storeTypeNameBase,
+                unicode: unicode, size: size, precision: precision, scale: scale) with
+            {
+                IsKeyOrIndex = keyOrIndex,
+                IsRowVersion = rowVersion ?? false,
+                IsFixedLength = fixedLength ?? (bool?)typeConfiguration[RelationalAnnotationNames.IsFixedLength]
+            };
+
+        return FindMappingWithConversion(
+            mappingInfo with { ElementTypeMapping = (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model) },
+            typeConfiguration?.GetProviderClrType()?.UnwrapNullableType(),
+            customConverter: typeConfiguration?.GetValueConverter());
+    }
+
+    /// <inheritdoc />
     RelationalTypeMapping? IRelationalTypeMappingSource.FindMapping(IProperty property)
         => FindMapping(property);
 

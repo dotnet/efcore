@@ -6123,6 +6123,9 @@
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Metadata.IModel model, System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         }
       ]
     },
@@ -17071,6 +17074,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Metadata.IModel model, System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         },
         {
           "Member": "virtual string? ParseStoreTypeName(string? storeTypeName, ref bool? unicode, ref int? size, ref int? precision, ref int? scale);"

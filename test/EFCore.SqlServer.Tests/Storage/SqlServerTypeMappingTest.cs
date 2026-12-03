@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -18,6 +19,57 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 {
+    [Fact]
+    public void Model_aware_lookup_preserves_explicit_string_facets()
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+                c.DefaultTypeMapping<string>().HasColumnType("nvarchar(128)").HasMaxLength(128).IsUnicode().IsFixedLength(false))
+            .FinalizeModel();
+        IRelationalTypeMappingSource source = GetTypeMappingSource();
+        var mapping = source.FindMapping(
+            model, typeof(string), "char(32)", unicode: false, size: 32, fixedLength: true)!;
+
+        Assert.Equal("char(32)", mapping.StoreType);
+        Assert.Equal(32, mapping.Size);
+        Assert.False(mapping.IsUnicode);
+        Assert.True(mapping.IsFixedLength);
+
+        var defaultMapping = source.FindMapping(model, typeof(string), storeTypeName: null)!;
+        Assert.Equal("nvarchar(128)", defaultMapping.StoreType);
+        Assert.Equal(128, defaultMapping.Size);
+        Assert.True(defaultMapping.IsUnicode);
+        Assert.False(defaultMapping.IsFixedLength);
+
+        var legacyMapping = source.FindMapping(typeof(string), "char(32)", default)!;
+        Assert.Equal("char(32)", legacyMapping.StoreType);
+    }
+
+    [Fact]
+    public void Model_aware_lookup_preserves_explicit_precision_and_scale()
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<decimal>().HasPrecision(18, 6)).FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(model, typeof(decimal), storeTypeName: null, precision: 9, scale: 2)!;
+
+        Assert.Equal("decimal(9,2)", mapping.StoreType);
+        Assert.Equal(9, mapping.Precision);
+        Assert.Equal(2, mapping.Scale);
+    }
+
+    [Theory]
+    [InlineData(typeof(string), true, false, "nvarchar(450)", 450)]
+    [InlineData(typeof(byte[]), false, true, "rowversion", 8)]
+    public void Model_aware_lookup_preserves_key_and_rowversion_facets(
+        Type type, bool keyOrIndex, bool rowVersion, string storeType, int size)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(model, type, storeTypeName: null, keyOrIndex: keyOrIndex, rowVersion: rowVersion)!;
+
+        Assert.Equal(storeType, mapping.StoreType);
+        Assert.Equal(size, mapping.Size);
+    }
+
     [Theory]
     [InlineData("nvarchar(max)", 0, 4000)]
     [InlineData("nvarchar(max)", 2, 4000)]
@@ -60,12 +112,15 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     public void Quoted_JSON_mapping_preserves_scalar_parameter_configuration()
     {
         var source = GetTypeMappingSource();
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 #pragma warning disable EF9100 // Precompiled query is experimental.
         var quote = (MethodCallExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(
             source.FindMapping(typeof(JsonTypePlaceholder), storeTypeName: source.GetMapping(typeof(string)).StoreType));
 #pragma warning restore EF9100
-        var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalTypeMapping>>(
-            quote, (ParameterExpression)quote.Object!).Compile(preferInterpretation: true)(source);
+        var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[0]).Expression!;
+        var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
+            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(
+            source, new RelationalModel(model));
 
         using var command = CreateTestCommand();
         var textParameter = mapping.CreateParameter(command, "p", "a");

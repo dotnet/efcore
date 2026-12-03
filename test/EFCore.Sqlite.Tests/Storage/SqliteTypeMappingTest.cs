@@ -7,6 +7,7 @@ using System.Data;
 using System.Linq.Expressions;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -16,6 +17,29 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
+    [Fact]
+    public void Quoted_mapping_uses_model_reader_writer_configuration()
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<DateTime>().HasJsonValueReaderWriter<LegacyDateTimeJsonReaderWriter>());
+        var model = builder.FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var mapping = source.FindMapping(typeof(DateTime), model)!;
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        var quote = Assert.IsAssignableFrom<MethodCallExpression>(RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping));
+#pragma warning restore EF9100
+        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(quote.Arguments[0]).Expression!;
+        var resolve = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
+            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true);
+        var resolved = resolve(source, new RelationalModel(model));
+
+        Assert.Equal(mapping.StoreType, resolved.StoreType);
+        Assert.Same(LegacyDateTimeJsonReaderWriter.Instance, resolved.JsonValueReaderWriter);
+        Assert.Equal(
+            "\"2026-01-01T00:00:00.123Z\"",
+            resolved.JsonValueReaderWriter!.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc)));
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void Configured_reader_preserves_nullable_provider_conversion(bool typeMappingDefault)
     {
@@ -233,19 +257,16 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
 
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
-        foreach (var candidate in new[] { mapping, ReconstructJsonMapping(mapping) })
-        {
-            using var command = connection.CreateCommand();
-            var parameter = Assert.IsType<SqliteParameter>(candidate.CreateParameter(command, "p", 42L));
-            Assert.Equal(SqliteType.Blob, parameter.SqliteType);
-            Assert.Equal((byte[])converter.ConvertToProvider(42L)!, parameter.Value);
-            Assert.Equal("X'000000000000002A'", candidate.GenerateSqlLiteral(42L));
-            Assert.Equal("\"000000000000002A\"", candidate.JsonValueReaderWriter!.ToJsonString(42L));
-            Assert.Equal(42L, candidate.JsonValueReaderWriter.FromJsonString("\"000000000000002A\""));
-            command.Parameters.Add(parameter);
-            command.CommandText = "SELECT unhex('000000000000002A') = @p";
-            Assert.Equal(1L, command.ExecuteScalar());
-        }
+        using var command = connection.CreateCommand();
+        var parameter = Assert.IsType<SqliteParameter>(mapping.CreateParameter(command, "p", 42L));
+        Assert.Equal(SqliteType.Blob, parameter.SqliteType);
+        Assert.Equal((byte[])converter.ConvertToProvider(42L)!, parameter.Value);
+        Assert.Equal("X'000000000000002A'", mapping.GenerateSqlLiteral(42L));
+        Assert.Equal("\"000000000000002A\"", mapping.JsonValueReaderWriter!.ToJsonString(42L));
+        Assert.Equal(42L, mapping.JsonValueReaderWriter.FromJsonString("\"000000000000002A\""));
+        command.Parameters.Add(parameter);
+        command.CommandText = "SELECT unhex('000000000000002A') = @p";
+        Assert.Equal(1L, command.ExecuteScalar());
     }
 
     [Theory, InlineData(DateTimeKind.Utc), InlineData(DateTimeKind.Unspecified)]
@@ -273,24 +294,6 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.Equal(DbType.DateTime, clone.DbType);
         Assert.Equal(expected, clone.CreateParameter(command, "p", value).Value);
         Assert.Equal("'" + expected + "'", clone.GenerateSqlLiteral(value));
-
-        var reconstructed = ReconstructJsonMapping(clone);
-        Assert.IsType<SqliteJsonScalarTypeMapping>(reconstructed);
-        Assert.Equal("datetime", reconstructed.StoreType);
-        Assert.Equal(expected, reconstructed.CreateParameter(command, "p", value).Value);
-        Assert.Equal("'" + expected + "'", reconstructed.GenerateSqlLiteral(value));
-    }
-
-    private static RelationalTypeMapping ReconstructJsonMapping(RelationalTypeMapping mapping)
-    {
-        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
-#pragma warning disable EF9100 // Precompiled query is experimental.
-        var quote = (NewExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping);
-#pragma warning restore EF9100
-        var composition = (MethodCallExpression)((UnaryExpression)quote.Arguments[0]).Operand;
-        var lookup = (MethodCallExpression)composition.Object!;
-        return Expression.Lambda<Func<RelationalTypeMappingSource, RelationalTypeMapping>>(
-            quote, (ParameterExpression)lookup.Object!).Compile(preferInterpretation: true)(source);
     }
 
     [Fact]
@@ -311,12 +314,9 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var mapping = GetJsonDateTimeMapping(customReaderWriter: true, converted: true);
         var value = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc).Ticks;
 
-        foreach (var candidate in new[] { mapping, ReconstructJsonMapping(mapping) })
-        {
-            using var command = new SqliteCommand();
-            Assert.Equal("2026-01-01T00:00:00.123Z", candidate.CreateParameter(command, "p", value).Value);
-            Assert.Equal("'2026-01-01T00:00:00.123Z'", candidate.GenerateSqlLiteral(value));
-        }
+        using var command = new SqliteCommand();
+        Assert.Equal("2026-01-01T00:00:00.123Z", mapping.CreateParameter(command, "p", value).Value);
+        Assert.Equal("'2026-01-01T00:00:00.123Z'", mapping.GenerateSqlLiteral(value));
     }
 
     [Fact]

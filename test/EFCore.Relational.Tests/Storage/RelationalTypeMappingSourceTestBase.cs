@@ -9,8 +9,8 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public abstract class RelationalTypeMappingSourceTestBase
 {
-    [Theory, InlineData(false), InlineData(true)]
-    public void JSON_reader_writer_defaults_apply_to_model_aware_type_lookup(bool converted)
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void JSON_reader_writer_defaults_apply_to_model_aware_type_lookup(bool converted, bool faceted)
     {
         var builder = CreateModelBuilder(c =>
         {
@@ -27,7 +27,9 @@ public abstract class RelationalTypeMappingSourceTestBase
         var model = builder.FinalizeModel();
         var source = CreateRelationalTypeMappingSource(model);
 
-        var mapping = source.GetMapping(typeof(int), model);
+        var mapping = faceted
+            ? source.FindMapping(model, typeof(int), storeTypeName: null, size: 32)!
+            : source.GetMapping(typeof(int), model);
         Assert.Equal(typeof(int), mapping.JsonValueReaderWriter!.ValueType);
         Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42));
         Assert.Equal(42, mapping.JsonValueReaderWriter.FromJsonString("\"42\""));
