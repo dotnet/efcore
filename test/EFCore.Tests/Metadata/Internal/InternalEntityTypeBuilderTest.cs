@@ -1564,6 +1564,27 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
+    public void Property_returns_null_for_clr_property_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+
+        var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention)!;
+        Assert.NotNull(propertyBuilder);
+
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
+
+        Assert.Same(propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
+    }
+
+    [Fact]
     public void GetActualProperties_resolves_complex_property_no_longer_in_model()
     {
         var modelBuilder = CreateModelBuilder();
