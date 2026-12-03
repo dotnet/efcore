@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Tools.Commands;
 
 namespace Microsoft.EntityFrameworkCore.Tools;
 
-public class MigrationsBundleNameTest
+public class MigrationsBundleCommandTest
 {
     [Theory]
     [InlineData("win-x64", ".exe")]
