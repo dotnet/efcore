@@ -105,12 +105,12 @@ public class ReaderColumn<T> : ReaderColumn
         => _sharedGetterKind != SharedGetterKind.None;
 
     /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    ///     Gets the field value for this column from the reader.
     /// </summary>
-    [EntityFrameworkInternal]
+    /// <param name="reader">The data reader.</param>
+    /// <param name="ordinal">The ordinal of the column.</param>
+    /// <param name="indexMap">The index map for the column.</param>
+    /// <returns>The field value.</returns>
     public virtual T GetFieldValue(DbDataReader reader, int ordinal, int[] indexMap)
     {
         if (_sharedGetterKind != SharedGetterKind.None)
@@ -120,6 +120,16 @@ public class ReaderColumn<T> : ReaderColumn
 
         return _getFieldValue!.Value(reader, indexMap);
     }
+
+    /// <summary>
+    ///     Gets the field value for this column from the reader.
+    /// </summary>
+    /// <param name="reader">The data reader.</param>
+    /// <param name="indexMap">The index map for the column.</param>
+    /// <returns>The field value.</returns>
+    [Obsolete("Use GetFieldValue(DbDataReader, int, int[]) instead.")]
+    public virtual T GetFieldValue(DbDataReader reader, int[] indexMap)
+        => GetFieldValue(reader, _ordinal, indexMap);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

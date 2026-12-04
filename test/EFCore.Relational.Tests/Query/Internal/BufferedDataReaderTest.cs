@@ -246,6 +246,22 @@ public class BufferedDataReaderTest
         }
     }
 
+    [Fact]
+    public void Obsolete_get_field_value_overload_preserves_the_previous_delegate_signature()
+    {
+#pragma warning disable EF9100, CS0618
+        var shared = ReaderColumn<int>.CreateBuffered(false, null, null, (reader, _) => reader.GetInt32(1), null);
+        var mapped = ReaderColumn<int>.CreateBuffered(false, null, null, (reader, indexMap) => reader.GetInt32(indexMap[0]), null);
+        Func<DbDataReader, int[], int> sharedGetter = shared.GetFieldValue;
+        Func<DbDataReader, int[], int> mappedGetter = mapped.GetFieldValue;
+#pragma warning restore EF9100, CS0618
+
+        using var reader = new FakeDbDataReader(["first", "second", "third"], [[10, 21, 42]]);
+        Assert.True(reader.Read());
+        Assert.Equal(21, sharedGetter(reader, []));
+        Assert.Equal(42, mappedGetter(reader, [2]));
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Fallback_getters_compile_on_first_use_and_respect_index_map(bool async)
     {
