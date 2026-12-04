@@ -348,6 +348,70 @@ namespace Microsoft.EntityFrameworkCore.Query
 
         #endregion
 
+        #region 32735
+
+        [Theory]
+        [InlineData(ParameterTranslationMode.Constant)]
+        [InlineData(ParameterTranslationMode.Parameter)]
+        [InlineData(ParameterTranslationMode.MultipleParameters)]
+        public virtual async Task Contains_does_not_match_string_values_that_do_not_fit(ParameterTranslationMode mode)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context32735>(
+                onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+                seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var codes = new[] { "INVALID", "AB" };
+            var items = await context.SampleItems.Where(x => codes.Contains(x.Code)).ToListAsync();
+
+            Assert.Equal(2, Assert.Single(items).Id);
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Contains_does_not_match_filtered_string_values_that_do_not_fit(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context32735>(
+                onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+                seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var codes = new[] { "INVALID", "AB" };
+            var query = context.SampleItems.Where(x => codes.Where(code => code == x.Code).Contains(x.Code));
+            var items = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal(2, Assert.Single(items).Id);
+        }
+
+        protected class Context32735(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<SampleItem> SampleItems { get; set; } = null!;
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<SampleItem>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Code).HasMaxLength(2);
+                    b.Property(e => e.Value).HasPrecision(10, 0);
+                });
+
+            public Task SeedAsync()
+            {
+                SampleItems.AddRange(
+                    new SampleItem { Id = 1, Code = "IN", Value = 10m },
+                    new SampleItem { Id = 2, Code = "AB", Value = 20m });
+                return SaveChangesAsync();
+            }
+
+            public class SampleItem
+            {
+                public int Id { get; set; }
+                public string Code { get; set; } = null!;
+                public decimal Value { get; set; }
+            }
+        }
+
+        #endregion
+
         #region 39146
 
         [Theory, MemberData(nameof(IsAsyncData))]
