@@ -244,35 +244,20 @@ public class CompiledModelSqlServerTest(NonSharedFixture fixture) : CompiledMode
     [Fact]
     public virtual Task Temporal_table()
         => Test(
-            modelBuilder => modelBuilder.Entity<TemporalEntity>(eb => eb.ToTable(tb => tb.IsTemporal(ttb =>
-            {
-                ttb.HasPeriodStart("ValidFrom");
-                ttb.HasPeriodEnd("ValidTo");
-            }))),
+            modelBuilder => modelBuilder.Entity<TemporalEntity>(eb => eb.ToTable(tb => tb.IsTemporal())),
             model =>
             {
                 var entityType = model.FindEntityType(typeof(TemporalEntity))!;
                 Assert.True(entityType.IsTemporal());
-                Assert.Equal("ValidFrom", entityType.GetPeriodStartPropertyName());
-                Assert.Equal("ValidTo", entityType.GetPeriodEndPropertyName());
-
-                var periodStart = entityType.FindProperty("ValidFrom")!;
-                Assert.True(periodStart.IsShadowProperty());
-                Assert.Equal(typeof(DateTime), periodStart.ClrType);
-                Assert.Equal(ValueGenerated.OnAddOrUpdate, periodStart.ValueGenerated);
-
-                // A CLR property named like the default period property, but of another type (#27316)
-                var clrPeriodStart = entityType.FindProperty(nameof(TemporalEntity.PeriodStart))!;
-                Assert.False(clrPeriodStart.IsShadowProperty());
-                Assert.Equal(typeof(DateOnly), clrPeriodStart.ClrType);
-                Assert.Equal(ValueGenerated.Never, clrPeriodStart.ValueGenerated);
+                Assert.Equal("PeriodStart", entityType.GetPeriodStartPropertyName());
+                Assert.Equal("PeriodEnd", entityType.GetPeriodEndPropertyName());
                 Assert.Equal(
                     CoreStrings.RuntimeModelMissingData,
                     Assert.Throws<InvalidOperationException>(() => entityType.GetHistoryTableName()).Message);
             },
             async context =>
             {
-                var entity = new TemporalEntity { Name = "Initial", PeriodStart = new DateOnly(2020, 1, 1) };
+                var entity = new TemporalEntity { Name = "Initial" };
                 context.Add(entity);
                 await context.SaveChangesAsync();
 
@@ -283,7 +268,6 @@ public class CompiledModelSqlServerTest(NonSharedFixture fixture) : CompiledMode
 
                 var versions = await context.Set<TemporalEntity>().TemporalAll().AsNoTracking().ToListAsync();
                 Assert.Equal(["Initial", "Updated"], versions.Select(v => v.Name).Order());
-                Assert.All(versions, v => Assert.Equal(new DateOnly(2020, 1, 1), v.PeriodStart));
             });
 
     protected override bool UseSprocReturnValue
@@ -565,6 +549,5 @@ public class CompiledModelSqlServerTest(NonSharedFixture fixture) : CompiledMode
     {
         public int Id { get; set; }
         public string? Name { get; set; }
-        public DateOnly PeriodStart { get; set; }
     }
 }
