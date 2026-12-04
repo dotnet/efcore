@@ -22,6 +22,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
     private SortedSet<RuntimeTypeBase>? _directlyDerivedTypes;
     private object? _discriminatorValue;
     private object? _discriminatorValueFromProviderValue;
+    private readonly string? _discriminatorPropertyName;
     private readonly Utilities.OrderedDictionary<string, RuntimeProperty> _properties;
     private Utilities.OrderedDictionary<string, RuntimeComplexProperty>? _complexProperties;
     private readonly PropertyInfo? _indexerPropertyInfo;
@@ -29,6 +30,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
     private readonly ChangeTrackingStrategy _changeTrackingStrategy;
 
     // Warning: Never access these fields directly as access needs to be thread-safe
+    private RuntimeProperty? _discriminatorProperty;
     private RuntimeProperty[]? _flattenedProperties;
     private RuntimeProperty[]? _flattenedDeclaredProperties;
     private RuntimeComplexProperty[]? _flattenedComplexProperties;
@@ -69,10 +71,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
         _indexerPropertyInfo = indexerPropertyInfo;
         _discriminatorValue = discriminatorValue;
         _isPropertyBag = propertyBag;
-        if (discriminatorProperty != null)
-        {
-            SetAnnotation(CoreAnnotationNames.DiscriminatorProperty, discriminatorProperty);
-        }
+        _discriminatorPropertyName = discriminatorProperty;
 
         _properties = new Utilities.OrderedDictionary<string, RuntimeProperty>(propertyCount, new PropertyNameComparer(this));
         if (complexPropertyCount > 0)
@@ -259,6 +258,11 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
             autoLoaded);
 
         _properties.Add(property.Name, property);
+
+        if (_discriminatorPropertyName == property.Name)
+        {
+            _discriminatorProperty = property;
+        }
 
         return property;
     }
@@ -923,12 +927,50 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
         get => Model;
     }
 
+    private RuntimeProperty? FindDiscriminatorProperty()
+    {
+        var discriminatorProperty = Volatile.Read(ref _discriminatorProperty);
+        if (discriminatorProperty != null)
+        {
+            return discriminatorProperty;
+        }
+
+        if (_discriminatorPropertyName == null)
+        {
+            if (_baseType == null)
+            {
+                return null;
+            }
+
+            discriminatorProperty = _baseType.FindDiscriminatorProperty();
+        }
+        else
+        {
+            discriminatorProperty = FindProperty(_discriminatorPropertyName);
+        }
+
+        if (discriminatorProperty != null)
+        {
+            Interlocked.CompareExchange(ref _discriminatorProperty, discriminatorProperty, null);
+        }
+
+        return discriminatorProperty;
+    }
+
+    /// <inheritdoc />
+    [DebuggerStepThrough]
+    IReadOnlyProperty? IReadOnlyTypeBase.FindDiscriminatorProperty()
+        => FindDiscriminatorProperty();
+
+    /// <inheritdoc />
+    [DebuggerStepThrough]
+    IProperty? ITypeBase.FindDiscriminatorProperty()
+        => FindDiscriminatorProperty();
+
     /// <inheritdoc />
     [DebuggerStepThrough]
     string? IReadOnlyTypeBase.GetDiscriminatorPropertyName()
-        => BaseType != null
-            ? ((IReadOnlyTypeBase)this).GetRootType().GetDiscriminatorPropertyName()
-            : (string?)this[CoreAnnotationNames.DiscriminatorProperty];
+        => _discriminatorPropertyName;
 
     /// <inheritdoc />
     [DebuggerStepThrough]
@@ -937,7 +979,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
         var providerValue = _discriminatorValueFromProviderValue;
         if (providerValue != null)
         {
-            var converter = ((ITypeBase)this).FindDiscriminatorProperty()?.GetTypeMapping().Converter;
+            var converter = FindDiscriminatorProperty()?.TypeMapping.Converter;
             Interlocked.CompareExchange(
                 ref _discriminatorValue,
                 converter == null ? providerValue : converter.ConvertFromProvider(providerValue),
