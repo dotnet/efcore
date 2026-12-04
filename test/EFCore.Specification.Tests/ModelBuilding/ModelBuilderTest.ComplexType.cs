@@ -2320,6 +2320,28 @@ public abstract partial class ModelBuilderTest
             Assert.NotNull(discriminator.GetValueGeneratorFactory());
         }
 
+        [Fact]
+        public virtual void Setting_discriminator_with_type_incompatible_with_CLR_property_throws()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder
+                .Ignore<Order>()
+                .Ignore<IndexedClass>()
+                .Entity<ComplexProperties>()
+                .ComplexProperty(
+                    e => e.Quarks,
+                    b =>
+                    {
+                        Assert.Equal(
+                            CoreStrings.PropertyWrongClrType(
+                                nameof(Quarks.Up), b.Metadata.ComplexType.DisplayName(), "int", "string"),
+                            Assert.Throws<InvalidOperationException>(() => b.HasDiscriminator<string>(nameof(Quarks.Up))).Message);
+
+                        Assert.Equal(typeof(int), b.Metadata.ComplexType.FindProperty(nameof(Quarks.Up))!.ClrType);
+                    });
+        }
+
         [Fact(Skip = "Issue #35613")]
         public virtual void Can_specify_discriminator_value()
         {

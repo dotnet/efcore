@@ -25,7 +25,7 @@ public partial class TemporalEntityEntityType
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelSqlServerTest+TemporalEntity",
             typeof(CompiledModelSqlServerTest.TemporalEntity),
             baseEntityType,
-            propertyCount: 5,
+            propertyCount: 4,
             keyCount: 1);
 
         var id = runtimeEntityType.AddProperty(
@@ -106,84 +106,49 @@ public partial class TemporalEntityEntityType
             storeTypePostfix: StoreTypePostfix.None);
         name.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
-        var periodStart = runtimeEntityType.AddProperty(
-            "PeriodStart",
-            typeof(DateOnly),
-            propertyInfo: typeof(CompiledModelSqlServerTest.TemporalEntity).GetProperty("PeriodStart", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            fieldInfo: typeof(CompiledModelSqlServerTest.TemporalEntity).GetField("<PeriodStart>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            sentinel: new DateOnly(1, 1, 1));
-        periodStart.SetGetter(
-            DateOnly (CompiledModelSqlServerTest.TemporalEntity instance) => TemporalEntityUnsafeAccessors.PeriodStart(instance),
-            bool (CompiledModelSqlServerTest.TemporalEntity instance) => TemporalEntityUnsafeAccessors.PeriodStart(instance) == default(DateOnly));
-        periodStart.SetSetter(
-            CompiledModelSqlServerTest.TemporalEntity (CompiledModelSqlServerTest.TemporalEntity instance, DateOnly value) =>
-            {
-                TemporalEntityUnsafeAccessors.PeriodStart(instance) = value;
-                return instance;
-            });
-        periodStart.SetMaterializationSetter(
-            CompiledModelSqlServerTest.TemporalEntity (CompiledModelSqlServerTest.TemporalEntity instance, DateOnly value) =>
-            {
-                TemporalEntityUnsafeAccessors.PeriodStart(instance) = value;
-                return instance;
-            });
-        periodStart.SetAccessors(
-            DateOnly (IInternalEntry entry) => TemporalEntityUnsafeAccessors.PeriodStart(((CompiledModelSqlServerTest.TemporalEntity)(entry.Entity))),
-            DateOnly (IInternalEntry entry) => TemporalEntityUnsafeAccessors.PeriodStart(((CompiledModelSqlServerTest.TemporalEntity)(entry.Entity))),
-            DateOnly (IInternalEntry entry) => entry.ReadOriginalValue<DateOnly>(periodStart, 2),
-            DateOnly (IInternalEntry entry) => entry.GetCurrentValue<DateOnly>(periodStart));
-        periodStart.SetPropertyIndexes(
-            index: 2,
-            originalValueIndex: 2,
-            shadowIndex: -1,
-            relationshipIndex: -1,
-            storeGenerationIndex: -1);
-        periodStart.TypeMapping = SqlServerDateOnlyTypeMapping.Default;
-        periodStart.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
-
-        var validFrom = runtimeEntityType.AddProperty(
-            "ValidFrom",
+        var periodEnd = runtimeEntityType.AddProperty(
+            "PeriodEnd",
             typeof(DateTime),
             valueGenerated: ValueGenerated.OnAddOrUpdate,
             beforeSaveBehavior: PropertySaveBehavior.Ignore,
             afterSaveBehavior: PropertySaveBehavior.Ignore,
             sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        validFrom.SetAccessors(
-            DateTime (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(3) ? entry.ReadStoreGeneratedValue<DateTime>(1) : (entry.FlaggedAsTemporary(3) && entry.ReadShadowValue<DateTime>(0) == default(DateTime) ? entry.ReadTemporaryValue<DateTime>(1) : entry.ReadShadowValue<DateTime>(0))),
+        periodEnd.SetAccessors(
+            DateTime (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(2) ? entry.ReadStoreGeneratedValue<DateTime>(1) : (entry.FlaggedAsTemporary(2) && entry.ReadShadowValue<DateTime>(0) == default(DateTime) ? entry.ReadTemporaryValue<DateTime>(1) : entry.ReadShadowValue<DateTime>(0))),
             DateTime (IInternalEntry entry) => entry.ReadShadowValue<DateTime>(0),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(validFrom, 3),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(validFrom));
-        validFrom.SetPropertyIndexes(
-            index: 3,
-            originalValueIndex: 3,
+            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(periodEnd, 2),
+            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(periodEnd));
+        periodEnd.SetPropertyIndexes(
+            index: 2,
+            originalValueIndex: 2,
             shadowIndex: 0,
             relationshipIndex: -1,
             storeGenerationIndex: 1);
-        validFrom.TypeMapping = SqlServerDateTimeTypeMapping.Default;
-        validFrom.AddAnnotation("Relational:ColumnName", "ValidFrom");
-        validFrom.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        periodEnd.TypeMapping = SqlServerDateTimeTypeMapping.Default;
+        periodEnd.AddAnnotation("Relational:ColumnName", "PeriodEnd");
+        periodEnd.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
-        var validTo = runtimeEntityType.AddProperty(
-            "ValidTo",
+        var periodStart = runtimeEntityType.AddProperty(
+            "PeriodStart",
             typeof(DateTime),
             valueGenerated: ValueGenerated.OnAddOrUpdate,
             beforeSaveBehavior: PropertySaveBehavior.Ignore,
             afterSaveBehavior: PropertySaveBehavior.Ignore,
             sentinel: new DateTime(1, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified));
-        validTo.SetAccessors(
-            DateTime (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(4) ? entry.ReadStoreGeneratedValue<DateTime>(2) : (entry.FlaggedAsTemporary(4) && entry.ReadShadowValue<DateTime>(1) == default(DateTime) ? entry.ReadTemporaryValue<DateTime>(2) : entry.ReadShadowValue<DateTime>(1))),
+        periodStart.SetAccessors(
+            DateTime (IInternalEntry entry) => (entry.FlaggedAsStoreGenerated(3) ? entry.ReadStoreGeneratedValue<DateTime>(2) : (entry.FlaggedAsTemporary(3) && entry.ReadShadowValue<DateTime>(1) == default(DateTime) ? entry.ReadTemporaryValue<DateTime>(2) : entry.ReadShadowValue<DateTime>(1))),
             DateTime (IInternalEntry entry) => entry.ReadShadowValue<DateTime>(1),
-            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(validTo, 4),
-            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(validTo));
-        validTo.SetPropertyIndexes(
-            index: 4,
-            originalValueIndex: 4,
+            DateTime (IInternalEntry entry) => entry.ReadOriginalValue<DateTime>(periodStart, 3),
+            DateTime (IInternalEntry entry) => entry.GetCurrentValue<DateTime>(periodStart));
+        periodStart.SetPropertyIndexes(
+            index: 3,
+            originalValueIndex: 3,
             shadowIndex: 1,
             relationshipIndex: -1,
             storeGenerationIndex: 2);
-        validTo.TypeMapping = SqlServerDateTimeTypeMapping.Default;
-        validTo.AddAnnotation("Relational:ColumnName", "ValidTo");
-        validTo.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        periodStart.TypeMapping = SqlServerDateTimeTypeMapping.Default;
+        periodStart.AddAnnotation("Relational:ColumnName", "PeriodStart");
+        periodStart.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
@@ -196,9 +161,8 @@ public partial class TemporalEntityEntityType
     {
         var id = runtimeEntityType.FindProperty("Id");
         var name = runtimeEntityType.FindProperty("Name");
+        var periodEnd = runtimeEntityType.FindProperty("PeriodEnd");
         var periodStart = runtimeEntityType.FindProperty("PeriodStart");
-        var validFrom = runtimeEntityType.FindProperty("ValidFrom");
-        var validTo = runtimeEntityType.FindProperty("ValidTo");
         var key = runtimeEntityType.FindKey(new[] { id });
         key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateSimpleNonNullableFactory<int>(key));
         key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<int>(key));
@@ -206,14 +170,14 @@ public partial class TemporalEntityEntityType
             ISnapshot (IInternalEntry source) =>
             {
                 var structuralType = ((CompiledModelSqlServerTest.TemporalEntity)(source.Entity));
-                return ((ISnapshot)(new Snapshot<int, string, DateOnly, DateTime, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<string>(name) == null ? null : ((ValueComparer<string>)(((IProperty)name).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(name))), ((ValueComparer<DateOnly>)(((IProperty)periodStart).GetValueComparer())).Snapshot(source.GetCurrentValue<DateOnly>(periodStart)), ((ValueComparer<DateTime>)(((IProperty)validFrom).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(validFrom)), ((ValueComparer<DateTime>)(((IProperty)validTo).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(validTo)))));
+                return ((ISnapshot)(new Snapshot<int, string, DateTime, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<string>(name) == null ? null : ((ValueComparer<string>)(((IProperty)name).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(name))), ((ValueComparer<DateTime>)(((IProperty)periodEnd).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(periodEnd)), ((ValueComparer<DateTime>)(((IProperty)periodStart).GetValueComparer())).Snapshot(source.GetCurrentValue<DateTime>(periodStart)))));
             });
         runtimeEntityType.SetStoreGeneratedValuesFactory(
-            ISnapshot () => ((ISnapshot)(new Snapshot<int, DateTime, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<DateTime>)(((IProperty)validFrom).GetValueComparer())).Snapshot(default(DateTime)), ((ValueComparer<DateTime>)(((IProperty)validTo).GetValueComparer())).Snapshot(default(DateTime))))));
+            ISnapshot () => ((ISnapshot)(new Snapshot<int, DateTime, DateTime>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int)), ((ValueComparer<DateTime>)(((IProperty)periodEnd).GetValueComparer())).Snapshot(default(DateTime)), ((ValueComparer<DateTime>)(((IProperty)periodStart).GetValueComparer())).Snapshot(default(DateTime))))));
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int, DateTime, DateTime>(default(int), default(DateTime), default(DateTime)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<DateTime, DateTime>((source.ContainsKey("ValidFrom") ? ((DateTime)(source["ValidFrom"])) : default(DateTime)), (source.ContainsKey("ValidTo") ? ((DateTime)(source["ValidTo"])) : default(DateTime))))));
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<DateTime, DateTime>((source.ContainsKey("PeriodEnd") ? ((DateTime)(source["PeriodEnd"])) : default(DateTime)), (source.ContainsKey("PeriodStart") ? ((DateTime)(source["PeriodStart"])) : default(DateTime))))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<DateTime, DateTime>(default(DateTime), default(DateTime)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(
@@ -223,11 +187,11 @@ public partial class TemporalEntityEntityType
                 return ((ISnapshot)(new Snapshot<int>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)))));
             });
         runtimeEntityType.SetCounts(new PropertyCounts(
-            propertyCount: 5,
+            propertyCount: 4,
             navigationCount: 0,
             complexPropertyCount: 0,
             complexCollectionCount: 0,
-            originalValueCount: 5,
+            originalValueCount: 4,
             shadowCount: 2,
             relationshipCount: 1,
             storeGeneratedCount: 3));
@@ -238,8 +202,8 @@ public partial class TemporalEntityEntityType
         runtimeEntityType.AddAnnotation("Relational:ViewName", null);
         runtimeEntityType.AddAnnotation("Relational:ViewSchema", null);
         runtimeEntityType.AddAnnotation("SqlServer:IsTemporal", true);
-        runtimeEntityType.AddAnnotation("SqlServer:TemporalPeriodEndPropertyName", "ValidTo");
-        runtimeEntityType.AddAnnotation("SqlServer:TemporalPeriodStartPropertyName", "ValidFrom");
+        runtimeEntityType.AddAnnotation("SqlServer:TemporalPeriodEndPropertyName", "PeriodEnd");
+        runtimeEntityType.AddAnnotation("SqlServer:TemporalPeriodStartPropertyName", "PeriodStart");
 
         Customize(runtimeEntityType);
     }

@@ -230,15 +230,11 @@ public abstract class InternalTypeBaseBuilder :
                         return null;
                     }
 
-                    if (memberInfo == null
-                        && !existingProperty.IsShadowProperty()
-                        && !existingProperty.IsIndexerProperty()
-                        && DeclinesClrMemberTypeMismatch(typeConfigurationSource, configurationSource))
+                    memberInfo ??= existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo;
+                    if (DeclinesClrMemberTypeChange(propertyType, memberInfo, typeConfigurationSource, configurationSource))
                     {
                         return null;
                     }
-
-                    memberInfo ??= existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo;
                 }
                 else if (!configurationSource.Overrides(existingProperty.GetConfigurationSource()))
                 {
@@ -275,11 +271,7 @@ public abstract class InternalTypeBaseBuilder :
                 ? null
                 : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault();
 
-            if (propertyType != null
-                && memberInfo != null
-                && propertyType != memberInfo.GetMemberType()
-                && !(memberInfo is PropertyInfo memberPropertyInfo && memberPropertyInfo.IsIndexerProperty())
-                && DeclinesClrMemberTypeMismatch(typeConfigurationSource, configurationSource))
+            if (DeclinesClrMemberTypeChange(propertyType, memberInfo, typeConfigurationSource, configurationSource))
             {
                 return null;
             }
@@ -334,13 +326,22 @@ public abstract class InternalTypeBaseBuilder :
 
     // The type of a property backed by a CLR member can't be changed, so a non-explicit request for another type is
     // declined instead of throwing. This way a convention doesn't fail on a CLR member that happens to have the same name
-    // (see CanAddDiscriminatorProperty). An explicit request still throws, and a request without a type configuration
-    // source uses the member type.
-    private static bool DeclinesClrMemberTypeMismatch(
+    // (see CanAddDiscriminatorProperty). An explicit request still throws in TypeBase.AddProperty, and a request without
+    // a type configuration source uses the member type.
+    private static bool DeclinesClrMemberTypeChange(
+        Type? propertyType,
+        MemberInfo? clrMember,
         ConfigurationSource? typeConfigurationSource,
         ConfigurationSource? configurationSource)
-        => typeConfigurationSource is not null and not ConfigurationSource.Explicit
+        => IsClrMemberTypeMismatch(propertyType, clrMember)
+            && typeConfigurationSource is not null and not ConfigurationSource.Explicit
             && configurationSource != ConfigurationSource.Explicit;
+
+    private static bool IsClrMemberTypeMismatch(Type? propertyType, [NotNullWhen(true)] MemberInfo? clrMember)
+        => propertyType != null
+            && clrMember != null
+            && propertyType != clrMember.GetMemberType()
+            && !(clrMember is PropertyInfo propertyInfo && propertyInfo.IsIndexerProperty());
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1368,11 +1369,7 @@ public abstract class InternalTypeBaseBuilder :
         {
             var clrMember = memberInfo
                 ?? (Metadata.IsPropertyBag ? null : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault());
-            if (propertyType != null
-                && clrMember != null
-                && propertyType != clrMember.GetMemberType()
-                && !(clrMember is PropertyInfo clrPropertyInfo && clrPropertyInfo.IsIndexerProperty())
-                && DeclinesClrMemberTypeMismatch(typeConfigurationSource, configurationSource))
+            if (DeclinesClrMemberTypeChange(propertyType, clrMember, typeConfigurationSource, configurationSource))
             {
                 return false;
             }
@@ -1390,9 +1387,9 @@ public abstract class InternalTypeBaseBuilder :
         }
 
         if (memberInfo == null
-            && !existingProperty.IsShadowProperty()
-            && !existingProperty.IsIndexerProperty()
-            && DeclinesClrMemberTypeMismatch(typeConfigurationSource, configurationSource))
+            && DeclinesClrMemberTypeChange(
+                propertyType, existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo,
+                typeConfigurationSource, configurationSource))
         {
             return false;
         }
@@ -1984,7 +1981,22 @@ public abstract class InternalTypeBaseBuilder :
         {
             if (configurationSource != ConfigurationSource.Convention)
             {
-                rootType.Builder.RemoveProperty(rootType.FindProperty(name)!, configurationSource);
+                // Removing a property backed by a CLR member doesn't allow it to be recreated with another type
+                var clrMember = memberInfo
+                    ?? (rootType.IsPropertyBag ? null : rootType.ClrType.GetMembersInHierarchy(name).FirstOrDefault());
+                if (IsClrMemberTypeMismatch(type, clrMember))
+                {
+                    throw new InvalidOperationException(
+                        CoreStrings.PropertyWrongClrType(
+                            name, rootType.DisplayName(), clrMember.GetMemberType().ShortDisplayName(), type.ShortDisplayName()));
+                }
+
+                var existingProperty = rootType.FindProperty(name);
+                if (existingProperty != null)
+                {
+                    rootType.Builder.RemoveProperty(existingProperty, configurationSource);
+                }
+
                 discriminatorPropertyBuilder = rootType.Builder.Property(
                     type,
                     name,
