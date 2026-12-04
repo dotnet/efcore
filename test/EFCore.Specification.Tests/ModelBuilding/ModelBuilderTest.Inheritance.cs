@@ -91,6 +91,24 @@ public abstract partial class ModelBuilderTest
                 Assert.Throws<InvalidOperationException>(() => entityBuilder.HasDiscriminator<int>(nameof(PBase.Stuff))).Message);
 
             Assert.Equal(typeof(string), entityBuilder.Metadata.FindProperty(nameof(PBase.Stuff))!.ClrType);
+            Assert.NotEqual(nameof(PBase.Stuff), entityBuilder.Metadata.FindDiscriminatorProperty()?.Name);
+        }
+
+        [Fact]
+        public virtual void Can_set_discriminator_to_ignored_CLR_property()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Ignore<P>();
+            var entityBuilder = modelBuilder.Entity<PBase>();
+            entityBuilder.Ignore(e => e.Stuff);
+
+            entityBuilder.HasDiscriminator<string>(nameof(PBase.Stuff));
+
+            var discriminator = entityBuilder.Metadata.FindDiscriminatorProperty()!;
+            Assert.Equal(nameof(PBase.Stuff), discriminator.Name);
+            Assert.False(discriminator.IsShadowProperty());
+            Assert.Null(entityBuilder.Metadata.FindProperty("Discriminator"));
         }
 
         [Fact]

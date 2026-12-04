@@ -1761,6 +1761,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             AssertNonDateTimePeriodNames(model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!);
         }
 
+        // Explicitly configuring the CLR properties was the workaround before #27316 was fixed
         [Fact]
         public virtual void Temporal_table_with_custom_period_names_and_explicitly_configured_non_DateTime_CLR_properties()
         {
@@ -2065,6 +2066,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             }
         }
 
+        // Checks that value generation is set again when the entity type becomes temporal again
         [Theory, InlineData(false), InlineData(true)]
         public virtual void Switching_from_temporal_to_non_temporal_and_back_with_period_mapped_to_CLR_property(bool explicitPeriodNames)
         {
@@ -2087,6 +2089,41 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             {
                 Assert.False(property.IsShadowProperty());
                 Assert.Equal(ValueGenerated.OnAddOrUpdate, property.ValueGenerated);
+            }
+        }
+
+        [Fact]
+        public virtual void Switching_owned_type_from_temporal_to_non_temporal_with_periods_mapped_to_CLR_properties()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<OwnerWithPeriods>(b =>
+            {
+                b.ToTable(tb => tb.IsTemporal());
+                b.OwnsOne(e => e.Owned).ToTable(tb => tb.IsTemporal());
+            });
+            modelBuilder.Entity<OwnerWithPeriods>(b =>
+            {
+                b.ToTable(tb => tb.IsTemporal(false));
+                b.OwnsOne(e => e.Owned).ToTable(tb => tb.IsTemporal(false));
+            });
+
+            modelBuilder.FinalizeModel();
+
+            foreach (var entity in new[]
+                     {
+                         model.FindEntityType(typeof(OwnerWithPeriods))!, model.FindEntityType(typeof(OwnedWithPeriods))!
+                     })
+            {
+                Assert.False(entity.IsTemporal());
+
+                foreach (var property in new[] { entity.GetProperty("PeriodStart"), entity.GetProperty("PeriodEnd") })
+                {
+                    Assert.False(property.IsShadowProperty());
+                    Assert.Equal(typeof(DateTime), property.ClrType);
+                    Assert.Equal(ValueGenerated.Never, property.ValueGenerated);
+                }
             }
         }
 
@@ -3044,6 +3081,21 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
     {
         public int Id { get; set; }
         public string? Name { get; set; }
+        public DateTime PeriodStart { get; set; }
+        public DateTime PeriodEnd { get; set; }
+    }
+
+    protected class OwnerWithPeriods
+    {
+        public int Id { get; set; }
+        public DateTime PeriodStart { get; set; }
+        public DateTime PeriodEnd { get; set; }
+        public OwnedWithPeriods? Owned { get; set; }
+    }
+
+    protected class OwnedWithPeriods
+    {
+        public string? Note { get; set; }
         public DateTime PeriodStart { get; set; }
         public DateTime PeriodEnd { get; set; }
     }

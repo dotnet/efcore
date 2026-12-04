@@ -88,6 +88,7 @@ public class SqlServerTemporalConvention : IEntityTypeAnnotationChangedConventio
         if (name is SqlServerAnnotationNames.TemporalPeriodStartPropertyName or SqlServerAnnotationNames.TemporalPeriodEndPropertyName)
         {
             // The old period property might not have been created, e.g. if a CLR member with the same name is ignored
+            // or isn't a DateTime property
             if (oldAnnotation?.Value is string oldPeriodPropertyName
                 && entityTypeBuilder.Metadata.FindProperty(oldPeriodPropertyName) is { } oldPeriodProperty)
             {
