@@ -1941,6 +1941,15 @@ WHERE @id IN (
 """,
             //
             """
+SELECT [c].[Id]
+FROM [ContainsOwner] AS [c]
+WHERE [c].[GuidValue] IN (
+    SELECT [g].[value]
+    FROM OPENJSON([c].[Guids]) WITH ([value] uniqueidentifier '$') AS [g]
+)
+""",
+            //
+            """
 @date='2026-01-02T12:30:00.0000000'
 
 SELECT [c].[Id]
@@ -1948,6 +1957,24 @@ FROM [ContainsOwner] AS [c]
 WHERE @date IN (
     SELECT [d].[value]
     FROM OPENJSON([c].[Dates]) WITH ([value] datetime2 '$') AS [d]
+)
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ContainsOwner] AS [c]
+WHERE [c].[DateOffset] IN (
+    SELECT [d].[value]
+    FROM OPENJSON([c].[DateOffsets]) WITH ([value] datetimeoffset '$') AS [d]
+)
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ContainsOwner] AS [c]
+WHERE [c].[Time] IN (
+    SELECT [t].[value]
+    FROM OPENJSON([c].[Times]) WITH ([value] time '$') AS [t]
 )
 """,
             //
@@ -1970,6 +1997,21 @@ FROM [ContainsOwner] AS [c]
 WHERE @date IN (
     SELECT [d].[value]
     FROM OPENJSON(JSON_QUERY([c].[Owned], '$.Dates')) WITH ([value] datetime2 '$') AS [d]
+)
+""",
+            //
+            SqlServerTestEnvironment.IsJsonTypeSupported
+                ? """
+SELECT [c].[Id]
+FROM [ContainsOwner] AS [c]
+WHERE JSON_CONTAINS([c].[Ints], 42) = 1
+"""
+                : """
+SELECT [c].[Id]
+FROM [ContainsOwner] AS [c]
+WHERE 42 IN (
+    SELECT [i].[value]
+    FROM OPENJSON([c].[Ints]) WITH ([value] int '$') AS [i]
 )
 """,
             //
