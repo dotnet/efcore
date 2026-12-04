@@ -613,6 +613,7 @@ ORDER BY [t].[Id]
                 // Versions saved within the same clock tick get a zero-length period, which FOR SYSTEM_TIME filters out.
                 await Task.Delay(100);
                 customer.Name = "Customer2";
+                customer.PeriodStart = new DateOnly(2021, 6, 1);
                 await c.SaveChangesAsync();
             });
 
@@ -620,19 +621,39 @@ ORDER BY [t].[Id]
 
         var query = context.Customers.TemporalAll()
             .OrderBy(c => EF.Property<DateTime>(c, "ValidFrom"))
-            .Select(c => new { c.Name, c.PeriodStart, c.PeriodEnd, ValidFrom = EF.Property<DateTime>(c, "ValidFrom") });
+            .Select(c => new
+            {
+                c.Name,
+                c.PeriodStart,
+                c.PeriodEnd,
+                ValidFrom = EF.Property<DateTime>(c, "ValidFrom"),
+                ValidTo = EF.Property<DateTime>(c, "ValidTo")
+            });
         var result = async ? await query.ToListAsync() : query.ToList();
 
         Assert.Equal(["Customer1", "Customer2"], result.Select(r => r.Name));
-        Assert.All(result, r => Assert.Equal(new DateOnly(2020, 1, 1), r.PeriodStart));
+        Assert.Equal([new DateOnly(2020, 1, 1), new DateOnly(2021, 6, 1)], result.Select(r => r.PeriodStart));
         Assert.All(result, r => Assert.Equal(new DateOnly(2030, 12, 31), r.PeriodEnd));
-        Assert.All(result, r => Assert.NotEqual(default, r.ValidFrom));
+
+        // The history row's period ends when the current row's period starts
+        Assert.Equal(result[1].ValidFrom, result[0].ValidTo);
+        Assert.Equal(DateTime.MaxValue.Date, result[1].ValidTo.Date);
+
+        using var currentContext = contextFactory.CreateDbContext();
+        var current = async ? await currentContext.Customers.SingleAsync() : currentContext.Customers.Single();
+        Assert.Equal("Customer2", current.Name);
+        Assert.Equal(new DateOnly(2021, 6, 1), current.PeriodStart);
 
         AssertSql(
             """
-SELECT [t].[Name], [t].[PeriodStart], [t].[PeriodEnd], [t].[ValidFrom]
+SELECT [t].[Name], [t].[PeriodStart], [t].[PeriodEnd], [t].[ValidFrom], [t].[ValidTo]
 FROM [TemporalCustomerWithDateOnlyPeriodNames] FOR SYSTEM_TIME ALL AS [t]
 ORDER BY [t].[ValidFrom]
+""",
+            //
+            """
+SELECT TOP(2) [t].[Id], [t].[Name], [t].[PeriodEnd], [t].[PeriodStart], [t].[ValidFrom], [t].[ValidTo]
+FROM [TemporalCustomerWithDateOnlyPeriodNames] AS [t]
 """);
     }
 

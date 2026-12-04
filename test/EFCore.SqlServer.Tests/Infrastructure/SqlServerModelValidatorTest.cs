@@ -1423,6 +1423,55 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         Assert.Equal(2, ownedEntity.FindProperty("End")!.GetPrecision());
     }
 
+    [Fact]
+    public void Temporal_table_with_owned_type_with_non_DateTime_CLR_properties_named_like_default_periods_passes_validation()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+            b.OwnsOne(x => x.Owned).ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+        });
+
+        Validate(modelBuilder);
+
+        foreach (var entityType in new[]
+                 {
+                     modelBuilder.Model.FindEntityType(typeof(OwnerWithDateOnlyPeriodNames))!,
+                     modelBuilder.Model.FindEntityType(typeof(OwnedWithDateOnlyPeriodNames))!
+                 })
+        {
+            Assert.True(entityType.IsTemporal());
+            Assert.Equal("ValidFrom", entityType.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entityType.GetPeriodEndPropertyName());
+
+            foreach (var periodName in new[] { "ValidFrom", "ValidTo" })
+            {
+                var periodProperty = entityType.FindProperty(periodName)!;
+                Assert.True(periodProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateTime), periodProperty.ClrType);
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, periodProperty.ValueGenerated);
+                Assert.Equal(periodName, periodProperty.GetColumnName());
+            }
+
+            foreach (var clrName in new[] { "PeriodStart", "PeriodEnd" })
+            {
+                var clrProperty = entityType.FindProperty(clrName)!;
+                Assert.False(clrProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateOnly), clrProperty.ClrType);
+                Assert.Equal(ValueGenerated.Never, clrProperty.ValueGenerated);
+            }
+        }
+    }
+
     #endregion Temporal tables
 
     #region Vector
@@ -1776,6 +1825,21 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     {
         public int Id { get; set; }
         public DateTime DateOfBirth { get; set; }
+    }
+
+    public class OwnerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+        public OwnedWithDateOnlyPeriodNames? Owned { get; set; }
+    }
+
+    public class OwnedWithDateOnlyPeriodNames
+    {
+        public string? Note { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 
     public class Splitting1
