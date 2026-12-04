@@ -269,13 +269,14 @@ public class SharedTableConvention : IModelFinalizingConvention
 
             if (otherPropertyBase is not IConventionProperty otherProperty)
             {
-                if (TryUniquifyColumnName(otherPropertyBase, columnName, columns, storeObject, prefix: null, maxLength))
+                if (TryUniquifyColumnName(otherPropertyBase, property, columnName, columns, storeObject, prefix: null, maxLength))
                 {
                     columns[columnName] = property;
                 }
                 else if (CanUniquifyScalarColumn(property, columnName, storeObject))
                 {
-                    TryUniquifyColumnName(property, columnName, columns, storeObject, property.DeclaringType.ShortName(), maxLength);
+                    TryUniquifyColumnName(
+                        property, otherPropertyBase, columnName, columns, storeObject, property.DeclaringType.ShortName(), maxLength);
                 }
 
                 continue;
@@ -329,7 +330,7 @@ public class SharedTableConvention : IModelFinalizingConvention
                 || declaringEntityType.FindRowInternalForeignKeys(storeObject).Any())
             {
                 var prefix = CreatePrefix(property.DeclaringType, otherProperty.DeclaringType);
-                if (TryUniquifyColumnName(property, columnName, columns, storeObject, prefix, maxLength))
+                if (TryUniquifyColumnName(property, otherProperty, columnName, columns, storeObject, prefix, maxLength))
                 {
                     continue;
                 }
@@ -344,7 +345,7 @@ public class SharedTableConvention : IModelFinalizingConvention
                 || otherDeclaringEntityType.FindRowInternalForeignKeys(storeObject).Any())
             {
                 var prefix = CreatePrefix(otherProperty.DeclaringType, property.DeclaringType);
-                if (TryUniquifyColumnName(otherProperty, columnName, columns, storeObject, prefix, maxLength))
+                if (TryUniquifyColumnName(otherProperty, property, columnName, columns, storeObject, prefix, maxLength))
                 {
                     columns[columnName] = property;
                 }
@@ -381,21 +382,14 @@ public class SharedTableConvention : IModelFinalizingConvention
             }
 
             if (!columns.TryGetValue(columnName, out var otherProperty)
-                || property == otherProperty)
+                || property == otherProperty
+                || HaveCompatibleJsonMappings(property, otherProperty))
             {
                 columns[columnName] = property;
                 continue;
             }
 
-            if (property is IConventionComplexProperty complexProperty
-                && otherProperty is IConventionComplexProperty
-                && AreJsonColumnMappingsDisjoint(complexProperty, columnName, storeObject))
-            {
-                continue;
-            }
-
-            // JSON roots that can occur in the same row cannot share a column. See #28592.
-            if (TryUniquifyColumnName(property, columnName, columns, storeObject, prefix: null, maxLength))
+            if (TryUniquifyColumnName(property, otherProperty, columnName, columns, storeObject, prefix: null, maxLength))
             {
                 continue;
             }
@@ -407,41 +401,18 @@ public class SharedTableConvention : IModelFinalizingConvention
             }
 
             var prefix = otherProperty is IConventionProperty ? otherProperty.DeclaringType.ShortName() : null;
-            if (TryUniquifyColumnName(otherProperty, columnName, columns, storeObject, prefix, maxLength))
+            if (TryUniquifyColumnName(otherProperty, property, columnName, columns, storeObject, prefix, maxLength))
             {
                 columns[columnName] = property;
             }
         }
     }
 
-    private static bool AreJsonColumnMappingsDisjoint(
-        IConventionComplexProperty property,
-        string columnName,
-        StoreObjectIdentifier storeObject)
-    {
-        var complexTypes = new List<IConventionComplexType>();
-        foreach (var columnProperty in property.DeclaringType.Model.GetEntityTypes()
-                     .SelectMany(e => GetColumnMappings(e, storeObject))
-                     .Where(m => m.Name == columnName)
-                     .Select(m => m.Property)
-                     .Distinct())
-        {
-            if (columnProperty is not IConventionComplexProperty complexProperty
-                || complexProperty.IsCollection != property.IsCollection)
-            {
-                return false;
-            }
-
-            if (complexTypes.Any(otherType => !complexProperty.ComplexType.IsInDisjointHierarchyBranch(otherType)))
-            {
-                return false;
-            }
-
-            complexTypes.Add(complexProperty.ComplexType);
-        }
-
-        return complexTypes.Count > 1;
-    }
+    private static bool HaveCompatibleJsonMappings(IConventionPropertyBase property, IConventionPropertyBase otherProperty)
+        => property is IConventionComplexProperty complexProperty
+            && otherProperty is IConventionComplexProperty otherComplexProperty
+            && complexProperty.IsCollection == otherComplexProperty.IsCollection
+            && complexProperty.ComplexType.IsInDisjointHierarchyBranch(otherComplexProperty.ComplexType);
 
     private static IEnumerable<(IConventionPropertyBase Property, string Name)> GetColumnMappings(
         IConventionTypeBase type,
@@ -478,7 +449,6 @@ public class SharedTableConvention : IModelFinalizingConvention
             {
                 IConventionComplexProperty complexProperty => complexProperty.ComplexType,
                 IConventionNavigation { IsOnDependent: false, ForeignKey.IsOwnership: true } navigation
-                    when navigation.TargetEntityType.IsMappedToJson()
                     => navigation.TargetEntityType,
                 _ => null
             };
@@ -505,6 +475,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private static bool TryUniquifyColumnName(
         IConventionPropertyBase property,
+        IConventionPropertyBase otherProperty,
         string columnName,
         Dictionary<string, IConventionPropertyBase> properties,
         in StoreObjectIdentifier storeObject,
@@ -532,28 +503,65 @@ public class SharedTableConvention : IModelFinalizingConvention
         }
         else
         {
-            var jsonType = property is IConventionComplexProperty complexProperty
-                ? (IConventionTypeBase)complexProperty.ComplexType
-                : ((IConventionNavigation)property).TargetEntityType;
-            var annotation = jsonType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
-            if (annotation?.Value is not string name
-                || (name.Length != 0 && annotation.GetConfigurationSource() != ConfigurationSource.Convention))
+            if (!CanUniquifyJsonColumn(property))
             {
                 return false;
             }
 
             var table = storeObject;
-            var reservedNames = jsonType.Model.GetEntityTypes()
-                .SelectMany(e => GetColumnMappings(e, table))
-                .Select(m => m.Name)
-                .Concat(properties.Keys)
-                .ToHashSet();
-            columnName = Uniquifier.Uniquify(columnName, reservedNames, maxLength);
-            ((IMutableTypeBase)jsonType).SetContainerColumnName(columnName);
+            var reservedNames = properties.Keys.ToHashSet();
+            var jsonProperties = new List<IConventionPropertyBase> { property };
+            foreach (var (columnProperty, name) in property.DeclaringType.Model.GetEntityTypes()
+                         .SelectMany(e => GetColumnMappings(e, table)))
+            {
+                reservedNames.Add(name);
+                if (name != columnName
+                    || !HaveCompatibleJsonMappings(property, columnProperty)
+                    || HaveCompatibleJsonMappings(otherProperty, columnProperty)
+                    || jsonProperties.Contains(columnProperty))
+                {
+                    continue;
+                }
+
+                if (!CanUniquifyJsonColumn(columnProperty))
+                {
+                    return false;
+                }
+
+                jsonProperties.Add(columnProperty);
+            }
+
+            if (properties.TryGetValue(columnName, out var existingProperty)
+                && jsonProperties.Contains(existingProperty))
+            {
+                properties.Remove(columnName);
+            }
+
+            foreach (var jsonProperty in jsonProperties)
+            {
+                var name = Uniquifier.Uniquify(columnName, reservedNames, maxLength);
+                ((IMutableTypeBase)GetTargetType(jsonProperty)).SetContainerColumnName(name);
+                reservedNames.Add(name);
+                properties[name] = jsonProperty;
+            }
+
+            return true;
         }
 
         properties[columnName] = property;
         return true;
+
+        static bool CanUniquifyJsonColumn(IConventionPropertyBase property)
+        {
+            var annotation = GetTargetType(property).FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
+            return annotation?.Value is string name
+                && (name.Length == 0 || annotation.GetConfigurationSource() == ConfigurationSource.Convention);
+        }
+
+        static IConventionTypeBase GetTargetType(IConventionPropertyBase property)
+            => property is IConventionComplexProperty complexProperty
+                ? complexProperty.ComplexType
+                : ((IConventionNavigation)property).TargetEntityType;
     }
 
     private void UniquifyKeyNames(
