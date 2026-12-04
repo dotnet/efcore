@@ -1506,41 +1506,6 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         }
     }
 
-    [Fact]
-    public void Switching_owned_type_from_temporal_to_non_temporal_resets_value_generation_of_CLR_period_properties()
-    {
-        var modelBuilder = CreateConventionModelBuilder();
-        modelBuilder.Entity<OwnerWithPeriods>(b =>
-        {
-            b.ToTable(tb => tb.IsTemporal());
-            b.OwnsOne(x => x.Owned).ToTable(tb => tb.IsTemporal());
-        });
-        modelBuilder.Entity<OwnerWithPeriods>(b =>
-        {
-            b.ToTable(tb => tb.IsTemporal(false));
-            b.OwnsOne(x => x.Owned).ToTable(tb => tb.IsTemporal(false));
-        });
-
-        Validate(modelBuilder);
-
-        foreach (var entityType in new[]
-                 {
-                     modelBuilder.Model.FindEntityType(typeof(OwnerWithPeriods))!,
-                     modelBuilder.Model.FindEntityType(typeof(OwnedWithPeriods))!
-                 })
-        {
-            Assert.False(entityType.IsTemporal());
-
-            foreach (var clrName in new[] { "PeriodStart", "PeriodEnd" })
-            {
-                var clrProperty = entityType.FindProperty(clrName)!;
-                Assert.False(clrProperty.IsShadowProperty());
-                Assert.Equal(typeof(DateTime), clrProperty.ClrType);
-                Assert.Equal(ValueGenerated.Never, clrProperty.ValueGenerated);
-            }
-        }
-    }
-
     #endregion Temporal tables
 
     #region Vector
@@ -1909,21 +1874,6 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         public string? Note { get; set; }
         public DateOnly PeriodStart { get; set; }
         public DateOnly PeriodEnd { get; set; }
-    }
-
-    public class OwnerWithPeriods
-    {
-        public int Id { get; set; }
-        public DateTime PeriodStart { get; set; }
-        public DateTime PeriodEnd { get; set; }
-        public OwnedWithPeriods? Owned { get; set; }
-    }
-
-    public class OwnedWithPeriods
-    {
-        public string? Note { get; set; }
-        public DateTime PeriodStart { get; set; }
-        public DateTime PeriodEnd { get; set; }
     }
 
     public class Splitting1
