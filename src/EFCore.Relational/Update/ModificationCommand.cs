@@ -777,7 +777,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     continue;
                 }
 
-                var jsonColumn = GetTableMapping(entry.EntityType)!.Table.FindColumn(entry.EntityType.GetContainerColumnName()!)!;
+                var table = GetTableMapping(entry.EntityType)!.Table;
+                var jsonColumn = table.FindColumn(
+                    entry.EntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
                 var jsonPartialUpdateInfo = FindJsonPartialUpdateInfo(entry, processedEntries);
                 if (jsonPartialUpdateInfo == null)
                 {
@@ -809,9 +811,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                                  && (entry.GetCurrentValue(n) as IEnumerable)?.Any() == false))
                 {
                     var jsonCollectionEntityType = jsonCollectionNavigation.TargetEntityType;
-                    var jsonCollectionColumn =
-                        GetTableMapping(jsonCollectionEntityType)!.Table.FindColumn(
-                            jsonCollectionEntityType.GetContainerColumnName()!)!;
+                    var table = GetTableMapping(jsonCollectionEntityType)!.Table;
+                    var jsonCollectionColumn = table.FindColumn(
+                        jsonCollectionEntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
 
                     if (!jsonColumnsUpdateMap.ContainsKey(jsonCollectionColumn))
                     {

@@ -549,7 +549,7 @@ public partial class OwnedWithComplexEntityType
             shadowCount: 1,
             relationshipCount: 1,
             storeGeneratedCount: 1));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "JsonOwned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "JsonOwned1");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

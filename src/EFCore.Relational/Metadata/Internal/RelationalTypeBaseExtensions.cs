@@ -14,6 +14,31 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 public static class RelationalTypeBaseExtensions
 {
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool IsInDisjointHierarchyBranch(this IReadOnlyTypeBase type, IReadOnlyTypeBase otherType)
+    {
+        var rootType = GetRootPrincipal(type.ContainingEntityType);
+        var otherRootType = GetRootPrincipal(otherType.ContainingEntityType);
+        return rootType.GetRootType() == otherRootType.GetRootType()
+            && !rootType.IsAssignableFrom(otherRootType)
+            && !otherRootType.IsAssignableFrom(rootType);
+
+        static IReadOnlyEntityType GetRootPrincipal(IReadOnlyEntityType entityType)
+        {
+            while (entityType.FindOwnership() is { } ownership)
+            {
+                entityType = ownership.PrincipalEntityType;
+            }
+
+            return entityType;
+        }
+    }
+
+    /// <summary>
     ///     Returns the storage mappings the type queries against, in priority order: default SQL query, default function,
     ///     view, then table. The first non-empty set wins; an empty enumerable means the type has no
     ///     real (non-default) storage and queries should fall back to default mappings.
