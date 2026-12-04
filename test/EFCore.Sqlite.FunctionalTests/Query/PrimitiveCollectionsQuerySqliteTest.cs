@@ -1495,6 +1495,15 @@ WHERE @id IN (
 """,
             //
             """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE "c"."GuidValue" IN (
+    SELECT "g"."value"
+    FROM json_each("c"."Guids") AS "g"
+)
+""",
+            //
+            """
 @date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
 
 SELECT "c"."Id"
@@ -1502,6 +1511,15 @@ FROM "ContainsOwner" AS "c"
 WHERE @date IN (
     SELECT "d"."value"
     FROM json_each("c"."Dates") AS "d"
+)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE "c"."DateOffset" IN (
+    SELECT "d"."value"
+    FROM json_each("c"."DateOffsets") AS "d"
 )
 """,
             //
@@ -1524,6 +1542,15 @@ FROM "ContainsOwner" AS "c"
 WHERE @date IN (
     SELECT "d"."value"
     FROM json_each("c"."Owned" ->> 'Dates') AS "d"
+)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE 42 IN (
+    SELECT "i"."value"
+    FROM json_each("c"."Ints") AS "i"
 )
 """,
             //

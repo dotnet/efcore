@@ -55,6 +55,102 @@ public class SqlServerJsonContainsTest
         }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Contains_on_nested_json_document_honors_quirk(bool azure, bool concat)
+    {
+        using var context = CreateNestedJsonContainsContext(azure);
+
+        var query = concat
+            ? context.Owners.Where(e => e.Documents.Concat(e.Documents).Any(d => d.Names.Contains("a")))
+            : context.Owners.Where(e => e.Documents.Any(d => d.Names.Contains("a")));
+
+        var sql = query.ToQueryString();
+        var document = concat ? "[u].[Names]" : "[d].[Names]";
+        var expectedDocument = azure && !UseOldBehavior39626 ? $"CAST({document} AS json)" : document;
+
+        Assert.Contains(
+            azure ? "WITH ([Names] nvarchar(max) '$.Names' AS JSON)" : "WITH ([Names] json '$.Names' AS JSON)",
+            sql);
+        Assert.Contains($"JSON_CONTAINS({expectedDocument}, N'a')", sql);
+    }
+
+    [Fact]
+    public void Contains_on_nested_json_document_uses_openjson_at_compatibility_level_160()
+    {
+        var options = new DbContextOptionsBuilder<NestedJsonContainsContext>()
+            .UseAzureSql((string?)null, b => b.UseCompatibilityLevel(160));
+        using var context = new NestedJsonContainsContext(options.Options);
+
+        var sql = context.Owners.Where(e => e.Documents.Any(d => d.Names.Contains("a"))).ToQueryString();
+
+        Assert.Contains("FROM OPENJSON([d].[Names]) WITH ([value] nvarchar(max) '$')", sql);
+        Assert.DoesNotContain("JSON_CONTAINS", sql);
+    }
+
+#pragma warning disable EF9106 // JsonContains is experimental
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Contains_inside_json_comparison_honors_quirk(bool notEqual)
+    {
+        using var context = CreateNestedJsonContainsContext(azure: true);
+
+        var query = notEqual
+            ? context.Owners.Where(e => e.Documents.Any(d =>
+                (EF.Functions.JsonContains(d.Names, "a") == 1 ? d.Names : e.Names) != d.Names))
+            : context.Owners.Where(e => e.Documents.Any(d =>
+                (EF.Functions.JsonContains(d.Names, "a") == 1 ? d.Names : e.Names) == d.Names));
+
+        var document = UseOldBehavior39626 ? "[d].[Names]" : "CAST([d].[Names] AS json)";
+        Assert.Contains($"JSON_CONTAINS({document}, N'a')", query.ToQueryString());
+    }
+#pragma warning restore EF9106
+
+    private static bool UseOldBehavior39626
+        => AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39626", out var enabled) && enabled;
+
+    private static NestedJsonContainsContext CreateNestedJsonContainsContext(bool azure)
+    {
+        var options = new DbContextOptionsBuilder<NestedJsonContainsContext>();
+        if (azure)
+        {
+            options.UseAzureSql((string?)null, b => b.UseCompatibilityLevel(170));
+        }
+        else
+        {
+            options.UseSqlServer((string?)null, b => b.UseCompatibilityLevel(170));
+        }
+
+        return new NestedJsonContainsContext(options.Options);
+    }
+
+    private class NestedJsonContainsContext(DbContextOptions<NestedJsonContainsContext> options) : DbContext(options)
+    {
+        public DbSet<NestedJsonOwner> Owners => Set<NestedJsonOwner>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<NestedJsonOwner>().OwnsMany(e => e.Documents, b => b.ToJson().HasColumnType("json"));
+            modelBuilder.Entity<NestedJsonOwner>().PrimitiveCollection(e => e.Names).HasColumnType("json");
+        }
+    }
+
+    private class NestedJsonOwner
+    {
+        public int Id { get; set; }
+        public List<NestedJsonDocument> Documents { get; set; } = [];
+        public string[] Names { get; set; } = [];
+    }
+
+    private class NestedJsonDocument
+    {
+        public string[] Names { get; set; } = [];
+    }
+
     private class ContainsContext(DbContextOptions<ContainsContext> options) : DbContext(options)
     {
         public DbSet<ContainsEntity> Entities => Set<ContainsEntity>();
