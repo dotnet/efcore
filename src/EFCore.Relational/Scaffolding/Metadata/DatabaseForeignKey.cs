@@ -39,6 +39,11 @@ public class DatabaseForeignKey : Annotatable
     public virtual string? Name { get; set; }
 
     /// <summary>
+    ///     Gets or sets a value indicating whether the foreign key constraint is enforced by the database.
+    /// </summary>
+    public virtual bool IsConstrained { get; set; } = true;
+
+    /// <summary>
     ///     The action performed by the database when a row constrained by this foreign key
     ///     is deleted, or <see langword="null" /> if there is no action defined.
     /// </summary>

@@ -923,6 +923,49 @@ public partial class Entity
                 Assert.False(entityType.FindNavigation("OptionalNavigationWithValueForeignKey")!.ForeignKey.IsRequired);
             });
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public Task Unconstrained_required_navigation_is_nullable_with_nrt(bool unique, bool useDataAnnotations)
+        => TestAsync(
+            modelBuilder =>
+            {
+                modelBuilder.Entity("Principal").Property<int>("Id");
+                modelBuilder.Entity("Dependent", b =>
+                {
+                    b.Property<int>("Id");
+                    b.Property<int>("PrincipalId");
+                    if (unique)
+                    {
+                        b.HasOne("Principal", "Principal").WithOne("Dependent")
+                            .HasForeignKey("Dependent", "PrincipalId").IsConstrained(false);
+                    }
+                    else
+                    {
+                        b.HasOne("Principal", "Principal").WithMany("Dependents")
+                            .HasForeignKey("PrincipalId").IsConstrained(false);
+                    }
+                });
+            },
+            new ModelCodeGenerationOptions { UseDataAnnotations = useDataAnnotations, UseNullableReferenceTypes = true },
+            code =>
+            {
+                var dependent = code.AdditionalFiles.Single(f => f.Path == "Dependent.cs").Code;
+                Assert.Contains("public int PrincipalId { get; set; }", dependent);
+                AssertContains("public virtual Principal? Principal { get; set; }\n", dependent);
+                Assert.DoesNotContain(" = null!;", dependent);
+            },
+            model =>
+            {
+                var foreignKey = Assert.Single(model.FindEntityType("TestNamespace.Dependent")!.GetForeignKeys());
+                Assert.True(foreignKey.IsRequired);
+                Assert.False(foreignKey.IsConstrained);
+                Assert.False(Assert.Single(foreignKey.Properties).IsNullable);
+                Assert.Equal(unique, foreignKey.IsUnique);
+            });
+
     [Fact]
     public Task RequiredAttribute_is_not_generated_for_key_property()
         => TestAsync(
