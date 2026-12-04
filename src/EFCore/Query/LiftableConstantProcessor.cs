@@ -363,7 +363,9 @@ public class LiftableConstantProcessor : ExpressionVisitor, ILiftableConstantPro
                 return null;
             }
 
-            if (node is ParameterExpression or ConstantExpression || node.Type.IsAssignableTo(typeof(LambdaExpression)))
+            // Lambda parameters are only in scope within the lambda; extracting body fragments can generate invalid code.
+            if (node is ParameterExpression or ConstantExpression or LambdaExpression
+                || node.Type.IsAssignableTo(typeof(LambdaExpression)))
             {
                 return node;
             }
