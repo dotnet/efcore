@@ -2575,6 +2575,1181 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         Assert.Equal(index1.GetDatabaseName(), index2.GetDatabaseName());
     }
 
+    [Fact] // #39885
+    public virtual void Passes_for_compatible_duplicate_foreignKey_names_to_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>();
+        var fk1 = modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_Animal_PersonDetails_Name").Metadata;
+        var fk2 = modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_Animal_PersonDetails_Name").Metadata;
+
+        var model = Validate(modelBuilder);
+
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+        var constraint = model.GetRelationalModel().FindTable(nameof(Animal), null)!.ForeignKeyConstraints
+            .Single(c => c.Name == "FK_Animal_PersonDetails_Name");
+        Assert.Equal("PersonDetails", constraint.PrincipalTable.Name);
+        Assert.Equal(2, constraint.MappedForeignKeys.Count());
+        Assert.NotSame(fk1, fk2);
+    }
+
+    [Fact] // #39885
+    public virtual void Passes_for_incompatible_foreignKeys_to_entity_splitting_fragment_within_hierarchy()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>();
+        var fk1 = modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .OnDelete(DeleteBehavior.Cascade).Metadata;
+        var fk2 = modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .OnDelete(DeleteBehavior.SetNull).Metadata;
+
+        Validate(modelBuilder);
+
+        var table = StoreObjectIdentifier.Table(nameof(Animal));
+        var principalTable = StoreObjectIdentifier.Table("PersonDetails");
+        Assert.Equal("FK_Animal_PersonDetails_Name", fk1.GetConstraintName(table, principalTable));
+        Assert.Equal("FK_Animal_PersonDetails_Name1", fk2.GetConstraintName(table, principalTable));
+    }
+
+    [Fact] // #39885
+    public virtual void Detects_duplicate_foreignKey_names_to_entity_splitting_fragment_with_different_deferrability()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_PersonDetails_Name").HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_PersonDetails_Name");
+
+        VerifyError(
+            RelationalStrings.DuplicateForeignKeyDeferrabilityMismatch(
+                "{'" + nameof(Dog.Name) + "'}", nameof(Dog),
+                "{'" + nameof(Cat.Name) + "'}", nameof(Cat),
+                nameof(Animal), "FK_Animal_PersonDetails_Name",
+                ConstraintDeferrability.NotDeferrable, ConstraintDeferrability.InitiallyDeferred),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_foreign_key_from_entity_splitting_fragment_to_alternate_key_on_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.SplitToTable("AnimalDetails", s => s.Property(a => a.Name));
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey(a => a.Name).HasPrincipalKey(p => p.Name);
+            b.Property<int>("Age");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraint = model.GetRelationalModel().FindTable("AnimalDetails", null)!.ForeignKeyConstraints
+            .Single(c => c.PrincipalTable.Name == "PersonDetails");
+        Assert.Equal(nameof(Animal.Name), Assert.Single(constraint.Columns).Name);
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+    }
+
+    [Fact]
+    public virtual void Detects_duplicate_foreign_key_names_when_first_principal_fragment_is_redundant()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>(b =>
+        {
+            b.SplitToTable("PersonDetails", s =>
+            {
+                s.Property(p => p.Name);
+                s.Property(p => p.FavoriteBreed);
+            });
+            b.SplitToTable("PersonNames", s => s.Property(p => p.Name));
+            b.Property<int>("Age");
+
+            b.HasOne<Person>().WithMany().HasForeignKey(p => p.Name).HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_Duplicate");
+            b.HasOne<Person>().WithMany().HasForeignKey(p => p.FavoriteBreed).HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_Duplicate");
+        });
+
+        VerifyError(
+            RelationalStrings.DuplicateForeignKeyPrincipalTableMismatch(
+                "{'" + nameof(Person.Name) + "'}", nameof(Person),
+                "{'" + nameof(Person.FavoriteBreed) + "'}", nameof(Person),
+                "PersonDetails", "FK_Duplicate",
+                "PersonNames",
+                "PersonDetails"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_redundant_foreign_key_to_alternate_key_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>(b =>
+        {
+            b.SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+            b.HasOne<Person>().WithMany().HasForeignKey(p => p.Name).HasPrincipalKey(p => p.Name);
+        });
+
+        var model = Validate(modelBuilder);
+
+        var foreignKey = model.FindEntityType(typeof(Person))!.GetForeignKeys()
+            .Single(fk => fk.Properties.Single().Name == nameof(Person.Name));
+        Assert.Empty(foreignKey.GetMappedConstraints());
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+    }
+
+    [Fact]
+    public virtual void Passes_for_foreign_key_redundant_on_entity_splitting_fragment_with_alternate_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("Code");
+            b.Property<int>("MainValue");
+            b.SplitToTable("Details", table => table.Property("Code").HasColumnName("SharedCode"));
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("OwnerCode").IsRequired();
+                owned.ToTable(nameof(Owner), table => table.Property("OwnerCode").HasColumnName("MainCode"));
+                owned.SplitToTable("Details", table => table.Property("OwnerCode").HasColumnName("SharedCode"));
+                owned.HasOne<Owner>().WithMany().HasForeignKey("OwnerCode").HasPrincipalKey("Code");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var foreignKey = model.FindEntityType(typeof(Owner))!.FindNavigation(nameof(Owner.Owned))!.TargetEntityType
+            .GetForeignKeys().Single(fk => fk.Properties.Single().Name == "OwnerCode");
+        var constraint = Assert.Single(foreignKey.GetMappedConstraints());
+        Assert.Equal(nameof(Owner), constraint.Table.Name);
+        Assert.Equal("MainCode", Assert.Single(constraint.Columns).Name);
+        Assert.Equal("Details", constraint.PrincipalTable.Name);
+        Assert.Equal("SharedCode", Assert.Single(constraint.PrincipalColumns).Name);
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+    }
+
+    [Fact]
+    public virtual void Passes_for_foreign_key_from_entity_splitting_fragment_to_primary_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Property<int>("FavoritePersonId");
+            b.SplitToTable("AnimalDetails", s => s.Property("FavoritePersonId"));
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey("FavoritePersonId");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraint = model.GetRelationalModel().FindTable("AnimalDetails", null)!.ForeignKeyConstraints
+            .Single(c => c.PrincipalTable.Name == "Person");
+        Assert.Equal("FK_AnimalDetails_Person_FavoritePersonId", constraint.Name);
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+    }
+
+    [Fact]
+    public virtual void Detects_duplicate_foreignKey_names_on_entity_splitting_fragment_with_different_delete_behavior()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Property<int>("FavoritePersonId");
+            b.SplitToTable("AnimalDetails", s => s.Property("FavoritePersonId"));
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey("FavoritePersonId")
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AnimalDetails_Person");
+            b.HasOne<Employee>().WithMany().HasForeignKey("FavoritePersonId")
+                .OnDelete(DeleteBehavior.Restrict).HasConstraintName("FK_AnimalDetails_Person");
+        });
+
+        VerifyError(
+            RelationalStrings.DuplicateForeignKeyDeleteBehaviorMismatch(
+                "{'FavoritePersonId'}", nameof(Animal),
+                "{'FavoritePersonId'}", nameof(Animal),
+                "AnimalDetails", "FK_AnimalDetails_Person",
+                DeleteBehavior.Cascade, DeleteBehavior.Restrict),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Constraint_name_matches_mapped_constraint_for_alternate_key_on_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>();
+        var fk = modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .Metadata;
+
+        var model = Validate(modelBuilder);
+        var foreignKey = model.FindEntityType(typeof(Cat))!.FindForeignKey(fk.Properties, fk.PrincipalKey, fk.PrincipalEntityType)!;
+
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+        var constraint = Assert.Single(foreignKey.GetMappedConstraints());
+        Assert.Equal("FK_Animal_PersonDetails_Name", constraint.Name);
+        Assert.Equal(constraint.Name, foreignKey.GetConstraintName());
+    }
+
+    [Fact]
+    public virtual void Uniquifies_convention_foreign_key_names_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Property<int>("FavoritePersonId");
+            b.SplitToTable("AnimalDetails", s => s.Property("FavoritePersonId"));
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey("FavoritePersonId")
+                .OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<Employee>().WithMany().HasForeignKey("FavoritePersonId")
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable("AnimalDetails", null)!.ForeignKeyConstraints
+            .Where(c => c.PrincipalTable.Name == nameof(Person))
+            .OrderBy(c => c.Name, StringComparer.Ordinal);
+        Assert.Collection(
+            constraints,
+            c => Assert.Equal("FK_AnimalDetails_Person_FavoritePersonId", c.Name),
+            c => Assert.Equal("FK_AnimalDetails_Person_FavoritePersonId1", c.Name));
+    }
+
+    [Fact]
+    public virtual void Uniquifies_self_referencing_foreign_key_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>(b =>
+        {
+            b.Property<int>("Age");
+            b.Property<int>("ParentPersonId");
+            b.SplitToTable("PersonDetails", table =>
+            {
+                table.Property(p => p.Name);
+                table.Property(p => p.FavoriteBreed);
+                table.Property("ParentPersonId");
+            });
+            b.HasOne<Person>().WithMany().HasForeignKey(p => p.FavoriteBreed).HasPrincipalKey(p => p.Name);
+            b.HasOne<Person>().WithMany().HasForeignKey("ParentPersonId")
+                .HasConstraintName("FK_PersonDetails_PersonDetails_FavoriteBreed");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var fragment = model.GetRelationalModel().FindTable("PersonDetails", null)!;
+        var selfReference = Assert.Single(fragment.ForeignKeyConstraints, c => c.PrincipalTable == fragment);
+        var mainReference = Assert.Single(
+            fragment.ForeignKeyConstraints, c => Assert.Single(c.Columns).Name == "ParentPersonId");
+        Assert.Equal(nameof(Person.FavoriteBreed), Assert.Single(selfReference.Columns).Name);
+        Assert.Equal(nameof(Person), mainReference.PrincipalTable.Name);
+        Assert.NotEqual(mainReference.Name, selfReference.Name);
+    }
+
+    [Fact]
+    public virtual void Does_not_share_named_entity_splitting_link_with_table_sharing_link()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>(b =>
+        {
+            b.SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+            b.HasOne<Person>().WithOne().HasForeignKey<Person>(p => p.Id).HasConstraintName("FK_Person_Link");
+        });
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Ignore(o => o.Owned);
+            b.ToTable(nameof(Person));
+            b.HasOne<Person>().WithOne().HasForeignKey<Owner>(o => o.Id);
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        Assert.Empty(relationalModel.FindTable(nameof(Person), null)!.ForeignKeyConstraints);
+        var link = Assert.Single(relationalModel.FindTable("PersonDetails", null)!.ForeignKeyConstraints);
+        Assert.Equal("FK_Person_Link", link.Name);
+        Assert.Equal(nameof(Person), link.PrincipalTable.Name);
+    }
+
+    [Fact]
+    public virtual void Uniquifies_compatible_foreign_key_names_together_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Property<int>("FavoritePersonId");
+            b.Property<int>("OtherPersonId");
+            b.SplitToTable("AnimalDetails", s =>
+            {
+                s.Property("FavoritePersonId");
+                s.Property("OtherPersonId");
+            });
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey("FavoritePersonId");
+            b.HasOne<Employee>().WithMany().HasForeignKey("FavoritePersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("OtherPersonId")
+                .HasConstraintName("FK_AnimalDetails_Person_FavoritePersonId");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable("AnimalDetails", null)!.ForeignKeyConstraints
+            .Where(c => c.PrincipalTable.Name == nameof(Person))
+            .OrderBy(c => c.Name, StringComparer.Ordinal);
+        Assert.Collection(
+            constraints,
+            c =>
+            {
+                Assert.Equal("FK_AnimalDetails_Person_FavoritePersonId", c.Name);
+                Assert.Equal("OtherPersonId", Assert.Single(c.Columns).Name);
+            },
+            c =>
+            {
+                Assert.Equal("FK_AnimalDetails_Person_FavoritePersonId1", c.Name);
+                Assert.Equal("FavoritePersonId", Assert.Single(c.Columns).Name);
+                Assert.Equal(2, c.MappedForeignKeys.Count());
+            });
+    }
+
+    [Fact]
+    public virtual void Uniquifies_compatible_foreign_key_names_together_on_main_table_and_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Ignore(a => a.FavoritePerson);
+            b.Property<int>("BothPersonId");
+            b.Property<int>("SplitPersonId");
+            b.Property<int>("ZMainPersonId");
+            b.ToTable(nameof(Animal), t => t.Property("BothPersonId").HasColumnName("BothPersonId"));
+            b.SplitToTable("AnimalDetails", t =>
+            {
+                t.Property("BothPersonId");
+                t.Property("SplitPersonId");
+            });
+            b.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
+            b.HasOne<Employee>().WithMany().HasForeignKey("BothPersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("SplitPersonId")
+                .HasConstraintName("FK_AnimalDetails_Person_BothPersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("ZMainPersonId")
+                .HasConstraintName("FK_AnimalDetails_Person_BothPersonId1");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        foreach (var tableName in new[] { nameof(Animal), "AnimalDetails" })
+        {
+            var constraint = Assert.Single(
+                relationalModel.FindTable(tableName, null)!.ForeignKeyConstraints,
+                c => Assert.Single(c.Columns).Name == "BothPersonId");
+            Assert.Equal(2, constraint.MappedForeignKeys.Count());
+        }
+    }
+
+    [Fact]
+    public virtual void Uniquifies_compatible_foreign_key_names_together()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Property<int>("FavoritePersonId");
+            b.Property<int>("OtherPersonId");
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey("FavoritePersonId");
+            b.HasOne<Employee>().WithMany().HasForeignKey("FavoritePersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("OtherPersonId")
+                .HasConstraintName("FK_Animal_Person_FavoritePersonId");
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable(nameof(Animal), null)!.ForeignKeyConstraints
+            .Where(c => c.PrincipalTable.Name == nameof(Person))
+            .OrderBy(c => c.Name, StringComparer.Ordinal);
+        Assert.Collection(
+            constraints,
+            c =>
+            {
+                Assert.Equal("FK_Animal_Person_FavoritePersonId", c.Name);
+                Assert.Equal("OtherPersonId", Assert.Single(c.Columns).Name);
+            },
+            c =>
+            {
+                Assert.Equal("FK_Animal_Person_FavoritePersonId1", c.Name);
+                Assert.Equal("FavoritePersonId", Assert.Single(c.Columns).Name);
+                Assert.Equal(2, c.MappedForeignKeys.Count());
+            });
+    }
+
+    [Fact]
+    public virtual void Shares_configured_foreign_key_name_when_principal_key_is_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_Owner_PersonName");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraint = Assert.Single(model.GetRelationalModel().FindTable(nameof(Owner), null)!.ForeignKeyConstraints,
+            fk => fk.PrincipalTable.Name == "PersonDetails");
+        Assert.Equal("FK_Owner_PersonName", constraint.Name);
+        Assert.Equal(2, constraint.MappedForeignKeys.Count());
+    }
+
+    [Fact]
+    public virtual void Does_not_inherit_unconstrained_foreign_key_name_when_targeting_principal_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", table => table.Property(p => p.Name));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .IsConstrained(false).HasConstraintName("FK_Unconstrained");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+
+        var owner = model.FindEntityType(typeof(Owner))!;
+        var owned = owner.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var ownerForeignKey = Assert.Single(owner.GetDeclaredForeignKeys());
+        var ownedForeignKey = Assert.Single(owned.GetDeclaredForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Person));
+        Assert.Empty(ownerForeignKey.GetMappedConstraints());
+        var constraint = Assert.Single(ownedForeignKey.GetMappedConstraints());
+        Assert.Equal("FK_Owner_PersonDetails_PersonName", constraint.Name);
+        Assert.Equal("PersonDetails", constraint.PrincipalTable.Name);
+    }
+
+    [Fact]
+    public virtual void Does_not_inherit_unconstrained_foreign_key_name()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .IsConstrained(false).HasConstraintName("FK_Unconstrained");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+
+        var owner = model.FindEntityType(typeof(Owner))!;
+        var owned = owner.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var ownerForeignKey = Assert.Single(owner.GetDeclaredForeignKeys());
+        var ownedForeignKey = Assert.Single(owned.GetDeclaredForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Person));
+        Assert.Empty(ownerForeignKey.GetMappedConstraints());
+        Assert.Equal("FK_Owner_Person_PersonName", Assert.Single(ownedForeignKey.GetMappedConstraints()).Name);
+    }
+
+    [Fact]
+    public virtual void Does_not_inherit_name_from_foreign_key_targeting_different_principal_table()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>()
+            .ToTable("People", table => table.Property(p => p.Name).HasColumnName("Name"))
+            .SplitToTable("PersonDetails", table => table.Property(p => p.Name).HasColumnName("Name"));
+        modelBuilder.Entity<SplitPersonDetails>()
+            .ToTable("People")
+            .SplitToTable("PersonDetails", table => table.Property(p => p.Name).HasColumnName("Name"));
+        modelBuilder.Entity<SplitPersonDetails>().HasOne<Person>().WithOne().HasForeignKey<SplitPersonDetails>(p => p.Id);
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_TargetingPeople");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<SplitPersonDetails>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable(nameof(Owner), null)!.ForeignKeyConstraints;
+        var mainConstraint = Assert.Single(constraints, fk => fk.PrincipalTable.Name == "People");
+        var fragmentConstraint = Assert.Single(constraints, fk => fk.PrincipalTable.Name == "PersonDetails");
+        Assert.Equal("FK_TargetingPeople", mainConstraint.Name);
+        Assert.Equal("FK_Owner_PersonDetails_PersonName", fragmentConstraint.Name);
+    }
+
+    private sealed class SplitPersonDetails
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+        public int Value { get; set; }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Constraint_name_matches_mapped_constraint_for_alternate_key_on_fragment_with_column_override(
+        bool splitDependent)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>(b =>
+        {
+            if (splitDependent)
+            {
+                b.SplitToTable("AnimalDetails", s => s.Property(a => a.Name).HasColumnName("PersonName"));
+                b.Property<int>("Age");
+            }
+            else
+            {
+                b.ToTable(nameof(Animal), t => t.Property(a => a.Name).HasColumnName("PersonName"));
+            }
+
+            b.HasOne(a => a.FavoritePerson).WithMany().HasForeignKey(a => a.Name).HasPrincipalKey(p => p.Name);
+        });
+
+        var model = Validate(modelBuilder);
+
+        var foreignKey = Assert.Single(model.FindEntityType(typeof(Animal))!.GetForeignKeys(),
+            fk => fk.PrincipalEntityType.ClrType == typeof(Person));
+        var constraint = Assert.Single(foreignKey.GetMappedConstraints());
+        Assert.Equal("PersonDetails", constraint.PrincipalTable.Name);
+        Assert.Equal(splitDependent ? "AnimalDetails" : nameof(Animal), constraint.Table.Name);
+        Assert.Equal("PersonName", Assert.Single(constraint.Columns).Name);
+        Assert.Equal(constraint.Name, foreignKey.GetConstraintName());
+    }
+
+    [Fact]
+    public virtual void Uniquifying_foreign_key_on_fragment_avoids_constraint_names_on_main_table()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Animal>(b =>
+        {
+            b.Ignore(a => a.FavoritePerson);
+            b.Property<int>("BothPersonId");
+            b.Property<int>("MainPersonId");
+            b.Property<int>("SplitPersonId");
+            b.ToTable(nameof(Animal), t => t.Property("BothPersonId").HasColumnName("BothPersonId"));
+            b.SplitToTable("AnimalDetails", t =>
+            {
+                t.Property("BothPersonId");
+                t.Property("SplitPersonId");
+            });
+
+            b.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("MainPersonId")
+                .HasConstraintName("FK_AnimalDetails_Person_BothPersonId1");
+            b.HasOne<Person>().WithMany().HasForeignKey("SplitPersonId")
+                .HasConstraintName("FK_AnimalDetails_Person_BothPersonId");
+        });
+
+        var model = Validate(modelBuilder);
+        var entityType = model.FindEntityType(typeof(Animal))!;
+        var foreignKey = Assert.Single(entityType.GetForeignKeys(), fk => fk.Properties[0].Name == "BothPersonId");
+        var constraints = foreignKey.GetMappedConstraints().OrderBy(c => c.Table.Name, StringComparer.Ordinal).ToList();
+
+        Assert.Collection(
+            constraints,
+            c =>
+            {
+                Assert.Equal(nameof(Animal), c.Table.Name);
+                Assert.Equal("BothPersonId", Assert.Single(c.Columns).Name);
+            },
+            c =>
+            {
+                Assert.Equal("AnimalDetails", c.Table.Name);
+                Assert.Equal("BothPersonId", Assert.Single(c.Columns).Name);
+            });
+    }
+
+    [Fact]
+    public virtual void Registers_renamed_fragment_foreign_key_on_main_table_after_sharing_constraint()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId").HasColumnName("PersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("BothPersonId").HasColumnName("PersonId");
+                owned.ToTable(nameof(Owner), table => table.Property("BothPersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("OwnedDetails", table =>
+                {
+                    table.Property("BothPersonId").HasColumnName("PersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_OwnedDetails_Person_PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("ZMainBlocker")
+                    .HasConstraintName("FK_OwnedDetails_Person_PersonId1");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+        var ownedType = model.FindEntityType(typeof(Owner))!.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var foreignKey = Assert.Single(ownedType.GetForeignKeys(), fk => fk.Properties[0].Name == "BothPersonId");
+        var constraints = foreignKey.GetMappedConstraints().OrderBy(c => c.Table.Name, StringComparer.Ordinal);
+
+        Assert.Collection(
+            constraints,
+            c =>
+            {
+                Assert.Equal("OwnedDetails", c.Table.Name);
+                Assert.Equal("PersonId", Assert.Single(c.Columns).Name);
+            },
+            c =>
+            {
+                Assert.Equal(nameof(Owner), c.Table.Name);
+                Assert.Equal("PersonId", Assert.Single(c.Columns).Name);
+            });
+    }
+
+    [Fact]
+    public virtual void Preserves_shared_main_constraint_when_foreign_key_name_collides_on_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId").HasColumnName("PersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("BothPersonId");
+                owned.ToTable(nameof(Owner), table => table.Property("BothPersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("OwnedDetails", table =>
+                {
+                    table.Property("BothPersonId").HasColumnName("PersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_OwnedDetails_Person_PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        var mainConstraint = Assert.Single(relationalModel.FindTable(nameof(Owner), null)!.ForeignKeyConstraints);
+        Assert.Equal("PersonId", Assert.Single(mainConstraint.Columns).Name);
+        Assert.Equal(2, mainConstraint.MappedForeignKeys.Count());
+
+        var fragmentConstraint = Assert.Single(
+            relationalModel.FindTable("OwnedDetails", null)!.ForeignKeyConstraints,
+            c => Assert.Single(c.Columns).Name == "PersonId");
+        Assert.Equal(nameof(Person), fragmentConstraint.PrincipalTable.Name);
+        Assert.NotEqual("FK_OwnedDetails_Person_PersonId", fragmentConstraint.Name);
+    }
+
+    [Fact]
+    public virtual void Does_not_rename_foreign_keys_together_when_columns_differ_on_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId");
+            b.ToTable(nameof(Owner), table => table.Property("PersonId").HasColumnName("PersonId"));
+            b.SplitToTable("Details", table => table.Property("PersonId").HasColumnName("OwnerPersonId"));
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("PersonId");
+                owned.ToTable(nameof(Owner), table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("Details", table =>
+                {
+                    table.Property("PersonId").HasColumnName("OwnedPersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_Details_Person_OwnedPersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable("Details", null)!.ForeignKeyConstraints;
+        var ownerConstraint = Assert.Single(constraints, c => Assert.Single(c.Columns).Name == "OwnerPersonId");
+        var ownedConstraint = Assert.Single(constraints, c => Assert.Single(c.Columns).Name == "OwnedPersonId");
+        Assert.Single(ownerConstraint.MappedForeignKeys);
+        Assert.Single(ownedConstraint.MappedForeignKeys);
+        Assert.NotEqual(ownerConstraint.Name, ownedConstraint.Name);
+        Assert.NotEqual("FK_Details_Person_OwnedPersonId", ownedConstraint.Name);
+    }
+
+    [Fact]
+    public virtual void Shares_renamed_constraint_on_entity_splitting_fragment_not_mapped_by_first_foreign_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId");
+            b.ToTable(nameof(Owner), table => table.Property("PersonId").HasColumnName("PersonId"));
+            b.SplitToTable("ADetails", table => table.Property("PersonId"));
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("BothPersonId");
+                owned.Property<int>("ZPersonId");
+                owned.ToTable(nameof(Owner), table => table.Property("BothPersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("BDetails", table =>
+                {
+                    table.Property("BothPersonId").HasColumnName("PersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.SplitToTable("ADetails", table => table.Property("ZPersonId").HasColumnName("PersonId"));
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_BDetails_Person_PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("BothPersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("ZPersonId")
+                    .HasConstraintName("FK_BDetails_Person_PersonId1");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        var constraint = Assert.Single(
+            relationalModel.FindTable("ADetails", null)!.ForeignKeyConstraints,
+            c => Assert.Single(c.Columns).Name == "PersonId");
+        Assert.Equal("FK_BDetails_Person_PersonId1", constraint.Name);
+        Assert.Equal(2, constraint.MappedForeignKeys.Count());
+
+        var mainConstraint = Assert.Single(relationalModel.FindTable(nameof(Owner), null)!.ForeignKeyConstraints);
+        Assert.Equal("FK_BDetails_Person_PersonId1", mainConstraint.Name);
+        Assert.Equal(2, mainConstraint.MappedForeignKeys.Count());
+    }
+
+    [Fact]
+    public virtual void Uniquifies_foreign_keys_sharing_constraints_on_different_tables_together()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<TwoOwnedOwner>(b =>
+        {
+            b.Property<int>("PersonId").HasColumnName("PersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.First, owned =>
+            {
+                owned.Property<int>("PersonId");
+                owned.ToTable(nameof(TwoOwnedOwner), table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("FirstDetails", table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            });
+            b.OwnsOne(o => o.Second, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("PersonId");
+                owned.SplitToTable("FirstDetails", table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("SecondDetails", table =>
+                {
+                    table.Property("PersonId").HasColumnName("PersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_SecondDetails_Person_PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            });
+            b.Navigation(o => o.First).IsRequired();
+            b.Navigation(o => o.Second).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        var mainConstraint = Assert.Single(relationalModel.FindTable(nameof(TwoOwnedOwner), null)!.ForeignKeyConstraints);
+        Assert.Equal(2, mainConstraint.MappedForeignKeys.Count());
+
+        var firstConstraint = Assert.Single(
+            relationalModel.FindTable("FirstDetails", null)!.ForeignKeyConstraints,
+            c => Assert.Single(c.Columns).Name == "PersonId");
+        Assert.Equal(mainConstraint.Name, firstConstraint.Name);
+        Assert.Equal(2, firstConstraint.MappedForeignKeys.Count());
+
+        var secondConstraint = Assert.Single(
+            relationalModel.FindTable("SecondDetails", null)!.ForeignKeyConstraints,
+            c => Assert.Single(c.Columns).Name == "PersonId");
+        Assert.Equal(mainConstraint.Name, secondConstraint.Name);
+        Assert.NotEqual("FK_SecondDetails_Person_PersonId", secondConstraint.Name);
+    }
+
+    [Fact]
+    public virtual void Keeps_name_of_foreign_key_not_renamed_with_foreign_key_sharing_constraint()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<ThreeOwnedOwner>(b =>
+        {
+            b.OwnsOne(o => o.First, owned =>
+            {
+                owned.Property<int>("PersonId");
+                owned.ToTable(nameof(ThreeOwnedOwner), table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("Details", table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId").OnDelete(DeleteBehavior.Cascade);
+            });
+            b.OwnsOne(o => o.Second, owned =>
+            {
+                owned.Property<int>("PersonId").HasColumnName("PersonId");
+                owned.Property<int>("ZFragmentBlocker");
+                owned.SplitToTable("Details", table => table.Property("ZFragmentBlocker"));
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId").OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("FK_ThreeOwnedOwner_Person_PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("ZFragmentBlocker").OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("FK_Details_Person_PersonId");
+            });
+            b.OwnsOne(o => o.Third, owned =>
+            {
+                owned.Property<int>("PersonId").HasColumnName("PersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId").OnDelete(DeleteBehavior.Restrict);
+            });
+            b.Navigation(o => o.First).IsRequired();
+            b.Navigation(o => o.Second).IsRequired();
+            b.Navigation(o => o.Third).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var relationalModel = model.GetRelationalModel();
+        var mainConstraints = relationalModel.FindTable(nameof(ThreeOwnedOwner), null)!.ForeignKeyConstraints;
+        var secondConstraint = Assert.Single(mainConstraints, c => c.Name == "FK_ThreeOwnedOwner_Person_PersonId");
+        Assert.Equal(ReferentialAction.Cascade, secondConstraint.OnDeleteAction);
+        Assert.Contains(secondConstraint.MappedForeignKeys, fk => fk.DeclaringEntityType.Name.Contains(nameof(ThreeOwnedOwner.Second)));
+        var thirdConstraint = Assert.Single(mainConstraints, c => c.OnDeleteAction == ReferentialAction.Restrict);
+        Assert.NotEqual(secondConstraint.Name, thirdConstraint.Name);
+        Assert.Equal(nameof(ThreeOwnedOwner.Third), ((IReadOnlyForeignKey)Assert.Single(thirdConstraint.MappedForeignKeys))
+            .DeclaringEntityType.FindOwnership()!.PrincipalToDependent!.Name);
+
+        var fragmentConstraint = Assert.Single(
+            relationalModel.FindTable("Details", null)!.ForeignKeyConstraints, c => c.Name == "FK_Details_Person_PersonId");
+        Assert.Equal("ZFragmentBlocker", Assert.Single(fragmentConstraint.Columns).Name);
+    }
+
+    [Fact]
+    public virtual void Uniquifies_foreign_key_of_table_sharing_entity_type_when_configured_name_collides()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("OtherPersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("OtherPersonId")
+                    .HasConstraintName("FK_Owner_Person_PersonId");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable(nameof(Owner), null)!.ForeignKeyConstraints;
+        var ownedConstraint = Assert.Single(constraints, c => c.Name == "FK_Owner_Person_PersonId");
+        Assert.Equal("Owned_OtherPersonId", Assert.Single(ownedConstraint.Columns).Name);
+        var ownerConstraint = Assert.Single(constraints, c => Assert.Single(c.Columns).Name == "PersonId");
+        Assert.Equal(nameof(Person), ownerConstraint.PrincipalTable.Name);
+        Assert.NotEqual("FK_Owner_Person_PersonId", ownerConstraint.Name);
+    }
+
+    [Fact]
+    public virtual void Uniquifies_foreign_key_of_entity_type_sharing_fragment_when_configured_name_collides()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>();
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<int>("PersonId");
+            b.ToTable(nameof(Owner), table => table.Property("PersonId").HasColumnName("PersonId"));
+            b.SplitToTable("Details", table => table.Property("PersonId").HasColumnName("OwnerPersonId"));
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<int>("AFragmentBlocker");
+                owned.Property<int>("PersonId");
+                owned.ToTable(nameof(Owner), table => table.Property("PersonId").HasColumnName("PersonId"));
+                owned.SplitToTable("Details", table =>
+                {
+                    table.Property("PersonId").HasColumnName("OwnedPersonId");
+                    table.Property("AFragmentBlocker");
+                });
+                owned.HasOne<Person>().WithMany().HasForeignKey("AFragmentBlocker")
+                    .HasConstraintName("FK_Details_Person_OwnerPersonId");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonId");
+            });
+            b.Navigation(o => o.Owned).IsRequired();
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable("Details", null)!.ForeignKeyConstraints;
+        var blockerConstraint = Assert.Single(constraints, c => c.Name == "FK_Details_Person_OwnerPersonId");
+        Assert.Equal("AFragmentBlocker", Assert.Single(blockerConstraint.MappedForeignKeys).Properties[0].Name);
+        var ownerConstraint = Assert.Single(constraints, c => Assert.Single(c.Columns).Name == "OwnerPersonId");
+        Assert.Equal(nameof(Person), ownerConstraint.PrincipalTable.Name);
+        Assert.NotEqual("FK_Details_Person_OwnerPersonId", ownerConstraint.Name);
+    }
+
+    [Fact]
+    public virtual void Finds_shared_root_foreign_key_targeting_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("OtherPersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("OtherPersonName").HasPrincipalKey(p => p.Name);
+
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_Owner_PersonName");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+        var owner = model.FindEntityType(typeof(Owner))!;
+        var owned = owner.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var rootForeignKey = Assert.Single(owner.GetForeignKeys(), fk => fk.Properties[0].Name == "PersonName");
+        var foreignKey = Assert.Single(owned.GetForeignKeys(), fk => fk.Properties[0].Name == "PersonName");
+
+        Assert.Same(Assert.Single(rootForeignKey.GetMappedConstraints()), Assert.Single(foreignKey.GetMappedConstraints()));
+        Assert.Same(rootForeignKey, foreignKey.FindSharedObjectRootForeignKey(StoreObjectIdentifier.Table(nameof(Owner))));
+    }
+
+    [Fact]
+    public virtual void Does_not_find_shared_root_for_unconstrained_foreign_keys_to_entity_splitting_fragment()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", table => table.Property(p => p.Name));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name).IsConstrained(false);
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name).IsConstrained(false);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+        var owner = model.FindEntityType(typeof(Owner))!;
+        var owned = owner.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var ownerForeignKey = Assert.Single(owner.GetDeclaredForeignKeys());
+        var ownedForeignKey = Assert.Single(owned.GetDeclaredForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Person));
+
+        Assert.Empty(ownerForeignKey.GetMappedConstraints());
+        Assert.Empty(ownedForeignKey.GetMappedConstraints());
+        Assert.Null(ownedForeignKey.FindSharedObjectRootForeignKey(StoreObjectIdentifier.Table(nameof(Owner))));
+    }
+
+    [Fact]
+    public virtual void Ignores_redundant_foreign_key_to_inherited_tpc_alternate_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<LivingBeing>().UseTpcMappingStrategy().HasAlternateKey(e => e.Name);
+        modelBuilder.Entity<Person>().ToTable(nameof(Person));
+        modelBuilder.Entity<Employee>(b =>
+        {
+            b.ToTable(nameof(Employee));
+            b.HasOne<Employee>().WithMany().HasForeignKey(e => e.Name).HasPrincipalKey(e => e.Name)
+                .HasConstraintName("FK_Employee_Owner");
+            b.HasOne<Owner>().WithMany().HasForeignKey("OwnerId")
+                .HasConstraintName("FK_Employee_Owner");
+        });
+        modelBuilder.Entity<Owner>().Ignore(o => o.Owned);
+
+        var model = Validate(modelBuilder);
+
+        var employee = model.FindEntityType(typeof(Employee))!;
+        var redundantForeignKey = Assert.Single(employee.GetDeclaredForeignKeys(), fk => fk.PrincipalEntityType == employee);
+        Assert.Empty(redundantForeignKey.GetMappedConstraints());
+        var employeeTable = model.GetRelationalModel().FindTable(nameof(Employee), null)!;
+        var constraint = Assert.Single(employeeTable.ForeignKeyConstraints);
+        Assert.Equal("FK_Employee_Owner", constraint.Name);
+        Assert.Equal(nameof(Owner), constraint.PrincipalTable.Name);
+    }
+
+    [Fact]
+    public virtual void Finds_shared_root_foreign_key_targeting_inherited_tpc_alternate_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<LivingBeing>().UseTpcMappingStrategy();
+        modelBuilder.Entity<Person>().ToTable(nameof(Person));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .HasConstraintName("FK_Owner_PersonName");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+        var owner = model.FindEntityType(typeof(Owner))!;
+        var owned = owner.FindNavigation(nameof(Owner.Owned))!.TargetEntityType;
+        var rootForeignKey = Assert.Single(owner.GetForeignKeys(), fk => fk.Properties[0].Name == "PersonName");
+        var foreignKey = Assert.Single(owned.GetForeignKeys(), fk => fk.Properties[0].Name == "PersonName");
+
+        var constraint = Assert.Single(rootForeignKey.GetMappedConstraints());
+        Assert.Equal(nameof(Person), constraint.PrincipalTable.Name);
+        Assert.Same(constraint, Assert.Single(foreignKey.GetMappedConstraints()));
+        Assert.Same(rootForeignKey, foreignKey.FindSharedObjectRootForeignKey(StoreObjectIdentifier.Table(nameof(Owner))));
+    }
+
+    [Fact]
+    public virtual void Detects_duplicate_foreignKey_names_to_inherited_tpc_alternate_key_with_different_delete_behavior()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<LivingBeing>().UseTpcMappingStrategy();
+        modelBuilder.Entity<Person>().ToTable(nameof(Person));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_Owner_PersonName");
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                    .OnDelete(DeleteBehavior.SetNull).HasConstraintName("FK_Owner_PersonName");
+            });
+        });
+
+        VerifyError(
+            RelationalStrings.DuplicateForeignKeyDeleteBehaviorMismatch(
+                "{'PersonName'}", nameof(Owner),
+                "{'PersonName'}", nameof(OwnedEntity),
+                nameof(Owner), "FK_Owner_PersonName",
+                DeleteBehavior.Cascade, DeleteBehavior.SetNull),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Uniquifies_convention_foreign_key_names_to_inherited_tpc_alternate_key()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<LivingBeing>().UseTpcMappingStrategy();
+        modelBuilder.Entity<Person>().ToTable(nameof(Person));
+        modelBuilder.Entity<Owner>(b =>
+        {
+            b.Property<string>("PersonName").HasColumnName("PersonName");
+            b.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                .OnDelete(DeleteBehavior.Cascade);
+            b.OwnsOne(o => o.Owned, owned =>
+            {
+                owned.Property<string>("PersonName").HasColumnName("PersonName");
+                owned.HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+        });
+
+        var model = Validate(modelBuilder);
+
+        var constraints = model.GetRelationalModel().FindTable(nameof(Owner), null)!.ForeignKeyConstraints
+            .OrderBy(c => c.Name, StringComparer.Ordinal);
+        Assert.Collection(
+            constraints,
+            c =>
+            {
+                Assert.Equal("FK_Owner_Person_PersonName", c.Name);
+                Assert.Equal(nameof(Person), c.PrincipalTable.Name);
+            },
+            c =>
+            {
+                Assert.Equal("FK_Owner_Person_PersonName1", c.Name);
+                Assert.Equal(nameof(Person), c.PrincipalTable.Name);
+            });
+    }
+
+    [Fact]
+    public virtual void Constraint_name_matches_mapped_constraint_for_tpt_alternate_key_on_base_type()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<LivingBeing>().UseTptMappingStrategy().ToTable(nameof(LivingBeing));
+        modelBuilder.Entity<Person>().ToTable(nameof(Person));
+        var fk = modelBuilder.Entity<Owner>().Ignore(o => o.Owned)
+            .HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name).Metadata;
+
+        var model = Validate(modelBuilder);
+        var foreignKey = model.FindEntityType(typeof(Owner))!.FindForeignKey(fk.Properties, fk.PrincipalKey, fk.PrincipalEntityType)!;
+
+        Assert.DoesNotContain(LoggerFactory.Log, l => l.Id == RelationalEventId.ForeignKeyPropertiesMappedToUnrelatedTables);
+        var constraint = Assert.Single(foreignKey.GetMappedConstraints());
+        Assert.Equal(nameof(LivingBeing), constraint.PrincipalTable.Name);
+        Assert.Equal("FK_Owner_LivingBeing_PersonName", constraint.Name);
+    }
+
+    [Fact]
+    public virtual void Constraint_name_matches_single_mapped_constraint_for_entity_splitting_link()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+
+        var model = Validate(modelBuilder);
+        var person = model.FindEntityType(typeof(Person))!;
+        var foreignKey = Assert.Single(person.GetForeignKeys(), fk => fk.PrincipalEntityType == person);
+        var constraint = Assert.Single(foreignKey.GetMappedConstraints());
+
+        Assert.Equal("PersonDetails", constraint.Table.Name);
+        Assert.Equal(nameof(Person), constraint.PrincipalTable.Name);
+        Assert.Equal(constraint.Name, foreignKey.GetConstraintName());
+    }
+
+    [Fact]
+    public virtual void Default_name_identifies_principal_fragment_when_constraint_is_disabled()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", table => table.Property(p => p.Name));
+        modelBuilder.Entity<Owner>().Ignore(o => o.Owned)
+            .HasOne<Person>().WithMany().HasForeignKey("PersonName").HasPrincipalKey(p => p.Name)
+            .IsConstrained(false);
+
+        var model = Validate(modelBuilder);
+
+        var foreignKey = Assert.Single(model.FindEntityType(typeof(Owner))!.GetDeclaredForeignKeys());
+        Assert.Null(foreignKey.GetConstraintName());
+        Assert.Empty(foreignKey.GetMappedConstraints());
+        Assert.Equal("FK_Owner_PersonDetails_PersonName", foreignKey.GetDefaultName());
+    }
+
     [Fact]
     public virtual void Detects_duplicate_index_names_within_hierarchy_with_different_column_count()
     {
@@ -4656,6 +5831,21 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
         {
             public string Value { get; set; } = null!;
         }
+    }
+
+    private class TwoOwnedOwner
+    {
+        public int Id { get; set; }
+        public OwnedEntity? First { get; set; }
+        public OwnedEntity? Second { get; set; }
+    }
+
+    private class ThreeOwnedOwner
+    {
+        public int Id { get; set; }
+        public OwnedEntity? First { get; set; }
+        public OwnedEntity? Second { get; set; }
+        public OwnedEntity? Third { get; set; }
     }
 
     protected override void SetBaseType(IMutableEntityType entityType, IMutableEntityType baseEntityType)
