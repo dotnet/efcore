@@ -89,7 +89,9 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
         { typeof(float), new FloatTypeMapping(RealTypeName) },
         { typeof(Half), SqliteHalfTypeMapping.Default },
         { typeof(Guid), SqliteGuidTypeMapping.Default },
+#pragma warning disable CS0618 // Compatibility with existing provider and compiled-model code.
         { typeof(JsonTypePlaceholder), SqliteStructuralJsonTypeMapping.Default }
+#pragma warning restore CS0618
     };
 
     private readonly Dictionary<string, RelationalTypeMapping> _storeTypeMappings = new(StringComparer.OrdinalIgnoreCase)
@@ -174,6 +176,11 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
     private RelationalTypeMapping? FindRawMapping(RelationalTypeMappingInfo mappingInfo)
     {
         var clrType = mappingInfo.ClrType;
+        if (clrType == typeof(string) && mappingInfo.IsJson == true)
+        {
+            return SqliteStructuralJsonTypeMapping.Default;
+        }
+
         if (clrType == typeof(byte[]) && mappingInfo.ElementTypeMapping != null)
         {
             return null;

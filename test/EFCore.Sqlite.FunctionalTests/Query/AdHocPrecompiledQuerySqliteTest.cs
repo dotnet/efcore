@@ -8,6 +8,47 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
+        AssertSql(
+            """
+@dates='["2026-01-01 00:00:00.123"]' (Nullable = false) (Size = 27)
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."NativeTimestamp" IN (
+    SELECT "d"."value"
+    FROM json_each(@dates) AS "d"
+)
+LIMIT 2
+""");
+    }
+
+    public override async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        await base.Captured_JSON_setters_use_model_reader(async);
+        AssertSql(
+            """
+@number='43' (Size = 2)
+@convertedNumber='70' (Size = 2)
+@text='"a\u0027b"' (Size = 10)
+@timestamp='"2026-01-01T00:00:00.123Z"' (Size = 26)
+
+UPDATE "Items" AS "i"
+SET "Data" = json_set(json_set(json_set(json_set("i"."Data", '$.Number', json(@number)), '$.ConvertedNumber', json(@convertedNumber)), '$.Text', json(@text)), '$.Timestamp', json(@timestamp))
+""",
+            //
+            """
+@timestamp='2026-01-01T00:00:00.123Z' (Nullable = false) (Size = 24)
+
+SELECT "i"."Id", "i"."NativeTimestamp", "i"."Data"
+FROM "Items" AS "i"
+WHERE "i"."Data" ->> 'Timestamp' = @timestamp
+LIMIT 2
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
     {

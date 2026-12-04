@@ -234,7 +234,9 @@ public class SqlServerTypeMappingSource(
         var clrType = mappingInfo.ClrType;
         var storeTypeName = mappingInfo.StoreTypeName;
 
-        if (clrType == typeof(JsonTypePlaceholder))
+#pragma warning disable CS0618 // Compatibility with existing provider and compiled-model code.
+        if ((clrType == typeof(string) && mappingInfo.IsJson == true) || clrType == typeof(JsonTypePlaceholder))
+#pragma warning restore CS0618
         {
             // We get here when a structural type (complex type or owned entity) is mapped to JSON.
             return mappingInfo.StoreTypeNameBase switch

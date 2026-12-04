@@ -17,6 +17,36 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
+    [Fact]
+    public void JSON_facet_selects_structural_mapping_without_model_defaults()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<string>().HasColumnType("custom_json"))
+            .FinalizeModel();
+        var source = CreateTypeMapper();
+        var mapping = Assert.IsType<SqliteStructuralJsonTypeMapping>(
+            source.FindMapping(typeof(string), model, null, null, json: true));
+
+        Assert.Equal(typeof(string), mapping.ClrType);
+        Assert.True(mapping.IsJson);
+        Assert.Null(mapping.JsonValueReaderWriter);
+        Assert.Equal("TEXT", mapping.StoreType);
+        using var command = new SqliteCommand();
+        const string json = """{"value":"a'b"}""";
+        Assert.Equal(json, mapping.CreateParameter(command, "p", json).Value);
+        Assert.Equal("""'{"value":"a''b"}'""", mapping.GenerateSqlLiteral(json));
+        Assert.IsType<SqliteStringTypeMapping>(source.FindMapping(typeof(string), model, null, "TEXT"));
+    }
+
+    [Fact]
+    public void Legacy_JSON_placeholder_lookup_remains_supported()
+    {
+#pragma warning disable CS0618 // Verify compatibility with existing provider code.
+        var mapping = CreateTypeMapper().FindMapping(typeof(JsonTypePlaceholder));
+#pragma warning restore CS0618
+        Assert.True(Assert.IsType<SqliteStructuralJsonTypeMapping>(mapping).IsJson);
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void Explicit_JSON_facet_is_applied_and_cached(bool json)
     {
@@ -39,6 +69,45 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.Equal(json ? formatted : (object)value, mapping.CreateParameter(command, "p", value).Value);
         Assert.Equal(json ? (object)value : formatted, otherMapping.CreateParameter(command, "p", value).Value);
         Assert.Same(mapping, source.FindMapping(typeof(DateTime), model, null, "custom_datetime", json: json));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Quoted_JSON_string_value_preserves_native_mapping(bool converted)
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+            {
+                if (converted)
+                {
+                    c.DefaultTypeMapping<string>().HasConversion<StringToNumberConverter<int>>();
+                }
+            }).FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var mapping = AsJson(source.FindMapping(typeof(string), model)!);
+        var resolved = ResolveQuotedMapping(mapping, model, source);
+        using var command = new SqliteCommand();
+
+        Assert.Equal(mapping.GetType(), resolved.GetType());
+        Assert.True(resolved.IsJson);
+        Assert.Same(mapping.Converter, resolved.Converter);
+        Assert.Equal(converted ? (object)43L : "43", resolved.CreateParameter(command, "p", "43").Value);
+        Assert.Equal(converted ? "43" : "'43'", resolved.GenerateSqlLiteral("43"));
+        Assert.Same(source.FindMapping(resolved, model), source.FindMapping(resolved, model));
+    }
+
+    [Fact]
+    public void JSON_facet_on_converted_value_does_not_select_document_mapping()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<int>().HasConversion<NumberToStringConverter<int>>()).FinalizeModel();
+        var mapping = Assert.IsType<SqliteStringTypeMapping>(
+            CreateTypeMapper().FindMapping(typeof(int), model, null, "TEXT", json: true));
+        using var command = new SqliteCommand();
+
+        Assert.True(mapping.IsJson);
+        Assert.Equal(typeof(int), mapping.ClrType);
+        Assert.Equal("43", mapping.CreateParameter(command, "p", 43).Value);
+        Assert.Equal("'43'", mapping.GenerateSqlLiteral(43));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -79,6 +148,30 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.Equal(new NumberToBytesConverter<long>().ConvertToProvider(42L), resolved.CreateParameter(command, "p", 42L).Value);
         Assert.Equal("X'000000000000002A'", resolved.GenerateSqlLiteral(42L));
     }
+
+    [Fact]
+    public void Quoted_native_collection_preserves_converter_and_provider_reader()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<long>()
+                .HasConversion<TicksToDateTimeConverter>()
+                .HasJsonValueReaderWriter<LegacyDateTimeJsonReaderWriter>()).FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var nativeReaderWriter = source.FindMapping(typeof(DateTime))!.JsonValueReaderWriter!;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var elementMapping = (RelationalTypeMapping)source.FindMapping(typeof(long), model)!.WithJsonValueReaderWriter(nativeReaderWriter);
+#pragma warning restore EF1001
+        var mapping = source.FindMapping(typeof(IEnumerable<long>), model, elementMapping)!;
+        var resolved = ResolveQuotedMapping(mapping, model, source);
+        var resolvedElement = Assert.IsType<SqliteDateTimeTypeMapping>(resolved.ElementTypeMapping);
+        var ticks = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc).Ticks;
+
+        Assert.Same(elementMapping.Converter, resolvedElement.Converter);
+        Assert.Equal("""["2026-01-01 00:00:00.123"]""", resolved.Converter!.ConvertToProvider(new[] { ticks }));
+    }
+
+    public sealed class TicksToDateTimeConverter()
+        : ValueConverter<long, DateTime>(ticks => new DateTime(ticks, DateTimeKind.Utc), date => date.Ticks);
 
     [Fact]
     public void Quotation_rejects_JSON_scalar_reader_not_configured_on_model()
@@ -192,9 +285,10 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var quote = Assert.IsAssignableFrom<MethodCallExpression>(
             RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source));
 #pragma warning restore EF9100
-        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(quote.Arguments[1]).Expression!;
+        var lookup = quote.Object as MethodCallExpression ?? quote;
+        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(lookup.Arguments[1]).Expression!;
         return Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
-            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(source, new RelationalModel(model));
+            quote, (ParameterExpression)lookup.Object!, relationalModel).Compile(preferInterpretation: true)(source, new RelationalModel(model));
     }
 
     [Fact]

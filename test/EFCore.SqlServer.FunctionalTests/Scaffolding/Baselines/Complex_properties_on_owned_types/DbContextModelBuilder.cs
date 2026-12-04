@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update.Internal;
 
 #pragma warning disable 219, 612, 618
@@ -101,7 +100,7 @@ public partial class DbContextModel
         idColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn);
         var jsonOwnedColumn = new JsonColumn("JsonOwned", "nvarchar(max)", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("JsonOwned", jsonOwnedColumn);
-        jsonOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(jsonOwnedColumn);
+        jsonOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(jsonOwnedColumn);
         var owned_Location_CityColumn = new Column("Owned_Location_City", "nvarchar(max)", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("Owned_Location_City", owned_Location_CityColumn);
         owned_Location_CityColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(owned_Location_CityColumn);
@@ -113,7 +112,7 @@ public partial class DbContextModel
         owned_Location_Coordinates_LongitudeColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<decimal>(owned_Location_Coordinates_LongitudeColumn);
         var owned_TagsColumn = new JsonColumn("Owned_Tags", "nvarchar(max)", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("Owned_Tags", owned_TagsColumn);
-        owned_TagsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(owned_TagsColumn);
+        owned_TagsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(owned_TagsColumn);
         var elementJsonObject2 = new RelationalJsonObject(jsonOwnedColumn, false);
         var ownerWithComplexIdJsonScalar0 = new RelationalJsonScalar("OwnerWithComplexId", elementJsonObject2, false);
         elementJsonObject2.AddProperty(ownerWithComplexIdJsonScalar0);

@@ -2866,9 +2866,22 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             {
                 argument = argument.WithRefKindKeyword(Token(SyntaxKind.OutKeyword));
             }
-            else if (parameter.IsIn)
+            else if (parameter.IsIn && parameter.ParameterType.IsByRef)
             {
-                argument = argument.WithRefKindKeyword(Token(SyntaxKind.InKeyword));
+                if (translatedExpressions[i] is IdentifierNameSyntax
+                    || arguments[i] is MemberExpression { Member: FieldInfo }
+                        or BinaryExpression { NodeType: ExpressionType.ArrayIndex }
+                        or IndexExpression { Indexer: null })
+                {
+                    argument = argument.WithRefKindKeyword(Token(SyntaxKind.InKeyword));
+                }
+                else if (parameter.Member.DeclaringType!
+                             .GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static)
+                             .Count(m => m.MemberType == parameter.Member.MemberType && m.Name == parameter.Member.Name) > 1)
+                {
+                    // Implicit 'in' allows temporaries, but must not bind to a different overload.
+                    throw new NotSupportedException("A temporary 'in' argument on an overloaded member cannot be translated.");
+                }
             }
             else if (parameter.ParameterType.IsByRef)
             {
