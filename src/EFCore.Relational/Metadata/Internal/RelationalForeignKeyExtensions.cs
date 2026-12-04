@@ -19,32 +19,91 @@ public static class RelationalForeignKeyExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    /// <remarks>
+    ///     Like <see cref="RelationalModel" />, this prefers the main store object of the principal entity type, and with TPT of its
+    ///     base types up to the one declaring the principal key, falling back to the first entity splitting fragment that a foreign key
+    ///     constraint on <paramref name="storeObject" /> could reference, whether or not the foreign key is constrained.
+    /// </remarks>
     public static StoreObjectIdentifier? FindPrincipalStoreObject(
         this IReadOnlyForeignKey foreignKey,
-        StoreObjectType storeObjectType)
+        in StoreObjectIdentifier storeObject)
     {
-        var principalKey = foreignKey.PrincipalKey;
-        var principalType = principalKey.IsPrimaryKey()
-            ? foreignKey.PrincipalEntityType
-            : principalKey.DeclaringEntityType;
-        var principalStoreObject = StoreObjectIdentifier.Create(principalType, storeObjectType);
-        if (principalKey.IsPrimaryKey()
-            || principalStoreObject == null
-            || principalKey.Properties.GetColumnNames(principalStoreObject.Value) != null)
+        using var candidates = GetPrincipalStoreObjects(foreignKey, storeObject.StoreObjectType).GetEnumerator();
+        if (!candidates.MoveNext())
+        {
+            return null;
+        }
+
+        var principalStoreObject = candidates.Current;
+        if (!candidates.MoveNext()
+            || foreignKey.GetDefaultName(storeObject, principalStoreObject, logger: null) != null)
         {
             return principalStoreObject;
         }
 
-        // The alternate key might be mapped to an entity splitting fragment rather than to the main table
-        foreach (var fragment in principalType.GetMappingFragments(storeObjectType))
+        do
         {
-            if (principalKey.Properties.GetColumnNames(fragment.StoreObject) != null)
+            if (foreignKey.GetDefaultName(storeObject, candidates.Current, logger: null) != null)
             {
-                return fragment.StoreObject;
+                return candidates.Current;
+            }
+        }
+        while (candidates.MoveNext());
+
+        return principalStoreObject;
+    }
+
+    private static IEnumerable<StoreObjectIdentifier> GetPrincipalStoreObjects(
+        IReadOnlyForeignKey foreignKey,
+        StoreObjectType storeObjectType)
+    {
+        // With TPT, an alternate key can be declared on a base type mapped to another table.
+        // With TPC, every table of the hierarchy contains all the columns of the mapped entity type.
+        IEnumerable<IReadOnlyEntityType> principalTypes = foreignKey.PrincipalKey.IsPrimaryKey()
+            || foreignKey.PrincipalEntityType.GetMappingStrategy() == RelationalAnnotationNames.TpcMappingStrategy
+                ? [foreignKey.PrincipalEntityType]
+                : foreignKey.PrincipalEntityType.GetAllBaseTypesInclusiveAscending()
+                    .TakeWhile(t => t != foreignKey.PrincipalKey.DeclaringEntityType.BaseType);
+
+        StoreObjectIdentifier? previous = null;
+        foreach (var principalType in principalTypes)
+        {
+            var mainStoreObject = StoreObjectIdentifier.Create(principalType, storeObjectType);
+            if (mainStoreObject != null
+                && mainStoreObject != previous)
+            {
+                previous = mainStoreObject;
+                yield return mainStoreObject.Value;
             }
         }
 
-        return principalStoreObject;
+        // The key can be on an entity splitting fragment
+        foreach (var principalType in principalTypes)
+        {
+            foreach (var fragment in principalType.GetMappingFragments(storeObjectType))
+            {
+                yield return fragment.StoreObject;
+            }
+        }
+    }
+
+    // Like FindPrincipalStoreObject, but only checks where the principal key is mapped, as resolving the constraint names can recurse
+    private static StoreObjectIdentifier? FindKeyPrincipalStoreObject(IReadOnlyForeignKey foreignKey, in StoreObjectIdentifier storeObject)
+    {
+        var columnNames = foreignKey.Properties.GetColumnNames(storeObject);
+        foreach (var principalStoreObject in GetPrincipalStoreObjects(foreignKey, storeObject.StoreObjectType))
+        {
+            var principalColumnNames = foreignKey.PrincipalKey.Properties.GetColumnNames(principalStoreObject);
+            if (principalColumnNames != null
+                && (principalStoreObject != storeObject
+                    || columnNames == null
+                    || !columnNames.SequenceEqual(principalColumnNames)))
+            {
+                return principalStoreObject;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -59,15 +118,8 @@ public static class RelationalForeignKeyExtensions
         in StoreObjectIdentifier storeObject,
         bool shouldThrow)
     {
-        var principalType = foreignKey.PrincipalKey.IsPrimaryKey()
-            ? foreignKey.PrincipalEntityType
-            : foreignKey.PrincipalKey.DeclaringEntityType;
-        var principalTable = foreignKey.FindPrincipalStoreObject(storeObject.StoreObjectType);
-
-        var duplicatePrincipalType = duplicateForeignKey.PrincipalKey.IsPrimaryKey()
-            ? duplicateForeignKey.PrincipalEntityType
-            : duplicateForeignKey.PrincipalKey.DeclaringEntityType;
-        var duplicatePrincipalTable = duplicateForeignKey.FindPrincipalStoreObject(storeObject.StoreObjectType);
+        var principalTable = foreignKey.FindPrincipalStoreObject(storeObject);
+        var duplicatePrincipalTable = duplicateForeignKey.FindPrincipalStoreObject(storeObject);
 
         var columnNames = foreignKey.Properties.GetColumnNames(storeObject);
         var duplicateColumnNames = duplicateForeignKey.Properties.GetColumnNames(storeObject);
@@ -104,12 +156,12 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.DeclaringEntityType.DisplayName(),
                         duplicateForeignKey.Properties.Format(),
                         duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        storeObject.DisplayName(),
                         principalTable.HasValue
                             ? foreignKey.GetConstraintName(storeObject, principalTable.Value)
                             : foreignKey.GetDefaultName(),
-                        principalType.GetSchemaQualifiedTableName(),
-                        duplicatePrincipalType.GetSchemaQualifiedTableName()))
+                        principalTable?.DisplayName() ?? foreignKey.PrincipalEntityType.GetSchemaQualifiedTableName(),
+                        duplicatePrincipalTable?.DisplayName() ?? duplicateForeignKey.PrincipalEntityType.GetSchemaQualifiedTableName()))
                 : false;
         }
 
@@ -122,7 +174,7 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.DeclaringEntityType.DisplayName(),
                         duplicateForeignKey.Properties.Format(),
                         duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        storeObject.DisplayName(),
                         foreignKey.GetConstraintName(storeObject, principalTable.Value),
                         foreignKey.Properties.FormatColumns(storeObject),
                         duplicateForeignKey.Properties.FormatColumns(storeObject)))
@@ -138,7 +190,7 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.DeclaringEntityType.DisplayName(),
                         duplicateForeignKey.Properties.Format(),
                         duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        storeObject.DisplayName(),
                         foreignKey.GetConstraintName(storeObject, principalTable.Value),
                         foreignKey.PrincipalKey.Properties.FormatColumns(principalTable.Value),
                         duplicateForeignKey.PrincipalKey.Properties.FormatColumns(principalTable.Value)))
@@ -154,7 +206,7 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.DeclaringEntityType.DisplayName(),
                         duplicateForeignKey.Properties.Format(),
                         duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        storeObject.DisplayName(),
                         foreignKey.GetConstraintName(storeObject, principalTable.Value)))
                 : false;
         }
@@ -169,7 +221,7 @@ public static class RelationalForeignKeyExtensions
                         foreignKey.DeclaringEntityType.DisplayName(),
                         duplicateForeignKey.Properties.Format(),
                         duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        storeObject.DisplayName(),
                         foreignKey.GetConstraintName(storeObject, principalTable.Value),
                         referentialAction,
                         duplicateReferentialAction))
@@ -182,7 +234,7 @@ public static class RelationalForeignKeyExtensions
                             foreignKey.DeclaringEntityType.DisplayName(),
                             duplicateForeignKey.Properties.Format(),
                             duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                            foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                            storeObject.DisplayName(),
                             foreignKey.GetConstraintName(storeObject, principalTable.Value)))
                     : false
                 : foreignKey.GetDeferrability() == duplicateForeignKey.GetDeferrability()
@@ -193,11 +245,54 @@ public static class RelationalForeignKeyExtensions
                                 foreignKey.DeclaringEntityType.DisplayName(),
                                 duplicateForeignKey.Properties.Format(),
                                 duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                                foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                                storeObject.DisplayName(),
                                 foreignKey.GetConstraintName(storeObject, principalTable.Value),
                                 foreignKey.GetDeferrability(),
                                 duplicateForeignKey.GetDeferrability()))
                         : false);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Returns the store objects that the foreign key properties are mapped to: the main store object of the declaring entity
+    ///     type and its entity splitting fragments. If none contains all the properties, returns the main store object.
+    /// </remarks>
+    public static IEnumerable<StoreObjectIdentifier> GetMappedStoreObjects(
+        this IReadOnlyForeignKey foreignKey,
+        StoreObjectIdentifier storeObject)
+    {
+        var fragments = foreignKey.DeclaringEntityType.GetMappingFragments(storeObject.StoreObjectType);
+        if (!fragments.Any())
+        {
+            yield return storeObject;
+            yield break;
+        }
+
+        var found = false;
+        if (foreignKey.Properties.GetColumnNames(storeObject) != null)
+        {
+            found = true;
+            yield return storeObject;
+        }
+
+        foreach (var fragment in fragments)
+        {
+            if (foreignKey.Properties.GetColumnNames(fragment.StoreObject) != null)
+            {
+                found = true;
+                yield return fragment.StoreObject;
+            }
+        }
+
+        if (!found)
+        {
+            yield return storeObject;
+        }
     }
 
     /// <summary>
@@ -298,8 +393,9 @@ public static class RelationalForeignKeyExtensions
                          .FindRowInternalForeignKeys(storeObject)
                          .SelectMany(fk => fk.PrincipalEntityType.GetForeignKeys()))
             {
-                if (principalStoreObject.Name == otherForeignKey.PrincipalEntityType.GetTableName()
-                    && principalStoreObject.Schema == otherForeignKey.PrincipalEntityType.GetSchema())
+                // Only a constraint referencing the same principal table can be shared
+                if (otherForeignKey.IsConstrained
+                    && FindKeyPrincipalStoreObject(otherForeignKey, storeObject) == principalStoreObject)
                 {
                     var otherColumnNames = otherForeignKey.Properties.GetColumnNames(storeObject);
                     var otherPrincipalColumnNames = otherForeignKey.PrincipalKey.Properties.GetColumnNames(principalStoreObject);

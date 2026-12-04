@@ -2006,29 +2006,34 @@ public class RelationalModelValidator(
             return;
         }
 
-        var foreignKeyMappings = new Dictionary<string, IForeignKey>();
+        // Entity types sharing an entity splitting fragment also share the main table,
+        // so the foreign keys on the fragments of the mapped types are validated here too
+        var foreignKeyMappings = new Dictionary<(StoreObjectIdentifier Table, string Name), IForeignKey>();
 
         foreach (var foreignKey in mappedTypes.SelectMany(et => et.GetDeclaredForeignKeys()))
         {
-            var principalTable = foreignKey.FindPrincipalStoreObject(StoreObjectType.Table);
-            if (principalTable == null)
+            foreach (var dependentTable in foreignKey.GetMappedStoreObjects(table))
             {
-                continue;
-            }
+                var principalTable = foreignKey.FindPrincipalStoreObject(dependentTable);
+                if (principalTable == null)
+                {
+                    continue;
+                }
 
-            var foreignKeyName = foreignKey.GetConstraintName(table, principalTable.Value, logger);
-            if (foreignKeyName == null)
-            {
-                continue;
-            }
+                var foreignKeyName = foreignKey.GetConstraintName(dependentTable, principalTable.Value, logger);
+                if (foreignKeyName == null)
+                {
+                    continue;
+                }
 
-            if (!foreignKeyMappings.TryGetValue(foreignKeyName, out var duplicateForeignKey))
-            {
-                foreignKeyMappings[foreignKeyName] = foreignKey;
-                continue;
-            }
+                if (!foreignKeyMappings.TryGetValue((dependentTable, foreignKeyName), out var duplicateForeignKey))
+                {
+                    foreignKeyMappings.Add((dependentTable, foreignKeyName), foreignKey);
+                    continue;
+                }
 
-            ValidateCompatible(foreignKey, duplicateForeignKey, foreignKeyName, table, logger);
+                ValidateCompatible(foreignKey, duplicateForeignKey, foreignKeyName, dependentTable, logger);
+            }
         }
     }
 
