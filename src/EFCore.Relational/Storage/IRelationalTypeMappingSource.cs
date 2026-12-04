@@ -132,6 +132,7 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
     /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="jsonScalar">Whether the mapping binds scalar values using their JSON representation.</param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     RelationalTypeMapping? FindMapping(
         Type type,
@@ -144,7 +145,8 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
         bool? rowVersion = null,
         bool? fixedLength = null,
         int? precision = null,
-        int? scale = null);
+        int? scale = null,
+        bool jsonScalar = false);
 
     /// <summary>
     ///     Finds the default type mapping using the CLR type and facets of an existing mapping, taking pre-convention configuration

@@ -8,6 +8,57 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
+    {
+        var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+        var factory = await InitializeNonSharedTest<LegacyJsonContext>(
+            seed: context =>
+            {
+                context.Add(new LegacyJsonContext.Item { Id = 1, Data = new LegacyJsonContext.JsonData { Timestamp = timestamp } });
+                return context.SaveChangesAsync();
+            });
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQuerySqliteTest.LegacyJsonContext(dbContextOptions);
+var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+var id = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp)
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+""",
+            typeof(LegacyJsonContext),
+            factory.GetOptions(),
+            interceptorCodeAsserter: code => Assert.DoesNotContain("new SqliteJsonScalarTypeMapping(", code));
+    }
+
+    public class LegacyJsonContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<DateTime>()
+                .HasJsonValueReaderWriter<OwnedEntityQueryRelationalTestBase.LegacyDateTimeJsonReaderWriter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().OwnsOne(e => e.Data).ToJson();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public DateTime Timestamp { get; set; }
+        }
+    }
+
     [Fact]
     public async Task Converted_JSON_scalars_use_native_precompiled_projections()
     {

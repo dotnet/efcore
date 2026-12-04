@@ -44,6 +44,10 @@ public class SqliteJsonScalarTypeMapping : RelationalTypeMapping
     internal RelationalTypeMapping SourceMapping { get; }
 
     /// <inheritdoc />
+    public override bool IsJsonScalar
+        => true;
+
+    /// <inheritdoc />
     protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
         => new SqliteJsonScalarTypeMapping(
             parameters,

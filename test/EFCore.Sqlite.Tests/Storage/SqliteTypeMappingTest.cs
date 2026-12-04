@@ -17,6 +17,62 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void Quoted_JSON_scalar_mapping_preserves_model_reader_and_native_source(bool collection)
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<DateTime>().HasJsonValueReaderWriter<LegacyDateTimeJsonReaderWriter>())
+            .FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var sourceMapping = source.FindMapping(typeof(DateTime), model)!;
+        var scalarMapping = new SqliteJsonScalarTypeMapping(sourceMapping);
+        var mapping = collection ? source.FindMapping(typeof(IEnumerable<DateTime>), model, scalarMapping)! : scalarMapping;
+        var resolved = ResolveQuotedMapping(mapping, model, source);
+        var resolvedScalar = Assert.IsType<SqliteJsonScalarTypeMapping>(collection ? resolved.ElementTypeMapping : resolved);
+        var value = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+
+        Assert.Equal(sourceMapping.GetDataReaderMethod(), resolvedScalar.GetDataReaderMethod());
+        Assert.Same(LegacyDateTimeJsonReaderWriter.Instance, resolvedScalar.JsonValueReaderWriter);
+        Assert.Same(source.FindMapping(resolvedScalar, model), source.FindMapping(resolvedScalar, model));
+        using var command = new SqliteCommand();
+        Assert.Equal("2026-01-01T00:00:00.123Z", resolvedScalar.CreateParameter(command, "p", value).Value);
+        Assert.Equal("'2026-01-01T00:00:00.123Z'", resolvedScalar.GenerateSqlLiteral(value));
+    }
+
+    [Fact]
+    public void Quoted_JSON_scalar_mapping_preserves_model_converter()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<long>().HasConversion<NumberToBytesConverter<long>>()).FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var sourceMapping = source.FindMapping(typeof(long), model)!;
+        var original = new SqliteJsonScalarTypeMapping(sourceMapping);
+        var resolved = Assert.IsType<SqliteJsonScalarTypeMapping>(ResolveQuotedMapping(original, model, source));
+
+        Assert.Equal(sourceMapping.GetDataReaderMethod(), resolved.GetDataReaderMethod());
+        Assert.Same(original.Converter, resolved.Converter);
+        using var command = new SqliteCommand();
+        Assert.Equal(new NumberToBytesConverter<long>().ConvertToProvider(42L), resolved.CreateParameter(command, "p", 42L).Value);
+        Assert.Equal("X'000000000000002A'", resolved.GenerateSqlLiteral(42L));
+    }
+
+    [Fact]
+    public void Quotation_rejects_JSON_scalar_reader_not_configured_on_model()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var mapping = new SqliteJsonScalarTypeMapping(
+            (RelationalTypeMapping)source.FindMapping(typeof(DateTime))!.WithComposedConverter(
+                converter: null, jsonValueReaderWriter: LegacyDateTimeJsonReaderWriter.Instance));
+
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        Assert.Equal(
+            RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(nameof(SqliteJsonScalarTypeMapping)),
+            Assert.Throws<NotSupportedException>(
+                () => RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source)).Message);
+#pragma warning restore EF9100
+    }
+
     [Fact]
     public void Quoted_collection_resolves_differing_default_element_mapping()
     {
@@ -53,7 +109,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var elementMapping = source.FindMapping(typeof(int))!;
         elementMapping = converted
             ? (RelationalTypeMapping)elementMapping.WithComposedConverter(new ValueConverter<int, int>(v => v * 10, v => v / 10))
-            : new SqliteJsonScalarTypeMapping(elementMapping);
+            : new NonDefaultIntTypeMapping();
         var mapping = collection
             ? source.FindMapping(typeof(IEnumerable<int>), model, elementMapping)!
             : elementMapping;
@@ -97,6 +153,8 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         {
         }
     }
+
+    private sealed class NonDefaultIntTypeMapping() : IntTypeMapping("INTEGER");
 
     private static RelationalTypeMapping ResolveQuotedMapping(
         RelationalTypeMapping mapping,
