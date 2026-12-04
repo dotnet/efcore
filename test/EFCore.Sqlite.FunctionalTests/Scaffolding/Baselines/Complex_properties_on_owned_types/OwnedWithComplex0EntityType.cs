@@ -414,8 +414,9 @@ public partial class OwnedWithComplex0EntityType
                 shadowIndex: -1,
                 relationshipIndex: -1,
                 storeGenerationIndex: -1);
-            text.TypeMapping = new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default);
+            text.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true));
 
             complexType.SetOriginalValuesFactory(
                 ISnapshot (IInternalEntry source) =>

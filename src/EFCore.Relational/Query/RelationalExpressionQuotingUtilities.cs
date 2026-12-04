@@ -149,7 +149,7 @@ public static class RelationalExpressionQuotingUtilities
             Constant(typeMapping.IsFixedLength, typeof(bool?)),
             Constant(typeMapping.Precision, typeof(int?)),
             Constant(typeMapping.Scale, typeof(int?)),
-            Constant(typeMapping.IsJsonScalar));
+            Constant(typeMapping.IsJson));
 
     /// <summary>
     ///     Quotes an <see cref="ITableBase" />.

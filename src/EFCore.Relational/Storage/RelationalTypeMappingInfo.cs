@@ -208,6 +208,7 @@ public readonly record struct RelationalTypeMappingInfo
         StoreTypeNameBase = source.StoreTypeNameBase;
         IsFixedLength = source.IsFixedLength ?? (mappingHints as RelationalConverterMappingHints)?.IsFixedLength;
         DbType = source.DbType ?? (mappingHints as RelationalConverterMappingHints)?.DbType;
+        IsJson = source.IsJson;
     }
 
     /// <summary>
@@ -240,6 +241,43 @@ public readonly record struct RelationalTypeMappingInfo
         int? scale = null,
         DbType? dbType = null,
         bool key = false)
+        : this(null, type, elementTypeMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
+            fixedLength, precision, scale, dbType, key)
+    {
+    }
+
+    /// <summary>
+    ///     Creates a new instance of <see cref="RelationalTypeMappingInfo" />.
+    /// </summary>
+    /// <param name="json">Whether values are bound using their JSON representation, or <see langword="null" /> for default.</param>
+    /// <param name="type">The CLR type in the model for which mapping is needed.</param>
+    /// <param name="elementTypeMapping">The type mapping for elements, if known.</param>
+    /// <param name="storeTypeName">The database type name.</param>
+    /// <param name="storeTypeNameBase">The provider-specific relational type name, with any facets removed.</param>
+    /// <param name="keyOrIndex">If <see langword="true" />, then a special mapping for a key or index may be returned.</param>
+    /// <param name="unicode">Specifies Unicode or ANSI mapping, or <see langword="null" /> for default.</param>
+    /// <param name="size">Specifies a size for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="rowVersion">Specifies a row-version, or <see langword="null" /> for default.</param>
+    /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
+    /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="dbType">The suggested <see cref="DbType" />, or <see langword="null" /> for default.</param>
+    /// <param name="key">If <see langword="true" />, then a special mapping for a key may be returned.</param>
+    public RelationalTypeMappingInfo(
+        bool? json,
+        Type? type = null,
+        RelationalTypeMapping? elementTypeMapping = null,
+        string? storeTypeName = null,
+        string? storeTypeNameBase = null,
+        bool keyOrIndex = false,
+        bool? unicode = null,
+        int? size = null,
+        bool? rowVersion = null,
+        bool? fixedLength = null,
+        int? precision = null,
+        int? scale = null,
+        DbType? dbType = null,
+        bool key = false)
     {
         _coreTypeMappingInfo = new TypeMappingInfo(type, elementTypeMapping, keyOrIndex, unicode, size, rowVersion, precision, scale, key);
 
@@ -247,6 +285,7 @@ public readonly record struct RelationalTypeMappingInfo
         StoreTypeName = storeTypeName;
         StoreTypeNameBase = storeTypeNameBase;
         DbType = dbType;
+        IsJson = json;
     }
 
     /// <summary>
@@ -333,6 +372,11 @@ public readonly record struct RelationalTypeMappingInfo
     ///     Whether or not the mapped data type is fixed length.
     /// </summary>
     public bool? IsFixedLength { get; init; }
+
+    /// <summary>
+    ///     Whether values are bound using their JSON representation, or <see langword="null" /> if not defined.
+    /// </summary>
+    public bool? IsJson { get; init; }
 
     /// <summary>
     ///     The <see cref="DbType" /> of the mapping.

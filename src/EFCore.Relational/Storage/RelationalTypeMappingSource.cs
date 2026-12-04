@@ -520,7 +520,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null,
-        bool jsonScalar = false)
+        bool json = false)
     {
         type = type.UnwrapNullableType();
         var typeConfiguration = model.FindTypeMappingConfiguration(type);
@@ -533,7 +533,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
         var mappingInfo = typeConfiguration is null
             ? new RelationalTypeMappingInfo(
-                type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
+                json, type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
                 fixedLength, precision, scale)
             : new RelationalTypeMappingInfo(
                 type, typeConfiguration, (RelationalTypeMapping?)elementMapping, storeTypeName: storeTypeName,
@@ -542,7 +542,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             {
                 IsKeyOrIndex = keyOrIndex,
                 IsRowVersion = rowVersion ?? false,
-                IsFixedLength = fixedLength ?? (bool?)typeConfiguration[RelationalAnnotationNames.IsFixedLength]
+                IsFixedLength = fixedLength ?? (bool?)typeConfiguration[RelationalAnnotationNames.IsFixedLength],
+                IsJson = json
             };
 
         return FindMappingWithConversion(
@@ -562,7 +563,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType, model, null,
             typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
             fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale,
-            jsonScalar: typeMapping.IsJsonScalar);
+            json: typeMapping.IsJson);
 
     /// <inheritdoc />
     public override RelationalTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)

@@ -49,10 +49,10 @@ public partial class OwnedWithComplexEntityType
             shadowIndex: 0,
             relationshipIndex: 0,
             storeGenerationIndex: 0);
-        ownerWithComplexId.TypeMapping = new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+        ownerWithComplexId.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "INTEGER"))).Clone(
-            comparer: DefaultValueComparer<int>.Default);
+                storeTypeName: "INTEGER",
+                json: true));
         ownerWithComplexId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(ownerWithComplexId));
 
         LocationComplexProperty.Create(runtimeEntityType);
@@ -147,8 +147,9 @@ public partial class OwnedWithComplexEntityType
                 shadowIndex: -1,
                 relationshipIndex: -1,
                 storeGenerationIndex: -1);
-            city.TypeMapping = new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default);
+            city.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true));
 
             CoordinatesComplexProperty.Create(complexType);
             complexType.AddAnnotation("Relational:FunctionName", null);
@@ -257,8 +258,9 @@ public partial class OwnedWithComplexEntityType
                     shadowIndex: -1,
                     relationshipIndex: -1,
                     storeGenerationIndex: -1);
-                latitude.TypeMapping = new SqliteJsonScalarTypeMapping(SqliteDecimalTypeMapping.Default).Clone(
-                    comparer: DefaultValueComparer<decimal>.Default);
+                latitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
+                    mappingInfo: new RelationalTypeMappingInfo(
+                        json: true));
 
                 var longitude = complexType.AddProperty(
                     "Longitude",
@@ -306,8 +308,9 @@ public partial class OwnedWithComplexEntityType
                     shadowIndex: -1,
                     relationshipIndex: -1,
                     storeGenerationIndex: -1);
-                longitude.TypeMapping = new SqliteJsonScalarTypeMapping(SqliteDecimalTypeMapping.Default).Clone(
-                    comparer: DefaultValueComparer<decimal>.Default);
+                longitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
+                    mappingInfo: new RelationalTypeMappingInfo(
+                        json: true));
 
                 complexType.AddAnnotation("Relational:FunctionName", null);
                 complexType.AddAnnotation("Relational:Schema", null);
@@ -418,8 +421,9 @@ public partial class OwnedWithComplexEntityType
                 shadowIndex: -1,
                 relationshipIndex: -1,
                 storeGenerationIndex: -1);
-            text.TypeMapping = new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default);
+            text.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true));
 
             complexType.SetOriginalValuesFactory(
                 ISnapshot (IInternalEntry source) =>

@@ -15,7 +15,7 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 /// </summary>
 public class SqliteTypeMappingSource : RelationalTypeMappingSource
 {
-    private static readonly ConditionalWeakTable<RelationalTypeMapping, SqliteJsonScalarTypeMapping> JsonScalarMappings = new();
+    private static readonly ConditionalWeakTable<RelationalTypeMapping, RelationalTypeMapping> JsonMappings = new();
 
     private static readonly HashSet<string> SpatialiteTypes
         =
@@ -133,10 +133,12 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
         var mapping = base.FindMapping(mappingInfo)
             ?? FindRawMapping(mappingInfo);
 
-        return mapping != null
+        mapping = mapping != null
             && mappingInfo.StoreTypeName != null
                 ? mapping.WithStoreTypeAndSize(mappingInfo.StoreTypeName, null)
                 : mapping;
+
+        return mapping?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: mappingInfo.IsJson));
     }
 
     /// <summary>
@@ -160,37 +162,14 @@ public class SqliteTypeMappingSource : RelationalTypeMappingSource
     public override RelationalTypeMapping? FindMapping(IElementType elementType)
         => FindJsonMapping(base.FindMapping(elementType));
 
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    public override RelationalTypeMapping? FindMapping(
-        Type type,
-        IModel model,
-        CoreTypeMapping? elementMapping,
-        string? storeTypeName,
-        bool keyOrIndex = false,
-        bool? unicode = null,
-        int? size = null,
-        bool? rowVersion = null,
-        bool? fixedLength = null,
-        int? precision = null,
-        int? scale = null,
-        bool jsonScalar = false)
-    {
-        var mapping = base.FindMapping(
-            type, model, elementMapping, storeTypeName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, jsonScalar);
-        return jsonScalar ? FindJsonMapping(mapping) : mapping;
-    }
-
     private static RelationalTypeMapping? FindJsonMapping(RelationalTypeMapping? mapping)
-        => mapping is null or SqliteJsonScalarTypeMapping
+        => mapping is null
+            || mapping.IsJson
             || mapping.ElementTypeMapping is not null
             || mapping.JsonValueReaderWriter is null
                 ? mapping
-                : JsonScalarMappings.GetValue(mapping, static sourceMapping => new SqliteJsonScalarTypeMapping(sourceMapping));
+                : JsonMappings.GetValue(mapping, static sourceMapping
+                    => sourceMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
 
     private RelationalTypeMapping? FindRawMapping(RelationalTypeMappingInfo mappingInfo)
     {
