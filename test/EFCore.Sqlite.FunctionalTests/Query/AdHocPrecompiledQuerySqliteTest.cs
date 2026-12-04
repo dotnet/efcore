@@ -15,7 +15,13 @@ public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutp
         var factory = await InitializeNonSharedTest<LegacyJsonContext>(
             seed: context =>
             {
-                context.Add(new LegacyJsonContext.Item { Id = 1, Data = new LegacyJsonContext.JsonData { Timestamp = timestamp } });
+                context.Add(
+                    new LegacyJsonContext.Item
+                    {
+                        Id = 1,
+                        NativeTimestamp = timestamp,
+                        Data = new LegacyJsonContext.JsonData { Timestamp = timestamp }
+                    });
                 return context.SaveChangesAsync();
             });
 
@@ -23,13 +29,15 @@ public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutp
             $$"""
 await using var context = new AdHocPrecompiledQuerySqliteTest.LegacyJsonContext(dbContextOptions);
 var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
-var id = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp)
+var id = {{(async ? "await " : "")}}context.Items.Where(e => e.NativeTimestamp == timestamp && e.Data.Timestamp == timestamp)
     .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
 Assert.Equal(1, id);
+var reversedId = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp && e.NativeTimestamp == timestamp)
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, reversedId);
 """,
             typeof(LegacyJsonContext),
-            factory.GetOptions(),
-            interceptorCodeAsserter: code => Assert.DoesNotContain("new SqliteJsonScalarTypeMapping(", code));
+            factory.GetOptions());
     }
 
     public class LegacyJsonContext(DbContextOptions options) : DbContext(options)
@@ -50,6 +58,7 @@ Assert.Equal(1, id);
         public class Item
         {
             public int Id { get; set; }
+            public DateTime NativeTimestamp { get; set; }
             public JsonData Data { get; set; } = null!;
         }
 

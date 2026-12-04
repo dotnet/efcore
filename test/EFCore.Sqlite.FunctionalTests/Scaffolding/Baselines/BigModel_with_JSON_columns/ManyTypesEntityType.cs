@@ -156,10 +156,10 @@ public partial class ManyTypesEntityType
                 JsonBoolReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<bool[], bool>(
                 JsonBoolReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(BoolTypeMapping.Default.Clone(
+            elementMapping: BoolTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<bool>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var boolArrayElementType = boolArray.SetElementType(typeof(bool));
         boolArrayElementType.TypeMapping = boolArray.TypeMapping.ElementTypeMapping;
 
@@ -201,10 +201,10 @@ public partial class ManyTypesEntityType
                 JsonBoolReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<bool>, bool>(
                 JsonBoolReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(BoolTypeMapping.Default.Clone(
+            elementMapping: BoolTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<bool>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var boolReadOnlyCollectionElementType = boolReadOnlyCollection.SetElementType(typeof(bool));
         boolReadOnlyCollectionElementType.TypeMapping = boolReadOnlyCollection.TypeMapping.ElementTypeMapping;
 
@@ -407,10 +407,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonByteArrayReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteByteArrayTypeMapping.Default.Clone(
-                )).Clone(
-                comparer: ValueComparer<byte[]>.Default,
-                keyComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons));
+            elementMapping: SqliteByteArrayTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var bytesArrayElementType = bytesArray.SetElementType(typeof(byte[]));
         bytesArrayElementType.TypeMapping = bytesArray.TypeMapping.ElementTypeMapping;
 
@@ -571,10 +570,10 @@ public partial class ManyTypesEntityType
                 JsonCharReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<char[], char>(
                 JsonCharReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(CharTypeMapping.Default.Clone(
+            elementMapping: CharTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "TEXT"))).Clone(
-                comparer: DefaultValueComparer<char>.Default));
+                    storeTypeName: "TEXT",
+                    json: true)));
         var charArrayElementType = charArray.SetElementType(typeof(char));
         charArrayElementType.TypeMapping = charArray.TypeMapping.ElementTypeMapping;
 
@@ -693,8 +692,9 @@ public partial class ManyTypesEntityType
                 JsonDateOnlyReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateOnly[], DateOnly>(
                 JsonDateOnlyReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDateOnlyTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<DateOnly>.Default));
+            elementMapping: SqliteDateOnlyTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var dateOnlyArrayElementType = dateOnlyArray.SetElementType(typeof(DateOnly));
         dateOnlyArrayElementType.TypeMapping = dateOnlyArray.TypeMapping.ElementTypeMapping;
 
@@ -813,8 +813,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonDateTimeReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDateTimeTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<DateTime>.Default));
+            elementMapping: SqliteDateTimeTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var dateTimeArrayElementType = dateTimeArray.SetElementType(typeof(DateTime));
         dateTimeArrayElementType.TypeMapping = dateTimeArray.TypeMapping.ElementTypeMapping;
 
@@ -1139,8 +1140,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonDecimalReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<decimal[], decimal>(
                 SqliteJsonDecimalReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDecimalTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<decimal>.Default));
+            elementMapping: SqliteDecimalTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var decimalArrayElementType = decimalArray.SetElementType(typeof(decimal));
         decimalArrayElementType.TypeMapping = decimalArray.TypeMapping.ElementTypeMapping;
 
@@ -1304,10 +1306,10 @@ public partial class ManyTypesEntityType
                 JsonDoubleReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<double[], double>(
                 JsonDoubleReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(DoubleTypeMapping.Default.Clone(
+            elementMapping: DoubleTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL"))).Clone(
-                comparer: DefaultDoubleValueComparer.Default));
+                    storeTypeName: "REAL",
+                    json: true)));
         var doubleArrayElementType = doubleArray.SetElementType(typeof(double));
         doubleArrayElementType.TypeMapping = doubleArray.TypeMapping.ElementTypeMapping;
 
@@ -1481,17 +1483,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var enum16ArrayElementType = enum16Array.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16ArrayElementType.TypeMapping = enum16Array.TypeMapping.ElementTypeMapping;
 
@@ -1578,15 +1579,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)));
         var enum16AsStringArrayElementType = enum16AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum16),
             providerClrType: typeof(string));
         enum16AsStringArrayElementType.TypeMapping = enum16AsStringArray.TypeMapping.ElementTypeMapping;
@@ -1633,15 +1634,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance)));
         var enum16AsStringCollectionElementType = enum16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum16),
             providerClrType: typeof(string));
         enum16AsStringCollectionElementType.TypeMapping = enum16AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -1688,17 +1689,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var enum16CollectionElementType = enum16Collection.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16CollectionElementType.TypeMapping = enum16Collection.TypeMapping.ElementTypeMapping;
 
@@ -1786,17 +1786,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var enum32ArrayElementType = enum32Array.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32ArrayElementType.TypeMapping = enum32Array.TypeMapping.ElementTypeMapping;
 
@@ -1883,15 +1882,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)));
         var enum32AsStringArrayElementType = enum32AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum32),
             providerClrType: typeof(string));
         enum32AsStringArrayElementType.TypeMapping = enum32AsStringArray.TypeMapping.ElementTypeMapping;
@@ -1938,15 +1937,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance)));
         var enum32AsStringCollectionElementType = enum32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum32),
             providerClrType: typeof(string));
         enum32AsStringCollectionElementType.TypeMapping = enum32AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -1993,17 +1992,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var enum32CollectionElementType = enum32Collection.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32CollectionElementType.TypeMapping = enum32Collection.TypeMapping.ElementTypeMapping;
 
@@ -2091,17 +2089,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var enum64ArrayElementType = enum64Array.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64ArrayElementType.TypeMapping = enum64Array.TypeMapping.ElementTypeMapping;
 
@@ -2188,15 +2185,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)));
         var enum64AsStringArrayElementType = enum64AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum64),
             providerClrType: typeof(string));
         enum64AsStringArrayElementType.TypeMapping = enum64AsStringArray.TypeMapping.ElementTypeMapping;
@@ -2243,15 +2240,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance)));
         var enum64AsStringCollectionElementType = enum64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum64),
             providerClrType: typeof(string));
         enum64AsStringCollectionElementType.TypeMapping = enum64AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -2298,17 +2295,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var enum64CollectionElementType = enum64Collection.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64CollectionElementType.TypeMapping = enum64Collection.TypeMapping.ElementTypeMapping;
 
@@ -2396,17 +2392,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var enum8ArrayElementType = enum8Array.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8ArrayElementType.TypeMapping = enum8Array.TypeMapping.ElementTypeMapping;
 
@@ -2493,15 +2488,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)));
         var enum8AsStringArrayElementType = enum8AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum8),
             providerClrType: typeof(string));
         enum8AsStringArrayElementType.TypeMapping = enum8AsStringArray.TypeMapping.ElementTypeMapping;
@@ -2548,15 +2543,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance)));
         var enum8AsStringCollectionElementType = enum8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum8),
             providerClrType: typeof(string));
         enum8AsStringCollectionElementType.TypeMapping = enum8AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -2603,17 +2598,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var enum8CollectionElementType = enum8Collection.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8CollectionElementType.TypeMapping = enum8Collection.TypeMapping.ElementTypeMapping;
 
@@ -2785,17 +2779,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var enumU16ArrayElementType = enumU16Array.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16ArrayElementType.TypeMapping = enumU16Array.TypeMapping.ElementTypeMapping;
 
@@ -2882,15 +2875,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)));
         var enumU16AsStringArrayElementType = enumU16AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU16),
             providerClrType: typeof(string));
         enumU16AsStringArrayElementType.TypeMapping = enumU16AsStringArray.TypeMapping.ElementTypeMapping;
@@ -2937,15 +2930,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance)));
         var enumU16AsStringCollectionElementType = enumU16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU16),
             providerClrType: typeof(string));
         enumU16AsStringCollectionElementType.TypeMapping = enumU16AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -2992,17 +2985,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var enumU16CollectionElementType = enumU16Collection.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16CollectionElementType.TypeMapping = enumU16Collection.TypeMapping.ElementTypeMapping;
 
@@ -3090,17 +3082,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var enumU32ArrayElementType = enumU32Array.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32ArrayElementType.TypeMapping = enumU32Array.TypeMapping.ElementTypeMapping;
 
@@ -3187,15 +3178,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)));
         var enumU32AsStringArrayElementType = enumU32AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU32),
             providerClrType: typeof(string));
         enumU32AsStringArrayElementType.TypeMapping = enumU32AsStringArray.TypeMapping.ElementTypeMapping;
@@ -3242,15 +3233,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance)));
         var enumU32AsStringCollectionElementType = enumU32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU32),
             providerClrType: typeof(string));
         enumU32AsStringCollectionElementType.TypeMapping = enumU32AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -3297,17 +3288,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var enumU32CollectionElementType = enumU32Collection.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32CollectionElementType.TypeMapping = enumU32Collection.TypeMapping.ElementTypeMapping;
 
@@ -3393,15 +3383,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var enumU64ArrayElementType = enumU64Array.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64ArrayElementType.TypeMapping = enumU64Array.TypeMapping.ElementTypeMapping;
 
@@ -3488,15 +3478,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)));
         var enumU64AsStringArrayElementType = enumU64AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU64),
             providerClrType: typeof(string));
         enumU64AsStringArrayElementType.TypeMapping = enumU64AsStringArray.TypeMapping.ElementTypeMapping;
@@ -3543,15 +3533,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance)));
         var enumU64AsStringCollectionElementType = enumU64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU64),
             providerClrType: typeof(string));
         enumU64AsStringCollectionElementType.TypeMapping = enumU64AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -3598,15 +3588,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var enumU64CollectionElementType = enumU64Collection.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64CollectionElementType.TypeMapping = enumU64Collection.TypeMapping.ElementTypeMapping;
 
@@ -3694,17 +3684,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var enumU8ArrayElementType = enumU8Array.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8ArrayElementType.TypeMapping = enumU8Array.TypeMapping.ElementTypeMapping;
 
@@ -3791,15 +3780,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)));
         var enumU8AsStringArrayElementType = enumU8AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU8),
             providerClrType: typeof(string));
         enumU8AsStringArrayElementType.TypeMapping = enumU8AsStringArray.TypeMapping.ElementTypeMapping;
@@ -3846,15 +3835,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
                     EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, string>(
                     JsonStringReaderWriter.Instance,
-                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance)));
         var enumU8AsStringCollectionElementType = enumU8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU8),
             providerClrType: typeof(string));
         enumU8AsStringCollectionElementType.TypeMapping = enumU8AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -3901,17 +3890,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var enumU8CollectionElementType = enumU8Collection.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8CollectionElementType.TypeMapping = enumU8Collection.TypeMapping.ElementTypeMapping;
 
@@ -3989,10 +3977,10 @@ public partial class ManyTypesEntityType
                 JsonFloatReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<float[], float>(
                 JsonFloatReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(FloatTypeMapping.Default.Clone(
+            elementMapping: FloatTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL"))).Clone(
-                comparer: DefaultFloatValueComparer.Default));
+                    storeTypeName: "REAL",
+                    json: true)));
         var floatArrayElementType = floatArray.SetElementType(typeof(float));
         floatArrayElementType.TypeMapping = floatArray.TypeMapping.ElementTypeMapping;
 
@@ -4068,8 +4056,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonGuidReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<Guid[], Guid>(
                 SqliteJsonGuidReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteGuidTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<Guid>.Default));
+            elementMapping: SqliteGuidTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var guidArrayElementType = guidArray.SetElementType(typeof(Guid));
         guidArrayElementType.TypeMapping = guidArray.TypeMapping.ElementTypeMapping;
 
@@ -4242,17 +4231,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
                     IPAddressToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<IPAddress>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    IPAddressToStringConverter.Instance)));
         var iPAddressArrayElementType = iPAddressArray.SetElementType(typeof(IPAddress));
         iPAddressArrayElementType.TypeMapping = iPAddressArray.TypeMapping.ElementTypeMapping;
 
@@ -4298,17 +4286,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
                     IPAddressToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<IPAddress>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    IPAddressToStringConverter.Instance)));
         var iPAddressReadOnlyCollectionElementType = iPAddressReadOnlyCollection.SetElementType(typeof(IPAddress),
             providerClrType: typeof(string));
         iPAddressReadOnlyCollectionElementType.TypeMapping = iPAddressReadOnlyCollection.TypeMapping.ElementTypeMapping;
@@ -4471,10 +4458,10 @@ public partial class ManyTypesEntityType
                 JsonInt16ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<short[], short>(
                 JsonInt16ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<short>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var int16ArrayElementType = int16Array.SetElementType(typeof(short));
         int16ArrayElementType.TypeMapping = int16Array.TypeMapping.ElementTypeMapping;
 
@@ -4552,10 +4539,10 @@ public partial class ManyTypesEntityType
                 JsonInt32ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<int[], int>(
                 JsonInt32ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<int>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var int32ArrayElementType = int32Array.SetElementType(typeof(int));
         int32ArrayElementType.TypeMapping = int32Array.TypeMapping.ElementTypeMapping;
 
@@ -4597,10 +4584,10 @@ public partial class ManyTypesEntityType
                 JsonInt32ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<int>, int>(
                 JsonInt32ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<int>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var int32ReadOnlyCollectionElementType = int32ReadOnlyCollection.SetElementType(typeof(int));
         int32ReadOnlyCollectionElementType.TypeMapping = int32ReadOnlyCollection.TypeMapping.ElementTypeMapping;
 
@@ -4678,10 +4665,10 @@ public partial class ManyTypesEntityType
                 JsonInt64ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<long[], long>(
                 JsonInt64ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<long>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var int64ArrayElementType = int64Array.SetElementType(typeof(long));
         int64ArrayElementType.TypeMapping = int64Array.TypeMapping.ElementTypeMapping;
 
@@ -4759,10 +4746,10 @@ public partial class ManyTypesEntityType
                 JsonSByteReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<sbyte[], sbyte>(
                 JsonSByteReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<sbyte>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var int8ArrayElementType = int8Array.SetElementType(typeof(sbyte));
         int8ArrayElementType.TypeMapping = int8Array.TypeMapping.ElementTypeMapping;
 
@@ -4968,10 +4955,10 @@ public partial class ManyTypesEntityType
                 JsonBoolReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<bool?[], bool>(
                 JsonBoolReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(BoolTypeMapping.Default.Clone(
+            elementMapping: BoolTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<bool>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableBoolArrayElementType = nullableBoolArray.SetElementType(typeof(bool?),
             nullable: true);
         nullableBoolArrayElementType.TypeMapping = nullableBoolArray.TypeMapping.ElementTypeMapping;
@@ -5050,10 +5037,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonByteArrayReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<byte[][], byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteByteArrayTypeMapping.Default.Clone(
-                )).Clone(
-                comparer: ValueComparer<byte[]>.Default,
-                keyComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons));
+            elementMapping: SqliteByteArrayTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableBytesArrayElementType = nullableBytesArray.SetElementType(typeof(byte[]),
             nullable: true);
         nullableBytesArrayElementType.TypeMapping = nullableBytesArray.TypeMapping.ElementTypeMapping;
@@ -5133,10 +5119,10 @@ public partial class ManyTypesEntityType
                 JsonCharReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<char?[], char>(
                 JsonCharReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(CharTypeMapping.Default.Clone(
+            elementMapping: CharTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "TEXT"))).Clone(
-                comparer: DefaultValueComparer<char>.Default));
+                    storeTypeName: "TEXT",
+                    json: true)));
         var nullableCharArrayElementType = nullableCharArray.SetElementType(typeof(char?),
             nullable: true);
         nullableCharArrayElementType.TypeMapping = nullableCharArray.TypeMapping.ElementTypeMapping;
@@ -5215,8 +5201,9 @@ public partial class ManyTypesEntityType
                 JsonDateOnlyReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<DateOnly?[], DateOnly>(
                 JsonDateOnlyReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDateOnlyTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<DateOnly>.Default));
+            elementMapping: SqliteDateOnlyTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableDateOnlyArrayElementType = nullableDateOnlyArray.SetElementType(typeof(DateOnly?),
             nullable: true);
         nullableDateOnlyArrayElementType.TypeMapping = nullableDateOnlyArray.TypeMapping.ElementTypeMapping;
@@ -5295,8 +5282,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonDateTimeReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<DateTime?[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDateTimeTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<DateTime>.Default));
+            elementMapping: SqliteDateTimeTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableDateTimeArrayElementType = nullableDateTimeArray.SetElementType(typeof(DateTime?),
             nullable: true);
         nullableDateTimeArrayElementType.TypeMapping = nullableDateTimeArray.TypeMapping.ElementTypeMapping;
@@ -5375,8 +5363,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonDecimalReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<decimal?[], decimal>(
                 SqliteJsonDecimalReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteDecimalTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<decimal>.Default));
+            elementMapping: SqliteDecimalTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableDecimalArrayElementType = nullableDecimalArray.SetElementType(typeof(decimal?),
             nullable: true);
         nullableDecimalArrayElementType.TypeMapping = nullableDecimalArray.TypeMapping.ElementTypeMapping;
@@ -5457,10 +5446,10 @@ public partial class ManyTypesEntityType
                 JsonDoubleReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<double?[], double>(
                 JsonDoubleReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(DoubleTypeMapping.Default.Clone(
+            elementMapping: DoubleTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL"))).Clone(
-                comparer: DefaultDoubleValueComparer.Default));
+                    storeTypeName: "REAL",
+                    json: true)));
         var nullableDoubleArrayElementType = nullableDoubleArray.SetElementType(typeof(double?),
             nullable: true);
         nullableDoubleArrayElementType.TypeMapping = nullableDoubleArray.TypeMapping.ElementTypeMapping;
@@ -5551,17 +5540,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var nullableEnum16ArrayElementType = nullableEnum16Array.SetElementType(typeof(CompiledModelTestBase.Enum16?),
             nullable: true);
         nullableEnum16ArrayElementType.TypeMapping = nullableEnum16Array.TypeMapping.ElementTypeMapping;
@@ -5652,17 +5640,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var nullableEnum16AsStringArrayElementType = nullableEnum16AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum16?),
             nullable: true);
         nullableEnum16AsStringArrayElementType.TypeMapping = nullableEnum16AsStringArray.TypeMapping.ElementTypeMapping;
@@ -5710,17 +5697,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var nullableEnum16AsStringCollectionElementType = nullableEnum16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum16?),
             nullable: true);
         nullableEnum16AsStringCollectionElementType.TypeMapping = nullableEnum16AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -5768,17 +5754,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
                 providerValueComparer: DefaultValueComparer<short>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum16, short>(
                     JsonInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum16>.Default,
-                providerValueComparer: DefaultValueComparer<short>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance)));
         var nullableEnum16CollectionElementType = nullableEnum16Collection.SetElementType(typeof(CompiledModelTestBase.Enum16?),
             nullable: true);
         nullableEnum16CollectionElementType.TypeMapping = nullableEnum16Collection.TypeMapping.ElementTypeMapping;
@@ -5869,17 +5854,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var nullableEnum32ArrayElementType = nullableEnum32Array.SetElementType(typeof(CompiledModelTestBase.Enum32?),
             nullable: true);
         nullableEnum32ArrayElementType.TypeMapping = nullableEnum32Array.TypeMapping.ElementTypeMapping;
@@ -5970,17 +5954,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var nullableEnum32AsStringArrayElementType = nullableEnum32AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum32?),
             nullable: true);
         nullableEnum32AsStringArrayElementType.TypeMapping = nullableEnum32AsStringArray.TypeMapping.ElementTypeMapping;
@@ -6028,17 +6011,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var nullableEnum32AsStringCollectionElementType = nullableEnum32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum32?),
             nullable: true);
         nullableEnum32AsStringCollectionElementType.TypeMapping = nullableEnum32AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -6086,17 +6068,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
                 providerValueComparer: DefaultValueComparer<int>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                     JsonInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
-                providerValueComparer: DefaultValueComparer<int>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance)));
         var nullableEnum32CollectionElementType = nullableEnum32Collection.SetElementType(typeof(CompiledModelTestBase.Enum32?),
             nullable: true);
         nullableEnum32CollectionElementType.TypeMapping = nullableEnum32Collection.TypeMapping.ElementTypeMapping;
@@ -6187,17 +6168,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var nullableEnum64ArrayElementType = nullableEnum64Array.SetElementType(typeof(CompiledModelTestBase.Enum64?),
             nullable: true);
         nullableEnum64ArrayElementType.TypeMapping = nullableEnum64Array.TypeMapping.ElementTypeMapping;
@@ -6288,17 +6268,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var nullableEnum64AsStringArrayElementType = nullableEnum64AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum64?),
             nullable: true);
         nullableEnum64AsStringArrayElementType.TypeMapping = nullableEnum64AsStringArray.TypeMapping.ElementTypeMapping;
@@ -6346,17 +6325,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var nullableEnum64AsStringCollectionElementType = nullableEnum64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum64?),
             nullable: true);
         nullableEnum64AsStringCollectionElementType.TypeMapping = nullableEnum64AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -6404,17 +6382,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
                 providerValueComparer: DefaultValueComparer<long>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum64, long>(
                     JsonInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum64>.Default,
-                providerValueComparer: DefaultValueComparer<long>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance)));
         var nullableEnum64CollectionElementType = nullableEnum64Collection.SetElementType(typeof(CompiledModelTestBase.Enum64?),
             nullable: true);
         nullableEnum64CollectionElementType.TypeMapping = nullableEnum64Collection.TypeMapping.ElementTypeMapping;
@@ -6505,17 +6482,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var nullableEnum8ArrayElementType = nullableEnum8Array.SetElementType(typeof(CompiledModelTestBase.Enum8?),
             nullable: true);
         nullableEnum8ArrayElementType.TypeMapping = nullableEnum8Array.TypeMapping.ElementTypeMapping;
@@ -6606,17 +6582,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var nullableEnum8AsStringArrayElementType = nullableEnum8AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum8?),
             nullable: true);
         nullableEnum8AsStringArrayElementType.TypeMapping = nullableEnum8AsStringArray.TypeMapping.ElementTypeMapping;
@@ -6664,17 +6639,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var nullableEnum8AsStringCollectionElementType = nullableEnum8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum8?),
             nullable: true);
         nullableEnum8AsStringCollectionElementType.TypeMapping = nullableEnum8AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -6722,17 +6696,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
                 providerValueComparer: DefaultValueComparer<sbyte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum8, sbyte>(
                     JsonSByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.Enum8>.Default,
-                providerValueComparer: DefaultValueComparer<sbyte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.Enum8, sbyte>.Instance)));
         var nullableEnum8CollectionElementType = nullableEnum8Collection.SetElementType(typeof(CompiledModelTestBase.Enum8?),
             nullable: true);
         nullableEnum8CollectionElementType.TypeMapping = nullableEnum8Collection.TypeMapping.ElementTypeMapping;
@@ -6823,17 +6796,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var nullableEnumU16ArrayElementType = nullableEnumU16Array.SetElementType(typeof(CompiledModelTestBase.EnumU16?),
             nullable: true);
         nullableEnumU16ArrayElementType.TypeMapping = nullableEnumU16Array.TypeMapping.ElementTypeMapping;
@@ -6924,17 +6896,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var nullableEnumU16AsStringArrayElementType = nullableEnumU16AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU16?),
             nullable: true);
         nullableEnumU16AsStringArrayElementType.TypeMapping = nullableEnumU16AsStringArray.TypeMapping.ElementTypeMapping;
@@ -6982,17 +6953,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var nullableEnumU16AsStringCollectionElementType = nullableEnumU16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU16?),
             nullable: true);
         nullableEnumU16AsStringCollectionElementType.TypeMapping = nullableEnumU16AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -7040,17 +7010,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
                 providerValueComparer: DefaultValueComparer<ushort>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU16, ushort>(
                     JsonUInt16ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU16>.Default,
-                providerValueComparer: DefaultValueComparer<ushort>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU16, ushort>.Instance)));
         var nullableEnumU16CollectionElementType = nullableEnumU16Collection.SetElementType(typeof(CompiledModelTestBase.EnumU16?),
             nullable: true);
         nullableEnumU16CollectionElementType.TypeMapping = nullableEnumU16Collection.TypeMapping.ElementTypeMapping;
@@ -7141,17 +7110,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var nullableEnumU32ArrayElementType = nullableEnumU32Array.SetElementType(typeof(CompiledModelTestBase.EnumU32?),
             nullable: true);
         nullableEnumU32ArrayElementType.TypeMapping = nullableEnumU32Array.TypeMapping.ElementTypeMapping;
@@ -7242,17 +7210,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var nullableEnumU32AsStringArrayElementType = nullableEnumU32AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU32?),
             nullable: true);
         nullableEnumU32AsStringArrayElementType.TypeMapping = nullableEnumU32AsStringArray.TypeMapping.ElementTypeMapping;
@@ -7300,17 +7267,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var nullableEnumU32AsStringCollectionElementType = nullableEnumU32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU32?),
             nullable: true);
         nullableEnumU32AsStringCollectionElementType.TypeMapping = nullableEnumU32AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -7358,17 +7324,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
                 providerValueComparer: DefaultValueComparer<uint>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU32, uint>(
                     JsonUInt32ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-                providerValueComparer: DefaultValueComparer<uint>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU32, uint>.Instance)));
         var nullableEnumU32CollectionElementType = nullableEnumU32Collection.SetElementType(typeof(CompiledModelTestBase.EnumU32?),
             nullable: true);
         nullableEnumU32CollectionElementType.TypeMapping = nullableEnumU32Collection.TypeMapping.ElementTypeMapping;
@@ -7457,15 +7422,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var nullableEnumU64ArrayElementType = nullableEnumU64Array.SetElementType(typeof(CompiledModelTestBase.EnumU64?),
             nullable: true);
         nullableEnumU64ArrayElementType.TypeMapping = nullableEnumU64Array.TypeMapping.ElementTypeMapping;
@@ -7554,15 +7519,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var nullableEnumU64AsStringArrayElementType = nullableEnumU64AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU64?),
             nullable: true);
         nullableEnumU64AsStringArrayElementType.TypeMapping = nullableEnumU64AsStringArray.TypeMapping.ElementTypeMapping;
@@ -7610,15 +7575,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var nullableEnumU64AsStringCollectionElementType = nullableEnumU64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU64?),
             nullable: true);
         nullableEnumU64AsStringCollectionElementType.TypeMapping = nullableEnumU64AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -7666,15 +7631,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default.Clone(
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
                 providerValueComparer: DefaultValueComparer<ulong>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU64, ulong>(
                     JsonUInt64ReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU64>.Default,
-                providerValueComparer: DefaultValueComparer<ulong>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU64, ulong>.Instance)));
         var nullableEnumU64CollectionElementType = nullableEnumU64Collection.SetElementType(typeof(CompiledModelTestBase.EnumU64?),
             nullable: true);
         nullableEnumU64CollectionElementType.TypeMapping = nullableEnumU64Collection.TypeMapping.ElementTypeMapping;
@@ -7765,17 +7730,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var nullableEnumU8ArrayElementType = nullableEnumU8Array.SetElementType(typeof(CompiledModelTestBase.EnumU8?),
             nullable: true);
         nullableEnumU8ArrayElementType.TypeMapping = nullableEnumU8Array.TypeMapping.ElementTypeMapping;
@@ -7866,17 +7830,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var nullableEnumU8AsStringArrayElementType = nullableEnumU8AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU8?),
             nullable: true);
         nullableEnumU8AsStringArrayElementType.TypeMapping = nullableEnumU8AsStringArray.TypeMapping.ElementTypeMapping;
@@ -7924,17 +7887,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var nullableEnumU8AsStringCollectionElementType = nullableEnumU8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU8?),
             nullable: true);
         nullableEnumU8AsStringCollectionElementType.TypeMapping = nullableEnumU8AsStringCollection.TypeMapping.ElementTypeMapping;
@@ -7982,17 +7944,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
                     EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
                 providerValueComparer: DefaultValueComparer<byte>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"),
+                    storeTypeName: "INTEGER",
+                    json: true),
                 converter: EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.EnumU8, byte>(
                     JsonByteReaderWriter.Instance,
-                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance))).Clone(
-                comparer: ValueComparer<CompiledModelTestBase.EnumU8>.Default,
-                providerValueComparer: DefaultValueComparer<byte>.Default));
+                    EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance)));
         var nullableEnumU8CollectionElementType = nullableEnumU8Collection.SetElementType(typeof(CompiledModelTestBase.EnumU8?),
             nullable: true);
         nullableEnumU8CollectionElementType.TypeMapping = nullableEnumU8Collection.TypeMapping.ElementTypeMapping;
@@ -8073,10 +8034,10 @@ public partial class ManyTypesEntityType
                 JsonFloatReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<float?[], float>(
                 JsonFloatReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(FloatTypeMapping.Default.Clone(
+            elementMapping: FloatTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "REAL"))).Clone(
-                comparer: DefaultFloatValueComparer.Default));
+                    storeTypeName: "REAL",
+                    json: true)));
         var nullableFloatArrayElementType = nullableFloatArray.SetElementType(typeof(float?),
             nullable: true);
         nullableFloatArrayElementType.TypeMapping = nullableFloatArray.TypeMapping.ElementTypeMapping;
@@ -8155,8 +8116,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonGuidReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<Guid?[], Guid>(
                 SqliteJsonGuidReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteGuidTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<Guid>.Default));
+            elementMapping: SqliteGuidTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableGuidArrayElementType = nullableGuidArray.SetElementType(typeof(Guid?),
             nullable: true);
         nullableGuidArrayElementType.TypeMapping = nullableGuidArray.TypeMapping.ElementTypeMapping;
@@ -8246,17 +8208,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
                     IPAddressToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    IPAddressToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<IPAddress>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    IPAddressToStringConverter.Instance)));
         var nullableIPAddressArrayElementType = nullableIPAddressArray.SetElementType(typeof(IPAddress),
             nullable: true);
         nullableIPAddressArrayElementType.TypeMapping = nullableIPAddressArray.TypeMapping.ElementTypeMapping;
@@ -8336,10 +8297,10 @@ public partial class ManyTypesEntityType
                 JsonInt16ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<short?[], short>(
                 JsonInt16ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(ShortTypeMapping.Default.Clone(
+            elementMapping: ShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<short>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableInt16ArrayElementType = nullableInt16Array.SetElementType(typeof(short?),
             nullable: true);
         nullableInt16ArrayElementType.TypeMapping = nullableInt16Array.TypeMapping.ElementTypeMapping;
@@ -8420,10 +8381,10 @@ public partial class ManyTypesEntityType
                 JsonInt32ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<int?[], int>(
                 JsonInt32ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(IntTypeMapping.Default.Clone(
+            elementMapping: IntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<int>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableInt32ArrayElementType = nullableInt32Array.SetElementType(typeof(int?),
             nullable: true);
         nullableInt32ArrayElementType.TypeMapping = nullableInt32Array.TypeMapping.ElementTypeMapping;
@@ -8504,10 +8465,10 @@ public partial class ManyTypesEntityType
                 JsonInt64ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<long?[], long>(
                 JsonInt64ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(LongTypeMapping.Default.Clone(
+            elementMapping: LongTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<long>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableInt64ArrayElementType = nullableInt64Array.SetElementType(typeof(long?),
             nullable: true);
         nullableInt64ArrayElementType.TypeMapping = nullableInt64Array.TypeMapping.ElementTypeMapping;
@@ -8588,10 +8549,10 @@ public partial class ManyTypesEntityType
                 JsonSByteReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<sbyte?[], sbyte>(
                 JsonSByteReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SByteTypeMapping.Default.Clone(
+            elementMapping: SByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<sbyte>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableInt8ArrayElementType = nullableInt8Array.SetElementType(typeof(sbyte?),
             nullable: true);
         nullableInt8ArrayElementType.TypeMapping = nullableInt8Array.TypeMapping.ElementTypeMapping;
@@ -8681,17 +8642,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
                     PhysicalAddressToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<PhysicalAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 20),
+                    size: 20,
+                    json: true),
                 converter: PhysicalAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    PhysicalAddressToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<PhysicalAddress>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    PhysicalAddressToStringConverter.Instance)));
         var nullablePhysicalAddressArrayElementType = nullablePhysicalAddressArray.SetElementType(typeof(PhysicalAddress),
             nullable: true);
         nullablePhysicalAddressArrayElementType.TypeMapping = nullablePhysicalAddressArray.TypeMapping.ElementTypeMapping;
@@ -8769,8 +8729,9 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<string[], string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default));
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableStringArrayElementType = nullableStringArray.SetElementType(typeof(string),
             nullable: true);
         nullableStringArrayElementType.TypeMapping = nullableStringArray.TypeMapping.ElementTypeMapping;
@@ -8848,8 +8809,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonTimeOnlyReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<TimeOnly?[], TimeOnly>(
                 SqliteJsonTimeOnlyReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteTimeOnlyTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<TimeOnly>.Default));
+            elementMapping: SqliteTimeOnlyTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableTimeOnlyArrayElementType = nullableTimeOnlyArray.SetElementType(typeof(TimeOnly?),
             nullable: true);
         nullableTimeOnlyArrayElementType.TypeMapping = nullableTimeOnlyArray.TypeMapping.ElementTypeMapping;
@@ -8930,10 +8892,10 @@ public partial class ManyTypesEntityType
                 JsonTimeSpanReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<TimeSpan?[], TimeSpan>(
                 JsonTimeSpanReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(TimeSpanTypeMapping.Default.Clone(
+            elementMapping: TimeSpanTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "TEXT"))).Clone(
-                comparer: DefaultValueComparer<TimeSpan>.Default));
+                    storeTypeName: "TEXT",
+                    json: true)));
         var nullableTimeSpanArrayElementType = nullableTimeSpanArray.SetElementType(typeof(TimeSpan?),
             nullable: true);
         nullableTimeSpanArrayElementType.TypeMapping = nullableTimeSpanArray.TypeMapping.ElementTypeMapping;
@@ -9014,10 +8976,10 @@ public partial class ManyTypesEntityType
                 JsonUInt16ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<ushort?[], ushort>(
                 JsonUInt16ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<ushort>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableUInt16ArrayElementType = nullableUInt16Array.SetElementType(typeof(ushort?),
             nullable: true);
         nullableUInt16ArrayElementType.TypeMapping = nullableUInt16Array.TypeMapping.ElementTypeMapping;
@@ -9098,10 +9060,10 @@ public partial class ManyTypesEntityType
                 JsonUInt32ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<uint?[], uint>(
                 JsonUInt32ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<uint>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableUInt32ArrayElementType = nullableUInt32Array.SetElementType(typeof(uint?),
             nullable: true);
         nullableUInt32ArrayElementType.TypeMapping = nullableUInt32Array.TypeMapping.ElementTypeMapping;
@@ -9180,8 +9142,9 @@ public partial class ManyTypesEntityType
                 JsonUInt64ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<ulong?[], ulong>(
                 JsonUInt64ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<ulong>.Default));
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var nullableUInt64ArrayElementType = nullableUInt64Array.SetElementType(typeof(ulong?),
             nullable: true);
         nullableUInt64ArrayElementType.TypeMapping = nullableUInt64Array.TypeMapping.ElementTypeMapping;
@@ -9262,10 +9225,10 @@ public partial class ManyTypesEntityType
                 JsonByteReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfNullableStructsReaderWriter<byte?[], byte>(
                 JsonByteReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<byte>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var nullableUInt8ArrayElementType = nullableUInt8Array.SetElementType(typeof(byte?),
             nullable: true);
         nullableUInt8ArrayElementType.TypeMapping = nullableUInt8Array.TypeMapping.ElementTypeMapping;
@@ -9353,15 +9316,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
                     UriToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<Uri>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: UriToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
-                    UriToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<Uri>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    UriToStringConverter.Instance)));
         var nullableUriArrayElementType = nullableUriArray.SetElementType(typeof(Uri),
             nullable: true);
         nullableUriArrayElementType.TypeMapping = nullableUriArray.TypeMapping.ElementTypeMapping;
@@ -9449,17 +9412,16 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
                     PhysicalAddressToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<PhysicalAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 20),
+                    size: 20,
+                    json: true),
                 converter: PhysicalAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                     JsonStringReaderWriter.Instance,
-                    PhysicalAddressToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<PhysicalAddress>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    PhysicalAddressToStringConverter.Instance)));
         var physicalAddressArrayElementType = physicalAddressArray.SetElementType(typeof(PhysicalAddress));
         physicalAddressArrayElementType.TypeMapping = physicalAddressArray.TypeMapping.ElementTypeMapping;
 
@@ -9618,8 +9580,9 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<string[], string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default));
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var stringArrayElementType = stringArray.SetElementType(typeof(string));
         stringArrayElementType.TypeMapping = stringArray.TypeMapping.ElementTypeMapping;
 
@@ -9661,8 +9624,9 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<string>.Default));
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var stringReadOnlyCollectionElementType = stringReadOnlyCollection.SetElementType(typeof(string));
         stringReadOnlyCollectionElementType.TypeMapping = stringReadOnlyCollection.TypeMapping.ElementTypeMapping;
 
@@ -10316,8 +10280,9 @@ public partial class ManyTypesEntityType
                 SqliteJsonTimeOnlyReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<TimeOnly[], TimeOnly>(
                 SqliteJsonTimeOnlyReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteTimeOnlyTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<TimeOnly>.Default));
+            elementMapping: SqliteTimeOnlyTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var timeOnlyArrayElementType = timeOnlyArray.SetElementType(typeof(TimeOnly));
         timeOnlyArrayElementType.TypeMapping = timeOnlyArray.TypeMapping.ElementTypeMapping;
 
@@ -10481,10 +10446,10 @@ public partial class ManyTypesEntityType
                 JsonTimeSpanReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<TimeSpan[], TimeSpan>(
                 JsonTimeSpanReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(TimeSpanTypeMapping.Default.Clone(
+            elementMapping: TimeSpanTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "TEXT"))).Clone(
-                comparer: DefaultValueComparer<TimeSpan>.Default));
+                    storeTypeName: "TEXT",
+                    json: true)));
         var timeSpanArrayElementType = timeSpanArray.SetElementType(typeof(TimeSpan));
         timeSpanArrayElementType.TypeMapping = timeSpanArray.TypeMapping.ElementTypeMapping;
 
@@ -10648,10 +10613,10 @@ public partial class ManyTypesEntityType
                 JsonUInt16ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<ushort[], ushort>(
                 JsonUInt16ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(UShortTypeMapping.Default.Clone(
+            elementMapping: UShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<ushort>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var uInt16ArrayElementType = uInt16Array.SetElementType(typeof(ushort));
         uInt16ArrayElementType.TypeMapping = uInt16Array.TypeMapping.ElementTypeMapping;
 
@@ -10729,10 +10694,10 @@ public partial class ManyTypesEntityType
                 JsonUInt32ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<uint[], uint>(
                 JsonUInt32ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(UIntTypeMapping.Default.Clone(
+            elementMapping: UIntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<uint>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var uInt32ArrayElementType = uInt32Array.SetElementType(typeof(uint));
         uInt32ArrayElementType.TypeMapping = uInt32Array.TypeMapping.ElementTypeMapping;
 
@@ -10808,8 +10773,9 @@ public partial class ManyTypesEntityType
                 JsonUInt64ReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<ulong[], ulong>(
                 JsonUInt64ReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteULongTypeMapping.Default).Clone(
-                comparer: DefaultValueComparer<ulong>.Default));
+            elementMapping: SqliteULongTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var uInt64ArrayElementType = uInt64Array.SetElementType(typeof(ulong));
         uInt64ArrayElementType.TypeMapping = uInt64Array.TypeMapping.ElementTypeMapping;
 
@@ -10921,10 +10887,10 @@ public partial class ManyTypesEntityType
                 JsonByteReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<List<byte>, byte>(
                 JsonByteReaderWriter.Instance),
-            elementMapping: new SqliteJsonScalarTypeMapping(ByteTypeMapping.Default.Clone(
+            elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER"))).Clone(
-                comparer: DefaultValueComparer<byte>.Default));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var uInt8ReadOnlyCollectionElementType = uInt8ReadOnlyCollection.SetElementType(typeof(byte));
         uInt8ReadOnlyCollectionElementType.TypeMapping = uInt8ReadOnlyCollection.TypeMapping.ElementTypeMapping;
 
@@ -11009,15 +10975,15 @@ public partial class ManyTypesEntityType
                 new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
                     UriToStringConverter.Instance)),
-            elementMapping: new SqliteJsonScalarTypeMapping(SqliteStringTypeMapping.Default.Clone(
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
                 comparer: ValueComparer<Uri>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true),
                 converter: UriToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Uri, string>(
                     JsonStringReaderWriter.Instance,
-                    UriToStringConverter.Instance))).Clone(
-                comparer: ValueComparer<Uri>.Default,
-                providerValueComparer: DefaultValueComparer<string>.Default));
+                    UriToStringConverter.Instance)));
         var uriArrayElementType = uriArray.SetElementType(typeof(Uri));
         uriArrayElementType.TypeMapping = uriArray.TypeMapping.ElementTypeMapping;
 

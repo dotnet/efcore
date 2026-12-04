@@ -6125,7 +6125,7 @@
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool jsonScalar = false);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
@@ -16813,6 +16813,9 @@
           "Member": "virtual bool IsFixedLength { get; }"
         },
         {
+          "Member": "virtual bool IsJson { get; }"
+        },
+        {
           "Member": "virtual bool IsUnicode { get; }"
         },
         {
@@ -16848,6 +16851,9 @@
           "Member": "RelationalTypeMappingParameters(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
         },
         {
+          "Member": "RelationalTypeMappingParameters(bool json, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
+        },
+        {
           "Member": "RelationalTypeMappingParameters();"
         },
         {
@@ -16881,6 +16887,9 @@
         },
         {
           "Member": "bool FixedLength { get; }"
+        },
+        {
+          "Member": "bool Json { get; }"
         },
         {
           "Member": "int? Precision { get; }"
@@ -16955,6 +16964,9 @@
           "Member": "RelationalTypeMappingInfo(System.Type? type = null, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, System.Data.DbType? dbType = null, bool key = false);"
         },
         {
+          "Member": "RelationalTypeMappingInfo(bool? json, System.Type? type = null, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, System.Data.DbType? dbType = null, bool key = false);"
+        },
+        {
           "Member": "RelationalTypeMappingInfo(System.Type type, Microsoft.EntityFrameworkCore.Metadata.ITypeMappingConfiguration typeMappingConfiguration, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool? unicode = null, int? size = null, int? precision = null, int? scale = null);"
         },
         {
@@ -16988,6 +17000,9 @@
         },
         {
           "Member": "bool? IsFixedLength { get; init; }"
+        },
+        {
+          "Member": "bool? IsJson { get; init; }"
         },
         {
           "Member": "bool IsKey { get; init; }"
@@ -17086,7 +17101,7 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool jsonScalar = false);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"

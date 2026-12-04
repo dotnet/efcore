@@ -127,7 +127,7 @@ public class SqliteTypeMappingPostprocessor : RelationalTypeMappingPostprocessor
         }
 
         var elementTypeMapping = inferredTypeMapping;
-        if (elementTypeMapping is not SqliteJsonScalarTypeMapping
+        if (!elementTypeMapping.IsJson
             && _typeMappingSource.FindMapping(elementTypeMapping.Converter?.ProviderClrType ?? elementTypeMapping.ClrType)
                 ?.JsonValueReaderWriter is { } nativeReaderWriter)
         {
