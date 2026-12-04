@@ -3303,6 +3303,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithDetailedErrorsEnabled(bool detailedErrorsEnabled);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithExceptionLoggingEnabled(bool exceptionLoggingEnabled);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Infrastructure.CoreOptionsExtension WithInterceptors(System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> interceptors);"
         },
         {
@@ -3378,6 +3381,9 @@
         },
         {
           "Member": "virtual System.IServiceProvider? InternalServiceProvider { get; }"
+        },
+        {
+          "Member": "virtual bool IsExceptionLoggingEnabled { get; }"
         },
         {
           "Member": "virtual bool IsSensitiveDataLoggingEnabled { get; }"
@@ -5608,6 +5614,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableDetailedErrors(bool detailedErrorsEnabled = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableExceptionLogging(bool exceptionLoggingEnabled = true);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder EnableSensitiveDataLogging(bool sensitiveDataLoggingEnabled = true);"
         },
         {
@@ -5700,6 +5709,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableDetailedErrors(bool detailedErrorsEnabled = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableExceptionLogging(bool exceptionLoggingEnabled = true);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TContext> EnableSensitiveDataLogging(bool sensitiveDataLoggingEnabled = true);"
@@ -8297,6 +8309,9 @@
         },
         {
           "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
+        },
+        {
+          "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, System.Exception? exception) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
         }
       ]
     },
@@ -8353,6 +8368,9 @@
         },
         {
           "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, TParam3 arg3, TParam4 arg4, TParam5 arg5, TParam6 arg6) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
+        },
+        {
+          "Member": "virtual void Log<TLoggerCategory>(Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<TLoggerCategory> logger, TParam1 arg1, TParam2 arg2, TParam3 arg3, TParam4 arg4, TParam5 arg5, TParam6 arg6, System.Exception? exception) where TLoggerCategory : Microsoft.EntityFrameworkCore.Diagnostics.LoggerCategory<TLoggerCategory>, new();"
         }
       ]
     },
@@ -13015,6 +13033,9 @@
       "Properties": [
         {
           "Member": "bool DetailedErrorsEnabled { get; }"
+        },
+        {
+          "Member": "bool IsExceptionLoggingEnabled { get; }"
         },
         {
           "Member": "bool IsSensitiveDataLoggingEnabled { get; }"
