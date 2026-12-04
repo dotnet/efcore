@@ -103,7 +103,9 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
         _queryLocator.Initialize(compilation);
         _symbols = Symbols.Load(compilation);
         _g = syntaxGenerator;
-        _linqToCSharpTranslator = new RuntimeModelLinqToCSharpSyntaxTranslator(_g, compilation.UseUpdatedMemorySafetyRules());
+        _linqToCSharpTranslator = new RuntimeModelLinqToCSharpSyntaxTranslator(
+            _g, compilation.UseUpdatedMemorySafetyRules(), dbContext.Model,
+            dbContext.GetService<ITypeMappingSource>() as IRelationalTypeMappingSource);
         _memberAccessReplacements = memberAccessReplacements;
         _liftableConstantProcessor = new LiftableConstantProcessor(null!);
         _constantReplacements.Clear();

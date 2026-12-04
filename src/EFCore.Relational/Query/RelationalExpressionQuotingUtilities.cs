@@ -46,8 +46,8 @@ public static class RelationalExpressionQuotingUtilities
             .GetMethod(
                 nameof(RelationalTypeMappingSource.FindMapping),
                 [
-                    typeof(IModel), typeof(Type), typeof(string), typeof(bool), typeof(bool?), typeof(int?), typeof(bool?), typeof(bool?),
-                    typeof(int?), typeof(int?)
+                    typeof(Type), typeof(IModel), typeof(CoreTypeMapping), typeof(string), typeof(bool), typeof(bool?), typeof(int?),
+                    typeof(bool?), typeof(bool?), typeof(int?), typeof(int?)
                 ])!;
 
     /// <summary>
@@ -62,10 +62,57 @@ public static class RelationalExpressionQuotingUtilities
     ///     Quotes a relational type mapping.
     /// </summary>
     public static Expression QuoteTypeMapping(RelationalTypeMapping? typeMapping)
-        => typeMapping is null
-            ? Constant(null, typeof(RelationalTypeMapping))
-            : QuoteTypeMapping(
-                typeMapping, typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType);
+        => Constant(typeMapping, typeof(RelationalTypeMapping));
+
+    /// <summary>
+    ///     Quotes a type mapping after validating that it can be resolved from the mapping source.
+    /// </summary>
+    /// <param name="typeMapping">The mapping to resolve.</param>
+    /// <param name="model">The model.</param>
+    /// <param name="typeMappingSource">The mapping source.</param>
+    /// <returns>An expression that resolves the mapping and any non-default element mapping.</returns>
+    public static Expression QuoteTypeMapping(
+        RelationalTypeMapping typeMapping,
+        IModel model,
+        IRelationalTypeMappingSource typeMappingSource)
+    {
+        var clrType = typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType;
+        var defaultMapping = typeMappingSource.FindMapping(typeMapping, model);
+
+        if (defaultMapping is null
+            || defaultMapping.GetType() != typeMapping.GetType()
+            || defaultMapping.Converter?.GetType() != typeMapping.Converter?.GetType()
+            || (typeMapping.ElementTypeMapping is null
+                && defaultMapping.Converter is { } defaultConverter
+                && typeMapping.Converter is { } converter
+                && !ReferenceEquals(defaultConverter, converter)
+                && (!ExpressionEqualityComparer.Instance.Equals(
+                        defaultConverter.ConvertToProviderExpression, converter.ConvertToProviderExpression)
+                    || !ExpressionEqualityComparer.Instance.Equals(
+                        defaultConverter.ConvertFromProviderExpression, converter.ConvertFromProviderExpression))))
+        {
+            throw new NotSupportedException(
+                RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(typeMapping.GetType().ShortDisplayName()));
+        }
+
+        var typeMappingExpression = (MethodCallExpression)QuoteTypeMapping(typeMapping, clrType);
+        if (ReferenceEquals(defaultMapping.ElementTypeMapping, typeMapping.ElementTypeMapping))
+        {
+            return typeMappingExpression;
+        }
+
+        if (typeMapping.ElementTypeMapping is not RelationalTypeMapping elementMapping
+            || typeMappingSource.FindMapping(elementMapping, model)?.GetType() != elementMapping.GetType())
+        {
+            throw new NotSupportedException(
+                RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(
+                    (typeMapping.ElementTypeMapping ?? typeMapping).GetType().ShortDisplayName()));
+        }
+
+        var arguments = typeMappingExpression.Arguments.ToArray();
+        arguments[2] = Convert(QuoteTypeMapping(elementMapping, model, typeMappingSource), typeof(CoreTypeMapping));
+        return typeMappingExpression.Update(typeMappingExpression.Object, arguments);
+    }
 
     /// <summary>
     ///     Quotes a type mapping lookup using the given CLR type, the mapping's relational facets, and the runtime model.
@@ -77,8 +124,9 @@ public static class RelationalExpressionQuotingUtilities
         => Call(
             RelationalTypeMappingSourceParameter,
             RelationalTypeMappingSourceFindMappingMethod,
-            Property(RelationalModelParameter, nameof(RelationalModel.Model)),
             Constant(clrType, typeof(Type)),
+            Property(RelationalModelParameter, nameof(RelationalModel.Model)),
+            Constant(null, typeof(CoreTypeMapping)),
             Constant(typeMapping.StoreType, typeof(string)),
             Constant(false), // TODO: keyOrIndex not accessible
             Constant(typeMapping.IsUnicode, typeof(bool?)),

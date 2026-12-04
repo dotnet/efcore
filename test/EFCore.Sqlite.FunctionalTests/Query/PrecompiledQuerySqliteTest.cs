@@ -14,6 +14,20 @@ public class PrecompiledQuerySqliteTest(
     protected override bool AlwaysPrintGeneratedSources
         => false;
 
+    public override Task Materialize_entity_with_primitive_collection_mapped_to_column()
+        => Test(
+            "_ = await context.EntitiesWithPrimitiveCollection.OrderBy(e => e.Id).ToListAsync();",
+            errorAsserter: errors => Assert.Equal(
+                RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery("SqliteJsonScalarTypeMapping"),
+                Assert.IsType<NotSupportedException>(Assert.Single(errors).Exception).Message));
+
+    public override Task Project_primitive_collection_mapped_to_column()
+        => Test(
+            "_ = await context.EntitiesWithPrimitiveCollection.OrderBy(e => e.Id).Select(e => e.Tags).ToListAsync();",
+            errorAsserter: errors => Assert.Equal(
+                RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery("SqliteJsonScalarTypeMapping"),
+                Assert.IsType<NotSupportedException>(Assert.Single(errors).Exception).Message));
+
     public override async Task MemberInit_with_required_init_only_properties()
     {
         await base.MemberInit_with_required_init_only_properties();

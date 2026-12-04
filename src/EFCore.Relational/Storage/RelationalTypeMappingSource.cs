@@ -509,8 +509,9 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
     /// <inheritdoc />
     public virtual RelationalTypeMapping? FindMapping(
-        IModel model,
         Type type,
+        IModel model,
+        CoreTypeMapping? elementMapping,
         string? storeTypeName,
         bool keyOrIndex = false,
         bool? unicode = null,
@@ -531,9 +532,11 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
         var mappingInfo = typeConfiguration is null
             ? new RelationalTypeMappingInfo(
-                type, null, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale)
+                type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
+                fixedLength, precision, scale)
             : new RelationalTypeMappingInfo(
-                type, typeConfiguration, storeTypeName: storeTypeName, storeTypeNameBase: storeTypeNameBase,
+                type, typeConfiguration, (RelationalTypeMapping?)elementMapping, storeTypeName: storeTypeName,
+                storeTypeNameBase: storeTypeNameBase,
                 unicode: unicode, size: size, precision: precision, scale: scale) with
             {
                 IsKeyOrIndex = keyOrIndex,
@@ -542,10 +545,28 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             };
 
         return FindMappingWithConversion(
-            mappingInfo with { ElementTypeMapping = (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model) },
+            mappingInfo with
+            {
+                JsonValueReaderWriter = elementMapping is null ? mappingInfo.JsonValueReaderWriter : null,
+                ElementTypeMapping = (RelationalTypeMapping?)elementMapping
+                    ?? (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model)
+            },
             typeConfiguration?.GetProviderClrType()?.UnwrapNullableType(),
             customConverter: typeConfiguration?.GetValueConverter());
     }
+
+    /// <inheritdoc />
+    public virtual RelationalTypeMapping? FindMapping(RelationalTypeMapping typeMapping, IModel model)
+        => FindMapping(
+            typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType, model, null,
+            typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
+            fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale);
+
+    /// <inheritdoc />
+    public override RelationalTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)
+        => typeMapping is RelationalTypeMapping relationalTypeMapping
+            ? FindMapping(relationalTypeMapping, model)
+            : FindMapping(typeMapping.ClrType, model);
 
     /// <inheritdoc />
     RelationalTypeMapping? IRelationalTypeMappingSource.FindMapping(IProperty property)

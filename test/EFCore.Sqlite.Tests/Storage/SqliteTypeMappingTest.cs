@@ -18,6 +18,101 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
     [Fact]
+    public void Quoted_collection_resolves_differing_default_element_mapping()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var elementMapping = source.FindMapping(typeof(string), model, null, "custom_text")!;
+        var mapping = source.FindMapping(typeof(IEnumerable<string>), model, elementMapping, "TEXT")!;
+        var resolved = ResolveQuotedMapping(mapping, model, source);
+
+        var resolvedElement = Assert.IsType<SqliteStringTypeMapping>(resolved.ElementTypeMapping);
+        Assert.Equal("custom_text", resolvedElement.StoreType);
+        Assert.Equal("[\"a\",\"b\"]", resolved.Converter!.ConvertToProvider(new[] { "a", "b" }));
+    }
+
+    [Fact]
+    public void Quoted_collection_reuses_matching_default_element_mapping()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var mapping = source.FindMapping(typeof(IEnumerable<int>), model)!;
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        var quote = Assert.IsAssignableFrom<MethodCallExpression>(
+            RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source));
+#pragma warning restore EF9100
+        Assert.Null(Assert.IsAssignableFrom<ConstantExpression>(quote.Arguments[2]).Value);
+        Assert.Same(mapping.ElementTypeMapping, ResolveQuotedMapping(mapping, model, source).ElementTypeMapping);
+    }
+
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void Quotation_rejects_non_default_mapping_types(bool collection, bool converted)
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var elementMapping = source.FindMapping(typeof(int))!;
+        elementMapping = converted
+            ? (RelationalTypeMapping)elementMapping.WithComposedConverter(new ValueConverter<int, int>(v => v * 10, v => v / 10))
+            : new SqliteJsonScalarTypeMapping(elementMapping);
+        var mapping = collection
+            ? source.FindMapping(typeof(IEnumerable<int>), model, elementMapping)!
+            : elementMapping;
+
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        Assert.Equal(
+            RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(elementMapping.GetType().ShortDisplayName()),
+            Assert.Throws<NotSupportedException>(
+                () => RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source)).Message);
+#pragma warning restore EF9100
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Quotation_rejects_differing_converter_expressions_of_the_same_type(bool collection)
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<int>().HasConversion<ScalingConverter>()).FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var elementMapping = (RelationalTypeMapping)source.FindMapping(typeof(int))!
+            .WithComposedConverter(new ScalingConverter(100));
+        var mapping = collection ? source.FindMapping(typeof(IEnumerable<int>), model, elementMapping)! : elementMapping;
+
+        Assert.Equal(4300, elementMapping.Converter!.ConvertToProvider(43));
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        Assert.Equal(
+            RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(elementMapping.GetType().ShortDisplayName()),
+            Assert.Throws<NotSupportedException>(
+                () => RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source)).Message);
+#pragma warning restore EF9100
+    }
+
+    public sealed class ScalingConverter : ValueConverter<int, int>
+    {
+        public ScalingConverter()
+            : this(10)
+        {
+        }
+
+        public ScalingConverter(int factor)
+            : base(v => v * factor, v => v / factor)
+        {
+        }
+    }
+
+    private static RelationalTypeMapping ResolveQuotedMapping(
+        RelationalTypeMapping mapping,
+        IModel model,
+        RelationalTypeMappingSource source)
+    {
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        var quote = Assert.IsAssignableFrom<MethodCallExpression>(
+            RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source));
+#pragma warning restore EF9100
+        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(quote.Arguments[1]).Expression!;
+        return Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
+            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(source, new RelationalModel(model));
+    }
+
+    [Fact]
     public void Quoted_mapping_uses_model_reader_writer_configuration()
     {
         var builder = SqliteTestHelpers.Instance.CreateConventionBuilder(
@@ -26,9 +121,10 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
         var mapping = source.FindMapping(typeof(DateTime), model)!;
 #pragma warning disable EF9100 // Precompiled query is experimental.
-        var quote = Assert.IsAssignableFrom<MethodCallExpression>(RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping));
+        var quote = Assert.IsAssignableFrom<MethodCallExpression>(
+            RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping, model, source));
 #pragma warning restore EF9100
-        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(quote.Arguments[0]).Expression!;
+        var relationalModel = (ParameterExpression)Assert.IsAssignableFrom<MemberExpression>(quote.Arguments[1]).Expression!;
         var resolve = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
             quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true);
         var resolved = resolve(source, new RelationalModel(model));

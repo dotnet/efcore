@@ -121,8 +121,9 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     ///     Note: Only call this method if there is no <see cref="IProperty" /> available, otherwise
     ///     call <see cref="FindMapping(IProperty)" />.
     /// </remarks>
-    /// <param name="model">The model.</param>
     /// <param name="type">The CLR type.</param>
+    /// <param name="model">The model.</param>
+    /// <param name="elementMapping">The element mapping to use, if known.</param>
     /// <param name="storeTypeName">The database type name.</param>
     /// <param name="keyOrIndex">If <see langword="true" />, then a special mapping for a key or index may be returned.</param>
     /// <param name="unicode">Specifies Unicode or ANSI mapping, or <see langword="null" /> for default.</param>
@@ -133,8 +134,9 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     RelationalTypeMapping? FindMapping(
-        IModel model,
         Type type,
+        IModel model,
+        CoreTypeMapping? elementMapping,
         string? storeTypeName,
         bool keyOrIndex = false,
         bool? unicode = null,
@@ -143,4 +145,13 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null);
+
+    /// <summary>
+    ///     Finds the default type mapping using the CLR type and facets of an existing mapping, taking pre-convention configuration
+    ///     into account.
+    /// </summary>
+    /// <param name="typeMapping">The mapping supplying the CLR type and relational facets.</param>
+    /// <param name="model">The model.</param>
+    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
+    RelationalTypeMapping? FindMapping(RelationalTypeMapping typeMapping, IModel model);
 }

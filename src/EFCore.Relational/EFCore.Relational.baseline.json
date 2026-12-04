@@ -6125,7 +6125,10 @@
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Metadata.IModel model, System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         }
       ]
     },
@@ -12426,6 +12429,10 @@
           "Stage": "Experimental"
         },
         {
+          "Member": "static System.Linq.Expressions.Expression QuoteTypeMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource);",
+          "Stage": "Experimental"
+        },
+        {
           "Member": "static System.Linq.Expressions.Expression QuoteTypeMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, System.Type clrType);",
           "Stage": "Experimental"
         }
@@ -15944,6 +15951,9 @@
           "Member": "static string NonConstantOrParameterAsInExpressionValue(object? type);"
         },
         {
+          "Member": "static string NonDefaultTypeMappingInPrecompiledQuery(object? typeMappingType);"
+        },
+        {
           "Member": "static string NonScalarFunctionCannotBeNullable(object? functionName);"
         },
         {
@@ -17088,7 +17098,13 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Metadata.IModel model, System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
         },
         {
           "Member": "virtual string? ParseStoreTypeName(string? storeTypeName, ref bool? unicode, ref int? size, ref int? precision, ref int? scale);"

@@ -12,6 +12,22 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
 public class CosmosTypeMappingSourceTest
 {
+    [Fact]
+    public void Lookup_from_existing_mapping_uses_model_configuration()
+    {
+        var model = CosmosTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<DateTime>().HasJsonValueReaderWriter<LegacyDateTimeReaderWriter>())
+            .FinalizeModel();
+        ITypeMappingSource source = CreateTypeMappingSource(model);
+        var originalMapping = source.FindMapping(typeof(DateTime))!;
+        var mapping = source.FindMapping(originalMapping, model)!;
+        var value = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+
+        Assert.Equal("\"2026-01-01T00:00:00.123Z\"", mapping.JsonValueReaderWriter!.ToJsonString(value));
+        Assert.Equal(value, mapping.JsonValueReaderWriter.FromJsonString("\"2026-01-01T00:00:00.123Z\""));
+        Assert.Equal("\"2026-01-01T00:00:00.1230000Z\"", originalMapping.JsonValueReaderWriter!.ToJsonString(value));
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void Configured_reader_preserves_nullable_provider_conversion(bool typeMappingDefault)
     {

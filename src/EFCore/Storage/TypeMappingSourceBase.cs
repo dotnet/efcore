@@ -118,6 +118,10 @@ public abstract class TypeMappingSourceBase : ITypeMappingSource
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     public abstract CoreTypeMapping? FindMapping(Type type, IModel model, CoreTypeMapping? elementMapping = null);
 
+    /// <inheritdoc />
+    public virtual CoreTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)
+        => FindMapping(typeMapping.ClrType, model);
+
     /// <summary>
     ///     Finds the type mapping for a given <see cref="MemberInfo" /> representing
     ///     a field or a property of a CLR type.

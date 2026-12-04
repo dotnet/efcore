@@ -28,7 +28,7 @@ public abstract class RelationalTypeMappingSourceTestBase
         var source = CreateRelationalTypeMappingSource(model);
 
         var mapping = faceted
-            ? source.FindMapping(model, typeof(int), storeTypeName: null, size: 32)!
+            ? source.FindMapping(typeof(int), model, elementMapping: null, storeTypeName: null, size: 32)!
             : source.GetMapping(typeof(int), model);
         Assert.Equal(typeof(int), mapping.JsonValueReaderWriter!.ValueType);
         Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42));
