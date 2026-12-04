@@ -73,39 +73,30 @@ public class SqlServerValueGenerationConvention : RelationalValueGenerationConve
     {
         if (name is SqlServerAnnotationNames.TemporalPeriodStartPropertyName or SqlServerAnnotationNames.TemporalPeriodEndPropertyName)
         {
-            if (annotation?.Value is string propertyName)
-            {
-                var periodProperty = entityTypeBuilder.Metadata.FindProperty(propertyName);
-                periodProperty?.Builder.ValueGenerated(GetValueGenerated(periodProperty));
-            }
+            UpdateValueGenerated(entityTypeBuilder.Metadata, annotation?.Value as string);
 
             // cleanup the previous period property - its possible that it won't be deleted
             // (e.g. when removing period with default name, while the property with that same name has been explicitly defined,
             // or when the entity type stops being temporal and the period property is mapped to a CLR property)
-            if (oldAnnotation?.Value is string oldPropertyName)
-            {
-                var oldPeriodProperty = entityTypeBuilder.Metadata.FindProperty(oldPropertyName);
-                oldPeriodProperty?.Builder.ValueGenerated(GetValueGenerated(oldPeriodProperty));
-            }
+            UpdateValueGenerated(entityTypeBuilder.Metadata, oldAnnotation?.Value as string);
         }
         else if (name == SqlServerAnnotationNames.IsTemporal)
         {
             // the period property names might not change, e.g. when they were configured explicitly
-            foreach (var periodPropertyName in new[]
-                     {
-                         entityTypeBuilder.Metadata.GetPeriodStartPropertyName(),
-                         entityTypeBuilder.Metadata.GetPeriodEndPropertyName()
-                     })
-            {
-                if (periodPropertyName != null
-                    && entityTypeBuilder.Metadata.FindProperty(periodPropertyName) is { } periodProperty)
-                {
-                    periodProperty.Builder.ValueGenerated(GetValueGenerated(periodProperty));
-                }
-            }
+            UpdateValueGenerated(entityTypeBuilder.Metadata, entityTypeBuilder.Metadata.GetPeriodStartPropertyName());
+            UpdateValueGenerated(entityTypeBuilder.Metadata, entityTypeBuilder.Metadata.GetPeriodEndPropertyName());
         }
 
         base.ProcessEntityTypeAnnotationChanged(entityTypeBuilder, name, annotation, oldAnnotation, context);
+    }
+
+    private void UpdateValueGenerated(IConventionEntityType entityType, string? propertyName)
+    {
+        if (propertyName != null
+            && entityType.FindProperty(propertyName) is { } property)
+        {
+            property.Builder.ValueGenerated(GetValueGenerated(property));
+        }
     }
 
     /// <summary>
