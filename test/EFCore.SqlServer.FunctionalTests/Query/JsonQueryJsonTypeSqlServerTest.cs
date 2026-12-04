@@ -1946,6 +1946,119 @@ WHERE JSON_CONTAINS(JSON_QUERY([j].[OwnedReferenceRoot], '$.Names'), N'e1_r1') =
 """);
     }
 
+#pragma warning disable EF9106 // JsonContains is experimental
+    [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsAzureSql))]
+    public async Task Json_contains_with_collated_nested_document()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var collated = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r => EF.Functions.JsonContains(
+                EF.Functions.Collate(r.Names!, "Latin1_General_100_BIN2"), "e1_c11") == 1))
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], collated);
+    }
+
+    [Fact]
+    public async Task Json_contains_inside_json_equality_comparison()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var result = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r =>
+                (EF.Functions.JsonContains(r.Names!, "e1_c11") == 1
+                    ? r.Names
+                    : e.OwnedReferenceRoot.Names) == r.Names))
+            .Select(e => e.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], result);
+    }
+
+    [Fact]
+    public async Task Json_contains_inside_json_inequality_comparison()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var result = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r =>
+                (EF.Functions.JsonContains(r.Names!, "e1_c11") == 1
+                    ? r.Names
+                    : e.OwnedReferenceRoot.Names) != r.Names))
+            .Select(e => e.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], result);
+    }
+
+    [Fact]
+    public async Task Json_contains_over_subquery_conditional_and_coalesced_documents()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var subquery = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedCollectionRoot.OrderBy(r => r.Name).Select(r => r.Names).First()!,
+                "e1_c11") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], subquery);
+
+        var conditional = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.Id > 0 ? e.OwnedCollectionRoot.First().Names! : e.OwnedReferenceRoot.Names!,
+                "e1_c11") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], conditional);
+
+        var coalesced = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedReferenceRoot.Names ?? e.OwnedCollectionRoot.First().Names!,
+                "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], coalesced);
+
+        var nativeSubquery = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                context.Set<JsonEntityBasic>().OrderBy(e2 => e2.Id)
+                    .Select(e2 => e2.OwnedReferenceRoot.Names!).First(),
+                "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], nativeSubquery);
+    }
+
+    [Fact]
+    public async Task Json_contains_over_native_nested_and_ordered_json_documents()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var native = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(e.OwnedReferenceRoot.Names!, "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], native);
+
+        var nestedReference = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedCollectionRoot.First().OwnedReferenceBranch!.Enums!,
+                JsonEnum.One) == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], nestedReference);
+
+        var orderedCollection = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Skip(1).Any(r =>
+                EF.Functions.JsonContains(r.Names!, "e1_c21") == 1))
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], orderedCollection);
+    }
+#pragma warning restore EF9106 // JsonContains is experimental
+
     public override async Task Json_collection_index_with_parameter_Select_ElementAt(bool async)
     {
         if (!SqlServerTestEnvironment.SupportsJsonPathExpressions)
