@@ -27,15 +27,17 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
                 c.DefaultTypeMapping<string>().HasColumnType("nvarchar(128)").HasMaxLength(128).IsUnicode().IsFixedLength(false))
             .FinalizeModel();
         IRelationalTypeMappingSource source = GetTypeMappingSource();
-        var mapping = source.FindMapping(
-            model, typeof(string), "char(32)", unicode: false, size: 32, fixedLength: true)!;
+        var requestedMapping = source.FindMapping(
+            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!;
+        var mapping = source.FindMapping(requestedMapping, model)!;
 
         Assert.Equal("char(32)", mapping.StoreType);
         Assert.Equal(32, mapping.Size);
         Assert.False(mapping.IsUnicode);
         Assert.True(mapping.IsFixedLength);
+        Assert.Same(mapping, ((ITypeMappingSource)source).FindMapping((CoreTypeMapping)requestedMapping, model));
 
-        var defaultMapping = source.FindMapping(model, typeof(string), storeTypeName: null)!;
+        var defaultMapping = source.FindMapping(typeof(string), model, elementMapping: null, storeTypeName: null)!;
         Assert.Equal("nvarchar(128)", defaultMapping.StoreType);
         Assert.Equal(128, defaultMapping.Size);
         Assert.True(defaultMapping.IsUnicode);
@@ -50,7 +52,9 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
             configureConventions: c => c.DefaultTypeMapping<decimal>().HasPrecision(18, 6)).FinalizeModel();
-        var mapping = GetTypeMappingSource().FindMapping(model, typeof(decimal), storeTypeName: null, precision: 9, scale: 2)!;
+        var source = GetTypeMappingSource();
+        var requestedMapping = source.FindMapping(typeof(decimal), model, elementMapping: null, storeTypeName: null, precision: 9, scale: 2)!;
+        var mapping = source.FindMapping(requestedMapping, model)!;
 
         Assert.Equal("decimal(9,2)", mapping.StoreType);
         Assert.Equal(9, mapping.Precision);
@@ -64,7 +68,8 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         Type type, bool keyOrIndex, bool rowVersion, string storeType, int size)
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
-        var mapping = GetTypeMappingSource().FindMapping(model, type, storeTypeName: null, keyOrIndex: keyOrIndex, rowVersion: rowVersion)!;
+        var mapping = GetTypeMappingSource().FindMapping(
+            type, model, elementMapping: null, storeTypeName: null, keyOrIndex: keyOrIndex, rowVersion: rowVersion)!;
 
         Assert.Equal(storeType, mapping.StoreType);
         Assert.Equal(size, mapping.Size);
@@ -115,9 +120,9 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 #pragma warning disable EF9100 // Precompiled query is experimental.
         var quote = (MethodCallExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(
-            source.FindMapping(typeof(JsonTypePlaceholder), storeTypeName: source.GetMapping(typeof(string)).StoreType));
+            source.FindMapping(typeof(JsonTypePlaceholder), storeTypeName: source.GetMapping(typeof(string)).StoreType)!, model, source);
 #pragma warning restore EF9100
-        var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[0]).Expression!;
+        var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[1]).Expression!;
         var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
             quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(
             source, new RelationalModel(model));

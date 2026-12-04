@@ -1222,6 +1222,9 @@
   <data name="NoneRelationalTypeMappingOnARelationalTypeMappingSource" xml:space="preserve">
     <value>'FindMapping' was called on a 'RelationalTypeMappingSource' with a non-relational 'TypeMappingInfo'.</value>
   </data>
+  <data name="NonDefaultTypeMappingInPrecompiledQuery" xml:space="preserve">
+    <value>The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.</value>
+  </data>
   <data name="NonScalarFunctionCannotBeNullable" xml:space="preserve">
     <value>'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.</value>
   </data>
