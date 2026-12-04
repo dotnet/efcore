@@ -204,21 +204,13 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void SetEntityState(
+    public override bool SetEntityState(
         EntityState entityState,
         bool acceptChanges = false,
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
-        EntityState? fallbackState = null)
-        => SetEntityState(entityState, acceptChanges, modifyProperties, forceStateWhenUnknownKey, fallbackState, deferCascade: false);
-
-    internal bool SetEntityState(
-        EntityState entityState,
-        bool acceptChanges,
-        bool modifyProperties,
-        EntityState? forceStateWhenUnknownKey,
-        EntityState? fallbackState,
-        bool deferCascade)
+        EntityState? fallbackState = null,
+        bool deferCascade = false)
     {
         var oldState = EntityState;
         var adding = PrepareForAdd(entityState);
@@ -951,10 +943,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
-        => HandleConceptualNulls(sensitiveLoggingEnabled, force, isCascadeDelete, deferCascade: false);
-
-    internal bool HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade)
+    public override bool HandleConceptualNulls(
+        bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade = false)
     {
         var fks = new List<IForeignKey>();
         foreach (var foreignKey in EntityType.GetForeignKeys())
@@ -1019,14 +1009,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                 StateManager.UpdateLogger.CascadeDeleteOrphan(this, cascadeFk.PrincipalEntityType, cascadeState);
             }
 
-            if (deferCascade)
-            {
-                return SetEntityState(
-                    cascadeState, acceptChanges: false, modifyProperties: true, forceStateWhenUnknownKey: null,
-                    fallbackState: null, deferCascade: true);
-            }
-
-            SetEntityState(cascadeState);
+            return SetEntityState(cascadeState, deferCascade: deferCascade);
         }
         else if (fks.Count > 0)
         {
