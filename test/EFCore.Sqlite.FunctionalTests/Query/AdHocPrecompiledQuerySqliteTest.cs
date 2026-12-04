@@ -17,6 +17,18 @@ public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutp
         return optionsBuilder;
     }
 
+    public override async Task Buffered_query_with_shared_and_fallback_getters(bool async)
+    {
+        await base.Buffered_query_with_shared_and_fallback_getters(async);
+
+        AssertSql(
+            """
+SELECT "r"."Id", "r"."Name", "r"."Number", "r"."Status"
+FROM "Rows" AS "r"
+ORDER BY "r"."Id"
+""");
+    }
+
     public override async Task Coalesce_nullable_long_in_anonymous_projection()
     {
         await base.Coalesce_nullable_long_in_anonymous_projection();

@@ -21,6 +21,7 @@ user-invocable: false
 ## Optimizations
 
 - Match the equivalence needed by the rewrite, not blindly by expression equality.
+- Liftable-constant resolvers are compiled and executed even during ordinary query compilation. When reconstruction is only needed for precompilation, use the existing value directly outside that mode rather than building a resolver that recreates it.
 - Preserve context-specific null semantics. SQL UNKNOWN can be filtered like `false` in a predicate but not in a projected value or under negation; `UseRelationalNulls`, null-containing `IN`/`NOT IN`, and scalar versus composite LINQ join keys require different compensation.
 - Preserve cardinality and operator order, not just matching rows. Moving predicates across outer joins, adding keys under `Distinct`/`GroupBy`, or converting correlated APPLY to JOIN can change results; per-parent pagination must retain its partitioning and ordering, and remaining outer references must prevent decorrelation.
 - Share repeated subqueries only when their evaluation and row selection are equivalent. Volatile expressions, query filters introduced during later navigation expansion, and required-navigation joins can change evaluation count or which row survives a limit. Check determinism and row preservation before reuse, and collect candidates within their own lambda scope.
