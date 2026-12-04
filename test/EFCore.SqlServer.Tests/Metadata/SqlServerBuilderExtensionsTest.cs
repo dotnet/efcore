@@ -1284,6 +1284,37 @@ public class SqlServerBuilderExtensionsTest
         Assert.True(entityType.IsSqlOutputClauseUsed());
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void IsSqlOutputClauseUsed_is_inherited_through_row_sharing_ownerships(bool leafUnconstrained, bool middleUnconstrained)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder.Entity<OwnershipRoot>(b =>
+        {
+            b.ToTable(tb => tb.UseSqlOutputClause(false));
+            b.OwnsOne(
+                r => r.Middle, middle =>
+                {
+                    middle.ToTable(tb => tb.UseSqlOutputClause(false));
+                    middle.WithOwner().Metadata.IsConstrained = !middleUnconstrained;
+                    middle.OwnsOne(m => m.Leaf, leaf => leaf.WithOwner().Metadata.IsConstrained = !leafUnconstrained);
+                    middle.Navigation(m => m.Leaf).IsRequired();
+                });
+            b.Navigation(r => r.Middle).IsRequired();
+        });
+
+        var leafEntityType = modelBuilder.Model.FindEntityType(typeof(OwnershipRoot))!
+            .FindNavigation(nameof(OwnershipRoot.Middle))!.TargetEntityType
+            .FindNavigation(nameof(OwnershipMiddle.Leaf))!.TargetEntityType;
+        var table = StoreObjectIdentifier.Table(nameof(OwnershipRoot));
+
+        Assert.True(leafEntityType.FindOwnership()!.IsRowInternal(table));
+        Assert.False(leafEntityType.IsSqlOutputClauseUsed());
+    }
+
     #endregion UseSqlOutputClause
 
     private void AssertIsGeneric(EntityTypeBuilder<Customer> _)
@@ -1331,5 +1362,22 @@ public class SqlServerBuilderExtensionsTest
     private class SpecialCustomer : Customer
     {
         public int SpecialProperty { get; set; }
+    }
+
+    private class OwnershipRoot
+    {
+        public int Id { get; set; }
+        public OwnershipMiddle Middle { get; set; } = null!;
+    }
+
+    private class OwnershipMiddle
+    {
+        public string? Name { get; set; }
+        public OwnershipLeaf Leaf { get; set; } = null!;
+    }
+
+    private class OwnershipLeaf
+    {
+        public string? Value { get; set; }
     }
 }

@@ -180,6 +180,21 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
             modelBuilder);
     }
 
+    public override void Detects_duplicate_foreignKey_names_to_entity_splitting_fragment_with_different_deferrability()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Person>().SplitToTable("PersonDetails", s => s.Property(p => p.Name));
+        modelBuilder.Entity<Animal>();
+        modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_PersonDetails_Name").HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+        modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
+            .HasConstraintName("FK_Animal_PersonDetails_Name");
+
+        VerifyError(
+            SqlServerStrings.DeferrableForeignKeysNotSupported("{'" + nameof(Cat.Name) + "'}", nameof(Cat)),
+            modelBuilder);
+    }
+
     [Fact]
     public virtual void Throws_for_identity_on_bad_type()
     {
