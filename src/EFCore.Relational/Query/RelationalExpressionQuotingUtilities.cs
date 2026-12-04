@@ -4,6 +4,8 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -47,7 +49,7 @@ public static class RelationalExpressionQuotingUtilities
                 nameof(RelationalTypeMappingSource.FindMapping),
                 [
                     typeof(Type), typeof(IModel), typeof(CoreTypeMapping), typeof(string), typeof(bool), typeof(bool?), typeof(int?),
-                    typeof(bool?), typeof(bool?), typeof(int?), typeof(int?)
+                    typeof(bool?), typeof(bool?), typeof(int?), typeof(int?), typeof(bool)
                 ])!;
 
     /// <summary>
@@ -89,7 +91,9 @@ public static class RelationalExpressionQuotingUtilities
                 && (!ExpressionEqualityComparer.Instance.Equals(
                         defaultConverter.ConvertToProviderExpression, converter.ConvertToProviderExpression)
                     || !ExpressionEqualityComparer.Instance.Equals(
-                        defaultConverter.ConvertFromProviderExpression, converter.ConvertFromProviderExpression))))
+                        defaultConverter.ConvertFromProviderExpression, converter.ConvertFromProviderExpression)))
+            || (typeMapping.ElementTypeMapping is null
+                && !AreJsonReadersEquivalent(defaultMapping.JsonValueReaderWriter, typeMapping.JsonValueReaderWriter)))
         {
             throw new NotSupportedException(
                 RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(typeMapping.GetType().ShortDisplayName()));
@@ -114,6 +118,16 @@ public static class RelationalExpressionQuotingUtilities
         return typeMappingExpression.Update(typeMappingExpression.Object, arguments);
     }
 
+    private static bool AreJsonReadersEquivalent(JsonValueReaderWriter? first, JsonValueReaderWriter? second)
+    {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        first = first is IJsonConvertedValueReaderWriter firstConverted ? firstConverted.InnerReaderWriter : first;
+        second = second is IJsonConvertedValueReaderWriter secondConverted ? secondConverted.InnerReaderWriter : second;
+#pragma warning restore EF1001
+        return ReferenceEquals(first, second)
+            || ExpressionEqualityComparer.Instance.Equals(first?.ConstructorExpression, second?.ConstructorExpression);
+    }
+
     /// <summary>
     ///     Quotes a type mapping lookup using the given CLR type, the mapping's relational facets, and the runtime model.
     /// </summary>
@@ -134,7 +148,8 @@ public static class RelationalExpressionQuotingUtilities
             Constant(null, typeof(bool?)), // TODO: rowversion not accessible
             Constant(typeMapping.IsFixedLength, typeof(bool?)),
             Constant(typeMapping.Precision, typeof(int?)),
-            Constant(typeMapping.Scale, typeof(int?)));
+            Constant(typeMapping.Scale, typeof(int?)),
+            Constant(typeMapping.IsJsonScalar));
 
     /// <summary>
     ///     Quotes an <see cref="ITableBase" />.

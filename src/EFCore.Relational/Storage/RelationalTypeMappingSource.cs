@@ -519,7 +519,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         bool? rowVersion = null,
         bool? fixedLength = null,
         int? precision = null,
-        int? scale = null)
+        int? scale = null,
+        bool jsonScalar = false)
     {
         type = type.UnwrapNullableType();
         var typeConfiguration = model.FindTypeMappingConfiguration(type);
@@ -560,7 +561,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         => FindMapping(
             typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType, model, null,
             typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
-            fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale);
+            fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale,
+            jsonScalar: typeMapping.IsJsonScalar);
 
     /// <inheritdoc />
     public override RelationalTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)
