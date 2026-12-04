@@ -87,9 +87,10 @@ public class SqlServerTemporalConvention : IEntityTypeAnnotationChangedConventio
 
         if (name is SqlServerAnnotationNames.TemporalPeriodStartPropertyName or SqlServerAnnotationNames.TemporalPeriodEndPropertyName)
         {
-            if (oldAnnotation?.Value is string oldPeriodPropertyName)
+            // The old period property might not have been created, e.g. if a CLR member with the same name is ignored
+            if (oldAnnotation?.Value is string oldPeriodPropertyName
+                && entityTypeBuilder.Metadata.FindProperty(oldPeriodPropertyName) is { } oldPeriodProperty)
             {
-                var oldPeriodProperty = entityTypeBuilder.Metadata.GetProperty(oldPeriodPropertyName);
                 entityTypeBuilder.RemoveUnusedImplicitProperties([oldPeriodProperty]);
 
                 if (oldPeriodProperty.GetTypeConfigurationSource() == ConfigurationSource.Explicit)

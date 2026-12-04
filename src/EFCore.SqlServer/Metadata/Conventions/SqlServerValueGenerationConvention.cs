@@ -71,14 +71,17 @@ public class SqlServerValueGenerationConvention : RelationalValueGenerationConve
         IConventionAnnotation? oldAnnotation,
         IConventionContext<IConventionAnnotation> context)
     {
-        if (name is SqlServerAnnotationNames.TemporalPeriodStartPropertyName or SqlServerAnnotationNames.TemporalPeriodEndPropertyName
-            && annotation?.Value is string propertyName)
+        if (name is SqlServerAnnotationNames.TemporalPeriodStartPropertyName or SqlServerAnnotationNames.TemporalPeriodEndPropertyName)
         {
-            var periodProperty = entityTypeBuilder.Metadata.FindProperty(propertyName);
-            periodProperty?.Builder.ValueGenerated(GetValueGenerated(periodProperty));
+            if (annotation?.Value is string propertyName)
+            {
+                var periodProperty = entityTypeBuilder.Metadata.FindProperty(propertyName);
+                periodProperty?.Builder.ValueGenerated(GetValueGenerated(periodProperty));
+            }
 
             // cleanup the previous period property - its possible that it won't be deleted
-            // (e.g. when removing period with default name, while the property with that same name has been explicitly defined)
+            // (e.g. when removing period with default name, while the property with that same name has been explicitly defined,
+            // or when the entity type stops being temporal and the period property is mapped to a CLR property)
             if (oldAnnotation?.Value is string oldPropertyName)
             {
                 var oldPeriodProperty = entityTypeBuilder.Metadata.FindProperty(oldPropertyName);
