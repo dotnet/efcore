@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 {
     private sealed partial class ShaperProcessingExpressionVisitor : ExpressionVisitor
     {
+        private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
         private static readonly MethodInfo StartTrackingMethodInfo
             = typeof(QueryContext).GetMethod(
                 nameof(QueryContext.StartTracking), [typeof(IEntityType), typeof(object), typeof(ISnapshot).MakeByRefType()])
@@ -443,7 +446,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            // Converts valueBuffer.TryReadValue to jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+            // Converts valueBuffer.TryReadValue to a JSON reader/writer call.
             if (IsValueBufferTryReadValueMethodCall(node, out var property))
             {
                 var typeMapping = property.GetTypeMapping();
@@ -800,7 +803,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             //      case(JsonTokenType.PropertyName):
             //          if (jsonReaderManager.CurrentReader.ValueTextEquals("Discriminator"u8))
             //              jsonReaderManager.MoveNext();
-            //              discriminatorValue = jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+            //              discriminatorValue = jsonValueReaderWriter.FromJson(jsonReaderManager, context)
             //              goto EndRead;
             //          else
             //              jsonReaderManager.Skip();
@@ -854,7 +857,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                     Block(
                                         // jsonReaderManager.MoveNext()
                                         Call(_jsonReaderManagerVariable, Utf8JsonReaderManagerMoveNextMethod),
-                                        // discriminatorValue = jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+                                        // discriminatorValue = jsonValueReaderWriter.FromJson(jsonReaderManager, context)
                                         Assign(
                                             discriminatorValueVariable,
                                             ReadJsonValue(
@@ -1553,12 +1556,19 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         {
             var jsonValueReaderWriterConstant = Constant(jsonValueReaderWriter);
 
-            var fromJsonMethod = jsonValueReaderWriterConstant.Type.GetMethod(
-                nameof(JsonValueReaderWriter<>.FromJsonTyped),
-                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(object)])!;
+            var fromJsonMethod = FromJsonTypedMethodCache.GetOrAdd(
+                jsonValueReaderWriterConstant.Type,
+                static type => type.GetMethod(
+                    nameof(JsonValueReaderWriter<object>.FromJsonTyped),
+                    [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])
+                    ?? throw new UnreachableException());
 
             Expression resultExpression = Call(
-                jsonValueReaderWriterConstant, fromJsonMethod, jsonReaderManagerParameter, Default(typeof(object)));
+                jsonValueReaderWriterConstant,
+                fromJsonMethod,
+                jsonReaderManagerParameter,
+                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                Default(typeof(object)));
 
             if (resultExpression.Type != clrType)
             {
@@ -1581,7 +1591,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     nullConverter != null
                         ? Invoke(
                             Property(Constant(nullConverter, nullConverter.GetType()), nameof(ValueConverter<,>.ConvertFromProviderTyped)),
-                            Default(nullConverter.ProviderClrType))
+                            Default(nullConverter.ProviderClrType),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)))
                         : Default(clrType),
                     resultExpression, clrType);
             }

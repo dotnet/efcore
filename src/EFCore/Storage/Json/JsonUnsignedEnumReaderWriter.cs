@@ -22,11 +22,11 @@ public sealed class JsonUnsignedEnumReaderWriter<TEnum> : JsonValueReaderWriter<
     }
 
     /// <inheritdoc />
-    public override TEnum FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override TEnum FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => (TEnum)Convert.ChangeType(manager.CurrentReader.GetUInt64(), typeof(TEnum).GetEnumUnderlyingType());
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, TEnum value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, TEnum value, DbContext? context = null)
         => writer.WriteNumberValue((ulong)Convert.ChangeType(value, typeof(ulong))!);
 
     /// <inheritdoc />

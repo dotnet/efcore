@@ -38,6 +38,13 @@ public abstract class RelationalParameterBase : IRelationalParameter
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public virtual void AddDbParameter(DbCommand command, object? value, DbContext? context)
+        => AddDbParameter(command, value);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
@@ -53,5 +60,13 @@ public abstract class RelationalParameterBase : IRelationalParameter
             throw new InvalidOperationException(
                 RelationalStrings.MissingParameterValue(InvariantName));
         }
+
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs.
+    /// </summary>
+    public virtual void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues, DbContext? context)
+        => AddDbParameter(command, parameterValues);
 }

@@ -7,6 +7,8 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Editing;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 // ReSharper disable once CheckNamespace
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
@@ -112,6 +114,21 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
 
             _ => base.GenerateValue(value)
         };
+
+    /// <inheritdoc />
+    protected override Expression VisitNew(NewExpression node)
+    {
+        // JsonConvertedValueReaderWriter keeps its converter as a constant to avoid recreating it and recompiling its expression.
+        // TODO: Remove this once JsonConvertedValueReaderWriter no longer needs to keep converters as constants.
+        if (node.Type.IsGenericType
+            && node.Type.GetGenericTypeDefinition() == typeof(JsonConvertedValueReaderWriter<,>)
+            && node.Arguments[1] is ConstantExpression { Value: ValueConverter converter })
+        {
+            node = node.Update([node.Arguments[0], converter.ConstructorExpression]);
+        }
+
+        return base.VisitNew(node);
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

@@ -10,7 +10,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_TimeOnly_to_string()
     {
-        var converter = TimeOnlyToString.ConvertToProviderExpression.Compile();
+        var converter = TimeOnlyToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("07:30:15", converter(new TimeOnly(7, 30, 15)));
         Assert.Equal("07:30:15.3330000", converter(new TimeOnly(7, 30, 15, 333)));
@@ -22,7 +22,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_string_to_TimeOnly()
     {
-        var converter = TimeOnlyToString.ConvertFromProviderExpression.Compile();
+        var converter = TimeOnlyToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new TimeOnly(7, 30, 15), converter("07:30:15"));
         Assert.Equal(new TimeOnly(7, 30, 15, 333), converter("07:30:15.3330000"));
@@ -37,7 +37,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_TimeOnly_to_string_object()
     {
-        var converter = TimeOnlyToString.ConvertToProvider;
+        var converter = TimeOnlyToString.ConvertToProvider.WithoutContext();
 
         Assert.Equal("07:30:15", converter(new TimeOnly(7, 30, 15)));
         Assert.Equal("07:30:15.3330000", converter(new TimeOnly(7, 30, 15, 333)));
@@ -51,7 +51,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_string_to_TimeOnly_object()
     {
-        var converter = TimeOnlyToString.ConvertFromProvider;
+        var converter = TimeOnlyToString.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new TimeOnly(7, 30, 15), converter("07:30:15"));
         Assert.Equal(new TimeOnly(7, 30, 15, 333), converter("07:30:15.3330000"));
@@ -68,7 +68,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_TimeOnly_to_ticks()
     {
-        var converter = TimeOnlyToTicks.ConvertToProviderExpression.Compile();
+        var converter = TimeOnlyToTicks.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(270153330000, converter(new TimeOnly(7, 30, 15, 333)));
         Assert.Equal(0, converter(new TimeOnly()));
@@ -77,7 +77,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_ticks_to_TimeOnly()
     {
-        var converter = TimeOnlyToTicks.ConvertFromProviderExpression.Compile();
+        var converter = TimeOnlyToTicks.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new TimeOnly(7, 30, 15, 333), converter(270153330000));
         Assert.Equal(new TimeOnly(), converter(0));
@@ -86,7 +86,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_TimeOnly_to_ticks_object()
     {
-        var converter = TimeOnlyToTicks.ConvertToProvider;
+        var converter = TimeOnlyToTicks.ConvertToProvider.WithoutContext();
 
         Assert.Equal(270153330000, converter(new TimeOnly(7, 30, 15, 333)));
         Assert.Equal(0L, converter(new TimeOnly()));
@@ -96,7 +96,7 @@ public class TimeOnlyConvertersTest
     [Fact]
     public void Can_convert_ticks_to_TimeOnly_object()
     {
-        var converter = TimeOnlyToTicks.ConvertFromProvider;
+        var converter = TimeOnlyToTicks.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new TimeOnly(7, 30, 15, 333), converter(270153330000));
         Assert.Equal(new TimeOnly(), converter(0));

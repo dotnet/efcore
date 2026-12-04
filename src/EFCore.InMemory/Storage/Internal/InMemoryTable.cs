@@ -120,7 +120,10 @@ public class InMemoryTable<TKey> : IInMemoryTable
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IReadOnlyList<object?[]> SnapshotRows()
+    public virtual IReadOnlyList<object?[]> SnapshotRows(DbContext? context)
+        => SnapshotRowsCore(context);
+
+    private IReadOnlyList<object?[]> SnapshotRowsCore(DbContext? context)
     {
         var rows = _rows.Values.ToList();
         var rowCount = rows.Count;
@@ -134,7 +137,7 @@ public class InMemoryTable<TKey> : IInMemoryTable
             {
                 foreach (var (index, converter) in _valueConverters)
                 {
-                    snapshotRow[index] = converter.ConvertFromProvider(snapshotRow[index]);
+                    snapshotRow[index] = converter.ConvertFromProvider(snapshotRow[index], context);
                 }
             }
 
@@ -244,7 +247,7 @@ public class InMemoryTable<TKey> : IInMemoryTable
 
         if (converter != null)
         {
-            rowValue = converter.ConvertFromProvider(rowValue);
+            rowValue = converter.ConvertFromProvider(rowValue, entry.Context);
         }
 
         if (comparer.Equals(rowValue, originalValue))
@@ -349,7 +352,7 @@ public class InMemoryTable<TKey> : IInMemoryTable
 
         if (converter != null)
         {
-            value = converter.ConvertToProvider(value);
+            value = converter.ConvertToProvider(value, entry.Context);
         }
 
         return value;

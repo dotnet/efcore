@@ -12,7 +12,7 @@ public class PhysicalAddressToBytesConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_physical_address_to_bytes(string address)
     {
-        var converter = _physicalAddressToBytes.ConvertToProviderExpression.Compile();
+        var converter = _physicalAddressToBytes.ConvertToProviderExpression.Compile().WithoutContext();
         var physicalAddress = PhysicalAddress.Parse(address);
         var bytes = physicalAddress.GetAddressBytes();
 
@@ -22,7 +22,7 @@ public class PhysicalAddressToBytesConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_physical_address_to_bytes_object(string address)
     {
-        var converter = _physicalAddressToBytes.ConvertToProvider;
+        var converter = _physicalAddressToBytes.ConvertToProvider.WithoutContext();
         var physicalAddress = PhysicalAddress.Parse(address);
         var bytes = physicalAddress.GetAddressBytes();
 
@@ -33,7 +33,7 @@ public class PhysicalAddressToBytesConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_bytes_to_physical_address(string address)
     {
-        var converter = _physicalAddressToBytes.ConvertFromProviderExpression.Compile();
+        var converter = _physicalAddressToBytes.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var physicalAddress = PhysicalAddress.Parse(address);
         var bytes = physicalAddress.GetAddressBytes();
@@ -44,7 +44,7 @@ public class PhysicalAddressToBytesConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_bytes_to_physical_address_object(string address)
     {
-        var converter = _physicalAddressToBytes.ConvertFromProvider;
+        var converter = _physicalAddressToBytes.ConvertFromProvider.WithoutContext();
 
         var physicalAddress = PhysicalAddress.Parse(address);
         var bytes = physicalAddress.GetAddressBytes();

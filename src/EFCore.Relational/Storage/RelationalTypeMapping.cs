@@ -576,7 +576,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
             if (Converter != null)
             {
-                value = Converter.ConvertToProvider(value);
+                value = Converter.ConvertToProvider(value, null);
             }
 
             parameter.Value = value ?? DBNull.Value;
@@ -637,7 +637,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value);
+            value = Converter.ConvertToProvider(value, null);
         }
 
         return GenerateProviderValueSqlLiteral(value);

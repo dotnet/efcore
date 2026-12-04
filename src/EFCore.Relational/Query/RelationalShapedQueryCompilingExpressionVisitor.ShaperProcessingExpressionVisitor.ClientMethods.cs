@@ -82,7 +82,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(MaterializeJsonEntityCollection))!;
 
         private static readonly MethodInfo ReadPrimitiveCollectionFromJsonMethodInfo
-            = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ReadPrimitiveCollectionFromJson))!;
+            = typeof(ShaperProcessingExpressionVisitor).GetMethod(
+                nameof(ReadPrimitiveCollectionFromJson),
+                [typeof(string), typeof(JsonValueReaderWriter), typeof(bool), typeof(string), typeof(DbContext)])!;
 
         private static readonly MethodInfo InverseCollectionFixupMethod
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(InverseCollectionFixup))!;
@@ -994,6 +996,27 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             JsonValueReaderWriter readerWriter,
             bool nullable,
             string propertyName)
+            => ReadPrimitiveCollectionFromJsonCore(json, readerWriter, nullable, propertyName, null);
+
+        /// <summary>
+        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+        ///     the same compatibility standards as public APIs.
+        /// </summary>
+        [EntityFrameworkInternal]
+        public static object? ReadPrimitiveCollectionFromJson(
+            string? json,
+            JsonValueReaderWriter readerWriter,
+            bool nullable,
+            string propertyName,
+            DbContext? context)
+            => ReadPrimitiveCollectionFromJsonCore(json, readerWriter, nullable, propertyName, context);
+
+        private static object? ReadPrimitiveCollectionFromJsonCore(
+            string? json,
+            JsonValueReaderWriter readerWriter,
+            bool nullable,
+            string propertyName,
+            DbContext? context)
         {
             if (json == null)
             {
@@ -1018,7 +1041,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 ? nullable
                     ? null
                     : throw new InvalidOperationException(RelationalStrings.NullValueInRequiredJsonProperty(propertyName))
-                : readerWriter.FromJson(ref manager);
+                : readerWriter.FromJson(ref manager, context);
         }
 
         /// <summary>

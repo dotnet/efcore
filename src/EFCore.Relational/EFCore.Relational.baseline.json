@@ -6022,6 +6022,12 @@
         },
         {
           "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context);"
         }
       ],
       "Properties": [
@@ -14505,6 +14511,9 @@
         },
         {
           "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled);"
+        },
+        {
+          "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping GetRelationalTypeMapping(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty property);"

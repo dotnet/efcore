@@ -5,6 +5,115 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqlServerTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        await base.Partial_json_update_uses_executing_context(property, async);
+
+        switch (property)
+        {
+            case "Text":
+                AssertSql(
+                    """
+@p0='{"":"updated:B"}' (Nullable = false) (Size = 16)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.Text', JSON_VALUE(@p0, '$.""'))
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+                    //
+                    """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+                    //
+                    """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+                break;
+            case "Flag":
+                AssertSql(
+                    """
+@p0='True'
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.Flag', @p0)
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+                    //
+                    """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+                    //
+                    """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+                break;
+            case "Identifier":
+                AssertSql(
+                    """
+@p0='{"":"00000000-0000-0000-0000-00000000000b"}' (Nullable = false) (Size = 43)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.Identifier', JSON_VALUE(@p0, '$.""'))
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+                    //
+                    """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+                    //
+                    """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+                break;
+            case "Values":
+                AssertSql(
+                    """
+@p0='["updated:B"]' (Nullable = false) (Size = 13)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.Values', JSON_QUERY(@p0))
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+                    //
+                    """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+                    //
+                    """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+                break;
+        }
+    }
+
     public override async Task Principal_and_dependent_roundtrips_with_cycle_breaking(bool async)
     {
         await base.Principal_and_dependent_roundtrips_with_cycle_breaking(async);

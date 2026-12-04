@@ -14,7 +14,7 @@ public class IPAddressToStringConverterTest
      InlineData("0.0.0.0")]
     public void Can_convert_ipaddress_ipv4_to_String(string ipv4)
     {
-        var converter = _ipAddressToString.ConvertToProviderExpression.Compile();
+        var converter = _ipAddressToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(ipv4, converter(IPAddress.Parse(ipv4)));
     }
@@ -23,7 +23,7 @@ public class IPAddressToStringConverterTest
      InlineData("2001:db8::f:ffff"), InlineData("2001:db8::1"), InlineData("2001:db8::")]
     public void Can_convert_ipaddress_ipv6_to_String(string ipv6)
     {
-        var converter = _ipAddressToString.ConvertToProviderExpression.Compile();
+        var converter = _ipAddressToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(ipv6, converter(IPAddress.Parse(ipv6)));
     }
@@ -32,7 +32,7 @@ public class IPAddressToStringConverterTest
      InlineData("0.0.0.0")]
     public void Can_convert_String_to_ipaddress_ipv4(string ipv4)
     {
-        var converter = _ipAddressToString.ConvertFromProviderExpression.Compile();
+        var converter = _ipAddressToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             IPAddress.Parse(ipv4),
@@ -43,7 +43,7 @@ public class IPAddressToStringConverterTest
      InlineData("2001:db8::f:ffff"), InlineData("2001:db8::1"), InlineData("2001:db8::")]
     public void Can_convert_String_to_ipaddress_ipv6(string ipv6)
     {
-        var converter = _ipAddressToString.ConvertFromProviderExpression.Compile();
+        var converter = _ipAddressToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             IPAddress.Parse(ipv6),

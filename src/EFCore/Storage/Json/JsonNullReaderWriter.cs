@@ -22,11 +22,11 @@ public sealed class JsonNullReaderWriter : JsonValueReaderWriter<object?>
     }
 
     /// <inheritdoc />
-    public override object? FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override object? FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => null;
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, object? value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, object? value, DbContext? context = null)
         => writer.WriteNullValue();
 
     /// <inheritdoc />

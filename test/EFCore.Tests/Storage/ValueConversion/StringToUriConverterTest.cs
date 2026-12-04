@@ -10,7 +10,7 @@ public class StringToUriConverterTest
     [Fact]
     public void Can_convert_strings_to_uris()
     {
-        var converter = _stringToUri.ConvertToProviderExpression.Compile();
+        var converter = _stringToUri.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new Uri("https://www.github.com"), converter("https://www.github.com"));
         Assert.Equal(new Uri("/relative/path", UriKind.Relative), converter("/relative/path"));
@@ -23,7 +23,7 @@ public class StringToUriConverterTest
     [Fact]
     public void Can_convert_strings_to_uris_object()
     {
-        var converter = _stringToUri.ConvertToProvider;
+        var converter = _stringToUri.ConvertToProvider.WithoutContext();
 
         Assert.Equal(new Uri("https://www.github.com"), converter("https://www.github.com"));
         Assert.Equal(new Uri("/relative/path", UriKind.Relative), converter("/relative/path"));
@@ -37,7 +37,7 @@ public class StringToUriConverterTest
     [Fact]
     public void Can_convert_uris_to_strings()
     {
-        var converter = _stringToUri.ConvertFromProviderExpression.Compile();
+        var converter = _stringToUri.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("https://www.github.com/", converter(new Uri("https://www.github.com")));
         Assert.Equal("/relative/path", converter(new Uri("/relative/path", UriKind.Relative)));
@@ -48,7 +48,7 @@ public class StringToUriConverterTest
     [Fact]
     public void Can_convert_uris_to_strings_object()
     {
-        var converter = _stringToUri.ConvertFromProvider;
+        var converter = _stringToUri.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("https://www.github.com/", converter(new Uri("https://www.github.com")));
         Assert.Equal("/relative/path", converter(new Uri("/relative/path", UriKind.Relative)));

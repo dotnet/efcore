@@ -10,7 +10,7 @@ public class DateOnlyConvertersTest
     [Fact]
     public void Can_convert_DateOnly_to_string()
     {
-        var converter = DateOnlyToString.ConvertToProviderExpression.Compile();
+        var converter = DateOnlyToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("1973-09-03", converter(new DateOnly(1973, 9, 3)));
         Assert.Equal("0001-01-01", converter(new DateOnly()));
@@ -19,7 +19,7 @@ public class DateOnlyConvertersTest
     [Fact]
     public void Can_convert_string_to_DateOnly()
     {
-        var converter = DateOnlyToString.ConvertFromProviderExpression.Compile();
+        var converter = DateOnlyToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new DateOnly(1973, 9, 3), converter("1973-09-03"));
         Assert.Equal(new DateOnly(), converter("0001-01-01"));
@@ -31,7 +31,7 @@ public class DateOnlyConvertersTest
     [Fact]
     public void Can_convert_DateOnly_to_string_object()
     {
-        var converter = DateOnlyToString.ConvertToProvider;
+        var converter = DateOnlyToString.ConvertToProvider.WithoutContext();
 
         Assert.Equal("1973-09-03", converter(new DateOnly(1973, 9, 3)));
         Assert.Equal("0001-01-01", converter(new DateOnly()));
@@ -41,7 +41,7 @@ public class DateOnlyConvertersTest
     [Fact]
     public void Can_convert_string_to_DateOnly_object()
     {
-        var converter = DateOnlyToString.ConvertFromProvider;
+        var converter = DateOnlyToString.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new DateOnly(1973, 9, 3), converter("1973-09-03"));
         Assert.Throws<FormatException>(() => converter("Not a DateOnly"));

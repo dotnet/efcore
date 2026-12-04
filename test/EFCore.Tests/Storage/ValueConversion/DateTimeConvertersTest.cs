@@ -12,7 +12,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_ticks()
     {
-        var converter = _dateTimeToTicks.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToTicks.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -22,7 +22,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_ticks_to_DateTime()
     {
-        var converter = _dateTimeToTicks.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToTicks.ConvertFromProviderExpression.Compile().WithoutContext();
 
         // Kind is not preserved, but value is ticks
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Unspecified), converter(622514598150000000));
@@ -33,7 +33,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_ticks_object()
     {
-        var converter = _dateTimeToTicks.ConvertToProvider;
+        var converter = _dateTimeToTicks.ConvertToProvider.WithoutContext();
 
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -44,7 +44,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_ticks_to_DateTime_object()
     {
-        var converter = _dateTimeToTicks.ConvertFromProvider;
+        var converter = _dateTimeToTicks.ConvertFromProvider.WithoutContext();
 
         // Kind is not preserved, but value is ticks
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Unspecified), converter(622514598150000000));
@@ -58,7 +58,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_binary()
     {
-        var converter = _dateTimeToBinary.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToBinary.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(5234200616577387904, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -68,7 +68,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_binary_to_DateTime()
     {
-        var converter = _dateTimeToBinary.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToBinary.ConvertFromProviderExpression.Compile().WithoutContext();
 
         // Kind is preserved, but value is not ticks, however value is ticks if kind is unspecified
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), converter(5234200616577387904));
@@ -81,7 +81,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_binary_object()
     {
-        var converter = _dateTimeToBinary.ConvertToProvider;
+        var converter = _dateTimeToBinary.ConvertToProvider.WithoutContext();
 
         Assert.Equal(5234200616577387904, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal(622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -92,7 +92,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_binary_to_DateTime_object()
     {
-        var converter = _dateTimeToBinary.ConvertFromProvider;
+        var converter = _dateTimeToBinary.ConvertFromProvider.WithoutContext();
 
         // Kind is preserved, but value is not ticks, however value is ticks if kind is unspecified
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), converter(5234200616577387904));
@@ -110,7 +110,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_unsigned_ticks()
     {
-        var converter = _dateTimeToUTicks.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToUTicks.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -120,7 +120,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_unsigned_ticks_to_DateTime()
     {
-        var converter = _dateTimeToUTicks.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToUTicks.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Unspecified), converter(622514598150000000));
         Assert.Equal(new DateTime(), converter(0));
@@ -129,7 +129,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_unsigned_ticks_object()
     {
-        var converter = _dateTimeToUTicks.ConvertToProvider;
+        var converter = _dateTimeToUTicks.ConvertToProvider.WithoutContext();
 
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -140,7 +140,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_unsigned_ticks_to_DateTime_object()
     {
-        var converter = _dateTimeToUTicks.ConvertFromProvider;
+        var converter = _dateTimeToUTicks.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Unspecified), converter(622514598150000000));
         Assert.Equal(new DateTime(), converter(0));
@@ -154,7 +154,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_unsigned_binary()
     {
-        var converter = _dateTimeToUBinary.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToUBinary.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal((ulong)5234200616577387904, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -164,7 +164,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_unsigned_binary_to_DateTime()
     {
-        var converter = _dateTimeToUBinary.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToUBinary.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), converter(5234200616577387904));
         Assert.Equal(DateTimeKind.Utc, converter(5234200616577387904).Kind);
@@ -176,7 +176,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_unsigned_binary_object()
     {
-        var converter = _dateTimeToUBinary.ConvertToProvider;
+        var converter = _dateTimeToUBinary.ConvertToProvider.WithoutContext();
 
         Assert.Equal((ulong)5234200616577387904, converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal((ulong)622514598150000000, converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -187,7 +187,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_unsigned_binary_to_DateTime_object()
     {
-        var converter = _dateTimeToUBinary.ConvertFromProvider;
+        var converter = _dateTimeToUBinary.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), converter(5234200616577387904));
         Assert.Equal(DateTimeKind.Utc, ((DateTime)converter(5234200616577387904)!).Kind);
@@ -202,7 +202,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_string()
     {
-        var converter = _dateTimeToString.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -212,7 +212,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_string_to_DateTime()
     {
-        var converter = _dateTimeToString.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
@@ -227,7 +227,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_string_object()
     {
-        var converter = _dateTimeToString.ConvertToProvider;
+        var converter = _dateTimeToString.ConvertToProvider.WithoutContext();
 
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc)));
         Assert.Equal("1973-09-03 00:10:15", converter(new DateTime(1973, 9, 3, 0, 10, 15)));
@@ -238,7 +238,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_string_to_DateTime_object()
     {
-        var converter = _dateTimeToString.ConvertFromProvider;
+        var converter = _dateTimeToString.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15), converter("1973-09-03 00:10:15"));
@@ -257,7 +257,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_bytes()
     {
-        var converter = _dateTimeToBytes.ConvertToProviderExpression.Compile();
+        var converter = _dateTimeToBytes.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new byte[] { 72, 163, 157, 186, 146, 57, 205, 128 },
@@ -275,7 +275,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_bytes_to_DateTime()
     {
-        var converter = _dateTimeToBytes.ConvertFromProviderExpression.Compile();
+        var converter = _dateTimeToBytes.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var utcKind = converter([72, 163, 157, 186, 146, 57, 205, 128]);
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), utcKind);
@@ -291,7 +291,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_DateTime_to_bytes_object()
     {
-        var converter = _dateTimeToBytes.ConvertToProvider;
+        var converter = _dateTimeToBytes.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             new byte[] { 72, 163, 157, 186, 146, 57, 205, 128 },
@@ -311,7 +311,7 @@ public class DateTimeConvertersTest
     [Fact]
     public void Can_convert_bytes_to_DateTime_object()
     {
-        var converter = _dateTimeToBytes.ConvertFromProvider;
+        var converter = _dateTimeToBytes.ConvertFromProvider.WithoutContext();
 
         var utcKind = (DateTime)converter(new byte[] { 72, 163, 157, 186, 146, 57, 205, 128 })!;
         Assert.Equal(new DateTime(1973, 9, 3, 0, 10, 15, DateTimeKind.Utc), utcKind);

@@ -40,7 +40,7 @@ public class RequestOptionsHelper
         var converter = etagProperty.GetTypeMapping().Converter;
         if (converter != null)
         {
-            etag = converter.ConvertToProvider(etag);
+            etag = converter.ConvertToProvider(etag, entry.Context);
         }
 
         return new RequestOptionsHelper((string?)etag);

@@ -4,6 +4,7 @@
 using System.Collections;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -30,7 +31,8 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string? SerializeComplexTypeToJson(IComplexType complexType, object? value, bool collection)
+    public static string? SerializeComplexTypeToJson(
+        IComplexType complexType, object? value, bool collection, DbContext? context = null)
     {
         // Note that we treat toplevel null differently: we return a relational NULL for that case. For nested nulls,
         // we return JSON null string (so you get { "foo": null })
@@ -104,7 +106,7 @@ public static class RelationalJsonUtilities
                 else
                 {
                     Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                    jsonValueReaderWriter.ToJson(writer, propertyValue);
+                    jsonValueReaderWriter.ToJson(writer, propertyValue, context);
                 }
             }
 
@@ -126,5 +128,23 @@ public static class RelationalJsonUtilities
 
             writer.WriteEndObject();
         }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static string? SerializeScalarToJson(object? value, JsonValueReaderWriter jsonValueReaderWriter, DbContext? context)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var jsonString = jsonValueReaderWriter.ToJsonString(value, context);
+        Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
+        return jsonString[1..^1];
     }
 }

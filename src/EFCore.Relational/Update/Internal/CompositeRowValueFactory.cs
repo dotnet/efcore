@@ -167,7 +167,7 @@ public abstract class CompositeRowValueFactory(IReadOnlyList<IColumn> columns)
                     var converter = converters?[i];
                     if (converter != null)
                     {
-                        value = converter.ConvertFromProvider(value);
+                        value = converter.ConvertFromProvider(value, entry.Context);
                     }
 
                     if (!fromOriginalValues
@@ -245,8 +245,8 @@ public abstract class CompositeRowValueFactory(IReadOnlyList<IColumn> columns)
                 var comparer = comparers[i];
                 if (converter != null)
                 {
-                    _equals[i] = (v1, v2) => comparer.Equals(converter.ConvertToProvider(v1), converter.ConvertToProvider(v2));
-                    _hashCodes[i] = v => comparer.GetHashCode(converter.ConvertToProvider(v)!);
+                    _equals[i] = (v1, v2) => comparer.Equals(converter.ConvertToProvider(v1, null), converter.ConvertToProvider(v2, null));
+                    _hashCodes[i] = v => comparer.GetHashCode(converter.ConvertToProvider(v, null)!);
                 }
                 else
                 {

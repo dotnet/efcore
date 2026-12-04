@@ -11,7 +11,7 @@ public class StringToEnumConverterTest
     [Fact]
     public void Can_convert_strings_to_enums()
     {
-        var converter = _stringToEnum.ConvertToProviderExpression.Compile();
+        var converter = _stringToEnum.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter("John"));
         Assert.Equal(Beatles.Paul, converter("Paul"));
@@ -34,7 +34,7 @@ public class StringToEnumConverterTest
     [Fact]
     public void Can_convert_strings_to_enums_object()
     {
-        var converter = _stringToEnum.ConvertToProvider;
+        var converter = _stringToEnum.ConvertToProvider.WithoutContext();
 
         Assert.Equal(Beatles.John, converter("John"));
         Assert.Equal(Beatles.Paul, converter("Paul"));
@@ -52,7 +52,7 @@ public class StringToEnumConverterTest
     [Fact]
     public void Can_convert_enums_to_strings()
     {
-        var converter = _stringToEnum.ConvertFromProviderExpression.Compile();
+        var converter = _stringToEnum.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("John", converter(Beatles.John));
         Assert.Equal("Paul", converter(Beatles.Paul));
@@ -65,7 +65,7 @@ public class StringToEnumConverterTest
     [Fact]
     public void Can_convert_enums_to_strings_object()
     {
-        var converter = _stringToEnum.ConvertFromProvider;
+        var converter = _stringToEnum.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("John", converter(Beatles.John));
         Assert.Equal("Paul", converter(Beatles.Paul));

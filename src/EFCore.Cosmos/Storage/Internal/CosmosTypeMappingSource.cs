@@ -317,6 +317,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
         /// </summary>
         public override IEnumerable<KeyValuePair<string, TElement>> FromJsonTyped(
             ref Utf8JsonReaderManager manager,
+            DbContext? context = null,
             object? existingObject = null)
         {
             if (manager.CurrentReader.TokenType != JsonTokenType.StartObject)
@@ -332,7 +333,9 @@ public class CosmosTypeMappingSource : TypeMappingSource
                     case JsonTokenType.PropertyName:
                         var key = manager.CurrentReader.GetString()!;
                         manager.MoveNext();
-                        dictionary.Add(key, _elementReaderWriter.FromJsonTyped(ref manager));
+                        dictionary.Add(
+                            key,
+                            _elementReaderWriter.FromJsonTyped(ref manager, context));
                         break;
                     case JsonTokenType.EndObject:
                         return dictionary;
@@ -348,7 +351,10 @@ public class CosmosTypeMappingSource : TypeMappingSource
         ///     any release. You should only use it directly in your code with extreme caution and knowing that
         ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<KeyValuePair<string, TElement>> value)
+        public override void ToJsonTyped(
+            Utf8JsonWriter writer,
+            IEnumerable<KeyValuePair<string, TElement>> value,
+            DbContext? context)
         {
             writer.WriteStartObject();
             foreach (var element in value)
@@ -356,7 +362,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
                 writer.WritePropertyName(element.Key);
                 if (element.Value is not null)
                 {
-                    _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                    _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
                 }
                 else
                 {
@@ -405,6 +411,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
         /// </summary>
         public override IEnumerable<KeyValuePair<string, TElement?>> FromJsonTyped(
             ref Utf8JsonReaderManager manager,
+            DbContext? context = null,
             object? existingObject = null)
         {
             if (manager.CurrentReader.TokenType != JsonTokenType.StartObject)
@@ -427,7 +434,9 @@ public class CosmosTypeMappingSource : TypeMappingSource
                         }
                         else
                         {
-                            dictionary.Add(key, _elementReaderWriter.FromJsonTyped(ref manager));
+                            dictionary.Add(
+                                key,
+                                _elementReaderWriter.FromJsonTyped(ref manager, context));
                         }
 
                         break;
@@ -445,7 +454,10 @@ public class CosmosTypeMappingSource : TypeMappingSource
         ///     any release. You should only use it directly in your code with extreme caution and knowing that
         ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<KeyValuePair<string, TElement?>> value)
+        public override void ToJsonTyped(
+            Utf8JsonWriter writer,
+            IEnumerable<KeyValuePair<string, TElement?>> value,
+            DbContext? context)
         {
             writer.WriteStartObject();
             foreach (var element in value)
@@ -453,7 +465,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
                 writer.WritePropertyName(element.Key);
                 if (element.Value.HasValue)
                 {
-                    _elementReaderWriter.ToJsonTyped(writer, element.Value.Value);
+                    _elementReaderWriter.ToJsonTyped(writer, element.Value.Value, context);
                 }
                 else
                 {
@@ -504,6 +516,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
         /// </summary>
         public override IEnumerable<KeyValuePair<string, TConcreteCollection>> FromJsonTyped(
             ref Utf8JsonReaderManager manager,
+            DbContext? context = null,
             object? existingObject = null)
         {
             if (manager.CurrentReader.TokenType != JsonTokenType.StartObject)
@@ -525,7 +538,9 @@ public class CosmosTypeMappingSource : TypeMappingSource
                         }
                         else
                         {
-                            dictionary.Add(key, (TConcreteCollection)_elementReaderWriter.FromJsonTyped(ref manager));
+                            dictionary.Add(
+                                key,
+                                (TConcreteCollection)_elementReaderWriter.FromJsonTyped(ref manager, context));
                         }
 
                         break;
@@ -543,7 +558,10 @@ public class CosmosTypeMappingSource : TypeMappingSource
         ///     any release. You should only use it directly in your code with extreme caution and knowing that
         ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<KeyValuePair<string, TConcreteCollection>> value)
+        public override void ToJsonTyped(
+            Utf8JsonWriter writer,
+            IEnumerable<KeyValuePair<string, TConcreteCollection>> value,
+            DbContext? context)
         {
             writer.WriteStartObject();
             foreach (var element in value)
@@ -551,7 +569,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
                 writer.WritePropertyName(element.Key);
                 if (element.Value is not null)
                 {
-                    _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                    _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
                 }
                 else
                 {
@@ -602,6 +620,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
         /// </summary>
         public override IEnumerable<KeyValuePair<string, TConcreteCollection>> FromJsonTyped(
             ref Utf8JsonReaderManager manager,
+            DbContext? context = null,
             object? existingObject = null)
         {
             if (manager.CurrentReader.TokenType != JsonTokenType.StartObject)
@@ -624,7 +643,9 @@ public class CosmosTypeMappingSource : TypeMappingSource
                         }
                         else
                         {
-                            dictionary.Add(key, (TConcreteCollection)_elementReaderWriter.FromJsonTyped(ref manager));
+                            dictionary.Add(
+                                key,
+                                (TConcreteCollection)_elementReaderWriter.FromJsonTyped(ref manager, context));
                         }
 
                         break;
@@ -642,7 +663,10 @@ public class CosmosTypeMappingSource : TypeMappingSource
         ///     any release. You should only use it directly in your code with extreme caution and knowing that
         ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<KeyValuePair<string, TConcreteCollection>> value)
+        public override void ToJsonTyped(
+            Utf8JsonWriter writer,
+            IEnumerable<KeyValuePair<string, TConcreteCollection>> value,
+            DbContext? context)
         {
             writer.WriteStartObject();
             foreach (var element in value)
@@ -650,7 +674,7 @@ public class CosmosTypeMappingSource : TypeMappingSource
                 writer.WritePropertyName(element.Key);
                 if (element.Value is not null)
                 {
-                    _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                    _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
                 }
                 else
                 {

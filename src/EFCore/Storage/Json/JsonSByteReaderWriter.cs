@@ -22,11 +22,11 @@ public sealed class JsonSByteReaderWriter : JsonValueReaderWriter<sbyte>
     }
 
     /// <inheritdoc />
-    public override sbyte FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override sbyte FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetSByte();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, sbyte value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, sbyte value, DbContext? context = null)
         => writer.WriteNumberValue(value);
 
     /// <inheritdoc />
