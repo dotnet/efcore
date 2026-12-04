@@ -119,7 +119,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 relationalCommandResolver,
                 CreateReaderColumnsExpression(
                     QueryCompilationContext.IsBuffering ? CreateMergeReturningReaderColumns(mergeExpression.Returning!) : null,
-                    Dependencies.LiftableConstantFactory),
+                    Dependencies.LiftableConstantFactory,
+                    _isPrecompiling),
                 mergeExpression.ReturningShaper,
                 Constant(_contextType),
                 Constant(false),
@@ -149,7 +150,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 value = Convert(value, bufferedType);
             }
 
-            readerColumns[i] = ReaderColumn.Create(
+            readerColumns[i] = ReaderColumn.CreateBuffered(
                 bufferedType, nullable: true, columnName: null, property: null,
                 Lambda(value, dataReader, Parameter(typeof(int[]), "indexMap")));
         }
@@ -331,7 +332,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 QueryCompilationContext.Logger.MultipleCollectionIncludeWarning();
             }
 
-            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory);
+            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory, _isPrecompiling);
             var keyIdentifierValueComparersExpression = Dependencies.LiftableConstantFactory.CreateLiftableConstant(
                 relationalGroupByResultExpression.KeyIdentifierValueComparers.Select(x => (Func<object, object, bool>)x.Equals)
                     .ToArray(),
@@ -405,7 +406,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 QueryCompilationContext.Logger.MultipleCollectionIncludeWarning();
             }
 
-            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory);
+            var readerColumnsExpression = CreateReaderColumnsExpression(readerColumns, Dependencies.LiftableConstantFactory, _isPrecompiling);
             if (nonComposedFromSql)
             {
                 return Call(
@@ -526,9 +527,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
 
     private static Expression CreateReaderColumnsExpression(
         IReadOnlyList<ReaderColumn?>? readerColumns,
-        ILiftableConstantFactory liftableConstantFactory)
+        ILiftableConstantFactory liftableConstantFactory,
+        bool precompiling)
     {
-        if (readerColumns is null)
+        if (readerColumns is null || !precompiling)
         {
             return Constant(readerColumns, typeof(ReaderColumn?[]));
         }
@@ -549,13 +551,18 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                 currentReaderColumn.Property,
                 materializerLiftableConstantContextParameter);
 
+            var factory = ReaderColumn.GetBufferedFactory(currentReaderColumn.Type);
+            var getterExpression = currentReaderColumn.GetFieldValueExpression;
             initializers.Add(
-                New(
-                    ReaderColumn.GetConstructor(currentReaderColumn.Type),
+                Call(
+                    factory,
                     Constant(currentReaderColumn.IsNullable),
                     Constant(currentReaderColumn.Name, typeof(string)),
                     propertyExpression,
-                    currentReaderColumn.GetFieldValueExpression));
+                    getterExpression,
+                    !currentReaderColumn.HasSharedGetter
+                        ? getterExpression
+                        : Constant(null, factory.GetParameters()[4].ParameterType)));
         }
 
         var result = liftableConstantFactory.CreateLiftableConstant(
