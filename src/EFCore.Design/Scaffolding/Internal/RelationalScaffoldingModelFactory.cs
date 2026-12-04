@@ -404,7 +404,9 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
             clrType = clrType.MakeNullable();
         }
 
-        var property = builder.Property(clrType, GetPropertyName(column));
+        var property = typeScaffoldingInfo.IsPrimitiveCollection
+            ? new PropertyBuilder(builder.PrimitiveCollection(clrType, GetPropertyName(column)).Metadata)
+            : builder.Property(clrType, GetPropertyName(column));
 
         property.HasColumnName(column.Name);
 
