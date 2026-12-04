@@ -15,4 +15,7 @@ public static class TemporalEntityUnsafeAccessors
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Name>k__BackingField")]
     public static extern ref string Name(CompiledModelSqlServerTest.TemporalEntity @this);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<PeriodStart>k__BackingField")]
+    public static extern ref DateOnly PeriodStart(CompiledModelSqlServerTest.TemporalEntity @this);
 }

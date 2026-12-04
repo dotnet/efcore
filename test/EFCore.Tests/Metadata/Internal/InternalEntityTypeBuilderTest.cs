@@ -1572,6 +1572,12 @@ public class InternalEntityTypeBuilderTest
         var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention)!;
         Assert.NotNull(propertyBuilder);
 
+        Assert.False(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Explicit, ConfigurationSource.Explicit));
         Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
         Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
 
@@ -1582,6 +1588,40 @@ public class InternalEntityTypeBuilderTest
             CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
             Assert.Throws<InvalidOperationException>(
                 () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(
+                    typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Convention,
+                    configurationSource: ConfigurationSource.Explicit)).Message);
+    }
+
+    [Fact]
+    public void Property_returns_null_for_clr_member_not_in_model_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.False(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(int), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
+
+        var propertyBuilder = entityBuilder.Property(
+            typeof(string), Order.IdProperty.Name, typeConfigurationSource: null, configurationSource: ConfigurationSource.Convention)!;
+        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
     }
 
     [Fact]
@@ -1606,6 +1646,39 @@ public class InternalEntityTypeBuilderTest
         var resolved = entityBuilder.GetActualProperties([stale], null);
         Assert.NotNull(resolved);
         Assert.Same(newComplexBuilder.Metadata, resolved[0]);
+    }
+
+    [Fact]
+    public void Property_returns_null_for_complex_type_clr_property_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(EntityWithComplexProperty), ConfigurationSource.Explicit);
+        var complexTypeBuilder = entityBuilder.ComplexProperty(
+            EntityWithComplexProperty.DetailsProperty, complexTypeName: null, collection: false, ConfigurationSource.Explicit)!
+            .Metadata.ComplexType.Builder;
+
+        var nameProperty = typeof(ComplexDetails).GetProperty(nameof(ComplexDetails.Name))!;
+        Assert.False(
+            complexTypeBuilder.CanHaveProperty(
+                typeof(int), nameProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Metadata.FindProperty(nameProperty.Name));
+
+        var propertyBuilder = complexTypeBuilder.Property(nameProperty, ConfigurationSource.Convention)!;
+        Assert.NotNull(propertyBuilder);
+
+        Assert.False(
+            complexTypeBuilder.CanHaveProperty(
+                typeof(int), nameProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Convention));
+        Assert.Same(propertyBuilder.Metadata, complexTypeBuilder.Metadata.FindProperty(nameProperty.Name));
+        Assert.Equal(typeof(string), propertyBuilder.Metadata.ClrType);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(
+                nameProperty.Name, complexTypeBuilder.Metadata.DisplayName(), "string", "int"),
+            Assert.Throws<InvalidOperationException>(
+                () => complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Explicit)).Message);
     }
 
     private class EntityWithComplexProperty
@@ -1730,6 +1803,28 @@ public class InternalEntityTypeBuilderTest
                 nameof(Order.Customer), nameof(Order), "navigation"),
             Assert.Throws<InvalidOperationException>(() => dependentEntityBuilder
                 .Property(Order.CustomerProperty, ConfigurationSource.Explicit)).Message);
+    }
+
+    [Fact]
+    public void Property_returns_null_for_convention_navigation_with_different_type()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var principalEntityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit);
+        var dependentEntityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+
+        dependentEntityBuilder.HasRelationship(principalEntityBuilder.Metadata, ConfigurationSource.Convention)!.HasNavigation(
+            Order.CustomerProperty.Name,
+            pointsToPrincipal: true,
+            ConfigurationSource.Convention);
+
+        Assert.False(
+            dependentEntityBuilder.CanHaveProperty(
+                typeof(string), Order.CustomerProperty.Name, memberInfo: null, ConfigurationSource.Convention,
+                ConfigurationSource.Convention));
+        Assert.Null(dependentEntityBuilder.Property(typeof(string), Order.CustomerProperty.Name, ConfigurationSource.Convention));
+
+        Assert.NotNull(dependentEntityBuilder.Metadata.FindNavigation(Order.CustomerProperty.Name));
+        Assert.Null(dependentEntityBuilder.Metadata.FindProperty(Order.CustomerProperty.Name));
     }
 
     [Fact]

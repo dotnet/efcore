@@ -213,6 +213,67 @@ EXEC(N'CREATE TABLE [Customer] (
     }
 
     [Fact]
+    public virtual async Task Create_temporal_table_with_non_DateTime_CLR_properties_named_like_default_periods()
+    {
+        await Test(
+            builder => { },
+            builder => builder.Entity<CustomerWithDateOnlyPeriodNames>(e =>
+            {
+                e.ToTable("Customer", tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
+            }),
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal("Customer", table.Name);
+                Assert.Equal(true, table[SqlServerAnnotationNames.IsTemporal]);
+                Assert.Equal("ValidFrom", table[SqlServerAnnotationNames.TemporalPeriodStartPropertyName]);
+                Assert.Equal("ValidTo", table[SqlServerAnnotationNames.TemporalPeriodEndPropertyName]);
+
+                Assert.Collection(
+                    table.Columns,
+                    c => Assert.Equal("Id", c.Name),
+                    c => Assert.Equal("Name", c.Name),
+                    c =>
+                    {
+                        Assert.Equal("PeriodStart", c.Name);
+                        Assert.Equal("date", c.StoreType);
+                    },
+                    c =>
+                    {
+                        Assert.Equal("PeriodEnd", c.Name);
+                        Assert.Equal("date", c.StoreType);
+                    });
+            });
+
+        AssertSql(
+            """
+DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
+EXEC(N'CREATE TABLE [Customer] (
+    [Id] int NOT NULL IDENTITY,
+    [Name] nvarchar(max) NULL,
+    [PeriodStart] date NOT NULL,
+    [PeriodEnd] date NOT NULL,
+    [ValidFrom] datetime2 GENERATED ALWAYS AS ROW START HIDDEN NOT NULL,
+    [ValidTo] datetime2 GENERATED ALWAYS AS ROW END HIDDEN NOT NULL,
+    CONSTRAINT [PK_Customer] PRIMARY KEY ([Id]),
+    PERIOD FOR SYSTEM_TIME([ValidFrom], [ValidTo])
+) WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))');
+""");
+    }
+
+    protected class CustomerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+    }
+
+    [Fact]
     public virtual async Task Create_temporal_table_default_column_mappings_and_custom_history_table()
     {
         await Test(
