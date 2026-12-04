@@ -9,7 +9,6 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Scaffolding;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update.Internal;
 
 #pragma warning disable 219, 612, 618
@@ -91,7 +90,7 @@ public partial class DbContextModel
         idColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn);
         var groupsColumn = new JsonColumn("Groups", "nvarchar(max)", entityWithNestedComplexCollectionTable);
         entityWithNestedComplexCollectionTable.Columns.Add("Groups", groupsColumn);
-        groupsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(groupsColumn);
+        groupsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(groupsColumn);
         var arrayJsonArray0 = new RelationalJsonArray(groupsColumn, false);
         var elementJsonObject1 = new RelationalJsonObject(arrayJsonArray0, false);
         var nameJsonScalar0 = new RelationalJsonScalar("Name", elementJsonObject1, false);
@@ -569,7 +568,7 @@ public partial class DbContextModel
             IsNullable = true
         };
         principalBaseTable.Columns.Add("Dependent", dependentColumn);
-        dependentColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(dependentColumn);
+        dependentColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(dependentColumn);
         var discriminatorColumn = new Column("Discriminator", "nvarchar(55)", principalBaseTable);
         principalBaseTable.Columns.Add("Discriminator", discriminatorColumn);
         discriminatorColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(discriminatorColumn);
@@ -593,7 +592,7 @@ public partial class DbContextModel
             IsNullable = true
         };
         principalBaseTable.Columns.Add("ManyOwned", manyOwnedColumn);
-        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(manyOwnedColumn);
+        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(manyOwnedColumn);
         var owned_NumberColumn = new Column("Owned_Number", "int", principalBaseTable);
         principalBaseTable.Columns.Add("Owned_Number", owned_NumberColumn);
         owned_NumberColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(owned_NumberColumn);
@@ -2075,7 +2074,7 @@ public partial class DbContextModel
         principalBaseTable.Indexes.Add("IX_PrincipalBase_PrincipalBaseId", iX_PrincipalBase_PrincipalBaseId);
         var iX_PrincipalDerived_Dependent = new TableIndex(
         "IX_PrincipalDerived_Dependent", principalBaseTable, new[] { dependentColumn }, false);
-        iX_PrincipalDerived_Dependent.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<JsonTypePlaceholder>(iX_PrincipalDerived_Dependent));
+        iX_PrincipalDerived_Dependent.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<string>(iX_PrincipalDerived_Dependent));
         var iX_PrincipalDerived_DependentIx = RelationalModel.GetIndex(this,
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalDerived<Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>>",
             "IX_PrincipalDerived_Dependent");
@@ -2084,7 +2083,7 @@ public partial class DbContextModel
         principalBaseTable.Indexes.Add("IX_PrincipalDerived_Dependent", iX_PrincipalDerived_Dependent);
         var iX_PrincipalDerived_ManyOwned_Indexer = new TableIndex(
         "IX_PrincipalDerived_ManyOwned_Indexer", principalBaseTable, new[] { manyOwnedColumn }, false);
-        iX_PrincipalDerived_ManyOwned_Indexer.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<JsonTypePlaceholder>(iX_PrincipalDerived_ManyOwned_Indexer));
+        iX_PrincipalDerived_ManyOwned_Indexer.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<string>(iX_PrincipalDerived_ManyOwned_Indexer));
         var iX_PrincipalDerived_ManyOwned_IndexerIx = RelationalModel.GetIndex(this,
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalDerived<Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>>",
             "IX_PrincipalDerived_ManyOwned_Indexer");

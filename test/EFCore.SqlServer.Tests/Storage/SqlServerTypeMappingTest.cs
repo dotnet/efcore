@@ -86,7 +86,8 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     [InlineData("json", 4001, -1)]
     public void JSON_document_parameter_sizes_are_bucketed(string storeType, int length, int expectedSize)
     {
-        var mapping = GetTypeMappingSource().FindMapping(typeof(JsonTypePlaceholder), storeTypeName: storeType)!;
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(typeof(string), model, null, storeType, json: true)!;
         var json = length == 0 ? null : "[" + new string(' ', length - 2) + "]";
 
         using var command = CreateTestCommand();
@@ -120,7 +121,7 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 #pragma warning disable EF9100 // Precompiled query is experimental.
         var quote = (MethodCallExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(
-            source.FindMapping(typeof(JsonTypePlaceholder), storeTypeName: source.GetMapping(typeof(string)).StoreType)!, model, source);
+            source.FindMapping(typeof(string), model, null, source.GetMapping(typeof(string)).StoreType, json: true)!, model, source);
 #pragma warning restore EF9100
         var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[1]).Expression!;
         var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(

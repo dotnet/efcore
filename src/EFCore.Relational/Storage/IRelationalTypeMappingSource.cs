@@ -132,7 +132,10 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
     /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
-    /// <param name="json">Whether the mapping binds scalar values using their JSON representation.</param>
+    /// <param name="json">
+    ///     Whether values are bound using their JSON representation. Structural JSON documents use
+    ///     <see cref="string" /> and do not inherit model-wide configuration for that CLR type.
+    /// </param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     RelationalTypeMapping? FindMapping(
         Type type,

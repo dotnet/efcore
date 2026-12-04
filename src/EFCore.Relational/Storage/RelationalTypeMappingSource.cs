@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
 
@@ -30,6 +31,8 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 /// </remarks>
 public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRelationalTypeMappingSource
 {
+    private static readonly ConditionalWeakTable<RelationalTypeMapping, RelationalTypeMapping> JsonValueMappings = new();
+
     private readonly ConcurrentDictionary<(RelationalTypeMappingInfo, Type?, ValueConverter?, CoreTypeMapping?), RelationalTypeMapping?>
         _explicitMappings = new();
 
@@ -142,12 +145,15 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                 var (mappingInfo, providerClrType, customConverter, elementMapping) = k;
 
                 var sourceType = mappingInfo.ClrType;
+                var lookupInfo = mappingInfo.IsJson == true && (sourceType != typeof(string) || customConverter is not null)
+                    ? mappingInfo with { IsJson = false }
+                    : mappingInfo;
                 RelationalTypeMapping? mapping = null;
 
                 if (providerClrType == null
                     || providerClrType == mappingInfo.ClrType)
                 {
-                    mapping = self.FindMapping(mappingInfo);
+                    mapping = self.FindMapping(lookupInfo);
                 }
 
                 if (mapping == null
@@ -158,7 +164,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                         mapping = WithConverter();
                     }
 
-                    mapping ??= self.FindCollectionMapping(mappingInfo, sourceType, providerClrType, elementMapping)
+                    mapping ??= self.FindCollectionMapping(lookupInfo, sourceType, providerClrType, elementMapping)
                         ?? WithConverter();
                 }
 
@@ -168,7 +174,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                                  .ValueConverterSelector
                                  .Select(sourceType, providerClrType))
                     {
-                        var mappingInfoUsed = mappingInfo.WithConverter(converterInfo);
+                        var mappingInfoUsed = lookupInfo.WithConverter(converterInfo);
                         mapping = self.FindMapping(mappingInfoUsed);
 
                         if (mapping == null
@@ -216,7 +222,9 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 #pragma warning restore EF1001
                 }
 
-                return mapping;
+                return mappingInfo.IsJson is { } json
+                    ? mapping?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: json))
+                    : mapping;
             },
             this);
 
@@ -523,7 +531,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         bool json = false)
     {
         type = type.UnwrapNullableType();
-        var typeConfiguration = model.FindTypeMappingConfiguration(type);
+        var typeConfiguration = json && type == typeof(string) ? null : model.FindTypeMappingConfiguration(type);
         storeTypeName ??= (string?)typeConfiguration?[RelationalAnnotationNames.ColumnType];
         string? storeTypeNameBase = null;
         if (storeTypeName != null)
@@ -533,8 +541,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
         var mappingInfo = typeConfiguration is null
             ? new RelationalTypeMappingInfo(
-                json, type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
-                fixedLength, precision, scale)
+                type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
+                fixedLength, precision, scale, json: json)
             : new RelationalTypeMappingInfo(
                 type, typeConfiguration, (RelationalTypeMapping?)elementMapping, storeTypeName: storeTypeName,
                 storeTypeNameBase: storeTypeNameBase,
@@ -559,11 +567,19 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
     /// <inheritdoc />
     public virtual RelationalTypeMapping? FindMapping(RelationalTypeMapping typeMapping, IModel model)
-        => FindMapping(
-            typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType, model, null,
+    {
+        var jsonValue = typeMapping.IsJson
+            && typeMapping.ClrType == typeof(string)
+            && typeMapping is not StructuralJsonTypeMapping;
+        var mapping = FindMapping(
+            typeMapping.ClrType, model, null,
             typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
             fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale,
-            json: typeMapping.IsJson);
+            json: typeMapping.IsJson && !jsonValue);
+        return jsonValue && mapping is not null
+            ? JsonValueMappings.GetValue(mapping, static value => value.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)))
+            : mapping;
+    }
 
     /// <inheritdoc />
     public override RelationalTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)

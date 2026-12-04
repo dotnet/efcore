@@ -7122,7 +7122,8 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.Storage.JsonTypePlaceholder"
+      "Type": "sealed class Microsoft.EntityFrameworkCore.Storage.JsonTypePlaceholder",
+      "Stage": "Obsolete"
     },
     {
       "Type": "class Microsoft.EntityFrameworkCore.Query.SqlExpressions.LeftJoinExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.PredicateJoinExpressionBase",
@@ -16973,10 +16974,7 @@
           "Member": "RelationalTypeMappingInfo(in Microsoft.EntityFrameworkCore.Storage.RelationalTypeMappingInfo source, in Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverterInfo converter);"
         },
         {
-          "Member": "RelationalTypeMappingInfo(System.Type? type = null, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, System.Data.DbType? dbType = null, bool key = false);"
-        },
-        {
-          "Member": "RelationalTypeMappingInfo(bool? json, System.Type? type = null, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, System.Data.DbType? dbType = null, bool key = false);"
+          "Member": "RelationalTypeMappingInfo(System.Type? type = null, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, System.Data.DbType? dbType = null, bool key = false, bool? json = null);"
         },
         {
           "Member": "RelationalTypeMappingInfo(System.Type type, Microsoft.EntityFrameworkCore.Metadata.ITypeMappingConfiguration typeMappingConfiguration, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? elementTypeMapping = null, string? storeTypeName = null, string? storeTypeNameBase = null, bool? unicode = null, int? size = null, int? precision = null, int? scale = null);"

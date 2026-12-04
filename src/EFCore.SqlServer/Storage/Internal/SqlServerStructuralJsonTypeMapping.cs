@@ -53,7 +53,7 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public SqlServerStructuralJsonTypeMapping(string storeType)
-        : base(storeType, typeof(JsonTypePlaceholder), System.Data.DbType.String)
+        : base(storeType, typeof(string), System.Data.DbType.String)
     {
     }
 

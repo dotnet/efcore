@@ -52,6 +52,17 @@ public static class RelationalExpressionQuotingUtilities
                     typeof(bool?), typeof(bool?), typeof(int?), typeof(int?), typeof(bool)
                 ])!;
 
+    private static readonly MethodInfo CoreTypeMappingWithJsonValueReaderWriterMethod
+        = typeof(CoreTypeMapping).GetMethod(
+            nameof(CoreTypeMapping.WithJsonValueReaderWriter), [typeof(JsonValueReaderWriter)])!;
+
+    private static readonly MethodInfo RelationalTypeMappingWithTypeMappingInfoMethod
+        = typeof(RelationalTypeMapping).GetMethod(
+            nameof(RelationalTypeMapping.WithTypeMappingInfo), [typeof(RelationalTypeMappingInfo).MakeByRefType()])!;
+
+    private static readonly PropertyInfo RelationalTypeMappingInfoIsJsonProperty
+        = typeof(RelationalTypeMappingInfo).GetProperty(nameof(RelationalTypeMappingInfo.IsJson))!;
+
     /// <summary>
     ///     If <paramref name="expression" /> is <see langword="null" />, returns a <see cref="ConstantExpression" /> with a
     ///     <see langword="null" /> value. Otherwise, calls <see cref="IRelationalQuotableExpression.Quote" /> and returns the result.
@@ -78,8 +89,26 @@ public static class RelationalExpressionQuotingUtilities
         IModel model,
         IRelationalTypeMappingSource typeMappingSource)
     {
-        var clrType = typeMapping is StructuralJsonTypeMapping ? typeof(JsonTypePlaceholder) : typeMapping.ClrType;
+        if (ReferenceEquals(typeMapping, RelationalTypeMapping.NullMapping))
+        {
+            return Field(null, typeof(RelationalTypeMapping), nameof(RelationalTypeMapping.NullMapping));
+        }
+
         var defaultMapping = typeMappingSource.FindMapping(typeMapping, model);
+        JsonValueReaderWriter? nativeJsonReaderWriter = null;
+        if (defaultMapping is not null
+            && typeMapping.ElementTypeMapping is null
+            && !typeMapping.IsJson
+            && !AreJsonReadersEquivalent(defaultMapping.JsonValueReaderWriter, typeMapping.JsonValueReaderWriter))
+        {
+            var nativeReaderWriter = typeMappingSource.FindMapping(typeMapping.Converter?.ProviderClrType ?? typeMapping.ClrType)
+                ?.JsonValueReaderWriter;
+            if (nativeReaderWriter is not null
+                && AreJsonReadersEquivalent(nativeReaderWriter, typeMapping.JsonValueReaderWriter))
+            {
+                nativeJsonReaderWriter = nativeReaderWriter;
+            }
+        }
 
         if (defaultMapping is null
             || defaultMapping.GetType() != typeMapping.GetType()
@@ -93,16 +122,22 @@ public static class RelationalExpressionQuotingUtilities
                     || !ExpressionEqualityComparer.Instance.Equals(
                         defaultConverter.ConvertFromProviderExpression, converter.ConvertFromProviderExpression)))
             || (typeMapping.ElementTypeMapping is null
+                && nativeJsonReaderWriter is null
                 && !AreJsonReadersEquivalent(defaultMapping.JsonValueReaderWriter, typeMapping.JsonValueReaderWriter)))
         {
             throw new NotSupportedException(
                 RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(typeMapping.GetType().ShortDisplayName()));
         }
 
-        var typeMappingExpression = (MethodCallExpression)QuoteTypeMapping(typeMapping, clrType);
+        var typeMappingExpression = CreateTypeMappingLookup(typeMapping, typeMapping.ClrType);
         if (ReferenceEquals(defaultMapping.ElementTypeMapping, typeMapping.ElementTypeMapping))
         {
-            return typeMappingExpression;
+            var mappingExpression = ApplyJsonStringFacet(typeMapping, typeMapping.ClrType, typeMappingExpression);
+            return nativeJsonReaderWriter is null
+                ? mappingExpression
+                : Convert(
+                    Call(mappingExpression, CoreTypeMappingWithJsonValueReaderWriterMethod, nativeJsonReaderWriter.ConstructorExpression),
+                    typeof(RelationalTypeMapping));
         }
 
         if (typeMapping.ElementTypeMapping is not RelationalTypeMapping elementMapping
@@ -115,7 +150,8 @@ public static class RelationalExpressionQuotingUtilities
 
         var arguments = typeMappingExpression.Arguments.ToArray();
         arguments[2] = Convert(QuoteTypeMapping(elementMapping, model, typeMappingSource), typeof(CoreTypeMapping));
-        return typeMappingExpression.Update(typeMappingExpression.Object, arguments);
+        return ApplyJsonStringFacet(
+            typeMapping, typeMapping.ClrType, typeMappingExpression.Update(typeMappingExpression.Object, arguments));
     }
 
     private static bool AreJsonReadersEquivalent(JsonValueReaderWriter? first, JsonValueReaderWriter? second)
@@ -135,6 +171,22 @@ public static class RelationalExpressionQuotingUtilities
     /// <param name="clrType">The CLR type to look up, such as a converted mapping's provider type.</param>
     /// <returns>An expression that looks up the type mapping.</returns>
     public static Expression QuoteTypeMapping(RelationalTypeMapping typeMapping, Type clrType)
+        => ApplyJsonStringFacet(typeMapping, clrType, CreateTypeMappingLookup(typeMapping, clrType));
+
+    private static Expression ApplyJsonStringFacet(RelationalTypeMapping typeMapping, Type clrType, Expression mappingExpression)
+        => IsJsonStringValue(typeMapping, clrType)
+            ? Call(
+                mappingExpression,
+                RelationalTypeMappingWithTypeMappingInfoMethod,
+                MemberInit(
+                    New(typeof(RelationalTypeMappingInfo)),
+                    Bind(RelationalTypeMappingInfoIsJsonProperty, Constant(true, typeof(bool?)))))
+            : mappingExpression;
+
+    private static bool IsJsonStringValue(RelationalTypeMapping typeMapping, Type clrType)
+        => typeMapping.IsJson && clrType == typeof(string) && typeMapping is not StructuralJsonTypeMapping;
+
+    private static MethodCallExpression CreateTypeMappingLookup(RelationalTypeMapping typeMapping, Type clrType)
         => Call(
             RelationalTypeMappingSourceParameter,
             RelationalTypeMappingSourceFindMappingMethod,
@@ -149,7 +201,7 @@ public static class RelationalExpressionQuotingUtilities
             Constant(typeMapping.IsFixedLength, typeof(bool?)),
             Constant(typeMapping.Precision, typeof(int?)),
             Constant(typeMapping.Scale, typeof(int?)),
-            Constant(typeMapping.IsJson));
+            Constant(typeMapping.IsJson && !IsJsonStringValue(typeMapping, clrType)));
 
     /// <summary>
     ///     Quotes an <see cref="ITableBase" />.

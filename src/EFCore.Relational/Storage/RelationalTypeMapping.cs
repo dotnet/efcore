@@ -615,7 +615,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         bool? nullable = null,
         ParameterDirection direction = ParameterDirection.Input)
     {
-        var json = IsJson && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+        var json = IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
         if (json)
         {
             value = SerializeJson(value);
@@ -703,7 +703,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     /// </returns>
     public virtual string GenerateSqlLiteral(object? value)
     {
-        if (IsJson && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]))
+        if (IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]))
         {
             var scalar = SerializeJson(value);
             return scalar switch

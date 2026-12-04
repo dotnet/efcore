@@ -1001,7 +1001,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             raw ? RawParameterJsonSerializerMethod : ParameterJsonSerializerMethod,
                             QueryCompilationContext.QueryContextParameter,
                             Expression.Constant(parameter.InvariantName),
-                            Expression.Constant(readerWriter, typeof(JsonValueReaderWriter))),
+                            Expression.Property(
+                                RelationalExpressionQuotingUtilities.QuoteTypeMapping(mapping),
+                                nameof(CoreTypeMapping.JsonValueReaderWriter))),
                         QueryCompilationContext.QueryContextParameter));
                 return new SqlParameterExpression(
                     invariantName: queryParameter.Name,
@@ -1013,7 +1015,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                         ? jsonTypeMapping
                         // The text-backed JSON mapping also supports scalars; native JSON parameters require documents.
                         : _typeMappingSource.FindMapping(
-                            typeof(JsonTypePlaceholder), storeTypeName: _typeMappingSource.GetMapping(typeof(string)).StoreType));
+                            typeof(string), RelationalDependencies.Model, null,
+                            _typeMappingSource.GetMapping(typeof(string)).StoreType, json: true));
 
             default:
                 return null;
@@ -1060,12 +1063,26 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             : RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter);
     }
 
-    private static object? ParameterJsonSerializer(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static object? ParameterJsonSerializer(
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
         => ReadJsonScalar(
             SerializeJson(context.Parameters[parameterName], readerWriter), context.Parameters[parameterName], readerWriter);
 
-    private static string RawParameterJsonSerializer(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static string RawParameterJsonSerializer(
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
         => SerializeJson(context.Parameters[parameterName], readerWriter);
 
