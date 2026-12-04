@@ -1428,9 +1428,7 @@ public class StateManager : IStateManager
                             UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
                         }
 
-                        if (dependent.SetEntityState(
-                                cascadeState, acceptChanges: false, modifyProperties: true,
-                                forceStateWhenUnknownKey: null, fallbackState: null, deferCascade: true))
+                        if (dependent.SetEntityState(cascadeState, deferCascade: true))
                         {
                             yield return (dependent, false);
                         }
