@@ -5,7 +5,6 @@ using System.Collections.ObjectModel;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Data.SqlTypes;
-using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ModelBuilding;
 
@@ -1751,7 +1750,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
             {
                 ttb.HasPeriodStart("ValidFrom");
                 ttb.HasPeriodEnd("ValidTo");
@@ -1759,59 +1758,52 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
 
             modelBuilder.FinalizeModel();
 
-            var entity = model.FindEntityType(typeof(CustomerWithDateOnlyPeriodNames))!;
-            Assert.True(entity.IsTemporal());
-            Assert.Equal(6, entity.GetProperties().Count());
-
-            var periodStart = entity.GetProperty(entity.GetPeriodStartPropertyName()!);
-            var periodEnd = entity.GetProperty(entity.GetPeriodEndPropertyName()!);
-
-            Assert.Equal("ValidFrom", periodStart.Name);
-            Assert.Equal("ValidFrom", periodStart[RelationalAnnotationNames.ColumnName]);
-            Assert.True(periodStart.IsShadowProperty());
-            Assert.Equal(typeof(DateTime), periodStart.ClrType);
-            Assert.Equal(ValueGenerated.OnAddOrUpdate, periodStart.ValueGenerated);
-            Assert.Equal("datetime2", periodStart.GetColumnType());
-
-            Assert.Equal("ValidTo", periodEnd.Name);
-            Assert.Equal("ValidTo", periodEnd[RelationalAnnotationNames.ColumnName]);
-            Assert.True(periodEnd.IsShadowProperty());
-            Assert.Equal(typeof(DateTime), periodEnd.ClrType);
-            Assert.Equal(ValueGenerated.OnAddOrUpdate, periodEnd.ValueGenerated);
-            Assert.Equal("datetime2", periodEnd.GetColumnType());
-
-            var clrPeriodStart = entity.GetProperty(nameof(CustomerWithDateOnlyPeriodNames.PeriodStart));
-            Assert.False(clrPeriodStart.IsShadowProperty());
-            Assert.Equal(typeof(DateOnly), clrPeriodStart.ClrType);
-            Assert.Equal(ValueGenerated.Never, clrPeriodStart.ValueGenerated);
-            Assert.Null(clrPeriodStart[RelationalAnnotationNames.ColumnName]);
-            Assert.Equal("PeriodStart", clrPeriodStart.GetColumnName());
-            Assert.Equal("date", clrPeriodStart.GetColumnType());
-
-            var clrPeriodEnd = entity.GetProperty(nameof(CustomerWithDateOnlyPeriodNames.PeriodEnd));
-            Assert.False(clrPeriodEnd.IsShadowProperty());
-            Assert.Equal(typeof(DateOnly), clrPeriodEnd.ClrType);
-            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
-            Assert.Null(clrPeriodEnd[RelationalAnnotationNames.ColumnName]);
-            Assert.Equal("PeriodEnd", clrPeriodEnd.GetColumnName());
-            Assert.Equal("date", clrPeriodEnd.GetColumnType());
+            AssertNonDateTimePeriodNames(model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!);
         }
 
         [Fact]
-        public virtual void Temporal_table_with_custom_period_names_and_nullable_DateTime_CLR_properties_named_like_default_periods()
+        public virtual void Temporal_table_with_custom_period_names_and_explicitly_configured_non_DateTime_CLR_properties()
         {
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<CustomerWithNullableDateTimePeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>(b =>
+            {
+                b.Property(e => e.PeriodStart);
+                b.Property(e => e.PeriodEnd);
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
+            });
+
+            modelBuilder.FinalizeModel();
+
+            AssertNonDateTimePeriodNames(model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!);
+        }
+
+        [Fact]
+        public virtual void Switching_from_temporal_to_non_temporal_and_back_with_custom_period_names_and_non_DateTime_CLR_properties()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
             {
                 ttb.HasPeriodStart("ValidFrom");
                 ttb.HasPeriodEnd("ValidTo");
             }));
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal(false));
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal());
 
             modelBuilder.FinalizeModel();
 
-            var entity = model.FindEntityType(typeof(CustomerWithNullableDateTimePeriodNames))!;
+            AssertNonDateTimePeriodNames(model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!);
+        }
+
+        private static void AssertNonDateTimePeriodNames(IReadOnlyEntityType entity)
+        {
             Assert.True(entity.IsTemporal());
             Assert.Equal(
                 ["Id", "Name", "PeriodEnd", "PeriodStart", "ValidFrom", "ValidTo"],
@@ -1819,35 +1811,31 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
             Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
 
-            foreach (var property in new[] { entity.GetProperty("PeriodStart"), entity.GetProperty("PeriodEnd") })
-            {
-                Assert.False(property.IsShadowProperty());
-                Assert.Equal(typeof(DateTime?), property.ClrType);
-                Assert.True(property.IsNullable);
-                Assert.Equal(ValueGenerated.Never, property.ValueGenerated);
-                Assert.Equal(property.Name, property.GetColumnName());
-            }
-
             foreach (var property in new[] { entity.GetProperty("ValidFrom"), entity.GetProperty("ValidTo") })
             {
                 Assert.True(property.IsShadowProperty());
                 Assert.Equal(typeof(DateTime), property.ClrType);
                 Assert.Equal(ValueGenerated.OnAddOrUpdate, property.ValueGenerated);
                 Assert.Equal(property.Name, property.GetColumnName());
+                Assert.Equal("datetime2", property.GetColumnType());
             }
-        }
 
-        [Fact]
-        public virtual void Temporal_table_default_settings_with_non_DateTime_CLR_properties_named_like_default_periods()
-        {
-            var modelBuilder = CreateModelBuilder();
+            var clrPeriodStart = entity.GetProperty(nameof(CustomerWithNonDateTimePeriodNames.PeriodStart));
+            Assert.False(clrPeriodStart.IsShadowProperty());
+            Assert.Equal(typeof(DateOnly), clrPeriodStart.ClrType);
+            Assert.Equal(ValueGenerated.Never, clrPeriodStart.ValueGenerated);
+            Assert.Null(clrPeriodStart[RelationalAnnotationNames.ColumnName]);
+            Assert.Equal("PeriodStart", clrPeriodStart.GetColumnName());
+            Assert.Equal("date", clrPeriodStart.GetColumnType());
 
-            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal());
-
-            Assert.Equal(
-                SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
-                    nameof(CustomerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)),
-                Assert.Throws<InvalidOperationException>(modelBuilder.FinalizeModel).Message);
+            var clrPeriodEnd = entity.GetProperty(nameof(CustomerWithNonDateTimePeriodNames.PeriodEnd));
+            Assert.False(clrPeriodEnd.IsShadowProperty());
+            Assert.Equal(typeof(DateTime?), clrPeriodEnd.ClrType);
+            Assert.True(clrPeriodEnd.IsNullable);
+            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
+            Assert.Null(clrPeriodEnd[RelationalAnnotationNames.ColumnName]);
+            Assert.Equal("PeriodEnd", clrPeriodEnd.GetColumnName());
+            Assert.Equal("datetime2", clrPeriodEnd.GetColumnType());
         }
 
         [Fact]
@@ -1856,7 +1844,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>(b =>
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>(b =>
             {
                 b.Ignore(e => e.PeriodStart);
                 b.Ignore(e => e.PeriodEnd);
@@ -1869,7 +1857,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
 
             modelBuilder.FinalizeModel();
 
-            var entity = model.FindEntityType(typeof(CustomerWithDateOnlyPeriodNames))!;
+            var entity = model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!;
             Assert.True(entity.IsTemporal());
             Assert.Equal(["Id", "Name", "ValidFrom", "ValidTo"], entity.GetProperties().Select(p => p.Name).Order());
             Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
@@ -1877,12 +1865,12 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
         }
 
         [Fact]
-        public virtual void Temporal_table_with_custom_period_names_and_unmapped_CLR_properties_named_like_default_periods()
+        public virtual void Temporal_table_with_custom_period_names_and_data_annotated_CLR_properties_named_like_default_periods()
         {
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<CustomerWithReadOnlyDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            modelBuilder.Entity<CustomerWithAnnotatedPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
             {
                 ttb.HasPeriodStart("ValidFrom");
                 ttb.HasPeriodEnd("ValidTo");
@@ -1890,35 +1878,104 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
 
             modelBuilder.FinalizeModel();
 
-            var entity = model.FindEntityType(typeof(CustomerWithReadOnlyDateOnlyPeriodNames))!;
+            var entity = model.FindEntityType(typeof(CustomerWithAnnotatedPeriodNames))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal(["Id", "Name", "PeriodEnd", "ValidFrom", "ValidTo"], entity.GetProperties().Select(p => p.Name).Order());
+            Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
+
+            var clrPeriodEnd = entity.GetProperty(nameof(CustomerWithAnnotatedPeriodNames.PeriodEnd));
+            Assert.Equal(typeof(DateOnly), clrPeriodEnd.ClrType);
+            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
+            Assert.Equal("PeriodEndColumn", clrPeriodEnd.GetColumnName());
+        }
+
+        [Fact]
+        public virtual void Temporal_table_with_custom_period_names_and_read_only_CLR_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<CustomerWithReadOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithReadOnlyPeriodNames))!;
             Assert.True(entity.IsTemporal());
             Assert.Equal(["Id", "Name", "ValidFrom", "ValidTo"], entity.GetProperties().Select(p => p.Name).Order());
             Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
             Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
         }
 
-        [Theory, InlineData(false), InlineData(true, Skip = "Issue #39921")]
-        public virtual void Temporal_TPH_with_custom_period_names_and_derived_CLR_properties_named_like_default_periods(
-            bool configureDerivedTypeFirst)
+        [Fact]
+        public virtual void Temporal_table_with_custom_period_names_and_CLR_field_and_primitive_collection_named_like_default_periods()
         {
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            if (configureDerivedTypeFirst)
-            {
-                modelBuilder.Entity<DerivedCustomerWithDateOnlyPeriodNames>();
-            }
-
-            modelBuilder.Entity<TemporalCustomerBase>().ToTable(tb => tb.IsTemporal(ttb =>
+            modelBuilder.Entity<CustomerWithFieldAndCollectionPeriodNames>().ToTable(tb => tb.IsTemporal(ttb =>
             {
                 ttb.HasPeriodStart("ValidFrom");
                 ttb.HasPeriodEnd("ValidTo");
             }));
 
-            if (!configureDerivedTypeFirst)
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithFieldAndCollectionPeriodNames))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal(["Id", "Name", "PeriodEnd", "ValidFrom", "ValidTo"], entity.GetProperties().Select(p => p.Name).Order());
+            Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
+
+            var clrPeriodEnd = entity.GetProperty(nameof(CustomerWithFieldAndCollectionPeriodNames.PeriodEnd));
+            Assert.True(clrPeriodEnd.IsPrimitiveCollection);
+            Assert.Equal(typeof(List<DateTime>), clrPeriodEnd.ClrType);
+            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
+        }
+
+        [Fact]
+        public virtual void Temporal_table_with_custom_period_names_and_complex_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<CustomerWithComplexPeriodNames>(b =>
             {
-                modelBuilder.Entity<DerivedCustomerWithDateOnlyPeriodNames>();
-            }
+                b.ComplexProperty(e => e.PeriodStart);
+                b.ComplexProperty(e => e.PeriodEnd);
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
+            });
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithComplexPeriodNames))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal(["Id", "Name", "ValidFrom", "ValidTo"], entity.GetProperties().Select(p => p.Name).Order());
+            Assert.Equal(["PeriodEnd", "PeriodStart"], entity.GetComplexProperties().Select(p => p.Name).Order());
+            Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
+        }
+
+        [Fact(Skip = "Issue #39921")]
+        public virtual void Temporal_TPH_with_custom_period_names_and_derived_CLR_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<DerivedCustomerWithNonDateTimePeriodNames>();
+            modelBuilder.Entity<TemporalCustomerBase>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
 
             modelBuilder.FinalizeModel();
 
@@ -1928,18 +1985,16 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
                 ["Discriminator", "Id", "Name", "ValidFrom", "ValidTo"],
                 baseEntity.GetProperties().Select(p => p.Name).Order());
 
-            var derivedEntity = model.FindEntityType(typeof(DerivedCustomerWithDateOnlyPeriodNames))!;
+            var derivedEntity = model.FindEntityType(typeof(DerivedCustomerWithNonDateTimePeriodNames))!;
             Assert.Same(baseEntity, derivedEntity.BaseType);
 
-            var clrPeriodStart = derivedEntity.FindDeclaredProperty(nameof(DerivedCustomerWithDateOnlyPeriodNames.PeriodStart))!;
-            Assert.False(clrPeriodStart.IsShadowProperty());
-            Assert.Equal(typeof(DateOnly), clrPeriodStart.ClrType);
-            Assert.Equal(ValueGenerated.Never, clrPeriodStart.ValueGenerated);
-
-            var clrPeriodEnd = derivedEntity.FindDeclaredProperty(nameof(DerivedCustomerWithDateOnlyPeriodNames.PeriodEnd))!;
-            Assert.False(clrPeriodEnd.IsShadowProperty());
-            Assert.Equal(typeof(DateOnly), clrPeriodEnd.ClrType);
-            Assert.Equal(ValueGenerated.Never, clrPeriodEnd.ValueGenerated);
+            foreach (var name in new[] { "PeriodStart", "PeriodEnd" })
+            {
+                var clrProperty = derivedEntity.FindDeclaredProperty(name)!;
+                Assert.False(clrProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateOnly), clrProperty.ClrType);
+                Assert.Equal(ValueGenerated.Never, clrProperty.ValueGenerated);
+            }
         }
 
         [Fact]
@@ -1966,40 +2021,40 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal());
-            modelBuilder.Entity<CustomerWithDateOnlyPeriodNames>().ToTable(tb => tb.IsTemporal(false));
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal());
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable(tb => tb.IsTemporal(false));
 
             modelBuilder.FinalizeModel();
 
-            var entity = model.FindEntityType(typeof(CustomerWithDateOnlyPeriodNames))!;
+            var entity = model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!;
             Assert.False(entity.IsTemporal());
             Assert.Null(entity.GetPeriodStartPropertyName());
             Assert.Null(entity.GetPeriodEndPropertyName());
             Assert.Equal(["Id", "Name", "PeriodEnd", "PeriodStart"], entity.GetProperties().Select(p => p.Name).Order());
 
-            foreach (var property in new[] { entity.GetProperty("PeriodStart"), entity.GetProperty("PeriodEnd") })
-            {
-                Assert.Equal(typeof(DateOnly), property.ClrType);
-                Assert.Equal(ValueGenerated.Never, property.ValueGenerated);
-                Assert.Equal("date", property.GetColumnType());
-            }
+            var periodStart = entity.GetProperty("PeriodStart");
+            Assert.Equal(typeof(DateOnly), periodStart.ClrType);
+            Assert.Equal(ValueGenerated.Never, periodStart.ValueGenerated);
+            Assert.Equal("date", periodStart.GetColumnType());
+
+            var periodEnd = entity.GetProperty("PeriodEnd");
+            Assert.Equal(typeof(DateTime?), periodEnd.ClrType);
+            Assert.Equal(ValueGenerated.Never, periodEnd.ValueGenerated);
         }
 
-        [Fact]
-        public virtual void Switching_from_temporal_to_non_temporal_with_period_mapped_to_CLR_property()
+        [Theory, InlineData(false), InlineData(true)]
+        public virtual void Switching_from_temporal_to_non_temporal_with_period_mapped_to_CLR_property(bool explicitPeriodNames)
         {
             var modelBuilder = CreateModelBuilder();
             var model = modelBuilder.Model;
 
-            modelBuilder.Entity<TemporalCustomer>().ToTable(tb => tb.IsTemporal());
+            modelBuilder.Entity<TemporalCustomer>().ToTable(tb => ConfigureTemporal(tb, explicitPeriodNames));
             modelBuilder.Entity<TemporalCustomer>().ToTable(tb => tb.IsTemporal(false));
 
             modelBuilder.FinalizeModel();
 
             var entity = model.FindEntityType(typeof(TemporalCustomer))!;
             Assert.False(entity.IsTemporal());
-            Assert.Null(entity.GetPeriodStartPropertyName());
-            Assert.Null(entity.GetPeriodEndPropertyName());
             Assert.Equal(["Id", "Name", "PeriodEnd", "PeriodStart"], entity.GetProperties().Select(p => p.Name).Order());
 
             foreach (var property in new[] { entity.GetProperty("PeriodStart"), entity.GetProperty("PeriodEnd") })
@@ -2007,6 +2062,47 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
                 Assert.False(property.IsShadowProperty());
                 Assert.Equal(typeof(DateTime), property.ClrType);
                 Assert.Equal(ValueGenerated.Never, property.ValueGenerated);
+            }
+        }
+
+        [Theory, InlineData(false), InlineData(true)]
+        public virtual void Switching_from_temporal_to_non_temporal_and_back_with_period_mapped_to_CLR_property(bool explicitPeriodNames)
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<TemporalCustomer>().ToTable(tb => ConfigureTemporal(tb, explicitPeriodNames));
+            modelBuilder.Entity<TemporalCustomer>().ToTable(tb => tb.IsTemporal(false));
+            modelBuilder.Entity<TemporalCustomer>().ToTable(tb => tb.IsTemporal());
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(TemporalCustomer))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal("PeriodStart", entity.GetPeriodStartPropertyName());
+            Assert.Equal("PeriodEnd", entity.GetPeriodEndPropertyName());
+            Assert.Equal(["Id", "Name", "PeriodEnd", "PeriodStart"], entity.GetProperties().Select(p => p.Name).Order());
+
+            foreach (var property in new[] { entity.GetProperty("PeriodStart"), entity.GetProperty("PeriodEnd") })
+            {
+                Assert.False(property.IsShadowProperty());
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, property.ValueGenerated);
+            }
+        }
+
+        private static void ConfigureTemporal(TestTableBuilder<TemporalCustomer> tableBuilder, bool explicitPeriodNames)
+        {
+            if (explicitPeriodNames)
+            {
+                tableBuilder.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("PeriodStart");
+                    ttb.HasPeriodEnd("PeriodEnd");
+                });
+            }
+            else
+            {
+                tableBuilder.IsTemporal();
             }
         }
 
@@ -2952,28 +3048,53 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
         public DateTime PeriodEnd { get; set; }
     }
 
-    protected class CustomerWithDateOnlyPeriodNames
+    protected class CustomerWithNonDateTimePeriodNames
     {
         public int Id { get; set; }
         public string? Name { get; set; }
         public DateOnly PeriodStart { get; set; }
-        public DateOnly PeriodEnd { get; set; }
-    }
-
-    protected class CustomerWithNullableDateTimePeriodNames
-    {
-        public int Id { get; set; }
-        public string? Name { get; set; }
-        public DateTime? PeriodStart { get; set; }
         public DateTime? PeriodEnd { get; set; }
     }
 
-    protected class CustomerWithReadOnlyDateOnlyPeriodNames
+    protected class CustomerWithAnnotatedPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+
+        [NotMapped]
+        public DateOnly PeriodStart { get; set; }
+
+        [Column("PeriodEndColumn")]
+        public DateOnly PeriodEnd { get; set; }
+    }
+
+    protected class CustomerWithReadOnlyPeriodNames
     {
         public int Id { get; set; }
         public string? Name { get; set; }
         public DateOnly PeriodStart => new(2020, 1, 1);
         public DateOnly PeriodEnd => new(2030, 12, 31);
+    }
+
+    protected class CustomerWithFieldAndCollectionPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart;
+        public List<DateTime> PeriodEnd { get; set; } = [];
+    }
+
+    protected class CustomerWithComplexPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public PeriodDetails PeriodStart { get; set; } = null!;
+        public PeriodDetails PeriodEnd { get; set; } = null!;
+    }
+
+    protected class PeriodDetails
+    {
+        public DateOnly Date { get; set; }
     }
 
     protected class TemporalCustomerBase
@@ -2982,7 +3103,7 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
         public string? Name { get; set; }
     }
 
-    protected class DerivedCustomerWithDateOnlyPeriodNames : TemporalCustomerBase
+    protected class DerivedCustomerWithNonDateTimePeriodNames : TemporalCustomerBase
     {
         public DateOnly PeriodStart { get; set; }
         public DateOnly PeriodEnd { get; set; }

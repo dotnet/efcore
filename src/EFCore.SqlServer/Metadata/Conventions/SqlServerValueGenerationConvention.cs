@@ -88,6 +88,22 @@ public class SqlServerValueGenerationConvention : RelationalValueGenerationConve
                 oldPeriodProperty?.Builder.ValueGenerated(GetValueGenerated(oldPeriodProperty));
             }
         }
+        else if (name == SqlServerAnnotationNames.IsTemporal)
+        {
+            // the period property names might not change, e.g. when they were configured explicitly
+            foreach (var periodPropertyName in new[]
+                     {
+                         entityTypeBuilder.Metadata.GetPeriodStartPropertyName(),
+                         entityTypeBuilder.Metadata.GetPeriodEndPropertyName()
+                     })
+            {
+                if (periodPropertyName != null
+                    && entityTypeBuilder.Metadata.FindProperty(periodPropertyName) is { } periodProperty)
+                {
+                    periodProperty.Builder.ValueGenerated(GetValueGenerated(periodProperty));
+                }
+            }
+        }
 
         base.ProcessEntityTypeAnnotationChanged(entityTypeBuilder, name, annotation, oldAnnotation, context);
     }
