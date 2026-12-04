@@ -202,6 +202,63 @@ Assert.Empty(context.ChangeTracker.Entries());
         public List<IncludeNode> Children { get; set; } = [];
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Buffered_query_with_shared_and_fallback_getters(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<BufferedPrecompiledContext>(
+            addServices: services => services.AddScoped<IExecutionStrategyFactory, BufferedQueryRelationalTestBase.BufferingStrategyFactory>(),
+            seed: async context =>
+            {
+                context.Rows.AddRange(
+                    new BufferedQueryRelationalTestBase.Row
+                    {
+                        Id = 1, Name = "one", Status = BufferedQueryRelationalTestBase.Status.First
+                    },
+                    new BufferedQueryRelationalTestBase.Row
+                    {
+                        Id = 2, Name = "two", Number = 42, Status = BufferedQueryRelationalTestBase.Status.Second
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.BufferedPrecompiledContext(dbContextOptions);
+var rows = {{(async ? "await " : "")}}context.Rows.OrderBy(e => e.Id)
+    .Select(e => new { e.Id, e.Name, e.Number, e.Status }).{{(async ? "ToListAsync" : "ToList")}}();
+Assert.Equal(2, rows.Count);
+Assert.Equal("one", rows[0].Name);
+Assert.Null(rows[0].Number);
+Assert.Equal(42, rows[1].Number);
+Assert.Equal(BufferedQueryRelationalTestBase.Status.Second, rows[1].Status);
+""",
+            typeof(BufferedPrecompiledContext),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains(".CreateBuffered(", code);
+                Assert.Contains("GetValue", code);
+            });
+    }
+
+    public class BufferedPrecompiledContext(DbContextOptions options) : BufferedQueryRelationalTestBase.BufferedContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<BufferedQueryRelationalTestBase.Row>().Property(e => e.Name)
+                .Metadata.SetTypeMapping(new FallbackStringTypeMapping());
+        }
+    }
+
+    public class FallbackStringTypeMapping() : StringTypeMapping("varchar(100)", System.Data.DbType.AnsiString)
+    {
+        public override System.Reflection.MethodInfo GetDataReaderMethod()
+            => typeof(System.Data.Common.DbDataReader).GetMethod(nameof(System.Data.Common.DbDataReader.GetValue))!;
+    }
+
     [Fact]
     public virtual async Task Coalesce_nullable_long_in_anonymous_projection()
     {

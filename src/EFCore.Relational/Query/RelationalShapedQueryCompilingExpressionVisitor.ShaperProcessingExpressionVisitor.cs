@@ -1126,7 +1126,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
                                 _executionStrategyParameter!,
                                 relationalCommandResolver,
-                                CreateReaderColumnsExpression(readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory),
+                                CreateReaderColumnsExpression(
+                                    readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory, _parentVisitor._isPrecompiling),
                                 Constant(_detailedErrorsEnabled),
                                 _resultCoordinatorParameter,
                                 childIdentifierLambdaCompiled,
@@ -1451,7 +1452,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
                                 _executionStrategyParameter!,
                                 relationalCommandResolver,
-                                CreateReaderColumnsExpression(readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory),
+                                CreateReaderColumnsExpression(
+                                    readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory, _parentVisitor._isPrecompiling),
                                 Constant(_detailedErrorsEnabled),
                                 _resultCoordinatorParameter,
                                 childIdentifierLambdaCompiled,
@@ -3130,7 +3132,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         bufferedReaderLambdaExpression = Convert(bufferedReaderLambdaExpression, bufferedColumnType);
                     }
 
-                    _readerColumns[index] = ReaderColumn.Create(
+                    _readerColumns[index] = ReaderColumn.CreateBuffered(
                         bufferedColumnType,
                         nullable,
                         _indexMapParameter != null ? ((ColumnExpression)_selectExpression.Projection[index].Expression).Name : null,
