@@ -396,6 +396,12 @@ public class MigrationsScaffolder : IMigrationsScaffolder
             else
             {
                 Dependencies.OperationReporter.WriteVerbose(DesignStrings.ManuallyDeleted);
+
+                // Only the snapshot is reverted on this path, so writing a new one would most likely duplicate the existing one.
+                if (modelSnapshotFile == null)
+                {
+                    throw new OperationException(DesignStrings.RemoveMigrationSnapshotFileNotFound(modelSnapshotFileName));
+                }
             }
         }
 

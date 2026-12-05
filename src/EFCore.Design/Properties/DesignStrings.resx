@@ -436,6 +436,9 @@ Change your target project to the migrations project by using the Package Manage
   <data name="RemoveMigrationFilesNotFound" xml:space="preserve">
     <value>Neither the migration file '{migrationFile}' nor the model snapshot file '{snapshotFile}' was found under the project directory or the output directory, so nothing was removed. If the files are in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell).</value>
   </data>
+  <data name="RemoveMigrationSnapshotFileNotFound" xml:space="preserve">
+    <value>The model snapshot differs from the target model of the last migration, so the last migration was presumably deleted manually and only the model snapshot needs to be reverted. However, the model snapshot file '{snapshotFile}' was not found under the project directory or the output directory, so nothing was changed. If the file is in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell).</value>
+  </data>
   <data name="RemovingMigration" xml:space="preserve">
     <value>Removing migration '{name}'.</value>
   </data>

@@ -792,6 +792,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 migrationFile, snapshotFile);
 
         /// <summary>
+        ///     The model snapshot differs from the target model of the last migration, so the last migration was presumably deleted manually and only the model snapshot needs to be reverted. However, the model snapshot file '{snapshotFile}' was not found under the project directory or the output directory, so nothing was changed. If the file is in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell).
+        /// </summary>
+        public static string RemoveMigrationSnapshotFileNotFound(object? snapshotFile)
+            => string.Format(
+                GetString("RemoveMigrationSnapshotFileNotFound", nameof(snapshotFile)),
+                snapshotFile);
+
+        /// <summary>
         ///     Removing migration '{name}'.
         /// </summary>
         public static string RemovingMigration(object? name)
