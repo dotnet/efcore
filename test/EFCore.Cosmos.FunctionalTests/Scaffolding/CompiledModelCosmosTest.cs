@@ -614,7 +614,8 @@ public class CompiledModelCosmosTest(NonSharedFixture fixture) : CompiledModelTe
             TimeSpanToStringConverterProperty = new TimeSpan(1),
             TimeSpanToTicksConverterProperty = new TimeSpan(1),
             UriToStringConverterProperty = new Uri("https://www.example.com/"),
-            NullIntToNullStringConverterProperty = null
+            NullIntToNullStringConverterProperty = null,
+            EnumsToInt32ListConverterProperty = [Enum32.One, Enum32.Max]
         };
 
         var manyTypesId = context.Model.FindEntityType(typeof(ManyTypes))!.FindProperty(nameof(ManyTypes.Id))!;

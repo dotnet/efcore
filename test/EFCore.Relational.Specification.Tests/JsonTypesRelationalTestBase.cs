@@ -122,6 +122,21 @@ public abstract class JsonTypesRelationalTestBase(NonSharedFixture fixture) : Js
             "List<Guid?[]>", nameof(NullableGuidArrayListType),
             () => base.Can_read_write_list_of_array_of_nullable_GUID_JSON_values(expected));
 
+    [Fact]
+    public virtual void Cannot_convert_to_collection_that_cannot_be_read_from_JSON()
+    {
+        var contextFactory = CreateContextFactory<DbContext>(
+            b => b.Entity<Enum32CollectionType>().HasNoKey().Property(e => e.Enum32).HasConversion(
+                new ValueConverter<List<Enum32>, HashSet<int>>(
+                    v => v.Select(e => (int)e).ToHashSet(),
+                    v => v.Select(e => (Enum32)e).ToList())));
+
+        Assert.Equal(
+            CoreStrings.ConvertersCannotBeComposedForJsonCollection(
+                "List<Enum32>", "HashSet<int>", "IEnumerable<int>", "string", "List<int>"),
+            Assert.Throws<ArgumentException>(() => contextFactory.CreateDbContext().Model).Message);
+    }
+
     private async Task NoNestedCollections(string propertyType, string entityType, Func<Task> testCode)
         => Assert.Equal(
             RelationalStrings.NestedCollectionsNotSupported(propertyType, entityType, "Prop"),

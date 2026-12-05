@@ -120,13 +120,16 @@ public abstract class CoreTypeMapping
             CoreTypeMapping? elementMapping,
             JsonValueReaderWriter? jsonValueReaderWriter)
         {
-            converter = converter?.ComposeWith(Converter);
+            // The existing comparers are for values of the current model type, so they can't be used when the new converter's model
+            // type isn't one. Their own type isn't enough to tell, since the comparer for a collection of references compares objects.
+            var keepComparers = converter == null
+                || (Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType);
 
             return new CoreTypeMappingParameters(
                 ClrType,
-                converter ?? Converter,
-                comparer ?? Comparer,
-                keyComparer ?? KeyComparer,
+                converter?.ComposeWith(Converter) ?? Converter,
+                comparer ?? (keepComparers ? Comparer : null),
+                keyComparer ?? (keepComparers ? KeyComparer : null),
                 ProviderValueComparer,
                 ValueGeneratorFactory,
                 elementMapping ?? ElementTypeMapping,
@@ -144,8 +147,13 @@ public abstract class CoreTypeMapping
                     throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
                 }
 
+                // The existing reader/writer handles the current model type, so only the new converter is applied on top of it.
+                // The mapping's composed converter can't be used here since the reader/writer doesn't always handle its provider type.
+                // For example, a collection's reader/writer handles the collection, not the JSON string stored for it, and a
+                // HierarchyId's reader/writer handles the HierarchyId, not the SqlHierarchyId its converter produces.
                 if (readerWriter is IJsonConvertedValueReaderWriter convertedValueReaderWriter)
                 {
+                    converter = converter.ComposeWith(convertedValueReaderWriter.Converter);
                     readerWriter = convertedValueReaderWriter.InnerReaderWriter;
                 }
 

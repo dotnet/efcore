@@ -311,6 +311,7 @@ namespace TestNamespace
             b.Property(e => e.TimeSpanToTicksConverterProperty).HasConversion<TimeSpanToTicksConverter>();
             b.Property(e => e.UriToStringConverterProperty).HasConversion<UriToStringConverter>();
             b.Property(e => e.NullIntToNullStringConverterProperty).HasConversion<NullIntToNullStringConverter>();
+            b.Property(e => e.EnumsToInt32ListConverterProperty).HasConversion<EnumsToInt32ListConverter, EnumsListComparer>();
 
             if (SupportsNonAutoLoadedProperties)
             {
@@ -883,7 +884,8 @@ namespace TestNamespace
             TimeSpanToStringConverterProperty = new TimeSpan(1),
             TimeSpanToTicksConverterProperty = new TimeSpan(1),
             UriToStringConverterProperty = new Uri("https://www.example.com/"),
-            NullIntToNullStringConverterProperty = null
+            NullIntToNullStringConverterProperty = null,
+            EnumsToInt32ListConverterProperty = [Enum32.One, Enum32.Max]
         };
 
         var manyTypesId = context.Model.FindEntityType(typeof(ManyTypes))!.FindProperty(nameof(ManyTypes.Id))!;
@@ -1185,6 +1187,7 @@ namespace TestNamespace
         Assert.Equal(types.TimeSpanToStringConverterProperty, otherTypes.TimeSpanToStringConverterProperty);
         Assert.Equal(types.UriToStringConverterProperty, otherTypes.UriToStringConverterProperty);
         Assert.Equal(types.NullIntToNullStringConverterProperty, otherTypes.NullIntToNullStringConverterProperty);
+        Assert.Equal(types.EnumsToInt32ListConverterProperty, otherTypes.EnumsToInt32ListConverterProperty);
     }
 
     [Fact]
@@ -1464,6 +1467,13 @@ namespace TestNamespace
 
     public class NullIntToNullStringConverter() : ValueConverter<int?, string?>(
         v => v == null ? null : v.ToString()!, v => v == null || v == "<null>" ? null : int.Parse(v), convertsNulls: true);
+
+    // The provider type, List<int>, is a primitive collection, so this is composed with the collection's JSON converter.
+    public class EnumsToInt32ListConverter() : ValueConverter<List<Enum32>, List<int>>(
+        v => v.Select(e => (int)e).ToList(), v => v.Select(e => (Enum32)e).ToList());
+
+    public class EnumsListComparer() : ValueComparer<List<Enum32>>(
+        (a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (a, e) => HashCode.Combine(a, e)), v => v.ToList());
 
     public abstract class AbstractBase
     {
@@ -1887,6 +1897,7 @@ namespace TestNamespace
         public TimeSpan TimeSpanToTicksConverterProperty { get; set; }
         public Uri UriToStringConverterProperty { get; set; } = null!;
         public int? NullIntToNullStringConverterProperty { get; set; }
+        public List<Enum32> EnumsToInt32ListConverterProperty { get; set; } = null!;
     }
 
     public readonly record struct ManyTypesId(int Id);

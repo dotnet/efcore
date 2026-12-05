@@ -29,7 +29,7 @@ public partial class ManyTypesEntityType
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ManyTypes",
             typeof(CompiledModelTestBase.ManyTypes),
             baseEntityType,
-            propertyCount: 241,
+            propertyCount: 242,
             keyCount: 1);
 
         var id = runtimeEntityType.AddProperty(
@@ -751,6 +751,15 @@ public partial class ManyTypesEntityType
             fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<EnumU8Collection>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
         var enumU8CollectionElementType = enumU8Collection.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+
+        var enumsToInt32ListConverterProperty = runtimeEntityType.AddProperty(
+            "EnumsToInt32ListConverterProperty",
+            typeof(List<CompiledModelTestBase.Enum32>),
+            propertyInfo: typeof(CompiledModelTestBase.ManyTypes).GetProperty("EnumsToInt32ListConverterProperty", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<EnumsToInt32ListConverterProperty>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
+            valueConverter: new CompiledModelTestBase.EnumsToInt32ListConverter(),
+            valueComparer: new CompiledModelTestBase.EnumsListComparer());
+        enumsToInt32ListConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var @float = runtimeEntityType.AddProperty(
             "Float",
