@@ -147,13 +147,25 @@ public class InternalComplexPropertyBuilder
         var detachedNestedComplexProperties =
             InternalTypeBaseBuilder.DetachProperties(complexType.GetDeclaredComplexProperties().ToList()) ?? [];
 
-        var snapshot = new ComplexPropertySnapshot(
-            complexProperty.Builder,
-            detachedProperties,
-            detachedIndexes,
-            detachedKeys,
-            detachedRelationships,
-            detachedNestedComplexProperties);
+        var propertiesSnapshot = detachedProperties ?? new PropertiesSnapshot(null, null, null, null);
+        if (detachedIndexes != null)
+        {
+            propertiesSnapshot.Add(detachedIndexes);
+        }
+
+        if (detachedKeys != null)
+        {
+            propertiesSnapshot.Add(detachedKeys);
+        }
+
+        if (detachedRelationships != null)
+        {
+            propertiesSnapshot.Add(detachedRelationships);
+        }
+
+        propertiesSnapshot.Add(detachedNestedComplexProperties);
+
+        var snapshot = new ComplexPropertySnapshot(complexProperty.Builder, propertiesSnapshot);
 
         complexProperty.DeclaringType.RemoveComplexProperty(complexProperty);
 

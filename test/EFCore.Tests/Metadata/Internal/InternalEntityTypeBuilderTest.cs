@@ -2639,6 +2639,90 @@ public class InternalEntityTypeBuilderTest
         Assert.Equal(nameof(ComplexForeignKeyReference.Principal), foreignKey.DependentToPrincipal!.Name);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Complex_property_snapshot_restores_composite_key_and_index_after_nested_members(bool batch)
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var dependent = modelBuilder.Entity<ComplexForeignKeyDependent>();
+        dependent.Ignore(e => e.Principal);
+        dependent.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        dependent.HasAlternateKey("Link.Value", "Link.Inner.Value").HasAnnotation("Test:Snapshot", "key");
+        dependent.HasIndex("Link.Value", "Link.Inner.Value").HasAnnotation("Test:Snapshot", "index");
+        var entityType = (EntityType)dependent.Metadata;
+
+        using (((Model)modelBuilder.Model).DelayConventions())
+        {
+            var complexProperty = entityType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
+            var snapshot = Assert.IsType<ComplexPropertySnapshot>(InternalComplexPropertyBuilder.Detach(complexProperty));
+            if (batch)
+            {
+                var propertiesSnapshot = new PropertiesSnapshot(null, null, null, null);
+                propertiesSnapshot.Add([snapshot]);
+                propertiesSnapshot.Attach(entityType.Builder);
+            }
+            else
+            {
+                Assert.NotNull(snapshot.Attach(entityType.Builder));
+            }
+        }
+
+        var link = entityType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!.ComplexType;
+        var inner = link.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType;
+        var key = Assert.Single(entityType.GetDeclaredKeys(), k => k != entityType.FindPrimaryKey());
+        Assert.Collection(
+            key.Properties,
+            property => Assert.Same(link.FindProperty(nameof(ComplexForeignKeyLink.Value)), property),
+            property => Assert.Same(inner.FindProperty(nameof(ComplexForeignKeyValue.Value)), property));
+        Assert.Equal("key", key["Test:Snapshot"]);
+        var index = Assert.Single(entityType.GetDeclaredIndexes());
+        Assert.Collection(
+            index.Properties,
+            property => Assert.Same(link.FindProperty(nameof(ComplexForeignKeyLink.Value)), property),
+            property => Assert.Same(inner.FindProperty(nameof(ComplexForeignKeyValue.Value)), property));
+        Assert.Equal("index", index["Test:Snapshot"]);
+        modelBuilder.FinalizeModel();
+    }
+
+    [Fact]
+    public void Complex_property_snapshot_can_attach_to_multiple_targets()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        foreach (var name in new[] { "Source", "First", "Second" })
+        {
+            var entity = modelBuilder.SharedTypeEntity<ComplexForeignKeyDependent>(name);
+            entity.Ignore(e => e.Principal);
+            entity.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        }
+
+        var source = (EntityType)modelBuilder.Model.FindEntityType("Source")!;
+        var complexProperty = source.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
+        complexProperty.Builder.HasAnnotation("Test:Snapshot", "root", ConfigurationSource.Explicit);
+        complexProperty.ComplexType.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType
+            .FindProperty(nameof(ComplexForeignKeyValue.Value))!.Builder
+            .HasAnnotation("Test:Snapshot", "nested", ConfigurationSource.Explicit);
+
+        using (((Model)modelBuilder.Model).DelayConventions())
+        {
+            var snapshot = Assert.IsType<ComplexPropertySnapshot>(InternalComplexPropertyBuilder.Detach(complexProperty));
+            source.Builder.Ignore(nameof(ComplexForeignKeyDependent.Link), ConfigurationSource.Explicit);
+            foreach (var name in new[] { "First", "Second" })
+            {
+                Assert.NotNull(snapshot.Attach(((EntityType)modelBuilder.Model.FindEntityType(name)!).Builder));
+            }
+        }
+
+        var model = modelBuilder.FinalizeModel();
+        foreach (var name in new[] { "First", "Second" })
+        {
+            var link = model.FindEntityType(name)!.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
+            Assert.Equal("root", link["Test:Snapshot"]);
+            Assert.Equal(
+                "nested",
+                link.ComplexType.FindComplexProperty(nameof(ComplexForeignKeyLink.Inner))!.ComplexType
+                    .FindProperty(nameof(ComplexForeignKeyValue.Value))!["Test:Snapshot"]);
+        }
+    }
+
     private class ComplexForeignKeyPrincipal
     {
         public int Id { get; set; }

@@ -19,31 +19,13 @@ public class ComplexPropertySnapshot
     /// </summary>
     public ComplexPropertySnapshot(
         InternalComplexPropertyBuilder complexPropertyBuilder,
-        PropertiesSnapshot? properties,
-        List<InternalIndexBuilder>? indexes,
-        List<(InternalKeyBuilder, ConfigurationSource?)>? keys,
-        List<RelationshipSnapshot>? relationships,
-        List<ComplexPropertySnapshot> nestedComplexProperties)
+        PropertiesSnapshot properties,
+        InternalTypeBaseBuilder? typeBaseBuilder = null)
     {
         ComplexPropertyBuilder = complexPropertyBuilder;
         ComplexTypeBuilder = ComplexProperty.ComplexType.Builder;
-        Properties = properties ?? new PropertiesSnapshot(null, null, null, null);
-        if (indexes != null)
-        {
-            Properties.Add(indexes);
-        }
-
-        if (keys != null)
-        {
-            Properties.Add(keys);
-        }
-
-        if (relationships != null)
-        {
-            Properties.Add(relationships);
-        }
-
-        NestedComplexProperties = nestedComplexProperties ?? [];
+        Properties = properties;
+        TypeBaseBuilder = typeBaseBuilder;
     }
 
     private InternalComplexPropertyBuilder ComplexPropertyBuilder { [DebuggerStepThrough] get; }
@@ -55,7 +37,7 @@ public class ComplexPropertySnapshot
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IReadOnlyList<ComplexPropertySnapshot> NestedComplexProperties { [DebuggerStepThrough] get; }
+    public virtual InternalTypeBaseBuilder? TypeBaseBuilder { [DebuggerStepThrough] get; set; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -79,45 +61,17 @@ public class ComplexPropertySnapshot
     /// </summary>
     public virtual InternalComplexPropertyBuilder? Attach(InternalTypeBaseBuilder typeBaseBuilder)
     {
-        if (typeBaseBuilder.Metadata.FindComplexProperty(ComplexProperty.Name) == ComplexProperty)
-        {
-            return ComplexProperty.Builder;
-        }
-
-        var complexPropertyBuilder = AttachCore(typeBaseBuilder);
-        if (complexPropertyBuilder != null)
-        {
-            AttachRelationships(typeBaseBuilder);
-        }
-
+        var attachment = new PropertiesSnapshot.Attachment();
+        var complexPropertyBuilder = AttachCore(typeBaseBuilder, attachment);
+        attachment.Complete();
         return complexPropertyBuilder;
     }
 
-    internal static void AttachAll(
-        IEnumerable<(ComplexPropertySnapshot Snapshot, InternalTypeBaseBuilder TypeBaseBuilder)> snapshots)
+    internal InternalComplexPropertyBuilder? AttachCore(
+        InternalTypeBaseBuilder typeBaseBuilder,
+        PropertiesSnapshot.Attachment attachment)
     {
-        List<(ComplexPropertySnapshot Snapshot, InternalTypeBaseBuilder TypeBaseBuilder)>? attachedSnapshots = null;
-        foreach (var (snapshot, typeBaseBuilder) in snapshots)
-        {
-            if (typeBaseBuilder.Metadata.FindComplexProperty(snapshot.ComplexProperty.Name) != snapshot.ComplexProperty
-                && snapshot.AttachCore(typeBaseBuilder) != null)
-            {
-                attachedSnapshots ??= [];
-                attachedSnapshots.Add((snapshot, typeBaseBuilder));
-            }
-        }
-
-        if (attachedSnapshots != null)
-        {
-            foreach (var (snapshot, typeBaseBuilder) in attachedSnapshots)
-            {
-                snapshot.AttachRelationships(typeBaseBuilder);
-            }
-        }
-    }
-
-    private InternalComplexPropertyBuilder? AttachCore(InternalTypeBaseBuilder typeBaseBuilder)
-    {
+        typeBaseBuilder = TypeBaseBuilder ?? typeBaseBuilder;
         var newProperty = typeBaseBuilder.Metadata.FindComplexProperty(ComplexProperty.Name);
         if (newProperty == ComplexProperty)
         {
@@ -167,12 +121,18 @@ public class ComplexPropertySnapshot
             }
         }
 
-        return complexPropertyBuilder.Metadata.IsCollection == ComplexProperty.IsCollection
-            ? MergeConfiguration(complexPropertyBuilder)
-            : complexPropertyBuilder;
+        if (complexPropertyBuilder.Metadata.IsCollection != ComplexProperty.IsCollection)
+        {
+            attachment.AddRelationships(Properties, typeBaseBuilder);
+            return complexPropertyBuilder;
+        }
+
+        return MergeConfiguration(complexPropertyBuilder, attachment);
     }
 
-    private InternalComplexPropertyBuilder MergeConfiguration(InternalComplexPropertyBuilder complexPropertyBuilder)
+    private InternalComplexPropertyBuilder MergeConfiguration(
+        InternalComplexPropertyBuilder complexPropertyBuilder,
+        PropertiesSnapshot.Attachment attachment)
     {
         complexPropertyBuilder.MergeAnnotationsFrom(ComplexProperty);
 
@@ -196,12 +156,6 @@ public class ComplexPropertySnapshot
             complexPropertyBuilder.HasField(ComplexProperty.FieldInfo, oldFieldInfoConfigurationSource.Value);
         }
 
-        complexPropertyBuilder.MergeAnnotationsFrom(ComplexProperty);
-        if (ComplexProperty.GetIsNullableConfigurationSource() != null)
-        {
-            complexPropertyBuilder.IsRequired(!ComplexProperty.IsNullable, ComplexProperty.GetIsNullableConfigurationSource()!.Value);
-        }
-
         var complexTypeBuilder = complexPropertyBuilder.Metadata.ComplexType.Builder;
         complexTypeBuilder.MergeAnnotationsFrom(ComplexType);
 
@@ -216,12 +170,8 @@ public class ComplexPropertySnapshot
                 ComplexType.GetChangeTrackingStrategy(), ComplexType.GetChangeTrackingStrategyConfigurationSource()!.Value);
         }
 
-        Properties.Attach(complexTypeBuilder, attachRelationships: false);
-
-        foreach (var nestedSnapshot in NestedComplexProperties)
-        {
-            nestedSnapshot.AttachCore(complexTypeBuilder);
-        }
+        attachment.Add(Properties, complexTypeBuilder);
+        Properties.AttachCore(complexTypeBuilder, attachment);
 
         if (ComplexType.GetConstructorBindingConfigurationSource() != null)
         {
@@ -238,18 +188,6 @@ public class ComplexPropertySnapshot
         }
 
         return complexPropertyBuilder;
-    }
-
-    private void AttachRelationships(InternalTypeBaseBuilder typeBaseBuilder)
-    {
-        var entityTypeBuilder = typeBaseBuilder as InternalEntityTypeBuilder
-            ?? ((InternalComplexTypeBuilder)typeBaseBuilder).Metadata.ContainingEntityType.Builder;
-        Properties.AttachRelationships(entityTypeBuilder);
-
-        foreach (var nestedSnapshot in NestedComplexProperties)
-        {
-            nestedSnapshot.AttachRelationships(typeBaseBuilder);
-        }
     }
 
     private static InstantiationBinding? Create(InstantiationBinding? instantiationBinding, ComplexType complexType)
