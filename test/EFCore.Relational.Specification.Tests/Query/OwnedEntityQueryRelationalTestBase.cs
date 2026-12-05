@@ -1236,6 +1236,43 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         Assert.Equal("Sydney", owner.Owned.City.Name);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Owned_collection_with_owner_key_on_complex_property(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextComplexKeyOwnedCollection>(
+            seed: async context =>
+            {
+                context.Roots.Add(
+                    new ContextComplexKeyOwnedCollection.Root
+                    {
+                        Id = 1,
+                        Reference = new ContextComplexKeyOwnedCollection.Reference
+                        {
+                            Key = new ContextComplexKeyOwnedCollection.ComplexKey { Value = 10 },
+                            Items =
+                            [
+                                new ContextComplexKeyOwnedCollection.Item { Id = 1, Value = "First" },
+                                new ContextComplexKeyOwnedCollection.Item { Id = 2, Value = "Second" }
+                            ]
+                        }
+                    });
+
+                await context.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Roots
+            .SelectMany(e => e.Reference.Items)
+            .OrderBy(e => e.Value)
+            .Select(e => e.Value);
+
+        var values = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Equal(["First", "Second"], values);
+    }
+
     [Fact]
     public virtual async Task Owned_reference_json()
     {
@@ -2015,6 +2052,63 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
                 return context.SaveChangesAsync();
             });
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class ContextComplexKeyOwnedCollection(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Root> Roots { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Root>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.OwnsOne(
+                    e => e.Reference,
+                    owned =>
+                    {
+                        owned.ToTable("Reference");
+                        owned.WithOwner().HasForeignKey("RootId");
+                        owned.ComplexProperty(e => e.Key).Property(e => e.Value).ValueGeneratedNever();
+                        owned.HasKey("Key.Value");
+
+                        owned.OwnsMany(
+                            e => e.Items,
+                            collection =>
+                            {
+                                collection.ToTable("Item");
+                                collection.WithOwner()
+                                    .HasForeignKey("ReferenceKey")
+                                    .HasPrincipalKey("Key.Value");
+                                collection.Property<int>("ReferenceKey").ValueGeneratedNever();
+                                collection.Property(e => e.Id).ValueGeneratedNever();
+                                collection.HasKey("ReferenceKey", nameof(Item.Id));
+                            });
+                    });
+            });
+
+        public class Root
+        {
+            public int Id { get; set; }
+            public Reference Reference { get; set; } = null!;
+        }
+
+        public class Reference
+        {
+            public ComplexKey Key { get; set; } = null!;
+            public List<Item> Items { get; set; } = [];
+        }
+
+        public class ComplexKey
+        {
+            public int Value { get; set; }
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public string Value { get; set; } = null!;
+        }
+    }
 
     // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
     protected class ContextOwnedComplex(DbContextOptions options) : DbContext(options)

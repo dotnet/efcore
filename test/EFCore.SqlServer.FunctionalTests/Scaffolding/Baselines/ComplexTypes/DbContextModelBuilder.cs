@@ -20,19 +20,24 @@ namespace TestNamespace;
 public partial class DbContextModel
 {
     private DbContextModel()
-        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 3)
+        : base(skipDetectChanges: false, modelId: new Guid("00000000-0000-0000-0000-000000000000"), entityTypeCount: 5)
     {
     }
 
     partial void Initialize()
     {
         var entityWithNestedComplexCollection = EntityWithNestedComplexCollectionEntityType.Create(this);
+        var complexForeignKeyDependent = ComplexForeignKeyDependentEntityType.Create(this);
+        var entityWithNoBackingFieldScalar = EntityWithNoBackingFieldScalarEntityType.Create(this);
         var principalBase = PrincipalBaseEntityType.Create(this);
         var principalDerived = PrincipalDerivedEntityType.Create(this, principalBase);
 
+        ComplexForeignKeyDependentEntityType.CreateForeignKey1(complexForeignKeyDependent, entityWithNoBackingFieldScalar);
         PrincipalBaseEntityType.CreateForeignKey1(principalBase, principalBase);
 
         EntityWithNestedComplexCollectionEntityType.CreateAnnotations(entityWithNestedComplexCollection);
+        ComplexForeignKeyDependentEntityType.CreateAnnotations(complexForeignKeyDependent);
+        EntityWithNoBackingFieldScalarEntityType.CreateAnnotations(entityWithNoBackingFieldScalar);
         PrincipalBaseEntityType.CreateAnnotations(principalBase);
         PrincipalDerivedEntityType.CreateAnnotations(principalDerived);
 
@@ -146,10 +151,81 @@ public partial class DbContextModel
         entityWithNestedComplexCollectionTable.AddTypeMapping(entityWithNestedComplexCollectionTableMapping1, null);
         tableMappings1.Add(entityWithNestedComplexCollectionTableMapping1);
 
-        var principalBase = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase")!;
+        var complexForeignKeyDependent = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent")!;
 
         var defaultTableMappings2 = new List<TableMappingBase<ColumnMappingBase>>();
-        principalBase.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings2);
+        complexForeignKeyDependent.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings2);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase = new TableBase("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent", null, relationalModel);
+        var idColumnBase0 = new ColumnBase<ColumnMappingBase>("Id", "int", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase.Columns.Add("Id", idColumnBase0);
+        var link_NumberColumnBase = new ColumnBase<ColumnMappingBase>("Link_Number", "int", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase.Columns.Add("Link_Number", link_NumberColumnBase);
+        relationalModel.DefaultTables.Add("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase = new TableMappingBase<ColumnMappingBase>(complexForeignKeyDependent, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase, null);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase, false);
+        defaultTableMappings2.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase0, complexForeignKeyDependent.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase);
+
+        var tableMappings2 = new List<TableMapping>();
+        complexForeignKeyDependent.SetRuntimeAnnotation("Relational:TableMappings", tableMappings2);
+        var complexForeignKeyDependentTable = new Table("ComplexForeignKeyDependent", null, relationalModel);
+        var idColumn0 = new Column("Id", "int", complexForeignKeyDependentTable);
+        complexForeignKeyDependentTable.Columns.Add("Id", idColumn0);
+        idColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn0);
+        var link_NumberColumn = new Column("Link_Number", "int", complexForeignKeyDependentTable);
+        complexForeignKeyDependentTable.Columns.Add("Link_Number", link_NumberColumn);
+        link_NumberColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(link_NumberColumn);
+        relationalModel.Tables.Add(("ComplexForeignKeyDependent", null), complexForeignKeyDependentTable);
+        var complexForeignKeyDependentTableMapping = new TableMapping(complexForeignKeyDependent, complexForeignKeyDependentTable, null);
+        complexForeignKeyDependentTable.AddTypeMapping(complexForeignKeyDependentTableMapping, false);
+        tableMappings2.Add(complexForeignKeyDependentTableMapping);
+        RelationalModel.CreateColumnMapping(idColumn0, complexForeignKeyDependent.FindProperty("Id")!, complexForeignKeyDependentTableMapping);
+
+        var ownedType = complexForeignKeyDependent.FindComplexProperty("Link")!.ComplexType;
+
+        var defaultTableMappings3 = new List<TableMappingBase<ColumnMappingBase>>();
+        ownedType.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings3);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase0 = new TableMappingBase<ColumnMappingBase>(ownedType, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase, null);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase0, false);
+        defaultTableMappings3.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)link_NumberColumnBase, ownedType.FindProperty("Number")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseComplexForeignKeyDependentMappingBase0);
+
+        var tableMappings3 = new List<TableMapping>();
+        ownedType.SetRuntimeAnnotation("Relational:TableMappings", tableMappings3);
+        var complexForeignKeyDependentTableMapping0 = new TableMapping(ownedType, complexForeignKeyDependentTable, true);
+        complexForeignKeyDependentTable.AddTypeMapping(complexForeignKeyDependentTableMapping0, false);
+        tableMappings3.Add(complexForeignKeyDependentTableMapping0);
+        RelationalModel.CreateColumnMapping(link_NumberColumn, ownedType.FindProperty("Number")!, complexForeignKeyDependentTableMapping0);
+
+        var entityWithNoBackingFieldScalar = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+EntityWithNoBackingFieldScalar")!;
+
+        var defaultTableMappings4 = new List<TableMappingBase<ColumnMappingBase>>();
+        entityWithNoBackingFieldScalar.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings4);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase = new TableBase("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+EntityWithNoBackingFieldScalar", null, relationalModel);
+        var idColumnBase1 = new ColumnBase<ColumnMappingBase>("Id", "int", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase.Columns.Add("Id", idColumnBase1);
+        relationalModel.DefaultTables.Add("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+EntityWithNoBackingFieldScalar", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarMappingBase = new TableMappingBase<ColumnMappingBase>(entityWithNoBackingFieldScalar, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase, null);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarMappingBase, false);
+        defaultTableMappings4.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase1, entityWithNoBackingFieldScalar.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseEntityWithNoBackingFieldScalarMappingBase);
+
+        var tableMappings4 = new List<TableMapping>();
+        entityWithNoBackingFieldScalar.SetRuntimeAnnotation("Relational:TableMappings", tableMappings4);
+        var entityWithNoBackingFieldScalarTable = new Table("EntityWithNoBackingFieldScalar", null, relationalModel);
+        var idColumn1 = new Column("Id", "int", entityWithNoBackingFieldScalarTable);
+        entityWithNoBackingFieldScalarTable.Columns.Add("Id", idColumn1);
+        idColumn1.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn1);
+        relationalModel.Tables.Add(("EntityWithNoBackingFieldScalar", null), entityWithNoBackingFieldScalarTable);
+        var entityWithNoBackingFieldScalarTableMapping = new TableMapping(entityWithNoBackingFieldScalar, entityWithNoBackingFieldScalarTable, null);
+        entityWithNoBackingFieldScalarTable.AddTypeMapping(entityWithNoBackingFieldScalarTableMapping, false);
+        tableMappings4.Add(entityWithNoBackingFieldScalarTableMapping);
+        RelationalModel.CreateColumnMapping(idColumn1, entityWithNoBackingFieldScalar.FindProperty("Id")!, entityWithNoBackingFieldScalarTableMapping);
+
+        var principalBase = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase")!;
+
+        var defaultTableMappings5 = new List<TableMappingBase<ColumnMappingBase>>();
+        principalBase.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings5);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase = new TableBase("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase", null, relationalModel);
         var dependentColumnBase = new JsonColumnBase("Dependent", "json", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase)
         {
@@ -169,8 +245,8 @@ public partial class DbContextModel
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.Columns.Add("FlagsEnum1", flagsEnum1ColumnBase);
         var flagsEnum2ColumnBase = new ColumnBase<ColumnMappingBase>("FlagsEnum2", "int", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.Columns.Add("FlagsEnum2", flagsEnum2ColumnBase);
-        var idColumnBase0 = new ColumnBase<ColumnMappingBase>("Id", "bigint", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase);
-        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.Columns.Add("Id", idColumnBase0);
+        var idColumnBase2 = new ColumnBase<ColumnMappingBase>("Id", "bigint", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.Columns.Add("Id", idColumnBase2);
         var manyOwnedColumnBase = new JsonColumnBase("ManyOwned", "json", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase)
         {
             IsNullable = true
@@ -527,8 +603,8 @@ public partial class DbContextModel
         relationalModel.DefaultTables.Add("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase = new TableMappingBase<ColumnMappingBase>(principalBase, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, true);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase, false);
-        defaultTableMappings2.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase0, principalBase.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
+        defaultTableMappings5.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase2, principalBase.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)discriminatorColumnBase, principalBase.FindProperty("Discriminator")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enum1ColumnBase, principalBase.FindProperty("Enum1")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enum2ColumnBase, principalBase.FindProperty("Enum2")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
@@ -552,12 +628,12 @@ public partial class DbContextModel
         RelationalModel.CreateJsonElementMapping(principalBase.FindProperty("ValueTypeIList")!, arrayJsonArray24, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
         RelationalModel.CreateJsonElementMapping(principalBase.FindProperty("ValueTypeList")!, arrayJsonArray25, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase);
 
-        var tableMappings2 = new List<TableMapping>();
-        principalBase.SetRuntimeAnnotation("Relational:TableMappings", tableMappings2);
+        var tableMappings5 = new List<TableMapping>();
+        principalBase.SetRuntimeAnnotation("Relational:TableMappings", tableMappings5);
         var principalBaseTable = new Table("PrincipalBase", null, relationalModel);
-        var idColumn0 = new Column("Id", "bigint", principalBaseTable);
-        principalBaseTable.Columns.Add("Id", idColumn0);
-        idColumn0.Accessors = ColumnAccessorsFactory.CreateGeneric<long>(idColumn0);
+        var idColumn2 = new Column("Id", "bigint", principalBaseTable);
+        principalBaseTable.Columns.Add("Id", idColumn2);
+        idColumn2.Accessors = ColumnAccessorsFactory.CreateGeneric<long>(idColumn2);
         var deetsColumn = new Column("Deets", "varchar(64)", principalBaseTable)
         {
             IsNullable = true
@@ -975,8 +1051,8 @@ public partial class DbContextModel
             IsSharedTablePrincipal = true,
         };
         principalBaseTable.AddTypeMapping(principalBaseTableMapping, false);
-        tableMappings2.Add(principalBaseTableMapping);
-        RelationalModel.CreateColumnMapping(idColumn0, principalBase.FindProperty("Id")!, principalBaseTableMapping);
+        tableMappings5.Add(principalBaseTableMapping);
+        RelationalModel.CreateColumnMapping(idColumn2, principalBase.FindProperty("Id")!, principalBaseTableMapping);
         RelationalModel.CreateColumnMapping(discriminatorColumn, principalBase.FindProperty("Discriminator")!, principalBaseTableMapping);
         RelationalModel.CreateColumnMapping(enum1Column, principalBase.FindProperty("Enum1")!, principalBaseTableMapping);
         RelationalModel.CreateColumnMapping(enum2Column, principalBase.FindProperty("Enum2")!, principalBaseTableMapping);
@@ -1660,87 +1736,87 @@ public partial class DbContextModel
         RelationalModel.CreateStoredProcedureParameterMapping(valueTypeIListParameter0, principalBase_UpdateUSproc.FindParameter("ValueTypeIList")!, principalBase.FindProperty("ValueTypeIList")!, principalBase_UpdateSprocMapping);
         RelationalModel.CreateStoredProcedureParameterMapping(valueTypeListParameter0, principalBase_UpdateUSproc.FindParameter("ValueTypeList")!, principalBase.FindProperty("ValueTypeList")!, principalBase_UpdateSprocMapping);
 
-        var ownedType = principalBase.FindComplexProperty("Owned")!.ComplexType;
+        var ownedType0 = principalBase.FindComplexProperty("Owned")!.ComplexType;
 
-        var defaultTableMappings3 = new List<TableMappingBase<ColumnMappingBase>>();
-        ownedType.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings3);
-        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0 = new TableMappingBase<ColumnMappingBase>(ownedType, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
+        var defaultTableMappings6 = new List<TableMappingBase<ColumnMappingBase>>();
+        ownedType0.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings6);
+        var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0 = new TableMappingBase<ColumnMappingBase>(ownedType0, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0, false);
-        defaultTableMappings3.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_DetailsColumnBase, ownedType.FindProperty("Details")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_NumberColumnBase, ownedType.FindProperty("Number")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeArrayColumnBase, ownedType.FindProperty("RefTypeArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeEnumerableColumnBase, ownedType.FindProperty("RefTypeEnumerable")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeIListColumnBase, ownedType.FindProperty("RefTypeIList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeListColumnBase, ownedType.FindProperty("RefTypeList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeArrayColumnBase, ownedType.FindProperty("ValueTypeArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeEnumerableColumnBase, ownedType.FindProperty("ValueTypeEnumerable")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeIListColumnBase, ownedType.FindProperty("ValueTypeIList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeListColumnBase, ownedType.FindProperty("ValueTypeList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeArray")!, arrayJsonArray10, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeEnumerable")!, arrayJsonArray11, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeIList")!, arrayJsonArray12, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeList")!, arrayJsonArray13, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeArray")!, arrayJsonArray14, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeEnumerable")!, arrayJsonArray15, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeIList")!, arrayJsonArray16, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeList")!, arrayJsonArray17, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        defaultTableMappings6.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_DetailsColumnBase, ownedType0.FindProperty("Details")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_NumberColumnBase, ownedType0.FindProperty("Number")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeArrayColumnBase, ownedType0.FindProperty("RefTypeArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeEnumerableColumnBase, ownedType0.FindProperty("RefTypeEnumerable")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeIListColumnBase, ownedType0.FindProperty("RefTypeIList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_RefTypeListColumnBase, ownedType0.FindProperty("RefTypeList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeArrayColumnBase, ownedType0.FindProperty("ValueTypeArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeEnumerableColumnBase, ownedType0.FindProperty("ValueTypeEnumerable")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeIListColumnBase, ownedType0.FindProperty("ValueTypeIList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_ValueTypeListColumnBase, ownedType0.FindProperty("ValueTypeList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeArray")!, arrayJsonArray10, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeEnumerable")!, arrayJsonArray11, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeIList")!, arrayJsonArray12, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeList")!, arrayJsonArray13, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeArray")!, arrayJsonArray14, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeEnumerable")!, arrayJsonArray15, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeIList")!, arrayJsonArray16, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeList")!, arrayJsonArray17, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase0);
 
-        var tableMappings3 = new List<TableMapping>();
-        ownedType.SetRuntimeAnnotation("Relational:TableMappings", tableMappings3);
-        var principalBaseTableMapping0 = new TableMapping(ownedType, principalBaseTable, true);
+        var tableMappings6 = new List<TableMapping>();
+        ownedType0.SetRuntimeAnnotation("Relational:TableMappings", tableMappings6);
+        var principalBaseTableMapping0 = new TableMapping(ownedType0, principalBaseTable, true);
         principalBaseTable.AddTypeMapping(principalBaseTableMapping0, false);
-        tableMappings3.Add(principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(deetsColumn, ownedType.FindProperty("Details")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_NumberColumn, ownedType.FindProperty("Number")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_RefTypeArrayColumn, ownedType.FindProperty("RefTypeArray")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_RefTypeEnumerableColumn, ownedType.FindProperty("RefTypeEnumerable")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_RefTypeIListColumn, ownedType.FindProperty("RefTypeIList")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_RefTypeListColumn, ownedType.FindProperty("RefTypeList")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_ValueTypeArrayColumn, ownedType.FindProperty("ValueTypeArray")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_ValueTypeEnumerableColumn, ownedType.FindProperty("ValueTypeEnumerable")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_ValueTypeIListColumn, ownedType.FindProperty("ValueTypeIList")!, principalBaseTableMapping0);
-        RelationalModel.CreateColumnMapping(owned_ValueTypeListColumn, ownedType.FindProperty("ValueTypeList")!, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeArray")!, arrayJsonArray35, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeEnumerable")!, arrayJsonArray36, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeIList")!, arrayJsonArray37, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeList")!, arrayJsonArray38, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeArray")!, arrayJsonArray39, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeEnumerable")!, arrayJsonArray40, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeIList")!, arrayJsonArray41, principalBaseTableMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeList")!, arrayJsonArray42, principalBaseTableMapping0);
+        tableMappings6.Add(principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(deetsColumn, ownedType0.FindProperty("Details")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_NumberColumn, ownedType0.FindProperty("Number")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_RefTypeArrayColumn, ownedType0.FindProperty("RefTypeArray")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_RefTypeEnumerableColumn, ownedType0.FindProperty("RefTypeEnumerable")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_RefTypeIListColumn, ownedType0.FindProperty("RefTypeIList")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_RefTypeListColumn, ownedType0.FindProperty("RefTypeList")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_ValueTypeArrayColumn, ownedType0.FindProperty("ValueTypeArray")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_ValueTypeEnumerableColumn, ownedType0.FindProperty("ValueTypeEnumerable")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_ValueTypeIListColumn, ownedType0.FindProperty("ValueTypeIList")!, principalBaseTableMapping0);
+        RelationalModel.CreateColumnMapping(owned_ValueTypeListColumn, ownedType0.FindProperty("ValueTypeList")!, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeArray")!, arrayJsonArray35, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeEnumerable")!, arrayJsonArray36, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeIList")!, arrayJsonArray37, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeList")!, arrayJsonArray38, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeArray")!, arrayJsonArray39, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeEnumerable")!, arrayJsonArray40, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeIList")!, arrayJsonArray41, principalBaseTableMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeList")!, arrayJsonArray42, principalBaseTableMapping0);
 
         var viewMappings0 = new List<ViewMapping>();
-        ownedType.SetRuntimeAnnotation("Relational:ViewMappings", viewMappings0);
-        var principalBaseViewViewMapping0 = new ViewMapping(ownedType, principalBaseViewView, true);
+        ownedType0.SetRuntimeAnnotation("Relational:ViewMappings", viewMappings0);
+        var principalBaseViewViewMapping0 = new ViewMapping(ownedType0, principalBaseViewView, true);
         principalBaseViewView.AddTypeMapping(principalBaseViewViewMapping0, false);
         viewMappings0.Add(principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(deetsViewColumn, ownedType.FindProperty("Details")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_NumberViewColumn, ownedType.FindProperty("Number")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_RefTypeArrayViewColumn, ownedType.FindProperty("RefTypeArray")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_RefTypeEnumerableViewColumn, ownedType.FindProperty("RefTypeEnumerable")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_RefTypeIListViewColumn, ownedType.FindProperty("RefTypeIList")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_RefTypeListViewColumn, ownedType.FindProperty("RefTypeList")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_ValueTypeArrayViewColumn, ownedType.FindProperty("ValueTypeArray")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_ValueTypeEnumerableViewColumn, ownedType.FindProperty("ValueTypeEnumerable")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_ValueTypeIListViewColumn, ownedType.FindProperty("ValueTypeIList")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateViewColumnMapping(owned_ValueTypeListViewColumn, ownedType.FindProperty("ValueTypeList")!, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeArray")!, arrayJsonArray59, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeEnumerable")!, arrayJsonArray60, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeIList")!, arrayJsonArray61, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("RefTypeList")!, arrayJsonArray62, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeArray")!, arrayJsonArray63, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeEnumerable")!, arrayJsonArray64, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeIList")!, arrayJsonArray65, principalBaseViewViewMapping0);
-        RelationalModel.CreateJsonElementMapping(ownedType.FindProperty("ValueTypeList")!, arrayJsonArray66, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(deetsViewColumn, ownedType0.FindProperty("Details")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_NumberViewColumn, ownedType0.FindProperty("Number")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_RefTypeArrayViewColumn, ownedType0.FindProperty("RefTypeArray")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_RefTypeEnumerableViewColumn, ownedType0.FindProperty("RefTypeEnumerable")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_RefTypeIListViewColumn, ownedType0.FindProperty("RefTypeIList")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_RefTypeListViewColumn, ownedType0.FindProperty("RefTypeList")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_ValueTypeArrayViewColumn, ownedType0.FindProperty("ValueTypeArray")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_ValueTypeEnumerableViewColumn, ownedType0.FindProperty("ValueTypeEnumerable")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_ValueTypeIListViewColumn, ownedType0.FindProperty("ValueTypeIList")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateViewColumnMapping(owned_ValueTypeListViewColumn, ownedType0.FindProperty("ValueTypeList")!, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeArray")!, arrayJsonArray59, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeEnumerable")!, arrayJsonArray60, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeIList")!, arrayJsonArray61, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("RefTypeList")!, arrayJsonArray62, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeArray")!, arrayJsonArray63, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeEnumerable")!, arrayJsonArray64, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeIList")!, arrayJsonArray65, principalBaseViewViewMapping0);
+        RelationalModel.CreateJsonElementMapping(ownedType0.FindProperty("ValueTypeList")!, arrayJsonArray66, principalBaseViewViewMapping0);
 
-        var principalBase0 = ownedType.FindComplexProperty("Principal")!.ComplexType;
+        var principalBase0 = ownedType0.FindComplexProperty("Principal")!.ComplexType;
 
-        var defaultTableMappings4 = new List<TableMappingBase<ColumnMappingBase>>();
-        principalBase0.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings4);
+        var defaultTableMappings7 = new List<TableMappingBase<ColumnMappingBase>>();
+        principalBase0.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings7);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1 = new TableMappingBase<ColumnMappingBase>(principalBase0, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1, false);
-        defaultTableMappings4.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
+        defaultTableMappings7.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_Principal_AlternateIdColumnBase, principalBase0.FindProperty("AlternateId")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_Principal_Enum1ColumnBase, principalBase0.FindProperty("Enum1")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)owned_Principal_Enum2ColumnBase, principalBase0.FindProperty("Enum2")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
@@ -1764,11 +1840,11 @@ public partial class DbContextModel
         RelationalModel.CreateJsonElementMapping(principalBase0.FindProperty("ValueTypeIList")!, arrayJsonArray8, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
         RelationalModel.CreateJsonElementMapping(principalBase0.FindProperty("ValueTypeList")!, arrayJsonArray9, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase1);
 
-        var tableMappings4 = new List<TableMapping>();
-        principalBase0.SetRuntimeAnnotation("Relational:TableMappings", tableMappings4);
+        var tableMappings7 = new List<TableMapping>();
+        principalBase0.SetRuntimeAnnotation("Relational:TableMappings", tableMappings7);
         var principalBaseTableMapping1 = new TableMapping(principalBase0, principalBaseTable, true);
         principalBaseTable.AddTypeMapping(principalBaseTableMapping1, true);
-        tableMappings4.Add(principalBaseTableMapping1);
+        tableMappings7.Add(principalBaseTableMapping1);
         RelationalModel.CreateColumnMapping(owned_Principal_AlternateIdColumn, principalBase0.FindProperty("AlternateId")!, principalBaseTableMapping1);
         RelationalModel.CreateColumnMapping(owned_Principal_Enum1Column, principalBase0.FindProperty("Enum1")!, principalBaseTableMapping1);
         RelationalModel.CreateColumnMapping(owned_Principal_Enum2Column, principalBase0.FindProperty("Enum2")!, principalBaseTableMapping1);
@@ -1822,12 +1898,12 @@ public partial class DbContextModel
 
         var principalDerived = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalDerived<Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+DependentBase<byte?>>")!;
 
-        var defaultTableMappings5 = new List<TableMappingBase<ColumnMappingBase>>();
-        principalDerived.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings5);
+        var defaultTableMappings8 = new List<TableMappingBase<ColumnMappingBase>>();
+        principalDerived.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings8);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2 = new TableMappingBase<ColumnMappingBase>(principalDerived, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2, false);
-        defaultTableMappings5.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
-        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase0, principalDerived.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
+        defaultTableMappings8.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase2, principalDerived.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)discriminatorColumnBase, principalDerived.FindProperty("Discriminator")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enum1ColumnBase, principalDerived.FindProperty("Enum1")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enum2ColumnBase, principalDerived.FindProperty("Enum2")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
@@ -1843,15 +1919,15 @@ public partial class DbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)valueTypeIListColumnBase, principalDerived.FindProperty("ValueTypeIList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)valueTypeListColumnBase, principalDerived.FindProperty("ValueTypeList")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase2);
 
-        var tableMappings5 = new List<TableMapping>();
-        principalDerived.SetRuntimeAnnotation("Relational:TableMappings", tableMappings5);
+        var tableMappings8 = new List<TableMapping>();
+        principalDerived.SetRuntimeAnnotation("Relational:TableMappings", tableMappings8);
         var principalBaseTableMapping2 = new TableMapping(principalDerived, principalBaseTable, null)
         {
             IsSharedTablePrincipal = false,
         };
         principalBaseTable.AddTypeMapping(principalBaseTableMapping2, false);
-        tableMappings5.Add(principalBaseTableMapping2);
-        RelationalModel.CreateColumnMapping(idColumn0, principalDerived.FindProperty("Id")!, principalBaseTableMapping2);
+        tableMappings8.Add(principalBaseTableMapping2);
+        RelationalModel.CreateColumnMapping(idColumn2, principalDerived.FindProperty("Id")!, principalBaseTableMapping2);
         RelationalModel.CreateColumnMapping(discriminatorColumn, principalDerived.FindProperty("Discriminator")!, principalBaseTableMapping2);
         RelationalModel.CreateColumnMapping(enum1Column, principalDerived.FindProperty("Enum1")!, principalBaseTableMapping2);
         RelationalModel.CreateColumnMapping(enum2Column, principalDerived.FindProperty("Enum2")!, principalBaseTableMapping2);
@@ -1942,29 +2018,29 @@ public partial class DbContextModel
 
         var dependentBasebyte = principalDerived.FindComplexProperty("Dependent")!.ComplexType;
 
-        var defaultTableMappings6 = new List<TableMappingBase<ColumnMappingBase>>();
-        dependentBasebyte.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings6);
+        var defaultTableMappings9 = new List<TableMappingBase<ColumnMappingBase>>();
+        dependentBasebyte.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings9);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3 = new TableMappingBase<ColumnMappingBase>(dependentBasebyte, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3, null);
-        defaultTableMappings6.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3);
+        defaultTableMappings9.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3);
         RelationalModel.CreateJsonElementMapping(principalDerived.FindComplexProperty("Dependent")!, elementJsonObject3, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3);
         RelationalModel.CreateJsonElementMapping(dependentBasebyte.FindProperty("Id")!, idJsonScalar, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase3);
 
-        var tableMappings6 = new List<TableMapping>();
-        dependentBasebyte.SetRuntimeAnnotation("Relational:TableMappings", tableMappings6);
+        var tableMappings9 = new List<TableMapping>();
+        dependentBasebyte.SetRuntimeAnnotation("Relational:TableMappings", tableMappings9);
         var principalBaseTableMapping3 = new TableMapping(dependentBasebyte, principalBaseTable, true);
         principalBaseTable.AddTypeMapping(principalBaseTableMapping3, null);
-        tableMappings6.Add(principalBaseTableMapping3);
+        tableMappings9.Add(principalBaseTableMapping3);
         RelationalModel.CreateJsonElementMapping(principalDerived.FindComplexProperty("Dependent")!, elementJsonObject5, principalBaseTableMapping3);
         RelationalModel.CreateJsonElementMapping(dependentBasebyte.FindProperty("Id")!, idJsonScalar1, principalBaseTableMapping3);
 
         var ownedCollection = principalDerived.FindComplexProperty("ManyOwned")!.ComplexType;
 
-        var defaultTableMappings7 = new List<TableMappingBase<ColumnMappingBase>>();
-        ownedCollection.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings7);
+        var defaultTableMappings10 = new List<TableMappingBase<ColumnMappingBase>>();
+        ownedCollection.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings10);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4 = new TableMappingBase<ColumnMappingBase>(ownedCollection, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4, null);
-        defaultTableMappings7.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
+        defaultTableMappings10.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
         RelationalModel.CreateJsonElementMapping(principalDerived.FindComplexProperty("ManyOwned")!, arrayJsonArray1, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindProperty("Details")!, detailsJsonScalar, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindProperty("Number")!, numberJsonScalar, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
@@ -1992,11 +2068,11 @@ public partial class DbContextModel
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindComplexProperty("Principal")!.ComplexType.FindProperty("ValueTypeIList")!, valueTypeIListJsonArray0, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindComplexProperty("Principal")!.ComplexType.FindProperty("ValueTypeList")!, valueTypeListJsonArray0, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase4);
 
-        var tableMappings7 = new List<TableMapping>();
-        ownedCollection.SetRuntimeAnnotation("Relational:TableMappings", tableMappings7);
+        var tableMappings10 = new List<TableMapping>();
+        ownedCollection.SetRuntimeAnnotation("Relational:TableMappings", tableMappings10);
         var principalBaseTableMapping4 = new TableMapping(ownedCollection, principalBaseTable, true);
         principalBaseTable.AddTypeMapping(principalBaseTableMapping4, null);
-        tableMappings7.Add(principalBaseTableMapping4);
+        tableMappings10.Add(principalBaseTableMapping4);
         RelationalModel.CreateJsonElementMapping(principalDerived.FindComplexProperty("ManyOwned")!, arrayJsonArray26, principalBaseTableMapping4);
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindProperty("Details")!, detailsJsonScalar0, principalBaseTableMapping4);
         RelationalModel.CreateJsonElementMapping(ownedCollection.FindProperty("Number")!, numberJsonScalar0, principalBaseTableMapping4);
@@ -2026,17 +2102,35 @@ public partial class DbContextModel
 
         var principalBase1 = ownedCollection.FindComplexProperty("Principal")!.ComplexType;
 
-        var defaultTableMappings8 = new List<TableMappingBase<ColumnMappingBase>>();
-        principalBase1.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings8);
+        var defaultTableMappings11 = new List<TableMappingBase<ColumnMappingBase>>();
+        principalBase1.SetRuntimeAnnotation("Relational:DefaultMappings", defaultTableMappings11);
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase5 = new TableMappingBase<ColumnMappingBase>(principalBase1, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase, null);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase5, null);
-        defaultTableMappings8.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase5);
+        defaultTableMappings11.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBasePrincipalBaseMappingBase5);
 
-        var tableMappings8 = new List<TableMapping>();
-        principalBase1.SetRuntimeAnnotation("Relational:TableMappings", tableMappings8);
+        var tableMappings11 = new List<TableMapping>();
+        principalBase1.SetRuntimeAnnotation("Relational:TableMappings", tableMappings11);
         var principalBaseTableMapping5 = new TableMapping(principalBase1, principalBaseTable, true);
         principalBaseTable.AddTypeMapping(principalBaseTableMapping5, null);
-        tableMappings8.Add(principalBaseTableMapping5);
+        tableMappings11.Add(principalBaseTableMapping5);
+        var pK_ComplexForeignKeyDependent = new UniqueConstraint("PK_ComplexForeignKeyDependent", complexForeignKeyDependentTable, new[] { idColumn0 });
+        complexForeignKeyDependentTable.PrimaryKey = pK_ComplexForeignKeyDependent;
+        pK_ComplexForeignKeyDependent.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<int>(pK_ComplexForeignKeyDependent));
+        var pK_ComplexForeignKeyDependentKey = RelationalModel.GetKey(this,
+            "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent",
+            new[] { "Id" });
+        pK_ComplexForeignKeyDependent.MappedKeys.Add(pK_ComplexForeignKeyDependentKey);
+        RelationalModel.GetOrCreateUniqueConstraints(pK_ComplexForeignKeyDependentKey).Add(pK_ComplexForeignKeyDependent);
+        complexForeignKeyDependentTable.UniqueConstraints.Add("PK_ComplexForeignKeyDependent", pK_ComplexForeignKeyDependent);
+        var iX_ComplexForeignKeyDependent_Link_Number = new TableIndex(
+        "IX_ComplexForeignKeyDependent_Link_Number", complexForeignKeyDependentTable, new[] { link_NumberColumn }, false);
+        iX_ComplexForeignKeyDependent_Link_Number.SetRowIndexValueFactory(new SimpleRowIndexValueFactory<int>(iX_ComplexForeignKeyDependent_Link_Number));
+        var iX_ComplexForeignKeyDependent_Link_NumberIx = RelationalModel.GetIndex(this,
+            "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent",
+            new[] { "Link.Number" });
+        iX_ComplexForeignKeyDependent_Link_Number.MappedIndexes.Add(iX_ComplexForeignKeyDependent_Link_NumberIx);
+        RelationalModel.GetOrCreateTableIndexes(iX_ComplexForeignKeyDependent_Link_NumberIx).Add(iX_ComplexForeignKeyDependent_Link_Number);
+        complexForeignKeyDependentTable.Indexes.Add("IX_ComplexForeignKeyDependent_Link_Number", iX_ComplexForeignKeyDependent_Link_Number);
         var pK_EntityWithNestedComplexCollection = new UniqueConstraint("PK_EntityWithNestedComplexCollection", entityWithNestedComplexCollectionTable, new[] { idColumn });
         entityWithNestedComplexCollectionTable.PrimaryKey = pK_EntityWithNestedComplexCollection;
         pK_EntityWithNestedComplexCollection.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<int>(pK_EntityWithNestedComplexCollection));
@@ -2046,7 +2140,16 @@ public partial class DbContextModel
         pK_EntityWithNestedComplexCollection.MappedKeys.Add(pK_EntityWithNestedComplexCollectionKey);
         RelationalModel.GetOrCreateUniqueConstraints(pK_EntityWithNestedComplexCollectionKey).Add(pK_EntityWithNestedComplexCollection);
         entityWithNestedComplexCollectionTable.UniqueConstraints.Add("PK_EntityWithNestedComplexCollection", pK_EntityWithNestedComplexCollection);
-        var pK_PrincipalBase = new UniqueConstraint("PK_PrincipalBase", principalBaseTable, new[] { idColumn0 });
+        var pK_EntityWithNoBackingFieldScalar = new UniqueConstraint("PK_EntityWithNoBackingFieldScalar", entityWithNoBackingFieldScalarTable, new[] { idColumn1 });
+        entityWithNoBackingFieldScalarTable.PrimaryKey = pK_EntityWithNoBackingFieldScalar;
+        pK_EntityWithNoBackingFieldScalar.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<int>(pK_EntityWithNoBackingFieldScalar));
+        var pK_EntityWithNoBackingFieldScalarKey = RelationalModel.GetKey(this,
+            "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+EntityWithNoBackingFieldScalar",
+            new[] { "Id" });
+        pK_EntityWithNoBackingFieldScalar.MappedKeys.Add(pK_EntityWithNoBackingFieldScalarKey);
+        RelationalModel.GetOrCreateUniqueConstraints(pK_EntityWithNoBackingFieldScalarKey).Add(pK_EntityWithNoBackingFieldScalar);
+        entityWithNoBackingFieldScalarTable.UniqueConstraints.Add("PK_EntityWithNoBackingFieldScalar", pK_EntityWithNoBackingFieldScalar);
+        var pK_PrincipalBase = new UniqueConstraint("PK_PrincipalBase", principalBaseTable, new[] { idColumn2 });
         principalBaseTable.PrimaryKey = pK_PrincipalBase;
         pK_PrincipalBase.SetRowKeyValueFactory(new SimpleRowKeyValueFactory<long>(pK_PrincipalBase));
         var pK_PrincipalBaseKey = RelationalModel.GetKey(this,
@@ -2056,7 +2159,7 @@ public partial class DbContextModel
         RelationalModel.GetOrCreateUniqueConstraints(pK_PrincipalBaseKey).Add(pK_PrincipalBase);
         principalBaseTable.UniqueConstraints.Add("PK_PrincipalBase", pK_PrincipalBase);
         var iX_PrincipalBase_Id_Owned_Number = new TableIndex(
-        "IX_PrincipalBase_Id_Owned_Number", principalBaseTable, new[] { idColumn0, owned_NumberColumn }, false);
+        "IX_PrincipalBase_Id_Owned_Number", principalBaseTable, new[] { idColumn2, owned_NumberColumn }, false);
         iX_PrincipalBase_Id_Owned_Number.SetRowIndexValueFactory(new CompositeRowIndexValueFactory(iX_PrincipalBase_Id_Owned_Number));
         var iX_PrincipalBase_Id_Owned_NumberIx = RelationalModel.GetIndex(this,
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+PrincipalBase",
@@ -2091,6 +2194,20 @@ public partial class DbContextModel
         iX_PrincipalDerived_ManyOwned_Indexer.MappedIndexes.Add(iX_PrincipalDerived_ManyOwned_IndexerIx);
         RelationalModel.GetOrCreateTableIndexes(iX_PrincipalDerived_ManyOwned_IndexerIx).Add(iX_PrincipalDerived_ManyOwned_Indexer);
         principalBaseTable.Indexes.Add("IX_PrincipalDerived_ManyOwned_Indexer", iX_PrincipalDerived_ManyOwned_Indexer);
+        var fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number = new ForeignKeyConstraint(
+            "FK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number", complexForeignKeyDependentTable, entityWithNoBackingFieldScalarTable,
+            new[] { link_NumberColumn },
+            entityWithNoBackingFieldScalarTable.FindUniqueConstraint("PK_EntityWithNoBackingFieldScalar")!, ReferentialAction.Cascade);
+        fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number.SetRowForeignKeyValueFactory(RowForeignKeyValueFactoryFactory.CreateSimpleNonNullableFactory<int, int>(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number));
+        var fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_NumberFk = RelationalModel.GetForeignKey(this,
+            "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+ComplexForeignKeyDependent",
+            new[] { new[] { "Link", "Number" } },
+            "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase+EntityWithNoBackingFieldScalar",
+            new[] { new[] { "Id" } });
+        fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number.MappedForeignKeys.Add(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_NumberFk);
+        RelationalModel.GetOrCreateForeignKeyConstraints(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_NumberFk).Add(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number);
+        complexForeignKeyDependentTable.ForeignKeyConstraints.Add(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number);
+        entityWithNoBackingFieldScalarTable.ReferencingForeignKeyConstraints.Add(fK_ComplexForeignKeyDependent_EntityWithNoBackingFieldScalar_Link_Number);
         var fK_PrincipalBase_PrincipalBase_PrincipalBaseId = new ForeignKeyConstraint(
             "FK_PrincipalBase_PrincipalBase_PrincipalBaseId", principalBaseTable, principalBaseTable,
             new[] { principalBaseIdColumn },

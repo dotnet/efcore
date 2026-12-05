@@ -126,13 +126,14 @@ public class InternalComplexPropertyBuilder
         }
 
         List<InternalIndexBuilder>? detachedIndexes = null;
-        foreach (var indexToBeDetached in complexType.ContainingEntityType.GetDeclaredIndexes().ToList())
+        var indexesToDetach = complexProperty.GetContainingIndexes()
+            .Concat(
+                complexType.ContainingEntityType.GetDeclaredIndexes()
+                    .Where(i => i.Properties.Any(p => p.DeclaringType == complexType)))
+            .Distinct()
+            .ToList();
+        foreach (var indexToBeDetached in indexesToDetach)
         {
-            if (!indexToBeDetached.Properties.Any(p => p.DeclaringType == complexType))
-            {
-                continue;
-            }
-
             detachedIndexes ??= [];
 
             var detachedIndex = InternalEntityTypeBuilder.DetachIndex(indexToBeDetached);
@@ -146,13 +147,25 @@ public class InternalComplexPropertyBuilder
         var detachedNestedComplexProperties =
             InternalTypeBaseBuilder.DetachProperties(complexType.GetDeclaredComplexProperties().ToList()) ?? [];
 
-        var snapshot = new ComplexPropertySnapshot(
-            complexProperty.Builder,
-            detachedProperties,
-            detachedIndexes,
-            detachedKeys,
-            detachedRelationships,
-            detachedNestedComplexProperties);
+        var propertiesSnapshot = detachedProperties ?? new PropertiesSnapshot(null, null, null, null);
+        if (detachedIndexes != null)
+        {
+            propertiesSnapshot.Add(detachedIndexes);
+        }
+
+        if (detachedKeys != null)
+        {
+            propertiesSnapshot.Add(detachedKeys);
+        }
+
+        if (detachedRelationships != null)
+        {
+            propertiesSnapshot.Add(detachedRelationships);
+        }
+
+        propertiesSnapshot.Add(detachedNestedComplexProperties);
+
+        var snapshot = new ComplexPropertySnapshot(complexProperty.Builder, propertiesSnapshot);
 
         complexProperty.DeclaringType.RemoveComplexProperty(complexProperty);
 

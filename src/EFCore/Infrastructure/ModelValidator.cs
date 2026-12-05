@@ -334,7 +334,7 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         IIndex index,
         IPropertyBase property,
         IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
-        => ValidateComplexPropertyChainForKeyOrIndex(
+        => ValidateComplexPropertyChain(
             property,
             propName => CoreStrings.IndexOnComplexCollection(index.Properties.Format(), index.DeclaringEntityType.DisplayName(), propName),
             nullableErrorFactory: null);
@@ -374,7 +374,7 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
                 continue;
             }
 
-            ValidateComplexPropertyChainForKeyOrIndex(
+            ValidateComplexPropertyChain(
                 property,
                 propName => CoreStrings.KeyOnComplexCollection(key.Properties.Format(), key.DeclaringEntityType.DisplayName(), propName),
                 propName => CoreStrings.KeyOnNullableComplexProperty(
@@ -382,7 +382,7 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         }
     }
 
-    private static void ValidateComplexPropertyChainForKeyOrIndex(
+    private static void ValidateComplexPropertyChain(
         IPropertyBase property,
         Func<string, string> collectionErrorFactory,
         Func<string, string>? nullableErrorFactory)
@@ -1179,9 +1179,28 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         IForeignKey foreignKey,
         IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
     {
+        ValidateForeignKeyProperties(foreignKey);
         ValidateAmbiguousOneToOneRelationship(foreignKey, logger);
         ValidateRedundantForeignKey(foreignKey, logger);
         ValidateForeignKeyPropertyInKey(foreignKey, logger);
+    }
+
+    private static void ValidateForeignKeyProperties(IForeignKey foreignKey)
+    {
+        foreach (var property in foreignKey.Properties)
+        {
+            if (property.DeclaringType is IComplexType)
+            {
+                ValidateComplexPropertyChain(
+                    property,
+                    propName => CoreStrings.ForeignKeyOnComplexCollection(
+                        foreignKey.Properties.Format(), foreignKey.DeclaringEntityType.DisplayName(), propName),
+                    nullableErrorFactory: foreignKey.IsRequired || !property.IsNullable
+                        ? propName => CoreStrings.ForeignKeyOnNullableComplexProperty(
+                            foreignKey.Properties.Format(), foreignKey.DeclaringEntityType.DisplayName(), property.Name, propName)
+                        : null);
+            }
+        }
     }
 
     /// <summary>

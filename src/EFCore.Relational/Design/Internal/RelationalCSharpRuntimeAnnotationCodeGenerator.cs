@@ -1353,12 +1353,14 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
                 foreignKeyVariable = code.Identifier(
                     foreignKeyConstraintVariable + "Fk", mappedForeignKey, parameters.ScopeObjects, capitalize: false);
 
+                var complexProperties = mappedForeignKey.Properties.Concat(mappedForeignKey.PrincipalKey.Properties)
+                    .Any(p => p.DeclaringType is IComplexType);
                 mainBuilder
                     .AppendLine($"var {foreignKeyVariable} = RelationalModel.GetForeignKey(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(mappedForeignKey.DeclaringEntityType.Name)},")
-                    .AppendLine($"{code.Literal(mappedForeignKey.Properties.Select(p => p.Name).ToArray())},")
+                    .AppendLine($"{ForeignKeyPropertyPaths(mappedForeignKey.Properties, complexProperties, code)},")
                     .AppendLine($"{code.Literal(mappedForeignKey.PrincipalEntityType.Name)},")
-                    .AppendLine($"{code.Literal(mappedForeignKey.PrincipalKey.Properties.Select(p => p.Name).ToArray())});")
+                    .AppendLine($"{ForeignKeyPropertyPaths(mappedForeignKey.PrincipalKey.Properties, complexProperties, code)});")
                     .DecrementIndent();
             }
 
@@ -1818,13 +1820,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             foreach (var internalForeignKey in table.GetRowInternalForeignKeys(entityType))
             {
+                var complexProperties = internalForeignKey.Properties.Concat(internalForeignKey.PrincipalKey.Properties)
+                    .Any(p => p.DeclaringType is IComplexType);
                 mainBuilder
                     .Append(tableVariable).Append($".AddRowInternalForeignKey({structuralTypeVariable}, ")
                     .AppendLine("RelationalModel.GetForeignKey(this,").IncrementIndent()
                     .AppendLine($"{code.Literal(internalForeignKey.DeclaringEntityType.Name)},")
-                    .AppendLine($"{code.Literal(internalForeignKey.Properties.Select(p => p.Name).ToArray())},")
+                    .AppendLine($"{ForeignKeyPropertyPaths(internalForeignKey.Properties, complexProperties, code)},")
                     .AppendLine($"{code.Literal(internalForeignKey.PrincipalEntityType.Name)},")
-                    .AppendLine($"{code.Literal(internalForeignKey.PrincipalKey.Properties.Select(p => p.Name).ToArray())}));")
+                    .AppendLine($"{ForeignKeyPropertyPaths(internalForeignKey.PrincipalKey.Properties, complexProperties, code)}));")
                     .DecrementIndent();
             }
         }
@@ -2687,12 +2691,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
     }
 
     private static string GetPropertyPathFromContainingEntity(IPropertyBase property)
-    {
-        if (property.DeclaringType is not IComplexType)
-        {
-            return property.Name;
-        }
+        => string.Join(".", GetPropertyPathSegments(property));
 
+    private static string ForeignKeyPropertyPaths(IReadOnlyList<IProperty> properties, bool complexProperties, ICSharpHelper code)
+        => complexProperties
+            ? $"new[] {{ {string.Join(", ", properties.Select(p => code.Literal(GetPropertyPathSegments(p))))} }}"
+            : code.Literal(properties.Select(p => p.Name).ToArray());
+
+    private static string[] GetPropertyPathSegments(IPropertyBase property)
+    {
         var segments = new List<string> { property.Name };
         var typeBase = property.DeclaringType;
         while (typeBase is IComplexType complexType)
@@ -2701,7 +2708,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             typeBase = complexType.ComplexProperty.DeclaringType;
         }
 
-        return string.Join(".", segments);
+        return segments.ToArray();
     }
 
     private static void AppendLiteral(StoreObjectIdentifier storeObject, IndentedStringBuilder builder, ICSharpHelper code)

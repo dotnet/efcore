@@ -2554,6 +2554,39 @@ public class RelationalModel : Annotatable, IRelationalModel
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static IForeignKey GetForeignKey(
+        IModel model,
+        string declaringEntityTypeName,
+        IReadOnlyList<IReadOnlyList<string>> properties,
+        string principalEntityTypeName,
+        IReadOnlyList<IReadOnlyList<string>> principalProperties)
+    {
+        var declaringEntityType = model.FindEntityType(declaringEntityTypeName)!;
+        var principalEntityType = model.FindEntityType(principalEntityTypeName)!;
+
+        return declaringEntityType.FindForeignKey(
+            properties.Select(p => FindProperty(declaringEntityType, p)).ToArray(),
+            principalEntityType.FindKey(principalProperties.Select(p => FindProperty(principalEntityType, p)).ToArray())!,
+            principalEntityType)!;
+
+        static IProperty FindProperty(IEntityType entityType, IReadOnlyList<string> path)
+        {
+            ITypeBase type = entityType;
+            for (var i = 0; i < path.Count - 1; i++)
+            {
+                type = type.FindComplexProperty(path[i])!.ComplexType;
+            }
+
+            return type.FindProperty(path[^1])!;
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static ReferentialAction ToReferentialAction(DeleteBehavior deleteBehavior)
         => deleteBehavior switch
         {

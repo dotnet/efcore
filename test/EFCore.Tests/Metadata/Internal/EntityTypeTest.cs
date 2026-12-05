@@ -657,6 +657,48 @@ public partial class EntityTypeTest
     }
 
     [Fact]
+    public void Foreign_key_accepts_inherited_complex_property_but_rejects_unrelated_or_removed_properties()
+    {
+        var model = CreateModel();
+        var principal = model.AddEntityType(typeof(Customer));
+        var principalKey = principal.AddKey(principal.AddProperty(Customer.IdProperty));
+        var baseType = model.AddEntityType(typeof(ComplexForeignKeyBase));
+        var derivedType = model.AddEntityType(typeof(ComplexForeignKeyDerived));
+        derivedType.BaseType = baseType;
+        var complex = baseType.AddComplexProperty(
+            nameof(ComplexForeignKeyBase.Details), typeof(ComplexForeignKeyDetails), typeof(ComplexForeignKeyDetails));
+        var property = complex.ComplexType.AddProperty(nameof(ComplexForeignKeyDetails.Id), typeof(int));
+
+        var foreignKey = derivedType.AddForeignKey([property], principalKey, principal);
+        Assert.Same(property, foreignKey.Properties.Single());
+
+        var otherType = model.AddEntityType(typeof(ComplexForeignKeyOther));
+        Assert.Equal(
+            CoreStrings.ForeignKeyPropertiesWrongEntity("{'Id'}", nameof(ComplexForeignKeyOther)),
+            Assert.Throws<InvalidOperationException>(() => otherType.AddForeignKey([property], principalKey, principal)).Message);
+
+        derivedType.RemoveForeignKey(foreignKey);
+        complex.ComplexType.RemoveProperty(property.Name);
+        Assert.Equal(
+            CoreStrings.ForeignKeyPropertiesWrongEntity("{'Id'}", nameof(ComplexForeignKeyDerived)),
+            Assert.Throws<InvalidOperationException>(() => derivedType.AddForeignKey([property], principalKey, principal)).Message);
+    }
+
+    private class ComplexForeignKeyBase
+    {
+        public ComplexForeignKeyDetails Details { get; set; } = null!;
+    }
+
+    private class ComplexForeignKeyDerived : ComplexForeignKeyBase;
+
+    private class ComplexForeignKeyOther;
+
+    private class ComplexForeignKeyDetails
+    {
+        public int Id { get; set; }
+    }
+
+    [Fact]
     public void Adding_a_foreign_key_throws_if_properties_were_removed()
     {
         var model = CreateModel();
