@@ -1931,6 +1931,75 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             });
     }
 
+    [Theory, MemberData(nameof(IsAsyncAndQueryKindData))] // Issue #33452
+    public virtual async Task Nullable_json_collection_with_an_inverse_owner_navigation_stored_as_null_is_loaded_as_null(
+        bool async,
+        NullableJsonCollectionQuery queryKind)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<JsonOwnerParent>(b =>
+                {
+                    b.OwnsMany(
+                        p => p.Children, c =>
+                        {
+                            c.ToJson();
+                            c.WithOwner(x => x.Parent);
+                        });
+                    b.OwnsMany(
+                        p => p.Outer, o =>
+                        {
+                            o.ToJson();
+                            o.OwnsMany(x => x.Inner, i => i.WithOwner(x => x.Owner));
+                        });
+                });
+            },
+            onConfiguring: IgnoreOwnedEntityMappedToJsonCollectionWarning);
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.AddRange(
+                    new JsonOwnerParent
+                    {
+                        Name = "Elements",
+                        Children = [new JsonParentOwnedChild { Name = "C1" }],
+                        Outer = [new JsonOwnerOuterItem { Name = "O2", Inner = [new JsonOwnerInnerItem { Name = "I1" }] }]
+                    },
+                    new JsonOwnerParent
+                    {
+                        Name = "Null",
+                        Children = null,
+                        Outer = [new JsonOwnerOuterItem { Name = "O1", Inner = null }]
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var query = context.Set<JsonOwnerParent>().OrderBy(p => p.Name);
+                var parents = queryKind switch
+                {
+                    NullableJsonCollectionQuery.Tracking => await QueryList(query, async),
+                    NullableJsonCollectionQuery.NoTracking => await QueryList(query.AsNoTracking(), async),
+                    NullableJsonCollectionQuery.NoTrackingWithIdentityResolution
+                        => await QueryList(query.AsNoTrackingWithIdentityResolution(), async),
+                    _ => (await QueryList(query.Select(p => new { Parent = p, p.Name }), async)).Select(r => r.Parent).ToList()
+                };
+
+                Assert.Equal(["Elements", "Null"], parents.Select(p => p.Name));
+
+                var child = Assert.Single(parents[0].Children!);
+                Assert.Same(parents[0], child.Parent);
+                var outer = Assert.Single(parents[0].Outer!);
+                Assert.Same(outer, Assert.Single(outer.Inner!).Owner);
+
+                Assert.Null(parents[1].Children);
+                Assert.Null(Assert.Single(parents[1].Outer!).Inner);
+            });
+    }
+
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)] // Issue #33452
     public virtual async Task Nullable_json_collection_of_an_owner_loaded_from_several_rows_is_not_changed_by_the_later_rows(
         bool async,
@@ -2372,6 +2441,32 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         public int Id { get; set; }
         public int BlogId { get; set; }
         public string? Title { get; set; }
+    }
+
+    private class JsonOwnerParent
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public List<JsonParentOwnedChild>? Children { get; set; }
+        public List<JsonOwnerOuterItem>? Outer { get; set; }
+    }
+
+    private class JsonParentOwnedChild
+    {
+        public string? Name { get; set; }
+        public JsonOwnerParent? Parent { get; set; }
+    }
+
+    private class JsonOwnerOuterItem
+    {
+        public string? Name { get; set; }
+        public List<JsonOwnerInnerItem>? Inner { get; set; }
+    }
+
+    private class JsonOwnerInnerItem
+    {
+        public string? Name { get; set; }
+        public JsonOwnerOuterItem? Owner { get; set; }
     }
 
     private class CoercingNullableJsonParent

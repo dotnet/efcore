@@ -1926,6 +1926,39 @@ LIMIT 2
 """);
     }
 
+    public override async Task Nullable_json_collection_with_an_inverse_owner_navigation_stored_as_null_is_loaded_as_null(
+        bool async,
+        NullableJsonCollectionQuery queryKind)
+    {
+        await base.Nullable_json_collection_with_an_inverse_owner_navigation_stored_as_null_is_loaded_as_null(async, queryKind);
+
+        AssertSql(
+            """
+@p0='[{"Name":"O2","Inner":[{"Name":"I1"}]}]' (Nullable = false) (Size = 39)
+@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
+@p2='Elements' (Size = 8)
+
+INSERT INTO "JsonOwnerParent" ("Outer", "Children", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 28)
+@p1='Null' (Size = 4)
+
+INSERT INTO "JsonOwnerParent" ("Outer", "Name")
+VALUES (@p0, @p1)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "j"."Id", "j"."Name", "j"."Children", "j"."Outer"
+FROM "JsonOwnerParent" AS "j"
+ORDER BY "j"."Name"
+""");
+    }
+
     public override async Task Nullable_json_collection_of_an_owner_loaded_from_several_rows_is_not_changed_by_the_later_rows(
         bool async,
         bool splitQuery)

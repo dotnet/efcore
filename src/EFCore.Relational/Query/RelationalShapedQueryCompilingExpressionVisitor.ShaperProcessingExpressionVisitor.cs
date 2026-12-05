@@ -1734,14 +1734,21 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             innerFixupCollectionElementParameter,
                             innerFixupParentParameter);
 
-                        expressions.Add(
-                            Call(
-                                InverseCollectionFixupMethod.MakeGenericMethod(
-                                    inverseNavigation.DeclaringEntityType.ClrType,
-                                    inverseNavigation.TargetEntityType.ClrType),
-                                shaperCollectionParameter,
-                                shaperEntityParameter,
-                                elementFixup));
+                        Expression inverseFixup = Call(
+                            InverseCollectionFixupMethod.MakeGenericMethod(
+                                inverseNavigation.DeclaringEntityType.ClrType,
+                                inverseNavigation.TargetEntityType.ClrType),
+                            shaperCollectionParameter,
+                            shaperEntityParameter,
+                            elementFixup);
+
+                        // A nullable collection stored as null is materialized as null, so it has no elements to fix up
+                        if (nestedStructuralProperty is INavigation { IsNullable: true })
+                        {
+                            inverseFixup = IfThen(ReferenceNotEqual(shaperCollectionParameter, Constant(null)), inverseFixup);
+                        }
+
+                        expressions.Add(inverseFixup);
                     }
 
                     var fixup = Lambda(
