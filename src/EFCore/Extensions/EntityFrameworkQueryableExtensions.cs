@@ -903,7 +903,9 @@ public static class EntityFrameworkQueryableExtensions
     ///     The task result contains the minimum value in the sequence.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="source" /> is <see langword="null" />.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="source" /> contains no elements.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The aggregate result is <see langword="null" /> and <typeparamref name="TSource" /> is a non-nullable value type.
+    /// </exception>
     /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
     public static Task<TSource> MinAsync<TSource>(
         this IQueryable<TSource> source,
@@ -940,7 +942,9 @@ public static class EntityFrameworkQueryableExtensions
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" /> or <paramref name="selector" /> is <see langword="null" />.
     /// </exception>
-    /// <exception cref="InvalidOperationException"><paramref name="source" /> contains no elements.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The aggregate result is <see langword="null" /> and <typeparamref name="TResult" /> is a non-nullable value type.
+    /// </exception>
     /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
     public static Task<TResult> MinAsync<TSource, TResult>(
         this IQueryable<TSource> source,
@@ -981,7 +985,9 @@ public static class EntityFrameworkQueryableExtensions
     ///     The task result contains the maximum value in the sequence.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="source" /> is <see langword="null" />.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="source" /> contains no elements.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The aggregate result is <see langword="null" /> and <typeparamref name="TSource" /> is a non-nullable value type.
+    /// </exception>
     /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
     public static Task<TSource> MaxAsync<TSource>(
         this IQueryable<TSource> source,
@@ -1018,7 +1024,9 @@ public static class EntityFrameworkQueryableExtensions
     /// <exception cref="ArgumentNullException">
     ///     <paramref name="source" /> or <paramref name="selector" /> is <see langword="null" />.
     /// </exception>
-    /// <exception cref="InvalidOperationException"><paramref name="source" /> contains no elements.</exception>
+    /// <exception cref="InvalidOperationException">
+    ///     The aggregate result is <see langword="null" /> and <typeparamref name="TResult" /> is a non-nullable value type.
+    /// </exception>
     /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
     public static Task<TResult> MaxAsync<TSource, TResult>(
         this IQueryable<TSource> source,
