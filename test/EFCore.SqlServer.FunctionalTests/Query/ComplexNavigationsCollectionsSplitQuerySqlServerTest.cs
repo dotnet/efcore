@@ -1471,7 +1471,6 @@ OUTER APPLY (
     SELECT TOP(1) 1 AS [c]
     FROM [LevelTwo] AS [l0]
     WHERE [l0].[Name] <> N'Foo' OR [l0].[Name] IS NULL
-    ORDER BY [l0].[Id]
 ) AS [l1]
 ORDER BY [l].[Id]
 """,
@@ -1483,7 +1482,6 @@ OUTER APPLY (
     SELECT TOP(1) [l21].[Id]
     FROM [LevelTwo] AS [l21]
     WHERE [l21].[Name] <> N'Foo' OR [l21].[Name] IS NULL
-    ORDER BY [l21].[Id]
 ) AS [l28]
 CROSS APPLY (
     SELECT [l26].[Name]
