@@ -376,6 +376,155 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
 """);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_typed_object_equals(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"integer":8,"real":8.0,"text":"8","null":null}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
+        {
+            Integer = 8L.Equals(EF.Functions.JsonExtract(json, "$.integer")),
+            DifferentInteger = 8.Equals(EF.Functions.JsonExtract(json, "$.integer")),
+            Real = 8.0.Equals(EF.Functions.JsonExtract(json, "$.real")),
+            DifferentReal = 8.0.Equals(EF.Functions.JsonExtract(json, "$.integer")),
+            Text = "8".Equals(EF.Functions.JsonExtract(json, "$.text")),
+            Null = 8L.Equals(EF.Functions.JsonExtract(json, "$.null"))
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.True(result.Integer);
+        Assert.False(result.DifferentInteger);
+        Assert.True(result.Real);
+        Assert.False(result.DifferentReal);
+        Assert.True(result.Text);
+        Assert.False(result.Null);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_as_string_preserves_runtime_type(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"number":8,"text":"8","null":null}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
+        {
+            Number = EF.Functions.JsonExtract(json, "$.number") as string,
+            Text = EF.Functions.JsonExtract(json, "$.text") as string,
+            Null = EF.Functions.JsonExtract(json, "$.null") as string,
+            Integer = EF.Functions.JsonExtract(json, "$.number") as long?,
+            DifferentInteger = EF.Functions.JsonExtract(json, "$.text") as long?
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Null(result.Number);
+        Assert.Equal("8", result.Text);
+        Assert.Null(result.Null);
+        Assert.Equal(8L, result.Integer);
+        Assert.Null(result.DifferentInteger);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_as_string_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities
+            .Where(e => (EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") as string) == "8")
+            .Select(e => e.Id);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Empty(result);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_equals_cast_converted_property_is_not_translated(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Where(e => object.Equals(EF.Functions.JsonExtract(e.JsonString, "$.number"), (double)e.ConvertedNumber));
+        var reversed = context.Set<JsonConvertedEntity>()
+            .Where(e => object.Equals((double)e.ConvertedNumber, EF.Functions.JsonExtract(e.JsonString, "$.number")));
+
+        if (async)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => reversed.ToListAsync());
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => query.ToList());
+            Assert.Throws<InvalidOperationException>(() => reversed.ToList());
+        }
+    }
+
+    [Fact]
+    public void Json_functions_with_converted_path_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText) != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, new[] { "$.value", e.ConvertedText }) != null)
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.Id == 1 ? e.ConvertedText : "$.value") != null)
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText + ".value") != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract(
+                e.JsonString, entities.OrderBy(x => x.Id).Select(x => x.ConvertedText).First()) != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonPathExists(e.JsonString, e.ConvertedText)).ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_path_with_converted_property_in_condition(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Select(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText == "fallback" ? "$.value" : "$.missing"));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("converted", result);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Json_functions_use_model_values_for_paths_with_default_string_converter(bool async)
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<DefaultConvertedStringJsonContext>().UseSqlite(connection).Options;
+        await using var context = new DefaultConvertedStringJsonContext(options);
+        await context.Database.EnsureCreatedAsync();
+        context.Add(new ConvertedJsonEntity { Json = """{"number":8,"text":"8"}""", Number = 8, Text = "fallback" });
+        await context.SaveChangesAsync();
+
+        var path = "$.number";
+        var query = context.Set<ConvertedJsonEntity>().Select(e => new
+        {
+            Parameter = EF.Functions.JsonExtract(e.Json, path),
+            Constant = EF.Functions.JsonExtract(e.Json, "$.number"),
+            Paths = EF.Functions.JsonExtract(e.Json, new[] { "$.number", path }),
+            Exists = EF.Functions.JsonPathExists(e.Json, path),
+            Matches = 8L.Equals(EF.Functions.JsonExtract(e.Json, path)),
+            Text = EF.Functions.JsonExtract(e.Json, "$.text") as string
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(8L, result.Parameter);
+        Assert.Equal(8L, result.Constant);
+        Assert.Equal("[8,8]", result.Paths);
+        Assert.True(result.Exists);
+        Assert.True(result.Matches);
+        Assert.Equal("8", result.Text);
+    }
+
     [Fact]
     public async Task JsonExtract_object_equals_converted_property_is_not_translated()
     {
@@ -668,6 +817,17 @@ LIMIT 2
     }
 
     public sealed class LongOffsetConverter() : ValueConverter<long, long>(value => value + 100, value => value - 100);
+
+    public sealed class StringPrefixConverter() : ValueConverter<string, string>(value => "x" + value, value => value.Substring(1));
+
+    private sealed class DefaultConvertedStringJsonContext(DbContextOptions<DefaultConvertedStringJsonContext> options) : DbContext(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<string>().HasConversion<StringPrefixConverter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ConvertedJsonEntity>();
+    }
 
     private sealed class DefaultConvertedJsonContext(DbContextOptions<DefaultConvertedJsonContext> options) : DbContext(options)
     {

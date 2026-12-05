@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Xunit.Sdk;
 
 namespace Microsoft.EntityFrameworkCore.Query.Translations;
@@ -209,6 +210,127 @@ WHERE [j].[Id] = 1
 SELECT TOP(2) JSON_VALUE([j].[Json], N'$.value')
 FROM [JsonConvertedEntity] AS [j]
 """);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_and_JsonQuery_with_converted_fallback_preserve_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Present = EF.Functions.JsonValue(e.JsonString, "$.value") ?? e.ConvertedText,
+            Missing = EF.Functions.JsonValue(e.JsonString, "$.missing") ?? e.ConvertedText,
+            QueryPresent = EF.Functions.JsonQuery(e.JsonString, "$") ?? e.ConvertedText,
+            QueryMissing = EF.Functions.JsonQuery(e.JsonString, "$.missing") ?? e.ConvertedText,
+            Conditional = e.Id == 1 ? EF.Functions.JsonValue(e.JsonString, "$.value") : e.ConvertedText,
+            ReverseConditional = e.Id != 1 ? e.ConvertedText : EF.Functions.JsonValue(e.JsonString, "$.value"),
+            Nested = (EF.Functions.JsonValue(e.JsonString, "$.missing") ?? EF.Functions.JsonValue(e.JsonString, "$.value"))
+                ?? e.ConvertedText,
+            ConvertedDocument = EF.Functions.JsonValue(e.Json, "$.value") ?? "fallback"
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("converted", result.Present);
+        Assert.Equal("fallback", result.Missing);
+        Assert.Equal("""{"value":"converted","number":8}""", result.QueryPresent);
+        Assert.Equal("fallback", result.QueryMissing);
+        Assert.Equal("converted", result.Conditional);
+        Assert.Equal("converted", result.ReverseConditional);
+        Assert.Equal("converted", result.Nested);
+        Assert.Equal("converted", result.ConvertedDocument);
+    }
+
+    [Fact]
+    public void Json_functions_with_converted_path_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(e.JsonString, e.ConvertedText) != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonQuery(e.JsonString, e.ConvertedText) != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonPathExists(e.JsonString, e.ConvertedText)).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(
+                e.JsonString, e.Id == 1 ? e.ConvertedText : "$.value") != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(e.JsonString, e.ConvertedText + ".value") != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(
+                e.JsonString, entities.OrderBy(x => x.Id).Select(x => x.ConvertedText).First()) != null).ToQueryString());
+#pragma warning disable EF9106 // JsonContains is experimental
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonContains(e.JsonString, "converted", e.ConvertedText) == 1).ToQueryString());
+#pragma warning restore EF9106
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_path_with_converted_property_in_condition(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Select(e => EF.Functions.JsonValue(e.JsonString, e.ConvertedText == "fallback" ? "$.value" : "$.missing"));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("converted", result);
+    }
+
+    [Fact]
+    public void JsonValue_with_converted_property_in_predicate_is_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => (EF.Functions.JsonValue(e.JsonString, "$.missing") ?? e.ConvertedText) == "fallback")
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(e.JsonString, "$.value") == e.ConvertedText).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => e.ConvertedText.Equals(EF.Functions.JsonValue(e.JsonString, "$.value"))).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => object.Equals(EF.Functions.JsonValue(e.JsonString, "$.value"), e.ConvertedText))
+                .ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Json_functions_use_model_values_with_default_string_converter(bool async)
+    {
+        var optionsBuilder = new DbContextOptionsBuilder<DefaultConvertedStringJsonContext>();
+        Fixture.TestStore.AddProviderOptions(optionsBuilder);
+        await using var context = new DefaultConvertedStringJsonContext(optionsBuilder.Options);
+
+        var path = "$.value";
+        var fallback = "fallback";
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Parameter = EF.Functions.JsonValue(e.JsonString, path),
+            Constant = EF.Functions.JsonValue(e.JsonString, "$.value"),
+            Missing = EF.Functions.JsonValue(e.JsonString, "$.missing") ?? fallback,
+            Query = EF.Functions.JsonQuery(e.JsonString, "$")
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("converted", result.Parameter);
+        Assert.Equal("converted", result.Constant);
+        Assert.Equal("fallback", result.Missing);
+        Assert.Equal("""{"value":"converted","number":8}""", result.Query);
+    }
+
+    public sealed class StringPrefixConverter() : ValueConverter<string, string>(value => "x" + value, value => value.Substring(1));
+
+    private sealed class DefaultConvertedStringJsonContext(DbContextOptions<DefaultConvertedStringJsonContext> options) : DbContext(options)
+    {
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<string>().HasConversion<StringPrefixConverter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonConvertedEntity>().Ignore(e => e.Json);
     }
 
 #pragma warning disable EF9106 // JsonContains is experimental

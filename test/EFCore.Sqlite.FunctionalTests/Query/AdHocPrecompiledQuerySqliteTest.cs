@@ -51,12 +51,16 @@ var result = context.JsonEntities.Select(e => new
     NumberAsText = EF.Functions.JsonExtract(e.IntList, new[] { "$[0]" }),
     NumbersAsJson = EF.Functions.JsonExtract(e.IntList, "$[0]", "$[1]"),
     Matches = object.Equals(EF.Functions.JsonExtract(e.IntList, "$[0]"), 42L),
+    TypedMatches = 42L.Equals(EF.Functions.JsonExtract(e.IntList, "$[0]")),
+    NumberAsString = EF.Functions.JsonExtract(e.IntList, "$[0]") as string,
     Fallback = EF.Functions.JsonExtract(e.JsonThing, "$.missing") ?? "don't"
 }).Single();
 Assert.Equal("value", result.Text);
 Assert.Equal(42L, result.Number);
 Assert.Equal("42", result.NumberAsText);
 Assert.Equal("[42,null]", result.NumbersAsJson);
+Assert.True(result.TypedMatches);
+Assert.Null(result.NumberAsString);
 Assert.True(result.Matches);
 Assert.Equal("don't", result.Fallback);
 """,

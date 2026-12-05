@@ -117,6 +117,25 @@ public class SqliteSqlTranslatingExpressionVisitor(
     {
         var translation = base.VisitUnary(node);
 
+        if (node.NodeType == ExpressionType.TypeAs
+            && translation is SqlUnaryExpression { Operand: { TypeMapping: SqliteDynamicTypeMapping } operand })
+        {
+            if (node.Type != typeof(string))
+            {
+                return QueryCompilationContext.NotTranslatedExpression;
+            }
+
+            var type = _sqlExpressionFactory.Function(
+                "typeof", [operand], nullable: false, argumentsPropagateNullability: [false], typeof(string),
+                SqliteStringTypeMapping.Default);
+
+            return _sqlExpressionFactory.Case(
+                [new CaseWhenClause(
+                    _sqlExpressionFactory.Equal(type, _sqlExpressionFactory.Constant("text")),
+                    _sqlExpressionFactory.Convert(operand, typeof(string), SqliteStringTypeMapping.Default))],
+                _sqlExpressionFactory.Constant(null, typeof(string), SqliteStringTypeMapping.Default));
+        }
+
         return translation is SqlUnaryExpression { OperatorType: ExpressionType.Negate } sqlUnary
             ? GetProviderType(sqlUnary.Operand) switch
             {
@@ -303,9 +322,60 @@ public class SqliteSqlTranslatingExpressionVisitor(
             _ => false
         };
 
-    private static bool HasValueConverter(SqlExpression expression)
-        => expression.TypeMapping?.Converter is not null
-            || expression is SqlUnaryExpression { Operand: var operand } && HasValueConverter(operand);
+    internal static bool HasValueConverter(SqlExpression expression)
+        => new ValueConverterFindingExpressionVisitor().ContainsConverter(expression);
+
+    private sealed class ValueConverterFindingExpressionVisitor : ExpressionVisitor
+    {
+        private bool _found;
+
+        public bool ContainsConverter(SqlExpression expression)
+        {
+            Visit(expression);
+            return _found;
+        }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is SqlFunctionExpression { Name: "json_extract", TypeMapping: SqliteDynamicTypeMapping })
+            {
+                return node;
+            }
+
+            if (node is SqlExpression { TypeMapping.Converter: not null })
+            {
+                _found = true;
+                return node;
+            }
+
+            if (node is ScalarSubqueryExpression subquery)
+            {
+                Visit(subquery.Subquery.Projection[0].Expression);
+                return node;
+            }
+
+            if (node is CaseExpression caseExpression)
+            {
+                foreach (var clause in caseExpression.WhenClauses)
+                {
+                    Visit(clause.Result);
+                }
+
+                Visit(caseExpression.ElseResult);
+                return node;
+            }
+
+            return _found ? node : base.VisitExtension(node);
+        }
+    }
+
+    private SqlExpression? TranslateJsonPath(Expression path)
+    {
+        var translation = Translate(path, applyDefaultTypeMapping: false);
+        return translation is null || HasValueConverter(translation)
+            ? null
+            : _sqlExpressionFactory.ApplyTypeMapping(translation, SqliteStringTypeMapping.Default);
+    }
 
     /// <inheritdoc />
     protected override Expression VisitMethodCall(MethodCallExpression node)
@@ -364,7 +434,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 List<SqlExpression> functionArguments = [translatedJson];
                 if (method.ReturnType == typeof(object))
                 {
-                    if (Translate(paths) is not SqlExpression translatedPath)
+                    if (TranslateJsonPath(paths) is not SqlExpression translatedPath)
                     {
                         return QueryCompilationContext.NotTranslatedExpression;
                     }
@@ -375,7 +445,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 {
                     foreach (var path in newArray.Expressions)
                     {
-                        if (Translate(path) is not SqlExpression translatedPath)
+                        if (TranslateJsonPath(path) is not SqlExpression translatedPath)
                         {
                             return QueryCompilationContext.NotTranslatedExpression;
                         }
@@ -385,7 +455,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 }
                 else if (paths is ConstantExpression { Value: string[] constantPaths })
                 {
-                    functionArguments.AddRange(constantPaths.Select(p => _sqlExpressionFactory.Constant(p, typeof(string))));
+                    functionArguments.AddRange(
+                        constantPaths.Select(p => _sqlExpressionFactory.Constant(p, typeof(string), SqliteStringTypeMapping.Default)));
                 }
                 else
                 {
@@ -399,7 +470,9 @@ public class SqliteSqlTranslatingExpressionVisitor(
                     nullable: true,
                     argumentsPropagateNullability: new bool[functionArguments.Count],
                     singlePathStringResult ? typeof(object) : method.ReturnType,
-                    method.ReturnType == typeof(object) || singlePathStringResult ? SqliteDynamicTypeMapping.Default : null);
+                    method.ReturnType == typeof(object) || singlePathStringResult
+                        ? SqliteDynamicTypeMapping.Default
+                        : SqliteStringTypeMapping.Default);
 
                 return singlePathStringResult
                     ? _sqlExpressionFactory.Convert(function, typeof(string), SqliteStringTypeMapping.Default)
@@ -413,7 +486,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 && @object is null
                 && arguments is [_, var json, var path]:
             {
-                if (Translate(path) is not SqlExpression translatedPath)
+                if (TranslateJsonPath(path) is not SqlExpression translatedPath)
                 {
                     return QueryCompilationContext.NotTranslatedExpression;
                 }
