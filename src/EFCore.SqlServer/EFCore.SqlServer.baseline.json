@@ -1282,6 +1282,14 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.SqlServerForeignKeyIndexConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalForeignKeyIndexConvention",
+      "Methods": [
+        {
+          "Member": "SqlServerForeignKeyIndexConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies, Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies relationalDependencies, Microsoft.EntityFrameworkCore.Storage.ISqlGenerationHelper sqlGenerationHelper);"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Metadata.Builders.SqlServerFullTextCatalogBuilder",
       "Methods": [
         {
