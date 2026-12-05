@@ -91,7 +91,8 @@ public class MigrationsScaffolderTest
         var migrationFile = CreateFile(project, "Migrations", "20200101000000_Initial.cs");
         var snapshotFile = CreateSnapshotFile(project, "Migrations", "ContextWithMigrationModelSnapshot.cs");
 
-        var files = scaffolder.RemoveMigration(project, rootNamespace: null, force: false, language: null, dryRun: true, offline: true);
+        var files = scaffolder.RemoveMigration(
+            project, rootNamespace: null, force: false, language: null, dryRun: true, offline: true, outputDir: null);
 
         Assert.Equal(migrationFile, files.MigrationFile);
         Assert.Equal(snapshotFile, files.SnapshotFile);
@@ -212,7 +213,8 @@ public class MigrationsScaffolderTest
         var snapshotFile = CreateSnapshotFile(root, "other/Migrations");
         var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
 
-        var files = scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, dryRun: false, offline: false, outputDir: "../other/Migrations");
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: false, outputDir: "../other/Migrations");
 
         Assert.Equal(snapshotFile, files.SnapshotFile);
         Assert.False(File.Exists(snapshotFile));
@@ -229,7 +231,8 @@ public class MigrationsScaffolderTest
         var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
 
         var ex = Assert.Throws<OperationException>(
-            () => scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, offline: true));
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
 
         Assert.Equal(
             DesignStrings.RemoveMigrationFilesNotFound(SecondMigrationFileName, ContextWithMigrationsSnapshotFileName),
@@ -252,7 +255,8 @@ public class MigrationsScaffolderTest
 
         // The migration is applied, so removing it with force would revert it. That must not happen if the files can't be removed.
         var ex = Assert.Throws<OperationException>(
-            () => scaffolder.RemoveMigration(project, "WebApplication1", force: true, language: null, offline: false));
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: true, language: null, dryRun: false, offline: false, outputDir: null));
 
         Assert.Equal(
             DesignStrings.RemoveMigrationFilesNotFound(SecondMigrationFileName, ContextWithMigrationsSnapshotFileName),
@@ -272,7 +276,8 @@ public class MigrationsScaffolderTest
             + $"{Environment.NewLine}class {nameof(EscapedNamespaceContextModelSnapshot)} {{ }}");
         var scaffolder = CreateMigrationScaffolder<EscapedNamespaceContext>();
 
-        var files = scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, dryRun: true, offline: true);
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: true, offline: true, outputDir: null);
 
         Assert.Equal(snapshotFile, files.SnapshotFile);
     }
@@ -286,7 +291,8 @@ public class MigrationsScaffolderTest
         File.WriteAllText(snapshotFile, $"Partial Class {nameof(ContextWithMigrationsModelSnapshot)}{Environment.NewLine}End Class");
         var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
 
-        var files = scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: "VB", dryRun: false, offline: true);
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: "VB", dryRun: false, offline: true, outputDir: null);
 
         Assert.Equal(migrationFile, files.MigrationFile);
         Assert.False(File.Exists(migrationFile));
@@ -330,7 +336,8 @@ public class MigrationsScaffolderTest
         var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
 
         var ex = Assert.Throws<OperationException>(
-            () => scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, offline: true));
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
 
         Assert.Contains(first, ex.Message);
         Assert.Contains(second, ex.Message);
@@ -345,7 +352,8 @@ public class MigrationsScaffolderTest
         var reporter = new TestOperationReporter();
         var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>(reporter);
 
-        scaffolder.RemoveMigration(project, "WebApplication1", force: false, language: null, offline: true);
+        scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
 
         Assert.False(File.Exists(migrationFile));
         var newSnapshotFile = Assert.Single(

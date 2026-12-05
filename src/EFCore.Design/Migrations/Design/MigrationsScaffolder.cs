@@ -225,7 +225,9 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <returns>The removed migration files.</returns>
     public virtual MigrationFiles RemoveMigration(string projectDir, string rootNamespace, bool force, bool dryRun)
+#pragma warning disable CS0618 // Type or member is obsolete
         => RemoveMigration(projectDir, rootNamespace, force, language: null, dryRun: dryRun, offline: false);
+#pragma warning restore CS0618 // Type or member is obsolete
 
     /// <summary>
     ///     Removes the previous migration.
@@ -237,6 +239,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <param name="offline">Remove the migration without connecting to the database.</param>
     /// <returns>The removed migration files.</returns>
+    [Obsolete("Use the overload that accepts an output directory instead.")]
     public virtual MigrationFiles RemoveMigration(
         string projectDir,
         string? rootNamespace,

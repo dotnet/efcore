@@ -354,7 +354,9 @@ public class MigrationsOperations
 
         // Keep calling the original overload when there is nothing extra to pass, so that overrides of it still take effect.
         var files = outputDir == null
+#pragma warning disable CS0618 // Type or member is obsolete
             ? scaffolder.RemoveMigration(_projectDir, _rootNamespace, force, _language, dryRun, offline)
+#pragma warning restore CS0618 // Type or member is obsolete
             : scaffolder.RemoveMigration(_projectDir, _rootNamespace, force, _language, dryRun, offline, outputDir);
 
         _reporter.WriteInformation(DesignStrings.Done);
