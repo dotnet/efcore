@@ -303,6 +303,34 @@ public class DbContextOperationsTest
         Assert.DoesNotContain("Compiled Models", code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Optimize_fully_qualifies_type_names_only_when_requested(bool fullyQualifyTypes)
+    {
+        using var directory = new TempDirectory();
+        var assembly = MockAssembly.Create(typeof(BlogContext));
+        var reporter = new TestOperationReporter();
+        var operations = new TestDbContextOperations(
+            reporter,
+            assembly,
+            assembly,
+            project: "",
+            projectDir: directory.Path,
+            rootNamespace: "RootNamespace",
+            language: "C#",
+            nullable: false,
+            args: [],
+            new TestAppServiceProviderFactory(assembly, reporter, throwOnCreate: true));
+
+        var files = operations.Optimize(
+            null, null, contextTypeName: typeof(BlogContext).FullName, null,
+            scaffoldModel: true, precompileQueries: false, nativeAot: false, fullyQualifyTypes: fullyQualifyTypes);
+
+        var code = string.Concat(files.Select(File.ReadAllText));
+        Assert.Equal(fullyQualifyTypes, code.Contains("global::Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType"));
+    }
+
     [Fact]
     public void GetContextInfo_returns_correct_info()
     {

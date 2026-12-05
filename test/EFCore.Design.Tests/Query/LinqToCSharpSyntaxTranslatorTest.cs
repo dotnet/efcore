@@ -278,6 +278,22 @@ private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query
                     ignoreLineEndingDifferences: true));
 
     [Fact]
+    public void Private_instance_field_read_globally_qualified()
+        => AssertExpression(
+            Field(
+                Parameter(typeof(Blog), "blog"),
+                "_privateField"),
+            "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(blog)", unsafeAccessorsAsserter: accessors =>
+                Assert.Equal(
+                    """
+[global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_privateField")]
+private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(global::Microsoft.EntityFrameworkCore.Query.LinqToCSharpSyntaxTranslatorTest.Blog instance);
+""",
+                    Assert.Single(accessors),
+                    ignoreLineEndingDifferences: true),
+            globallyQualified: true);
+
+    [Fact]
     public void Private_instance_field_read_with_updated_memory_safety_rules()
     {
         var (translator, _) = CreateTranslator(useUpdatedMemorySafetyRules: true);
@@ -2570,15 +2586,20 @@ catch
         Dictionary<object, string>? constantReplacements = null,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null,
         Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null)
-        => AssertCore(expected, isStatement: true, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter);
+        => AssertCore(
+            expected, isStatement: true, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter,
+            globallyQualified: false);
 
     private void AssertExpression(
         Expression expression,
         string expected,
         Dictionary<object, string>? constantReplacements = null,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null,
-        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null)
-        => AssertCore(expected, isStatement: false, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter);
+        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter = null,
+        bool globallyQualified = false)
+        => AssertCore(
+            expected, isStatement: false, expression, constantReplacements, memberAccessReplacements, unsafeAccessorsAsserter,
+            globallyQualified);
 
     private void AssertCore(
         string expected,
@@ -2586,14 +2607,17 @@ catch
         Expression expression,
         Dictionary<object, string>? constantReplacements,
         Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements,
-        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter)
+        Action<IReadOnlySet<string>>? unsafeAccessorsAsserter,
+        bool globallyQualified)
     {
         var typeMappingSource = new SqlServerTypeMappingSource(
             TestServiceFactory.Instance.Create<TypeMappingSourceDependencies>(),
             new RelationalTypeMappingSourceDependencies([]),
             new SqlServerSingletonOptions());
 
-        var translator = new CSharpHelper(typeMappingSource);
+        var translator = globallyQualified
+            ? new GloballyQualifiedCSharpHelper(typeMappingSource)
+            : new CSharpHelper(typeMappingSource);
         var namespaces = new HashSet<string>();
         var unsafeAccessors = new HashSet<string>();
         var actual = isStatement

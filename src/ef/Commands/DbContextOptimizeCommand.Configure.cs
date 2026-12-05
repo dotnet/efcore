@@ -28,7 +28,7 @@ internal partial class DbContextOptimizeCommand : ContextCommandBase
         _precompileQueries = command.Option("--precompile-queries", Resources.PrecompileQueriesDescription);
         _nativeAot = command.Option("--nativeaot", Resources.NativeAotDescription);
         _langVersion = command.Option("--lang-version|--langversion <VERSION>", Resources.LanguageVersionDescription);
-        _fullyQualifyTypes = command.Option("--fully-qualify-types", Resources.FullyQualifyTypesDescription);
+        _fullyQualifyTypes = command.Option("-q|--fully-qualify-types", Resources.FullyQualifyTypesDescription);
 
         base.Configure(command);
     }
