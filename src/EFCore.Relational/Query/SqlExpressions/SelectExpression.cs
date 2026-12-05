@@ -3633,13 +3633,14 @@ public sealed partial class SelectExpression : TableExpressionBase
 
         // If this is a to-one join, then we know that it doesn't increase cardinality — the outer identifiers are already sufficient.
         // Skipping the inner's identifiers avoids unnecessary ORDER BY columns and projections (#29182).
-        if (_identifier.Count == 0 || innerSelect._identifier.Count == 0)
+        var needsInnerIdentifiers = !isToOneJoin || joinType is JoinType.RightJoin or JoinType.FullJoin;
+        if (_identifier.Count == 0 || (innerSelect._identifier.Count == 0 && needsInnerIdentifiers))
         {
             // Either the outer and inner sides aren't uniquely identifiable; mark everything as non-uniquely-identifiable.
             _identifier.Clear();
             innerSelect._identifier.Clear();
         }
-        else if (!isToOneJoin || joinType is JoinType.RightJoin or JoinType.FullJoin)
+        else if (needsInnerIdentifiers)
         {
             // This is cardinality-increasing join - add identifiers from the inner.
             // Note that we do the same for right/full joins, since these make the outer identifiers nullable; that could mean that
