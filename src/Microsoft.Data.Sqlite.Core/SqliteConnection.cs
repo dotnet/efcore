@@ -12,6 +12,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.Data.Sqlite.Properties;
+using Microsoft.Data.Sqlite.Utilities;
 using SQLitePCL;
 using static SQLitePCL.raw;
 
@@ -781,7 +782,11 @@ public partial class SqliteConnection : DbConnection
                 SqliteException.ThrowExceptionForRC(rc, destination.Handle);
             }
 
-            rc = sqlite3_backup_step(backup, -1);
+            var retry = new BusyRetry(DefaultTimeout);
+            while (retry.ShouldRetry(rc = sqlite3_backup_step(backup, -1), destination.Handle))
+            {
+            }
+
             SqliteException.ThrowExceptionForRC(rc, destination.Handle);
         }
         finally
