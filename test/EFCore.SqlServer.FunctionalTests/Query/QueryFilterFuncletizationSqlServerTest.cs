@@ -238,6 +238,152 @@ WHERE [s].[IsDeleted] = CAST(0 AS bit) AND @ef_filter__p2 = CAST(1 AS bit)
 """);
     }
 
+    public override void DbContext_property_coalesce_with_nullable_value_type_is_parameterized()
+    {
+        base.DbContext_property_coalesce_with_nullable_value_type_is_parameterized();
+
+        AssertSql(
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='2'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""");
+    }
+
+    public override void DbContext_property_coalesce_with_nullable_reference_type_is_parameterized()
+    {
+        base.DbContext_property_coalesce_with_nullable_reference_type_is_parameterized();
+
+        AssertSql(
+            """
+@ef_filter__p='A' (Size = 4000)
+
+SELECT [c].[Id], [c].[Code]
+FROM [CoalesceReferenceFilter] AS [c]
+WHERE [c].[Code] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='B' (Size = 4000)
+
+SELECT [c].[Id], [c].[Code]
+FROM [CoalesceReferenceFilter] AS [c]
+WHERE [c].[Code] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='A' (Size = 4000)
+
+SELECT [c].[Id], [c].[Code]
+FROM [CoalesceReferenceFilter] AS [c]
+WHERE [c].[Code] = @ef_filter__p
+""");
+    }
+
+    public override void DbContext_property_coalesce_in_named_filter_is_parameterized()
+    {
+        base.DbContext_property_coalesce_in_named_filter_is_parameterized();
+
+        AssertSql(
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceNamedFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='2'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceNamedFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceNamedFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""");
+    }
+
+    public override void DbContext_property_coalesce_in_compiled_query_is_parameterized()
+    {
+        base.DbContext_property_coalesce_in_compiled_query_is_parameterized();
+
+        AssertSql(
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='2'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""",
+            //
+            """
+@ef_filter__p='1'
+
+SELECT [c].[Id], [c].[Tenant]
+FROM [CoalesceValueFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__p
+""");
+    }
+
+    public override void DbContext_property_coalesce_with_column_is_parameterized()
+    {
+        base.DbContext_property_coalesce_with_column_is_parameterized();
+
+        AssertSql(
+            """
+SELECT [c].[Id], [c].[DefaultTenant], [c].[Tenant]
+FROM [CoalesceColumnFilter] AS [c]
+WHERE [c].[Tenant] = ISNULL(NULL, [c].[DefaultTenant])
+""",
+            //
+            """
+@ef_filter__NullableTenant1='2' (Nullable = true)
+
+SELECT [c].[Id], [c].[DefaultTenant], [c].[Tenant]
+FROM [CoalesceColumnFilter] AS [c]
+WHERE [c].[Tenant] = @ef_filter__NullableTenant1
+""",
+            //
+            """
+SELECT [c].[Id], [c].[DefaultTenant], [c].[Tenant]
+FROM [CoalesceColumnFilter] AS [c]
+WHERE [c].[Tenant] = ISNULL(NULL, [c].[DefaultTenant])
+""");
+    }
+
     public override void EntityTypeConfiguration_DbContext_field_is_parameterized()
     {
         base.EntityTypeConfiguration_DbContext_field_is_parameterized();
