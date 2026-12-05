@@ -671,7 +671,9 @@ LIMIT 2
             Equal = EF.Functions.JsonExtract<long>(e.Json, "$.number") == value,
             Reversed = value == EF.Functions.JsonExtract<long>(e.Json, "$.number"),
             Constant = EF.Functions.JsonExtract<long>(e.Json, "$.number") == 8L,
-            Fallback = EF.Functions.JsonExtract<long?>(e.Json, "$.missing") ?? value
+            Fallback = EF.Functions.JsonExtract<long?>(e.Json, "$.missing") ?? value,
+            AbsoluteNumber = Math.Abs(EF.Functions.JsonExtract<long>(e.Json, "$.number")),
+            WidenedNumber = (long)EF.Functions.JsonExtract<int>(e.Json, "$.number")
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
@@ -680,6 +682,32 @@ LIMIT 2
         Assert.True(result.Reversed);
         Assert.True(result.Constant);
         Assert.Equal(8L, result.Fallback);
+        Assert.Equal(8L, result.AbsoluteNumber);
+        Assert.Equal(8L, result.WidenedNumber);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_independent_converted_predicates(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Where(e => e.ConvertedNumber == 8 && EF.Functions.JsonExtract<long>(e.JsonString, "$.number") == 8)
+            .Select(e => new
+            {
+                e.Id,
+                Conditional = e.Id == 1
+                    ? EF.Functions.JsonExtract<long>(e.JsonString, "$.number") == 8
+                    : e.ConvertedNumber == 8,
+                Reversed = e.Id != 1
+                    ? EF.Functions.JsonExtract<long>(e.JsonString, "$.number") == 8
+                    : e.ConvertedNumber == 8
+            });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(1, result.Id);
+        Assert.True(result.Conditional);
+        Assert.True(result.Reversed);
     }
 
     [Fact]

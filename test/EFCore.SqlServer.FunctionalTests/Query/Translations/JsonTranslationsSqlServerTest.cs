@@ -295,6 +295,36 @@ FROM [JsonConvertedEntity] AS [j]
         Assert.Throws<InvalidOperationException>(
             () => entities.Where(e => object.Equals(EF.Functions.JsonValue(e.JsonString, "$.value"), e.ConvertedText))
                 .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")) == e.ConvertedNumber)
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => e.ConvertedNumber.Equals(Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number"))))
+                .ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_independent_converted_predicates(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Where(e => e.ConvertedNumber == 8 && Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")) == 8)
+            .Select(e => new
+            {
+                e.Id,
+                Conditional = e.Id == 1
+                    ? Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")) == 8
+                    : e.ConvertedNumber == 8,
+                Reversed = e.Id != 1
+                    ? Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")) == 8
+                    : e.ConvertedNumber == 8
+            });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(1, result.Id);
+        Assert.True(result.Conditional);
+        Assert.True(result.Reversed);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -311,7 +341,10 @@ FROM [JsonConvertedEntity] AS [j]
             Parameter = EF.Functions.JsonValue(e.JsonString, path),
             Constant = EF.Functions.JsonValue(e.JsonString, "$.value"),
             Missing = EF.Functions.JsonValue(e.JsonString, "$.missing") ?? fallback,
-            Query = EF.Functions.JsonQuery(e.JsonString, "$")
+            Query = EF.Functions.JsonQuery(e.JsonString, "$"),
+            Number = Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number")),
+            AbsoluteNumber = Math.Abs(Convert.ToInt64(EF.Functions.JsonValue(e.JsonString, "$.number"))),
+            WidenedNumber = (long)Convert.ToInt32(EF.Functions.JsonValue(e.JsonString, "$.number"))
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
@@ -320,14 +353,22 @@ FROM [JsonConvertedEntity] AS [j]
         Assert.Equal("converted", result.Constant);
         Assert.Equal("fallback", result.Missing);
         Assert.Equal("""{"value":"converted","number":8}""", result.Query);
+        Assert.Equal(8L, result.Number);
+        Assert.Equal(8L, result.AbsoluteNumber);
+        Assert.Equal(8L, result.WidenedNumber);
     }
 
     public sealed class StringPrefixConverter() : ValueConverter<string, string>(value => "x" + value, value => value.Substring(1));
 
+    public sealed class LongOffsetConverter() : ValueConverter<long, long>(value => value + 100, value => value - 100);
+
     private sealed class DefaultConvertedStringJsonContext(DbContextOptions<DefaultConvertedStringJsonContext> options) : DbContext(options)
     {
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-            => configurationBuilder.DefaultTypeMapping<string>().HasConversion<StringPrefixConverter>();
+        {
+            configurationBuilder.DefaultTypeMapping<string>().HasConversion<StringPrefixConverter>();
+            configurationBuilder.DefaultTypeMapping<long>().HasConversion<LongOffsetConverter>();
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
             => modelBuilder.Entity<JsonConvertedEntity>().Ignore(e => e.Json);
