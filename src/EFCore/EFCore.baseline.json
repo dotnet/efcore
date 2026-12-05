@@ -8626,6 +8626,12 @@
           "Member": "static System.Linq.Expressions.Expression Assign(this System.Linq.Expressions.MemberExpression memberExpression, System.Linq.Expressions.Expression valueExpression);"
         },
         {
+          "Member": "static System.Linq.Expressions.Expression CreateEFPropertyExpression(this System.Linq.Expressions.Expression target, Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty property, bool makeNullable);"
+        },
+        {
+          "Member": "static System.Linq.Expressions.Expression CreateEFPropertyExpression(this System.Linq.Expressions.Expression target, Microsoft.EntityFrameworkCore.Metadata.IProperty property, bool makeNullable);"
+        },
+        {
           "Member": "static System.Linq.Expressions.Expression CreateEFPropertyExpression(this System.Linq.Expressions.Expression target, Microsoft.EntityFrameworkCore.Metadata.IPropertyBase property, bool makeNullable = true);"
         },
         {

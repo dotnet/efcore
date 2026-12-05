@@ -545,7 +545,7 @@ public static class ExpressionExtensions
                             property.ClrType));
 
         static Expression CreatePropertyAccessExpression(Expression entityParameterExpression, IReadOnlyProperty property)
-            => Microsoft.EntityFrameworkCore.Infrastructure.ExpressionExtensions.CreateKeyPropertyExpression(
+            => Microsoft.EntityFrameworkCore.Infrastructure.ExpressionExtensions.CreateEFPropertyExpression(
                 entityParameterExpression, property, makeNullable: false);
     }
 }

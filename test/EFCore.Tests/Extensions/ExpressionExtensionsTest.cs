@@ -338,4 +338,85 @@ public class ExpressionExtensionsTest
 
         Assert.Throws<ArgumentException>(() => expression.MatchComplexMemberAccessList(nameof(expression)));
     }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CreateEFPropertyExpression_preserves_access_from_a_complex_target(bool makeNullable, bool objectTarget)
+    {
+        var modelBuilder = new ModelBuilder();
+        var entity = modelBuilder.Entity<PropertyExpressionEntity>();
+        entity.ComplexProperty(e => e.Details, b => b.ComplexProperty(e => e.Nested, n => n.Property(e => e.Value)));
+        var property = (IProperty)entity.Metadata.FindComplexProperty(nameof(PropertyExpressionEntity.Details))!.ComplexType
+            .FindComplexProperty(nameof(PropertyExpressionDetails.Nested))!.ComplexType
+            .FindProperty(nameof(PropertyExpressionNested.Value))!;
+        var target = Expression.Parameter(objectTarget ? typeof(object) : typeof(PropertyExpressionNested), "nested");
+
+        var expected = target.CreateEFPropertyExpression((IPropertyBase)property, makeNullable);
+        var actual = target.CreateEFPropertyExpression(property, makeNullable);
+
+        Assert.True(ExpressionEqualityComparer.Instance.Equals(expected, actual));
+    }
+
+    [Fact]
+    public void CreateEFPropertyExpression_can_start_from_an_intermediate_complex_target()
+    {
+        var modelBuilder = new ModelBuilder();
+        var entity = modelBuilder.Entity<PropertyExpressionEntity>();
+        entity.ComplexProperty(e => e.Details, b => b.ComplexProperty(e => e.Nested, n => n.Property(e => e.Value)));
+        var property = (IReadOnlyProperty)entity.Metadata.FindComplexProperty(nameof(PropertyExpressionEntity.Details))!.ComplexType
+            .FindComplexProperty(nameof(PropertyExpressionDetails.Nested))!.ComplexType
+            .FindProperty(nameof(PropertyExpressionNested.Value))!;
+        Expression<Func<PropertyExpressionDetails, int>> expected = details
+            => EF.Property<int>(
+                EF.Property<PropertyExpressionNested>(details, nameof(PropertyExpressionDetails.Nested)),
+                nameof(PropertyExpressionNested.Value));
+
+        var actual = expected.Parameters[0].CreateEFPropertyExpression(property, makeNullable: false);
+
+        Assert.True(ExpressionEqualityComparer.Instance.Equals(expected.Body, actual));
+    }
+
+    [Fact]
+    public void CreateEFPropertyExpression_traverses_nested_complex_properties_from_an_entity_target()
+    {
+        var modelBuilder = new ModelBuilder();
+        var entity = modelBuilder.Entity<PropertyExpressionEntity>();
+        entity.ComplexProperty(e => e.Details, b => b.ComplexProperty(e => e.Nested, n => n.Property(e => e.Value)));
+        var property = (IReadOnlyProperty)entity.Metadata.FindComplexProperty(nameof(PropertyExpressionEntity.Details))!.ComplexType
+            .FindComplexProperty(nameof(PropertyExpressionDetails.Nested))!.ComplexType
+            .FindProperty(nameof(PropertyExpressionNested.Value))!;
+        Expression<Func<PropertyExpressionEntity, int>> expected = e
+            => EF.Property<int>(
+                EF.Property<PropertyExpressionNested>(
+                    EF.Property<PropertyExpressionDetails>(e, nameof(PropertyExpressionEntity.Details)),
+                    nameof(PropertyExpressionDetails.Nested)),
+                nameof(PropertyExpressionNested.Value));
+
+        var actual = expected.Parameters[0].CreateEFPropertyExpression(property, makeNullable: false);
+
+        Assert.True(ExpressionEqualityComparer.Instance.Equals(expected.Body, actual));
+        Assert.True(
+            ExpressionEqualityComparer.Instance.Equals(
+                expected.Body,
+                expected.Parameters[0].CreateKeyValuesExpression([(IProperty)property])));
+    }
+
+    private class PropertyExpressionEntity
+    {
+        public int Id { get; set; }
+        public PropertyExpressionDetails Details { get; set; } = null!;
+    }
+
+    private class PropertyExpressionDetails
+    {
+        public PropertyExpressionNested Nested { get; set; } = null!;
+    }
+
+    private class PropertyExpressionNested
+    {
+        public int Value { get; set; }
+    }
 }
