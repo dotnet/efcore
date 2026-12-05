@@ -33,9 +33,9 @@ WHERE [Id] = @p1;
 
         AssertSql(
             """
-@p0='[{"Name":"First","PhoneNumbers":["555-0001"]},null]' (Nullable = false) (Size = 51)
-@p1=NULL (Nullable = false)
-@p2=NULL (Nullable = false)
+@p0='[{"Name":"First","PhoneNumbers":["555-0001"]},null]' (Nullable = false) (Size = 4000)
+@p1=NULL (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p3='100'
 @p4='Null element' (Nullable = false) (Size = 4000)
 
@@ -52,9 +52,9 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 
         AssertSql(
             """
-@p0=NULL (Nullable = false)
-@p1=NULL (Nullable = false)
-@p2='[null,{"Name":"Second","PhoneNumbers":["555-0002"],"Address":{"City":"Springfield","Country":"USA","PostalCode":"12345","Street":"1 Main St"}}]' (Nullable = false) (Size = 143)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1=NULL (Nullable = false) (Size = 4000)
+@p2='[null,{"Name":"Second","PhoneNumbers":["555-0002"],"Address":{"City":"Springfield","Country":"USA","PostalCode":"12345","Street":"1 Main St"}}]' (Nullable = false) (Size = 4000)
 @p3='101'
 @p4='Null element' (Nullable = false) (Size = 4000)
 
@@ -71,7 +71,7 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 
         AssertSql(
             """
-@p0='[{"Name":"First Contact","PhoneNumbers":["555-1234","555-5678"]},{"Name":"Second Contact","PhoneNumbers":["555-9876","555-5432"]},null]' (Nullable = false) (Size = 135)
+@p0='[{"Name":"First Contact","PhoneNumbers":["555-1234","555-5678"]},{"Name":"Second Contact","PhoneNumbers":["555-9876","555-5432"]},null]' (Nullable = false) (Size = 4000)
 @p1='1'
 
 SET IMPLICIT_TRANSACTIONS OFF;
