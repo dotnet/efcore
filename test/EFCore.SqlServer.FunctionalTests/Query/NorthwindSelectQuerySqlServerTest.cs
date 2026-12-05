@@ -2013,6 +2013,124 @@ ORDER BY [c].[CustomerID]
 """);
     }
 
+    public override async Task TakeLast(bool async)
+    {
+        await base.TakeLast(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID], [e0].[City], [e0].[Country], [e0].[FirstName], [e0].[ReportsTo], [e0].[Title]
+FROM (
+    SELECT TOP(@p) [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID] DESC
+) AS [e0]
+ORDER BY [e0].[EmployeeID]
+""");
+    }
+
+    public override async Task SkipLast(bool async)
+    {
+        await base.SkipLast(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID], [e0].[City], [e0].[Country], [e0].[FirstName], [e0].[ReportsTo], [e0].[Title]
+FROM (
+    SELECT [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID] DESC
+    OFFSET @p ROWS
+) AS [e0]
+ORDER BY [e0].[EmployeeID]
+""");
+    }
+
+    public override async Task TakeLast_after_OrderByDescending_and_projection(bool async)
+    {
+        await base.TakeLast_after_OrderByDescending_and_projection(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID]
+FROM (
+    SELECT TOP(@p) [e].[EmployeeID]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID]
+) AS [e0]
+ORDER BY [e0].[EmployeeID] DESC
+""");
+    }
+
+    public override async Task SkipLast_followed_by_TakeLast(bool async)
+    {
+        await base.SkipLast_followed_by_TakeLast(async);
+
+        AssertSql(
+            """
+@p1='3'
+@p='2'
+
+SELECT [e1].[EmployeeID]
+FROM (
+    SELECT TOP(@p1) [e0].[EmployeeID]
+    FROM (
+        SELECT [e].[EmployeeID]
+        FROM [Employees] AS [e]
+        ORDER BY [e].[EmployeeID] DESC
+        OFFSET @p ROWS
+    ) AS [e0]
+    ORDER BY [e0].[EmployeeID] DESC
+) AS [e1]
+ORDER BY [e1].[EmployeeID]
+""");
+    }
+
+    public override async Task TakeLast_in_collection_projection(bool async)
+    {
+        await base.TakeLast_in_collection_projection(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID]
+FROM [Customers] AS [c]
+OUTER APPLY (
+    SELECT TOP(2) [o].[OrderID]
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [o].[OrderID] DESC
+) AS [o0]
+WHERE [c].[CustomerID] LIKE N'A%'
+ORDER BY [c].[CustomerID], [o0].[OrderID]
+""");
+    }
+
+    public override async Task SkipLast_in_scalar_subquery(bool async)
+    {
+        await base.SkipLast_in_scalar_subquery(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT COUNT(*)
+    FROM (
+        SELECT 1 AS empty
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]
+        ORDER BY [o].[OrderID] DESC
+        OFFSET 2 ROWS
+    ) AS [o0]) AS [Count]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'A%'
+""");
+    }
+
     public override async Task Projection_AsEnumerable_projection(bool async)
     {
         await base.Projection_AsEnumerable_projection(async);
@@ -2812,6 +2930,13 @@ ORDER BY [o2].[CustomerID], [o2].[Complex]
     public override async Task Reverse_without_explicit_ordering(bool async)
     {
         await base.Reverse_without_explicit_ordering(async);
+
+        AssertSql();
+    }
+
+    public override async Task TakeLast_without_explicit_ordering(bool async)
+    {
+        await base.TakeLast_without_explicit_ordering(async);
 
         AssertSql();
     }

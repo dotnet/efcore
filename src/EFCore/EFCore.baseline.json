@@ -20263,10 +20263,16 @@
           "Member": "static System.Reflection.MethodInfo Skip { get; }"
         },
         {
+          "Member": "static System.Reflection.MethodInfo SkipLast { get; }"
+        },
+        {
           "Member": "static System.Reflection.MethodInfo SkipWhile { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo Take { get; }"
+        },
+        {
+          "Member": "static System.Reflection.MethodInfo TakeLast { get; }"
         },
         {
           "Member": "static System.Reflection.MethodInfo TakeWhile { get; }"

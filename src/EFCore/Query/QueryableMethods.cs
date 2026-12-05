@@ -396,6 +396,11 @@ public static class QueryableMethods
     public static MethodInfo Skip { get; }
 
     /// <summary>
+    ///     The <see cref="MethodInfo" /> for <see cref="Queryable.SkipLast{TSource}" />
+    /// </summary>
+    public static MethodInfo SkipLast { get; }
+
+    /// <summary>
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.SkipWhile{TSource}(IQueryable{TSource},Expression{Func{TSource,bool}})" />
     /// </summary>
     public static MethodInfo SkipWhile { get; }
@@ -406,6 +411,11 @@ public static class QueryableMethods
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.Take{TSource}(IQueryable{TSource}, int)" />
     /// </summary>
     public static MethodInfo Take { get; }
+
+    /// <summary>
+    ///     The <see cref="MethodInfo" /> for <see cref="Queryable.TakeLast{TSource}" />
+    /// </summary>
+    public static MethodInfo TakeLast { get; }
 
     /// <summary>
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.TakeWhile{TSource}(IQueryable{TSource},Expression{Func{TSource,bool}})" />
@@ -932,6 +942,10 @@ public static class QueryableMethods
             nameof(Queryable.Skip), 1,
             types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
 
+        SkipLast = GetMethod(
+            nameof(Queryable.SkipLast), 1,
+            types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
+
         SkipWhile = GetMethod(
             nameof(Queryable.SkipWhile), 1,
             types =>
@@ -942,6 +956,10 @@ public static class QueryableMethods
 
         Take = GetMethod(
             nameof(Queryable.Take), 1,
+            types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
+
+        TakeLast = GetMethod(
+            nameof(Queryable.TakeLast), 1,
             types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
 
         TakeWhile = GetMethod(
