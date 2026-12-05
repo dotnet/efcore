@@ -1761,6 +1761,31 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             AssertNonDateTimePeriodNames(model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!);
         }
 
+        [Fact]
+        public virtual void Temporal_table_with_custom_period_names_and_value_converted_CLR_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder(c => c.Properties<DateOnly>()
+                .HaveConversion<DateOnlyToDateTimeConverter>()
+                .HaveColumnType("date"));
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<CustomerWithNonDateTimePeriodNames>().ToTable("Customers", tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+                ttb.UseHistoryTable("CustomersHistory", schema: null);
+            }));
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithNonDateTimePeriodNames))!;
+            AssertNonDateTimePeriodNames(entity);
+            Assert.Equal("CustomersHistory", entity.GetHistoryTableName());
+
+            var clrPeriodStart = entity.GetProperty(nameof(CustomerWithNonDateTimePeriodNames.PeriodStart));
+            Assert.IsType<DateOnlyToDateTimeConverter>(clrPeriodStart.GetValueConverter());
+        }
+
         // Explicitly configuring the CLR properties was the workaround before #27316 was fixed
         [Fact]
         public virtual void Temporal_table_with_custom_period_names_and_explicitly_configured_non_DateTime_CLR_properties()
@@ -1965,11 +1990,27 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
         }
 
+        [Fact]
+        public virtual void Temporal_TPH_with_custom_period_names_configured_before_derived_CLR_properties_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<TemporalCustomerBase>().ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
+            modelBuilder.Entity<DerivedCustomerWithNonDateTimePeriodNames>();
+
+            modelBuilder.FinalizeModel();
+
+            AssertTemporalTPHWithNonDateTimePeriodNames(modelBuilder.Model);
+        }
+
         [Fact(Skip = "Issue #39921")]
         public virtual void Temporal_TPH_with_custom_period_names_and_derived_CLR_properties_named_like_default_periods()
         {
             var modelBuilder = CreateModelBuilder();
-            var model = modelBuilder.Model;
 
             modelBuilder.Entity<DerivedCustomerWithNonDateTimePeriodNames>();
             modelBuilder.Entity<TemporalCustomerBase>().ToTable(tb => tb.IsTemporal(ttb =>
@@ -1980,6 +2021,11 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
 
             modelBuilder.FinalizeModel();
 
+            AssertTemporalTPHWithNonDateTimePeriodNames(modelBuilder.Model);
+        }
+
+        private static void AssertTemporalTPHWithNonDateTimePeriodNames(IReadOnlyModel model)
+        {
             var baseEntity = model.FindEntityType(typeof(TemporalCustomerBase))!;
             Assert.True(baseEntity.IsTemporal());
             Assert.Equal(
@@ -3148,6 +3194,10 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
     {
         public DateOnly Date { get; set; }
     }
+
+    protected class DateOnlyToDateTimeConverter() : ValueConverter<DateOnly, DateTime>(
+        d => d.ToDateTime(TimeOnly.MinValue),
+        d => DateOnly.FromDateTime(d));
 
     protected class TemporalCustomerBase
     {
