@@ -425,8 +425,10 @@ public class StateManagerTest
         Assert.Equal(count - callbackIndex, context.SaveChanges());
     }
 
-    [Fact]
-    public void Queued_delete_fixup_preserves_fk_reparenting_to_an_untracked_principal()
+    [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    public void Queued_delete_fixup_preserves_fk_reparenting_to_an_untracked_principal(CascadeTiming timing)
     {
         var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -444,7 +446,7 @@ public class StateManagerTest
             .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
             .ToList();
         context.AddRange(nodes);
-        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
+        context.ChangeTracker.CascadeDeleteTiming = timing;
         context.ChangeTracker.StateChanged += (_, args) =>
         {
             if (ReferenceEquals(args.Entry.Entity, nodes[1])
@@ -464,6 +466,38 @@ public class StateManagerTest
 
         using var queryContext = new RequiredCascadeContext(options);
         Assert.Equal([3, 1000], queryContext.Set<RequiredCascadeNode>().OrderBy(e => e.Id).Select(e => e.Id).ToList());
+    }
+
+    [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    public void Cascade_delete_preserves_dependents_of_a_tracked_principal_with_the_same_key(CascadeTiming timing)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+        var detachedPrincipal = new RequiredCascadeNode { Id = 1 };
+        context.Add(detachedPrincipal);
+        var detachedEntry = context.Entry(detachedPrincipal).GetInfrastructure();
+        detachedEntry.SetEntityState(EntityState.Detached);
+
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+        context.Add(dependent);
+        detachedPrincipal.Children.Add(dependent);
+
+        GetStateManager(context).CascadeDelete(detachedEntry, force: false);
+
+        Assert.Equal(EntityState.Detached, detachedEntry.EntityState);
+        Assert.Equal(EntityState.Added, context.Entry(principal).State);
+        Assert.Equal(EntityState.Added, context.Entry(dependent).State);
+        Assert.Same(principal, dependent.Parent);
+        Assert.Equal(principal.Id, dependent.ParentId);
+        Assert.Equal(2, context.SaveChanges());
     }
 
     [Theory]
