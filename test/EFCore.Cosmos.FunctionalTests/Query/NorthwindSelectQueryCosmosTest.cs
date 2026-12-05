@@ -1796,6 +1796,59 @@ ORDER BY c["EmployeeID"] DESC, c["City"]
         Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
     }
 
+    public override async Task TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_after_OrderByDescending_and_projection(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(
+            () => base.TakeLast_after_OrderByDescending_and_projection(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast_followed_by_TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast_followed_by_TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_without_explicit_ordering(bool async)
+    {
+        await AssertTranslationFailedWithDetails(
+            () => base.TakeLast_without_explicit_ordering(async), CosmosStrings.MissingOrderingInSelectExpression);
+
+        AssertSql();
+    }
+
+    public override async Task TakeLast_in_collection_projection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.TakeLast_in_collection_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task SkipLast_in_scalar_subquery(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.SkipLast_in_scalar_subquery(async));
+
+        AssertSql();
+    }
+
     public override async Task List_of_list_of_anonymous_type(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
