@@ -866,7 +866,7 @@ public abstract class RuntimeMigrationTestBase<TFixture>(TFixture fixture) : ICl
             Assert.DoesNotContain(migration.MigrationId, appliedAfterRevert);
 
             var removedFiles = scaffolder.RemoveMigration(
-                tempDirectory, rootNamespace: "TestNamespace", force: false, language: "C#", dryRun: false);
+                tempDirectory, rootNamespace: "TestNamespace", force: false, language: "C#", dryRun: false, offline: false, outputDir: null);
 
             Assert.NotNull(removedFiles.MigrationFile);
             Assert.False(File.Exists(removedFiles.MigrationFile));

@@ -38,6 +38,7 @@ public interface IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <param name="offline">Remove the migration without connecting to the database.</param>
     /// <returns>The removed migration files.</returns>
+    [Obsolete("Use the overload that accepts an output directory instead.")]
     MigrationFiles RemoveMigration(
         string projectDir,
         string? rootNamespace,
@@ -68,7 +69,9 @@ public interface IMigrationsScaffolder
         bool dryRun,
         bool offline,
         string? outputDir)
+#pragma warning disable CS0618 // Type or member is obsolete
         => RemoveMigration(projectDir, rootNamespace, force, language, dryRun, offline);
+#pragma warning restore CS0618 // Type or member is obsolete
 
     /// <summary>
     ///     Saves a scaffolded migration to files.
