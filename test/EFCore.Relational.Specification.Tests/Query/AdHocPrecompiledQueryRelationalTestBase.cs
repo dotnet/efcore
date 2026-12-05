@@ -206,17 +206,17 @@ Assert.Empty(context.ChangeTracker.Entries());
     public virtual async Task Buffered_query_with_shared_and_fallback_getters(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<BufferedPrecompiledContext>(
-            addServices: services => services.AddScoped<IExecutionStrategyFactory, BufferedQueryRelationalTestBase.BufferingStrategyFactory>(),
+            addServices: services => services.AddScoped<IExecutionStrategyFactory, AdHocMiscellaneousQueryRelationalTestBase.BufferingStrategyFactory>(),
             seed: async context =>
             {
                 context.Rows.AddRange(
-                    new BufferedQueryRelationalTestBase.Row
+                    new AdHocMiscellaneousQueryRelationalTestBase.BufferedRow
                     {
-                        Id = 1, Name = "one", Status = BufferedQueryRelationalTestBase.Status.First
+                        Id = 1, Name = "one", Status = AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.First
                     },
-                    new BufferedQueryRelationalTestBase.Row
+                    new AdHocMiscellaneousQueryRelationalTestBase.BufferedRow
                     {
-                        Id = 2, Name = "two", Number = 42, Status = BufferedQueryRelationalTestBase.Status.Second
+                        Id = 2, Name = "two", Number = 42, Status = AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.Second
                     });
                 await context.SaveChangesAsync();
             });
@@ -232,7 +232,7 @@ Assert.Equal(2, rows.Count);
 Assert.Equal("one", rows[0].Name);
 Assert.Null(rows[0].Number);
 Assert.Equal(42, rows[1].Number);
-Assert.Equal(BufferedQueryRelationalTestBase.Status.Second, rows[1].Status);
+Assert.Equal(AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.Second, rows[1].Status);
 """,
             typeof(BufferedPrecompiledContext),
             contextFactory.GetOptions(),
@@ -243,12 +243,12 @@ Assert.Equal(BufferedQueryRelationalTestBase.Status.Second, rows[1].Status);
             });
     }
 
-    public class BufferedPrecompiledContext(DbContextOptions options) : BufferedQueryRelationalTestBase.BufferedContext(options)
+    public class BufferedPrecompiledContext(DbContextOptions options) : AdHocMiscellaneousQueryRelationalTestBase.BufferedContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
-            modelBuilder.Entity<BufferedQueryRelationalTestBase.Row>().Property(e => e.Name)
+            modelBuilder.Entity<AdHocMiscellaneousQueryRelationalTestBase.BufferedRow>().Property(e => e.Name)
                 .Metadata.SetTypeMapping(new FallbackStringTypeMapping());
         }
     }
