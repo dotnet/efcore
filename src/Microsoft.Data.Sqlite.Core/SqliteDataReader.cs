@@ -211,7 +211,7 @@ public class SqliteDataReader : DbDataReader
                 // It's a SELECT statement
                 if (sqlite3_column_count(stmt) != 0)
                 {
-                    _record = new SqliteDataRecord(stmt, rc != SQLITE_DONE, _command.Connection, AddChanges);
+                    _record = new SqliteDataRecord(stmt, rc != SQLITE_DONE, _command.Connection, AddChanges, totalChangesBefore);
 
                     return true;
                 }
