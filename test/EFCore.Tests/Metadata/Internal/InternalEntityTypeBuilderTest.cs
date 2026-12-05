@@ -3479,6 +3479,7 @@ public class InternalEntityTypeBuilderTest
         Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
     }
 
+    // Checks that the explicit retry in GetOrCreateDiscriminatorProperty throws when the CLR member isn't in the model
     [Fact]
     public void Discriminator_with_type_different_from_CLR_property_not_in_model_throws_only_if_explicit()
     {
@@ -3529,6 +3530,12 @@ public class InternalEntityTypeBuilderTest
         var entityBuilder = CreateModelBuilder().Entity(typeof(EntityWithIntDiscriminator), ConfigurationSource.Explicit)!;
         var propertyBuilder = entityBuilder.Property(
             EntityWithIntDiscriminator.DiscriminatorProperty, ConfigurationSource.Explicit)!;
+        var name = nameof(EntityWithIntDiscriminator.Discriminator);
+
+        Assert.False(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.Explicit));
+        Assert.True(entityBuilder.CanSetDiscriminator(name, typeof(int), ConfigurationSource.Convention));
 
         Assert.Null(entityBuilder.HasDiscriminator(ConfigurationSource.Convention));
         Assert.Null(entityBuilder.HasDiscriminator(ConfigurationSource.DataAnnotation));
@@ -3547,6 +3554,7 @@ public class InternalEntityTypeBuilderTest
         Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
     }
 
+    // Checks that the explicit retry in GetOrCreateDiscriminatorProperty replaces a shadow property of another type
     [Fact]
     public void Explicit_discriminator_replaces_shadow_property_with_different_type()
     {
