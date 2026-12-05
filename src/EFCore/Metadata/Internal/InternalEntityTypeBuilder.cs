@@ -1665,29 +1665,27 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
                     foreach (var complexProperty in removedInheritedComplexProperties)
                     {
                         removedInheritedComplexPropertiesToDuplicate ??= [];
-                        removedInheritedComplexPropertiesToDuplicate.Add(CreateComplexPropertySnapshot(complexProperty));
+                        removedInheritedComplexPropertiesToDuplicate.Add(CreateComplexPropertySnapshot(complexProperty, this));
                     }
                 }
             }
 
             Metadata.SetBaseType(baseEntityType, configurationSource);
 
-            if (removedInheritedPropertiesToDuplicate != null)
+            if (removedInheritedPropertiesToDuplicate != null
+                || removedInheritedComplexPropertiesToDuplicate != null)
             {
-                foreach (var property in removedInheritedPropertiesToDuplicate)
+                var inheritedPropertiesSnapshot = new PropertiesSnapshot(
+                    removedInheritedPropertiesToDuplicate?.Where(p => p.IsInModel).Select(p => p.Builder).ToList(),
+                    null,
+                    null,
+                    null);
+                if (removedInheritedComplexPropertiesToDuplicate != null)
                 {
-                    if (property.IsInModel)
-                    {
-                        property.Builder.Attach(this);
-                    }
+                    inheritedPropertiesSnapshot.Add(removedInheritedComplexPropertiesToDuplicate);
                 }
-            }
 
-            if (removedInheritedComplexPropertiesToDuplicate != null)
-            {
-                ComplexPropertySnapshot.AttachAll(
-                    removedInheritedComplexPropertiesToDuplicate.Select(
-                        snapshot => (snapshot, (InternalTypeBaseBuilder)this)));
+                inheritedPropertiesSnapshot.Attach(this);
             }
 
             if (detachedServiceProperties != null)
@@ -1700,9 +1698,13 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
             if (detachedComplexProperties != null)
             {
-                ComplexPropertySnapshot.AttachAll(
-                    detachedComplexProperties.Select(
-                        snapshot => (snapshot, snapshot.ComplexProperty.DeclaringType.Builder)));
+                foreach (var snapshot in detachedComplexProperties)
+                {
+                    snapshot.TypeBaseBuilder = snapshot.ComplexProperty.DeclaringType.Builder;
+                }
+
+                detachedProperties ??= new PropertiesSnapshot(null, null, null, null);
+                detachedProperties.Add(detachedComplexProperties);
             }
 
             detachedProperties?.Attach(this);
@@ -2478,20 +2480,22 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
     public virtual bool CanRemoveIndex(Index index, ConfigurationSource configurationSource)
         => configurationSource.Overrides(index.GetConfigurationSource());
 
-    private static ComplexPropertySnapshot CreateComplexPropertySnapshot(ComplexProperty complexProperty)
-        => new(
-            complexProperty.Builder,
-            new PropertiesSnapshot(
-                complexProperty.ComplexType.GetDeclaredProperties().Select(p => p.Builder).ToList(),
-                null,
-                null,
-                null),
+    private static ComplexPropertySnapshot CreateComplexPropertySnapshot(
+        ComplexProperty complexProperty,
+        InternalTypeBaseBuilder? typeBaseBuilder = null)
+    {
+        var propertiesSnapshot = new PropertiesSnapshot(
+            complexProperty.ComplexType.GetDeclaredProperties().Select(p => p.Builder).ToList(),
             null,
             null,
-            null,
+            null);
+        propertiesSnapshot.Add(
             complexProperty.ComplexType.GetDeclaredComplexProperties()
-                .Select(CreateComplexPropertySnapshot)
+                .Select(nestedProperty => CreateComplexPropertySnapshot(nestedProperty))
                 .ToList());
+
+        return new ComplexPropertySnapshot(complexProperty.Builder, propertiesSnapshot, typeBaseBuilder);
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
