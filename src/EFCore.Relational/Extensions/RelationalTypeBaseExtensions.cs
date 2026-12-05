@@ -542,7 +542,7 @@ public static class RelationalTypeBaseExtensions
 #pragma warning restore EF1001 // Internal EF Core API usage.
         {
             return ((IRelationalTypeMappingSource)((IModel)typeBase.Model).GetModelDependencies().TypeMappingSource)
-                .FindMapping(typeof(JsonTypePlaceholder))?.StoreType;
+                .FindMapping(typeof(string), (IModel)typeBase.Model, null, null, json: true)?.StoreType;
         }
 
         return null;

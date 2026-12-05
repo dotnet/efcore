@@ -8,6 +8,47 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqlServerTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
+        AssertSql(
+            """
+@dates='["2026-01-01T00:00:00.1230000Z"]' (Nullable = false) (Size = 4000)
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[NativeTimestamp] IN (
+    SELECT [d].[value]
+    FROM OPENJSON(@dates) WITH ([value] datetime2 '$') AS [d]
+)
+""");
+    }
+
+    public override async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        await base.Captured_JSON_setters_use_model_reader(async);
+        AssertSql(
+            """
+@number='43' (Nullable = true)
+@convertedNumber='70' (Nullable = true)
+@text='a'b' (Size = 4000)
+@timestamp='2026-01-01T00:00:00.123Z' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [i]
+SET [i].[Data] = JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(JSON_MODIFY([i].[Data], '$.Number', @number), '$.ConvertedNumber', @convertedNumber), '$.Text', @text), '$.Timestamp', @timestamp)
+FROM [Items] AS [i]
+""",
+            //
+            """
+@timestamp='2026-01-01T00:00:00.1230000Z'
+
+SELECT TOP(2) [i].[Id], [i].[NativeTimestamp], [i].[Data]
+FROM [Items] AS [i]
+WHERE CAST(JSON_VALUE([i].[Data], '$.Timestamp') AS datetime2) = @timestamp
+""");
+    }
+
     protected override bool AlwaysPrintGeneratedSources
         => false;
 

@@ -53,7 +53,7 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public SqlServerStructuralJsonTypeMapping(string storeType)
-        : base(storeType, typeof(JsonTypePlaceholder), System.Data.DbType.String)
+        : base(storeType, typeof(string), System.Data.DbType.String)
     {
     }
 
@@ -148,6 +148,20 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
             && parameter is SqlParameter sqlParameter) // To avoid crashing wrapping providers
         {
             sqlParameter.SqlDbType = SqlDbType.Json;
+        }
+
+        if (parameter.Value is null or DBNull or string)
+        {
+            var length = (parameter.Value as string)?.Length ?? 0;
+            var maxSpecificSize = Size is > 0 and <= 4000 ? Size.Value : 4000;
+
+            // Bucket text parameters like regular Unicode strings to avoid query cache fragmentation.
+            parameter.Size = length <= maxSpecificSize ? maxSpecificSize : length <= 4000 ? 4000 : -1;
+        }
+        else
+        {
+            // A serialized scalar can be numeric or Boolean; let the driver infer its native type and precision.
+            parameter.ResetDbType();
         }
 
         base.ConfigureParameter(parameter);

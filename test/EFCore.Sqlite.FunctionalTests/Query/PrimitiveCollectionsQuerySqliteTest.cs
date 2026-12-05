@@ -1484,7 +1484,7 @@ LIMIT 2
 
         AssertSql(
             """
-@id='12345678-1234-1234-1234-123456789abc'
+@id='12345678-1234-1234-1234-123456789ABC' (Nullable = false) (Size = 36)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1504,7 +1504,7 @@ WHERE "c"."GuidValue" IN (
 """,
             //
             """
-@date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
+@date='2026-01-02 12:30:00' (Nullable = false) (Size = 19)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1533,7 +1533,7 @@ WHERE "c"."Time" IN (
 """,
             //
             """
-@id='12345678-1234-1234-1234-123456789abc'
+@id='12345678-1234-1234-1234-123456789ABC' (Nullable = false) (Size = 36)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1544,7 +1544,7 @@ WHERE @id IN (
 """,
             //
             """
-@date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
+@date='2026-01-02 12:30:00' (Nullable = false) (Size = 19)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"

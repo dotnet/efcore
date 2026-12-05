@@ -2,9 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
+using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
@@ -17,6 +20,87 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 {
     [Fact]
+    public void Model_aware_lookup_preserves_explicit_string_facets()
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+                c.DefaultTypeMapping<string>().HasColumnType("nvarchar(128)").HasMaxLength(128).IsUnicode().IsFixedLength(false))
+            .FinalizeModel();
+        IRelationalTypeMappingSource source = GetTypeMappingSource();
+        var requestedMapping = source.FindMapping(
+            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!;
+        var mapping = source.FindMapping(requestedMapping, model)!;
+
+        Assert.Equal("char(32)", mapping.StoreType);
+        Assert.Equal(32, mapping.Size);
+        Assert.False(mapping.IsUnicode);
+        Assert.True(mapping.IsFixedLength);
+        Assert.Same(mapping, ((ITypeMappingSource)source).FindMapping((CoreTypeMapping)requestedMapping, model));
+
+        var defaultMapping = source.FindMapping(typeof(string), model, elementMapping: null, storeTypeName: null)!;
+        Assert.Equal("nvarchar(128)", defaultMapping.StoreType);
+        Assert.Equal(128, defaultMapping.Size);
+        Assert.True(defaultMapping.IsUnicode);
+        Assert.False(defaultMapping.IsFixedLength);
+
+        var legacyMapping = source.FindMapping(typeof(string), "char(32)", default)!;
+        Assert.Equal("char(32)", legacyMapping.StoreType);
+    }
+
+    [Fact]
+    public void Model_aware_lookup_preserves_explicit_precision_and_scale()
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<decimal>().HasPrecision(18, 6)).FinalizeModel();
+        var source = GetTypeMappingSource();
+        var requestedMapping = source.FindMapping(typeof(decimal), model, elementMapping: null, storeTypeName: null, precision: 9, scale: 2)!;
+        var mapping = source.FindMapping(requestedMapping, model)!;
+
+        Assert.Equal("decimal(9,2)", mapping.StoreType);
+        Assert.Equal(9, mapping.Precision);
+        Assert.Equal(2, mapping.Scale);
+    }
+
+    [Theory]
+    [InlineData(typeof(string), true, false, "nvarchar(450)", 450)]
+    [InlineData(typeof(byte[]), false, true, "rowversion", 8)]
+    public void Model_aware_lookup_preserves_key_and_rowversion_facets(
+        Type type, bool keyOrIndex, bool rowVersion, string storeType, int size)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(
+            type, model, elementMapping: null, storeTypeName: null, keyOrIndex: keyOrIndex, rowVersion: rowVersion)!;
+
+        Assert.Equal(storeType, mapping.StoreType);
+        Assert.Equal(size, mapping.Size);
+    }
+
+    [Theory]
+    [InlineData("nvarchar(max)", 0, 4000)]
+    [InlineData("nvarchar(max)", 2, 4000)]
+    [InlineData("nvarchar(max)", 4000, 4000)]
+    [InlineData("nvarchar(max)", 4001, -1)]
+    [InlineData("json", 0, 4000)]
+    [InlineData("json", 2, 4000)]
+    [InlineData("json", 4000, 4000)]
+    [InlineData("json", 4001, -1)]
+    public void JSON_document_parameter_sizes_are_bucketed(string storeType, int length, int expectedSize)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(typeof(string), model, null, storeType, json: true)!;
+        var json = length == 0 ? null : "[" + new string(' ', length - 2) + "]";
+
+        using var command = CreateTestCommand();
+        var parameter = mapping.CreateParameter(command, "p", json);
+
+        Assert.Equal((object?)json ?? DBNull.Value, parameter.Value);
+        Assert.Equal(expectedSize, parameter.Size);
+        Assert.Equal(
+            storeType == "json" ? SqlDbType.Json : SqlDbType.NVarChar,
+            Assert.IsType<SqlParameter>(parameter).SqlDbType);
+    }
+
+    [Fact]
     public void Long_mapping_preserves_provider_value_comparer()
     {
         var comparer = new ValueComparer<long>((left, right) => left == right, value => value.GetHashCode());
@@ -28,6 +112,37 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         Assert.Same(providerComparer, mapping.ProviderValueComparer);
         Assert.False(mapping.KeyComparer.Equals(1L, 11L));
         Assert.True(mapping.ProviderValueComparer.Equals(1L, 11L));
+    }
+
+    [Fact]
+    public void Quoted_JSON_mapping_preserves_scalar_parameter_configuration()
+    {
+        var source = GetTypeMappingSource();
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        var quote = (MethodCallExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(
+            source.FindMapping(typeof(string), model, null, source.GetMapping(typeof(string)).StoreType, json: true)!, model, source);
+#pragma warning restore EF9100
+        var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[1]).Expression!;
+        var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
+            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(
+            source, new RelationalModel(model));
+
+        using var command = CreateTestCommand();
+        var textParameter = mapping.CreateParameter(command, "p", "a");
+        Assert.Equal("a", textParameter.Value);
+        Assert.Equal(DbType.String, textParameter.DbType);
+        Assert.Equal(4000, textParameter.Size);
+
+        var numberParameter = mapping.CreateParameter(command, "p", 42);
+        Assert.Equal(42, numberParameter.Value);
+        Assert.Equal(DbType.Int32, numberParameter.DbType);
+
+        var decimalParameter = mapping.CreateParameter(command, "p", 12345678901234567890.12345678m);
+        Assert.Equal(12345678901234567890.12345678m, decimalParameter.Value);
+        Assert.Equal(DbType.Decimal, decimalParameter.DbType);
+        Assert.Equal(0, decimalParameter.Precision);
+        Assert.Equal(0, decimalParameter.Scale);
     }
 
     [Theory, InlineData(nameof(ChangeTracker.DetectChanges), false), InlineData(nameof(PropertyEntry.CurrentValue), false),
