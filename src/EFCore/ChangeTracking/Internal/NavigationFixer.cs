@@ -816,6 +816,13 @@ public class NavigationFixer : INavigationFixer
             }
 
             var dependentEntries = stateManager.GetDependents(entry, foreignKey);
+            // Cascading may have moved dependents before queued navigation cleanup.
+            if (fromQueue
+                && stateManager.GetDependentsFromNavigation(entry, foreignKey) is { } navigationDependents)
+            {
+                dependentEntries = dependentEntries.Union(navigationDependents);
+            }
+
             foreach (InternalEntityEntry dependentEntry in dependentEntries.ToList())
             {
                 changeDetector?.DetectChanges(dependentEntry);

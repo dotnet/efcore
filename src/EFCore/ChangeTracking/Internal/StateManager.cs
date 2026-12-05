@@ -1406,6 +1406,12 @@ public class StateManager : IStateManager
                     continue;
                 }
 
+                if (principalIsDetached
+                    && !GetDependents(entry, fk).Contains(dependent))
+                {
+                    continue;
+                }
+
                 if (dependent.EntityState != EntityState.Deleted
                     && dependent.EntityState != EntityState.Detached
                     && (dependent.EntityState == EntityState.Added
