@@ -1564,7 +1564,7 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
-    public void Property_returns_null_for_clr_property_with_different_type_unless_explicit()
+    public void Property_returns_null_for_CLR_property_with_different_type_unless_explicit()
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
@@ -1676,7 +1676,7 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
-    public void Property_returns_null_for_clr_member_not_in_model_with_different_type_unless_explicit()
+    public void Property_returns_null_for_CLR_member_not_in_model_with_different_type_unless_explicit()
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
@@ -1734,7 +1734,7 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
-    public void Property_returns_null_for_complex_type_clr_property_with_different_type_unless_explicit()
+    public void Property_returns_null_for_complex_type_CLR_property_with_different_type_unless_explicit()
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(EntityWithComplexProperty), ConfigurationSource.Explicit);
@@ -1786,6 +1786,7 @@ public class InternalEntityTypeBuilderTest
     private class ComplexDetails
     {
         public string Name { get; set; } = null!;
+        public int Rank { get; set; }
     }
 
     [Fact]
@@ -3443,6 +3444,7 @@ public class InternalEntityTypeBuilderTest
 
         // Without a configured element type a non-collection type with no requested element type cannot be a collection.
         Assert.False(typeBuilder.CanHavePrimitiveCollection(typeof(int), "Scalar", elementType: null));
+        Assert.False(typeBuilder.CanHavePrimitiveCollection(propertyType: null, nameof(Order.Id), elementType: null));
         Assert.True(typeBuilder.CanHavePrimitiveCollection(typeof(List<int>), "Other", elementType: null));
     }
 
@@ -3551,6 +3553,13 @@ public class InternalEntityTypeBuilderTest
 
         Assert.Null(complexTypeBuilder.HasDiscriminator(nameof(ComplexDetails.Name), typeof(int), ConfigurationSource.Convention));
 
+        // Without a type the discriminator is a string, which doesn't match the int CLR property
+        var rank = nameof(ComplexDetails.Rank);
+        Assert.False(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.Convention));
+        Assert.False(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.DataAnnotation));
+        Assert.True(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.Explicit));
+        Assert.Null(complexTypeBuilder.HasDiscriminator(rank, type: null, ConfigurationSource.DataAnnotation));
+
         Assert.Equal(
             CoreStrings.PropertyWrongClrType(
                 nameof(ComplexDetails.Name), complexTypeBuilder.Metadata.DisplayName(), "string", "int"),
@@ -3590,6 +3599,22 @@ public class InternalEntityTypeBuilderTest
         Assert.Same(
             propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(nameof(EntityWithIntDiscriminator.Discriminator)));
         Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    [Fact]
+    public void Discriminator_without_type_replaces_shadow_property_with_different_type_only_if_source_overrides()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Property(typeof(int), "Discriminator", ConfigurationSource.Explicit));
+
+        Assert.False(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.DataAnnotation));
+        Assert.Null(entityBuilder.HasDiscriminator("Discriminator", type: null, ConfigurationSource.DataAnnotation));
+        Assert.Equal(typeof(int), entityBuilder.Metadata.FindProperty("Discriminator")!.ClrType);
+
+        Assert.True(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.Explicit));
+        Assert.NotNull(entityBuilder.HasDiscriminator("Discriminator", type: null, ConfigurationSource.Explicit));
+        Assert.Equal(typeof(string), ((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty()!.ClrType);
     }
 
     // Checks that the explicit retry in GetOrCreateDiscriminatorProperty replaces a shadow property of another type
