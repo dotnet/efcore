@@ -3463,6 +3463,10 @@ public class InternalEntityTypeBuilderTest
         var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
         var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Explicit)!;
 
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit));
+
         Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
         Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
 
@@ -3480,6 +3484,10 @@ public class InternalEntityTypeBuilderTest
     {
         var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
         Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit));
 
         Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
 
@@ -3537,6 +3545,23 @@ public class InternalEntityTypeBuilderTest
         Assert.Same(
             propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(nameof(EntityWithIntDiscriminator.Discriminator)));
         Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    [Fact]
+    public void Explicit_discriminator_replaces_shadow_property_with_different_type()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Property(typeof(int), "Shadow", ConfigurationSource.Explicit));
+
+        Assert.Null(entityBuilder.HasDiscriminator("Shadow", typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.Equal(typeof(int), entityBuilder.Metadata.FindProperty("Shadow")!.ClrType);
+
+        Assert.NotNull(entityBuilder.HasDiscriminator("Shadow", typeof(string), ConfigurationSource.Explicit));
+
+        var discriminator = ((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty()!;
+        Assert.Equal("Shadow", discriminator.Name);
+        Assert.Equal(typeof(string), discriminator.ClrType);
+        Assert.Same(discriminator, entityBuilder.Metadata.FindProperty("Shadow"));
     }
 
     [Fact]

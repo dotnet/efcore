@@ -1324,6 +1324,22 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     }
 
     [Fact]
+    public void Temporal_default_period_property_is_not_found_when_CLR_property_with_the_same_name_is_ignored()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.Ignore(e => e.PeriodStart);
+            b.ToTable(tb => tb.IsTemporal());
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalExpectedPeriodPropertyNotFound(nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart"),
+            modelBuilder);
+    }
+
+    [Fact]
     public void Temporal_period_property_explicitly_mapped_to_non_DateTime_CLR_property_throws()
     {
         var modelBuilder = CreateConventionModelBuilder();
