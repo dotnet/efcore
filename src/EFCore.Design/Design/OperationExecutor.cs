@@ -592,6 +592,7 @@ public class OperationExecutor : MarshalByRefObject
         ///     <para><c>precompileQueries</c>--Whether to generate code for precompiled queries.</para>
         ///     <para><c>nativeAot</c>--Whether to generate code for NativeAOT.</para>
         ///     <para><c>langVersion</c>--The C# language version to use when generating code.</para>
+        ///     <para><c>fullyQualifyTypes</c>--Whether to write every type name in the compiled model fully qualified.</para>
         /// </remarks>
         /// <param name="executor">The operation executor.</param>
         /// <param name="resultHandler">The <see cref="IOperationResultHandler" />.</param>
@@ -615,6 +616,7 @@ public class OperationExecutor : MarshalByRefObject
             var langVersion = args.Contains("langVersion")
                 ? (string?)args["langVersion"]
                 : null;
+            var fullyQualifyTypes = (bool)(args["fullyQualifyTypes"] ?? false);
 
             Execute(() => executor.OptimizeContextImpl(
                 outputDir,
@@ -624,7 +626,8 @@ public class OperationExecutor : MarshalByRefObject
                 scaffoldModel,
                 precompileQueries,
                 nativeAot,
-                langVersion));
+                langVersion,
+                fullyQualifyTypes));
         }
     }
 
@@ -636,8 +639,10 @@ public class OperationExecutor : MarshalByRefObject
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion)
-        => ContextOperations.Optimize(outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot, langVersion);
+        string? langVersion,
+        bool fullyQualifyTypes)
+        => ContextOperations.Optimize(
+            outputDir, modelNamespace, contextType, suffix, scaffoldModel, precompileQueries, nativeAot, langVersion, fullyQualifyTypes);
 
     /// <summary>
     ///     Represents an operation to scaffold a <see cref="DbContext" /> and entity types for a database.
