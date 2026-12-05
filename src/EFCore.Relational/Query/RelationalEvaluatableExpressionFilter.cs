@@ -43,7 +43,11 @@ public class RelationalEvaluatableExpressionFilter : EvaluatableExpressionFilter
                 return false;
             }
 
-            if (method.DeclaringType == typeof(RelationalDbFunctionsExtensions))
+            if (method.DeclaringType == typeof(RelationalDbFunctionsExtensions)
+                || method.IsStatic
+                && method.GetParameters() is [{ ParameterType: var parameterType }, ..]
+                && parameterType == typeof(DbFunctions)
+                && method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), inherit: false))
             {
                 return false;
             }
