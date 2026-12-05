@@ -330,7 +330,8 @@ public class CosmosTypeMappingSource : TypeMappingSource
         : JsonValueReaderWriter<IEnumerable<KeyValuePair<string, TElement>>>, ICompositeJsonValueReaderWriter
 #pragma warning restore EF1001
     {
-        private readonly JsonValueReaderWriter<TElement> _elementReaderWriter = (JsonValueReaderWriter<TElement>)elementReaderWriter;
+        private readonly JsonValueReaderWriter<TElement> _elementReaderWriter
+            = elementReaderWriter as JsonValueReaderWriter<TElement> ?? new JsonCastValueReaderWriter<TElement>(elementReaderWriter);
 
         /// <summary>
         ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

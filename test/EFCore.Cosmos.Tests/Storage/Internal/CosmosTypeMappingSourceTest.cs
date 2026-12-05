@@ -55,10 +55,13 @@ public class CosmosTypeMappingSourceTest
     }
 
     [Theory]
-    [InlineData(typeof(Dictionary<string, decimal?>))]
-    [InlineData(typeof(IDictionary<string, decimal?>))]
-    [InlineData(typeof(IReadOnlyDictionary<string, decimal?>))]
-    public void Nullable_dictionary_values_use_nullable_reader_writer(Type dictionaryType)
+    [InlineData(typeof(Dictionary<string, decimal?>), true)]
+    [InlineData(typeof(IDictionary<string, decimal?>), true)]
+    [InlineData(typeof(IReadOnlyDictionary<string, decimal?>), true)]
+    [InlineData(typeof(Dictionary<string, decimal>), false)]
+    [InlineData(typeof(IDictionary<string, decimal>), false)]
+    [InlineData(typeof(IReadOnlyDictionary<string, decimal>), false)]
+    public void Dictionary_values_use_nullable_reader_writer(Type dictionaryType, bool nullableValues)
     {
         var builder = CosmosTestHelpers.Instance.CreateConventionBuilder(
             configureConventions: c => c.DefaultTypeMapping<decimal>().HasJsonValueReaderWriter<NullableDecimalReaderWriter>());
@@ -66,14 +69,34 @@ public class CosmosTypeMappingSourceTest
         var model = builder.FinalizeModel();
         var source = CreateTypeMappingSource(model);
         var property = model.FindEntityType(typeof(MyType))!.FindProperty("Values")!;
-        var value = new Dictionary<string, decimal?> { ["number"] = 1.25m, ["null"] = null };
-        const string json = "{\"number\":1.25,\"null\":null}";
+        object value = nullableValues
+            ? new Dictionary<string, decimal?> { ["number"] = 1.25m, ["null"] = null }
+            : new Dictionary<string, decimal> { ["number"] = 1.25m, ["zero"] = 0m };
+        var json = nullableValues ? "{\"number\":1.25,\"null\":null}" : "{\"number\":1.25,\"zero\":0}";
 
         foreach (var mapping in new[] { source.FindMapping(property)!, source.FindMapping(dictionaryType, model)! })
         {
             var reader = mapping.JsonValueReaderWriter!;
-            Assert.Equal(json, reader.ToJsonString(value));
-            Assert.Equal(value, Assert.IsType<Dictionary<string, decimal?>>(reader.FromJsonString(json)));
+#pragma warning disable EF9100 // Precompiled query is experimental.
+            var reconstructedReader = Expression.Lambda<Func<JsonValueReaderWriter>>(reader.ConstructorExpression)
+                .Compile(preferInterpretation: true)();
+#pragma warning restore EF9100
+            foreach (var roundTripReader in new[] { reader, reconstructedReader })
+            {
+                Assert.Equal(json, roundTripReader.ToJsonString(value));
+                if (nullableValues)
+                {
+                    Assert.Equal(
+                        (Dictionary<string, decimal?>)value,
+                        Assert.IsType<Dictionary<string, decimal?>>(roundTripReader.FromJsonString(json)));
+                }
+                else
+                {
+                    Assert.Equal(
+                        (Dictionary<string, decimal>)value,
+                        Assert.IsType<Dictionary<string, decimal>>(roundTripReader.FromJsonString(json)));
+                }
+            }
         }
     }
 
