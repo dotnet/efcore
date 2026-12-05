@@ -455,6 +455,34 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             rebuilds.Remove(skippedRebuild);
         }
 
+        // If a table rebuild removes a foreign key, a DROP TABLE in the same migration must wait until the
+        // rebuild has finished. Otherwise the DROP TABLE is emitted in place, while foreign key enforcement
+        // is still on and the old foreign key still exists, so dropping a principal table fails with
+        // "FOREIGN KEY constraint failed" on databases holding data. See #39876.
+        // DropForeignKeyOperation doesn't carry the principal table, so any table drop in a migration where
+        // a rebuild removes a foreign key is deferred into the "PRAGMA foreign_keys = 0" section below,
+        // where the drop is safe regardless of which foreign key was removed. A drop is not deferred if the
+        // table is rebuilt in the same migration (the rebuild renames the new table to its name), or if the
+        // table is recreated or renamed to in the same migration, since those operations are emitted before
+        // the rebuilds.
+        var deferredDropTables = new List<DropTableOperation>();
+        if (rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
+        {
+            for (var i = operations.Count - 1; i >= 0; i--)
+            {
+                if (operations[i] is DropTableOperation dropTableOperation
+                    && !rebuilds.ContainsKey((dropTableOperation.Name, dropTableOperation.Schema))
+                    && !operations.OfType<CreateTableOperation>().Any(o => o.Name == dropTableOperation.Name)
+                    && !operations.OfType<RenameTableOperation>().Any(o => o.NewName == dropTableOperation.Name))
+                {
+                    deferredDropTables.Add(dropTableOperation);
+                    operations.RemoveAt(i);
+                }
+            }
+
+            deferredDropTables.Reverse();
+        }
+
         if (rebuilds.Any())
         {
             operations.Add(
@@ -473,6 +501,11 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                     NewName = table,
                     NewSchema = schema
                 });
+        }
+
+        foreach (var dropTableOperation in deferredDropTables)
+        {
+            operations.Add(dropTableOperation);
         }
 
         if (rebuilds.Any())
