@@ -18,9 +18,23 @@ public static class NavigationExtensions
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public static bool RequiresOriginalValue(this IReadOnlyNavigationBase navigation)
-        => navigation is IReadOnlyNavigation { IsNullable: true } nullableCollection
-            && nullableCollection.DeclaringEntityType.GetChangeTrackingStrategy()
-            != ChangeTrackingStrategy.ChangingAndChangedNotifications;
+    {
+        if (navigation is not IReadOnlyNavigation { IsNullable: true } nullableCollection)
+        {
+            return false;
+        }
+
+        // The slot is shared by the derived types, which can use a different change tracking strategy than the declaring type
+        foreach (var entityType in nullableCollection.DeclaringEntityType.GetDerivedTypesInclusive())
+        {
+            if (entityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.ChangingAndChangedNotifications)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
