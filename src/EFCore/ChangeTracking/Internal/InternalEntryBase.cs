@@ -1641,6 +1641,9 @@ public abstract partial class InternalEntryBase : IInternalEntry
     {
         var structuralType = StructuralType;
 
+        // A null element of a complex collection has an entry, but none of its properties has a value to validate
+        var isNullCollectionElement = IsNullCollectionElement();
+
         if (EntityState == EntityState.Added)
         {
             foreach (var property in structuralType.GetFlattenedProperties())
@@ -1720,6 +1723,11 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         void CheckForNullCollection(IProperty property)
         {
+            if (isNullCollectionElement)
+            {
+                return;
+            }
+
             if (property.GetElementType() != null
                 && !property.IsNullable
                 && IsLoaded(property)
@@ -1736,6 +1744,11 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         void CheckForNullComplexProperties()
         {
+            if (isNullCollectionElement)
+            {
+                return;
+            }
+
             foreach (var complexProperty in structuralType.GetFlattenedComplexProperties())
             {
                 Check.DebugAssert(
@@ -1758,6 +1771,12 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
     }
+
+    private bool IsNullCollectionElement()
+        => this is InternalComplexEntry { ComplexProperty.IsCollection: true, Ordinal: >= 0 } complexEntry
+            && complexEntry.ContainingEntry[complexEntry.ComplexProperty] is IList { } collection
+            && complexEntry.Ordinal < collection.Count
+            && collection[complexEntry.Ordinal] == null;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

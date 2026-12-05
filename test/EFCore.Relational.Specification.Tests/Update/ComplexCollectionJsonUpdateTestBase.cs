@@ -78,6 +78,93 @@ public abstract class ComplexCollectionJsonUpdateTestBase<TFixture>(TFixture fix
                 }
             });
 
+    [Theory, InlineData(false), InlineData(true)] // #39780
+    public virtual Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = new CompanyWithComplexCollections
+                {
+                    Id = 100,
+                    Name = "Null element",
+                    Contacts = [new Contact { Name = "First", PhoneNumbers = ["555-0001"] }, null!]
+                };
+
+                context.Add(company);
+
+                if (async)
+                {
+                    await context.SaveChangesAsync();
+                }
+                else
+                {
+                    context.SaveChanges();
+                }
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Collection(company.Contacts, c => Assert.Equal("First", c.Name), Assert.Null);
+            });
+
+    [Fact] // #39780
+    public virtual Task Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = new CompanyWithComplexCollections
+                {
+                    Id = 101,
+                    Name = "Null element",
+                    Employees =
+                    [
+                        null!,
+                        new Employee
+                        {
+                            Name = "Second",
+                            PhoneNumbers = ["555-0002"],
+                            Address = new Address
+                            {
+                                Street = "1 Main St",
+                                City = "Springfield",
+                                PostalCode = "12345",
+                                Country = "USA"
+                            }
+                        }
+                    ]
+                };
+
+                context.Add(company);
+                await context.SaveChangesAsync();
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Collection(company.Employees, Assert.Null, e => Assert.Equal("Second", e.Name));
+            });
+
+    [Fact] // #39780
+    public virtual Task Add_null_element_to_complex_collection_mapped_to_json()
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(
+            CreateContext,
+            UseTransaction,
+            async context =>
+            {
+                var company = await context.Companies.OrderBy(c => c.Id).FirstAsync();
+
+                company.Contacts!.Add(null!);
+
+                context.ChangeTracker.DetectChanges();
+                Assert.Equal(EntityState.Modified, context.Entry(company).State);
+
+                ClearLog();
+
+                await context.SaveChangesAsync();
+
+                Assert.Equal(EntityState.Unchanged, context.Entry(company).State);
+                Assert.Null(company.Contacts[^1]);
+            });
+
     [Fact]
     public virtual Task Add_element_to_complex_collection_mapped_to_json()
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(
