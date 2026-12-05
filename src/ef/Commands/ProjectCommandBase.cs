@@ -128,6 +128,7 @@ internal abstract class ProjectCommandBase : EFCommandBase
                 _rootNamespace!.Value(),
                 _language!.Value(),
                 _nullable!.HasValue(),
+                Framework!.Value(),
                 remainingArguments,
                 reportHandler);
         }
