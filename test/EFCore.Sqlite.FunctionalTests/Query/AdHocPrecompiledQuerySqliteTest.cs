@@ -105,6 +105,29 @@ Assert.Equal(8, result.Parameter);
             });
     }
 
+    [Fact]
+    public async Task JsonExtract_conditional_object_parameter_preserves_boxed_type()
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonContext>();
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.JsonEntities.Add(new JsonEntity { JsonThing = new JsonThing { StringProperty = "value" }, IntList = [42] });
+            await context.SaveChangesAsync();
+        }
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonContext(dbContextOptions);
+object fallback = 8;
+var result = context.JsonEntities
+    .Select(e => e.Id == 0 ? EF.Functions.JsonExtract(e.IntList, "$[0]") : fallback)
+    .Single();
+Assert.Equal(8, Assert.IsType<int>(result));
+""",
+            typeof(JsonContext),
+            contextFactory.GetOptions());
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 

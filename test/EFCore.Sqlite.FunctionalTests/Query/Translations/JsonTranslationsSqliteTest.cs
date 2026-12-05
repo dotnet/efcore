@@ -286,6 +286,58 @@ ORDER BY "j"."Id"
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_conditional_object_parameter_preserves_boxed_type(bool async)
+    {
+        await using var context = CreateContext();
+        object fallback = 8;
+        var query = context.JsonEntities.OrderBy(e => e.Id)
+            .Select(e => e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") : fallback);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(8L, Assert.IsType<long>(results[0]));
+        Assert.Equal(8, Assert.IsType<int>(results[1]));
+        Assert.Equal(8, Assert.IsType<int>(results[2]));
+        Assert.Equal(8, Assert.IsType<int>(results[3]));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_nested_conditional_projection_preserves_boxed_types(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities.OrderBy(e => e.Id)
+            .Select(e => new
+            {
+                Coalesce = e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? 8L : (long)e.Id,
+                Nested = e.Id == 1 ? e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") : null : (long)e.Id
+            });
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(8L, Assert.IsType<long>(results[0].Coalesce));
+        Assert.Equal(8L, Assert.IsType<long>(results[0].Nested));
+        Assert.Equal(2L, Assert.IsType<long>(results[1].Coalesce));
+        Assert.Equal(2L, Assert.IsType<long>(results[1].Nested));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_row_dependent_path_array_length_is_not_translated(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities
+            .Where(e => EF.Functions.JsonExtract(e.JsonString, new string[e.Id]) == "8");
+
+        if (async)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => query.ToList());
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task JsonExtract_single_path_array_string_predicate(bool async)
     {
         await using var context = CreateContext();

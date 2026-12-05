@@ -257,8 +257,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
     protected override Expression VisitConditional(ConditionalExpression node)
     {
         if (node.Type == typeof(object)
-            && (IsJsonExtract(node.IfTrue) || IsJsonExtract(node.IfFalse))
-            && (IsBoxingConversion(node.IfTrue) || IsBoxingConversion(node.IfFalse)))
+            && (ContainsJsonExtract(node.IfTrue) || ContainsJsonExtract(node.IfFalse))
+            && (ContainsUnsafeObjectResult(node.IfTrue) || ContainsUnsafeObjectResult(node.IfFalse)))
         {
             return QueryCompilationContext.NotTranslatedExpression;
         }
@@ -266,7 +266,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
         var translation = base.VisitConditional(node);
 
         if (translation is CaseExpression caseExpression
-            && (IsJsonExtract(node.IfTrue) || IsJsonExtract(node.IfFalse))
+            && (ContainsJsonExtract(node.IfTrue) || ContainsJsonExtract(node.IfFalse))
             && (caseExpression.WhenClauses.Any(clause => HasValueConverter(clause.Result))
                 || caseExpression.ElseResult is { } elseResult && HasValueConverter(elseResult)))
         {
@@ -276,26 +276,32 @@ public class SqliteSqlTranslatingExpressionVisitor(
         return translation;
     }
 
-    private static bool IsJsonExtract(Expression expression)
-    {
-        while (expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: var operand })
+    private static bool ContainsJsonExtract(Expression expression)
+        => expression switch
         {
-            expression = operand;
-        }
+            UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: var operand }
+                => ContainsJsonExtract(operand),
+            BinaryExpression { NodeType: ExpressionType.Coalesce, Left: var left, Right: var right }
+                => ContainsJsonExtract(left) || ContainsJsonExtract(right),
+            ConditionalExpression conditional
+                => ContainsJsonExtract(conditional.IfTrue) || ContainsJsonExtract(conditional.IfFalse),
+            MethodCallExpression { Method.DeclaringType: var declaringType, Method.Name: nameof(SqliteDbFunctionsExtensions.JsonExtract) }
+                => declaringType == typeof(SqliteDbFunctionsExtensions),
+            _ => false
+        };
 
-        return expression is MethodCallExpression
+    private static bool ContainsUnsafeObjectResult(Expression expression)
+        => expression switch
         {
-            Method.DeclaringType: var declaringType,
-            Method.Name: nameof(SqliteDbFunctionsExtensions.JsonExtract)
-        }
-            && declaringType == typeof(SqliteDbFunctionsExtensions);
-    }
-
-    private static bool IsBoxingConversion(Expression expression)
-        => expression is UnaryExpression unaryExpression
-            && (unaryExpression.NodeType is ExpressionType.Convert or ExpressionType.ConvertChecked)
-            && unaryExpression.Type == typeof(object)
-            && unaryExpression.Operand.Type.IsValueType;
+            QueryParameterExpression { Type: var type } when type == typeof(object) => true,
+            UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Operand: var operand } unary
+                => unary.Type == typeof(object) && operand.Type.IsValueType || ContainsUnsafeObjectResult(operand),
+            BinaryExpression { NodeType: ExpressionType.Coalesce, Left: var left, Right: var right }
+                => ContainsUnsafeObjectResult(left) || ContainsUnsafeObjectResult(right),
+            ConditionalExpression conditional
+                => ContainsUnsafeObjectResult(conditional.IfTrue) || ContainsUnsafeObjectResult(conditional.IfFalse),
+            _ => false
+        };
 
     private static bool HasValueConverter(SqlExpression expression)
         => expression.TypeMapping?.Converter is not null
@@ -365,7 +371,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
                     functionArguments.Add(translatedPath);
                 }
-                else if (paths is NewArrayExpression newArray)
+                else if (paths is NewArrayExpression { NodeType: ExpressionType.NewArrayInit } newArray)
                 {
                     foreach (var path in newArray.Expressions)
                     {
