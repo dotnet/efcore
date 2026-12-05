@@ -1761,6 +1761,29 @@ WHERE (ARRAY_LENGTH(c["Ints"]) > 0)
 """);
     }
 
+    public override async Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        await base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM i IN c["Ints"]
+    WHERE (i = (c["Int"] - i)))
+""");
+    }
+
+    public override async Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        // Cosmos doesn't translate All over a primitive collection.
+        await AssertTranslationFailed(base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides);
+
+        AssertSql();
+    }
+
     public override async Task Column_collection_Array_Exists()
     {
         await base.Column_collection_Array_Exists();

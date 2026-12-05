@@ -170,7 +170,9 @@ public class QueryOptimizingExpressionVisitor : ExpressionVisitor
                     ? left
                     : null;
 
-            if (itemExpression is not null)
+            // The rewrite moves the item expression outside of the lambda, so it must not reference the lambda parameter.
+            if (itemExpression is not null
+                && !ReferencesParameter(itemExpression, lambda.Parameters[0]))
             {
                 var containsMethodDefinition = methodInfo.DeclaringType == typeof(Enumerable)
                     ? EnumerableMethods.Contains
@@ -287,6 +289,32 @@ public class QueryOptimizingExpressionVisitor : ExpressionVisitor
         => expression.Type != typeToMatch
             ? Expression.Convert(expression, typeToMatch)
             : expression;
+
+    private static bool ReferencesParameter(Expression expression, ParameterExpression parameter)
+    {
+        var visitor = new ParameterReferenceFindingVisitor(parameter);
+        visitor.Visit(expression);
+        return visitor.Found;
+    }
+
+    private sealed class ParameterReferenceFindingVisitor(ParameterExpression parameter) : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => Found ? node : base.Visit(node);
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            if (node == parameter)
+            {
+                Found = true;
+            }
+
+            return node;
+        }
+    }
 
     private static bool TryExtractEqualityOperands(
         Expression expression,
