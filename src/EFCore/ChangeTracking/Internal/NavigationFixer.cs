@@ -730,6 +730,14 @@ public class NavigationFixer : INavigationFixer
             _deleteFixupEntries.RemoveAt(pendingIndex);
             if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
             {
+                var currentEntry = pendingEntry.StateManager.TryGetEntry(pendingEntry.Entity, throwOnNonUniqueness: false);
+                if (currentEntry != null
+                    && currentEntry != pendingEntry
+                    && currentEntry.EntityState != EntityState.Detached)
+                {
+                    continue;
+                }
+
                 DeleteFixupCore(pendingEntry, fromQueue: true);
             }
         }
@@ -1593,26 +1601,18 @@ public class NavigationFixer : INavigationFixer
             && hasOnlyKeyProperties
             && dependentEntry.EntityState != EntityState.Detached)
         {
-            try
+            switch (dependentEntry.EntityState)
             {
-                _inFixup = true;
-                switch (dependentEntry.EntityState)
-                {
-                    case EntityState.Added:
-                        dependentEntry.SetEntityState(EntityState.Detached);
-                        DeleteFixup(dependentEntry);
-                        break;
-                    case EntityState.Unchanged:
-                    case EntityState.Modified:
-                        dependentEntry.SetEntityState(
-                            dependentEntry.SharedIdentityEntry != null ? EntityState.Detached : EntityState.Deleted);
-                        DeleteFixup(dependentEntry);
-                        break;
-                }
-            }
-            finally
-            {
-                _inFixup = false;
+                case EntityState.Added:
+                    dependentEntry.SetEntityState(EntityState.Detached);
+                    DeleteFixup(dependentEntry);
+                    break;
+                case EntityState.Unchanged:
+                case EntityState.Modified:
+                    dependentEntry.SetEntityState(
+                        dependentEntry.SharedIdentityEntry != null ? EntityState.Detached : EntityState.Deleted);
+                    DeleteFixup(dependentEntry);
+                    break;
             }
         }
     }
