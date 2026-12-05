@@ -1223,6 +1223,14 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         IForeignKey foreignKey,
         IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
     {
+        ValidateForeignKeyProperties(foreignKey);
+        ValidateAmbiguousOneToOneRelationship(foreignKey, logger);
+        ValidateRedundantForeignKey(foreignKey, logger);
+        ValidateForeignKeyPropertyInKey(foreignKey, logger);
+    }
+
+    private static void ValidateForeignKeyProperties(IForeignKey foreignKey)
+    {
         foreach (var property in foreignKey.Properties)
         {
             if (property.DeclaringType is IComplexType)
@@ -1237,10 +1245,6 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
                         : null);
             }
         }
-
-        ValidateAmbiguousOneToOneRelationship(foreignKey, logger);
-        ValidateRedundantForeignKey(foreignKey, logger);
-        ValidateForeignKeyPropertyInKey(foreignKey, logger);
     }
 
     /// <summary>

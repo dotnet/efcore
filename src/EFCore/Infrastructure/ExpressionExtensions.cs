@@ -305,23 +305,33 @@ public static class ExpressionExtensions
         IReadOnlyList<IProperty> properties,
         bool makeNullable = false)
         => properties.Count == 1
-            ? CreateKeyPropertyExpression(target, properties[0], makeNullable)
+            ? CreateEFPropertyExpression(target, (IReadOnlyProperty)properties[0], makeNullable)
             : Expression.NewArrayInit(
                 typeof(object),
                 properties
-                    .Select(p => Expression.Convert(CreateKeyPropertyExpression(target, p, makeNullable), typeof(object))));
+                    .Select(p => Expression.Convert(CreateEFPropertyExpression(target, (IReadOnlyProperty)p, makeNullable), typeof(object))));
 
-    internal static Expression CreateKeyPropertyExpression(Expression target, IReadOnlyProperty property, bool makeNullable)
+    /// <summary>
+    ///     Creates an expression tree representing access to the given property, including any containing complex properties.
+    /// </summary>
+    /// <param name="target">The expression for the containing entity or complex type where property access starts.</param>
+    /// <param name="property">The property to access.</param>
+    /// <param name="makeNullable">A value indicating whether the property value should be nullable.</param>
+    /// <returns>An expression to access the property.</returns>
+    public static Expression CreateEFPropertyExpression(this Expression target, IReadOnlyProperty property, bool makeNullable)
     {
-        if (property.DeclaringType is not IComplexType)
+        var targetType = target.Type.UnwrapNullableType();
+        if (property.DeclaringType is not IReadOnlyComplexType
+            || property.DeclaringType.ClrType.IsAssignableFrom(targetType))
         {
             return CreateEFPropertyExpression(
                 target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
         }
 
-        var complexProperties = new Stack<IComplexProperty>();
+        var complexProperties = new Stack<IReadOnlyComplexProperty>();
         var declaringType = property.DeclaringType;
-        while (declaringType is IComplexType complexType)
+        while (declaringType is IReadOnlyComplexType complexType
+               && !complexType.ClrType.IsAssignableFrom(targetType))
         {
             complexProperties.Push(complexType.ComplexProperty);
             declaringType = complexType.ComplexProperty.DeclaringType;
@@ -336,6 +346,14 @@ public static class ExpressionExtensions
         return CreateEFPropertyExpression(
             target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
     }
+
+    /// <inheritdoc cref="CreateEFPropertyExpression(Expression, IPropertyBase, bool)" />
+    /// <remarks>
+    ///     This overload accesses the property directly on <paramref name="target" />. To include containing complex properties,
+    ///     use the overload accepting <see cref="IReadOnlyProperty" />.
+    /// </remarks>
+    public static Expression CreateEFPropertyExpression(this Expression target, IProperty property, bool makeNullable)
+        => CreateEFPropertyExpression(target, (IPropertyBase)property, makeNullable);
 
     /// <summary>
     ///     <para>

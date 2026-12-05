@@ -308,9 +308,13 @@ public class InternalComplexTypeBuilder : InternalTypeBaseBuilder, IConventionCo
 
             if (detachedComplexProperties != null)
             {
-                ComplexPropertySnapshot.AttachAll(
-                    detachedComplexProperties.Select(
-                        snapshot => (snapshot, snapshot.ComplexProperty.DeclaringType.Builder)));
+                foreach (var snapshot in detachedComplexProperties)
+                {
+                    snapshot.TypeBaseBuilder = snapshot.ComplexProperty.DeclaringType.Builder;
+                }
+
+                detachedProperties ??= new PropertiesSnapshot(null, null, null, null);
+                detachedProperties.Add(detachedComplexProperties);
             }
 
             detachedProperties?.Attach(this);
