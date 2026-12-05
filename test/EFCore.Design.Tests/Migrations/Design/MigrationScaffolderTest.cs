@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Migrations.Design.@event;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Design.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
@@ -86,11 +87,15 @@ public class MigrationsScaffolderTest
 
         ((IMutableModel)migrationsAssembly.ModelSnapshot!.Model).FinalizeModel();
 
-        var projectDir = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        var files = scaffolder.RemoveMigration(projectDir, rootNamespace: null, force: false, language: null, dryRun: true, offline: true);
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", "20200101000000_Initial.cs");
+        var snapshotFile = CreateSnapshotFile(project, "Migrations", "ContextWithMigrationModelSnapshot.cs");
 
-        Assert.Null(files.MigrationFile);
-        Assert.Null(files.SnapshotFile);
+        var files = scaffolder.RemoveMigration(
+            project, rootNamespace: null, force: false, language: null, dryRun: true, offline: true, outputDir: null);
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.Equal(snapshotFile, files.SnapshotFile);
     }
 
     [Fact]
@@ -199,6 +204,299 @@ public class MigrationsScaffolderTest
         Assert.False(Directory.Exists(Path.Combine(project, "Migrations", "New")));
     }
 
+    [Fact]
+    public void RemoveMigration_finds_snapshot_in_output_dir_outside_project()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations");
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: false, outputDir: "../other/Migrations");
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+        Assert.False(File.Exists(snapshotFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_throws_and_removes_nothing_when_no_files_are_found()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", SecondMigrationFileName);
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
+
+        Assert.Equal(
+            DesignStrings.RemoveMigrationFilesNotFound(SecondMigrationFileName, ContextWithMigrationsSnapshotFileName),
+            ex.Message);
+        Assert.True(File.Exists(migrationFile));
+        Assert.True(File.Exists(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void RemoveMigration_does_not_revert_the_database_when_no_files_are_found()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", SecondMigrationFileName);
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>(
+            out _, appliedMigrations: [new HistoryRow("20200102000000_Second", "1.0")]);
+
+        // The migration is applied, so removing it with force would revert it. That must not happen if the files can't be removed.
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: true, language: null, dryRun: false, offline: false, outputDir: null));
+
+        Assert.Equal(
+            DesignStrings.RemoveMigrationFilesNotFound(SecondMigrationFileName, ContextWithMigrationsSnapshotFileName),
+            ex.Message);
+        Assert.True(File.Exists(migrationFile));
+        Assert.True(File.Exists(snapshotFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_finds_snapshot_declared_in_a_namespace_with_escaped_identifiers()
+    {
+        using var project = new TempDirectory();
+        var snapshotFile = Path.Combine(project, nameof(EscapedNamespaceContextModelSnapshot) + ".cs");
+        File.WriteAllText(
+            snapshotFile,
+            $"namespace {typeof(EscapedNamespaceContextModelSnapshot).Namespace!.Replace(".event", ".@event")};"
+            + $"{Environment.NewLine}class {nameof(EscapedNamespaceContextModelSnapshot)} {{ }}");
+        var scaffolder = CreateMigrationScaffolder<EscapedNamespaceContext>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: true, offline: true, outputDir: null);
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+    }
+
+    [Theory]
+    [InlineData( // Nested namespace blocks
+        "namespace Microsoft.EntityFrameworkCore { namespace Migrations.Design { class ContextWithSnapshotModelSnapshot { } } }")]
+    [InlineData(
+        "namespace Microsoft { namespace EntityFrameworkCore.Migrations { namespace Design {\n"
+        + "class ContextWithSnapshotModelSnapshot { } } } }")]
+    [InlineData( // The class is declared in the second of two namespace blocks
+        "namespace Other.Migrations { class Other { } }\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class ContextWithSnapshotModelSnapshot { } }")]
+    [InlineData( // Escaped identifiers
+        "namespace @Microsoft.EntityFrameworkCore { namespace Migrations.@Design { class @ContextWithSnapshotModelSnapshot { } } }")]
+    [InlineData( // Commented-out declarations of another namespace
+        "// namespace Other.Migrations;\n/* namespace Other.Migrations { */\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\nclass ContextWithSnapshotModelSnapshot { }")]
+    public void RemoveMigration_finds_snapshot_declared_in_its_namespace(string code)
+    {
+        using var project = new TempDirectory();
+        var snapshotFile = CreateFile(project, "Migrations", SnapshotFileName, code);
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: true, offline: true, outputDir: null);
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+    }
+
+    [Theory]
+    [InlineData( // The declaration of the snapshot's namespace is commented out
+        "/*\nnamespace Microsoft.EntityFrameworkCore.Migrations.Design;\n*/\n"
+        + "namespace Other.Migrations;\nclass ContextWithMigrationsModelSnapshot { }")]
+    [InlineData( // The snapshot's namespace and the class are in two unrelated namespace blocks
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class Other { } }\n"
+        + "namespace Other.Migrations { class ContextWithMigrationsModelSnapshot { } }")]
+    [InlineData(
+        "namespace Other.Migrations { class ContextWithMigrationsModelSnapshot { } }\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class Other { } }")]
+    [InlineData( // The class is nested in a namespace inside the snapshot's namespace
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design { namespace Old { class ContextWithMigrationsModelSnapshot { } } }")]
+    [InlineData( // The class declaration is commented out
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\n// class ContextWithMigrationsModelSnapshot { }\nclass Other { }")]
+    [InlineData( // The class is in the global namespace
+        "class ContextWithMigrationsModelSnapshot { }")]
+    public void RemoveMigration_ignores_file_that_does_not_declare_the_snapshot_in_its_namespace(string code)
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", SecondMigrationFileName);
+        var otherFile = CreateFile(project, "Other", ContextWithMigrationsSnapshotFileName, code);
+        var snapshotFile = CreateSnapshotFile(project, "Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.False(File.Exists(migrationFile));
+        Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
+        Assert.Equal(code, File.ReadAllText(otherFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_does_not_delete_file_that_declares_the_snapshot_class_in_another_namespace()
+    {
+        using var project = new TempDirectory();
+        var code = "/*\nnamespace Microsoft.EntityFrameworkCore.Migrations.Design;\n*/\n"
+            + "namespace Other.Migrations;\nclass ContextWithSnapshotModelSnapshot { }";
+        var otherFile = CreateFile(project, "Other", SnapshotFileName, code);
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
+
+        Assert.Null(files.SnapshotFile);
+        Assert.Equal(code, File.ReadAllText(otherFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_finds_files_by_name_for_code_generators_of_other_languages()
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", "20200102000000_Second.vb");
+        var snapshotFile = CreateFile(project, "Migrations", nameof(ContextWithMigrationsModelSnapshot) + ".vb");
+        File.WriteAllText(snapshotFile, $"Partial Class {nameof(ContextWithMigrationsModelSnapshot)}{Environment.NewLine}End Class");
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: "VB", dryRun: false, offline: true, outputDir: null);
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.False(File.Exists(migrationFile));
+
+        // The snapshot is reverted in place, not written to a new file
+        Assert.DoesNotContain("Partial Class", File.ReadAllText(snapshotFile));
+        Assert.Equal(snapshotFile, Assert.Single(Directory.EnumerateFiles(project, "*Snapshot*", SearchOption.AllDirectories)));
+    }
+
+    [Fact]
+    public void RemoveMigration_finds_migration_and_snapshot_through_output_dir_outside_project()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", SecondMigrationFileName);
+        var designerFile = CreateFile(root, "other/Migrations", SecondMigrationFileName.Replace(".cs", ".Designer.cs"));
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: "../other/Migrations");
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.Equal(designerFile, files.MetadataFile);
+        Assert.False(File.Exists(migrationFile));
+        Assert.False(File.Exists(designerFile));
+
+        // The snapshot is reverted in place
+        Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void RemoveMigration_throws_when_the_snapshot_is_declared_in_several_files()
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", SecondMigrationFileName);
+        var first = CreateSnapshotFile(project, "Archive", ContextWithMigrationsSnapshotFileName);
+        var second = CreateSnapshotFile(project, "Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
+
+        Assert.Contains(first, ex.Message);
+        Assert.Contains(second, ex.Message);
+        Assert.True(File.Exists(migrationFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_warns_when_the_snapshot_is_missing_and_a_new_one_is_written()
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", SecondMigrationFileName);
+        var reporter = new TestOperationReporter();
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>(reporter);
+
+        scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
+
+        Assert.False(File.Exists(migrationFile));
+        var newSnapshotFile = Assert.Single(
+            Directory.EnumerateFiles(project, ContextWithMigrationsSnapshotFileName, SearchOption.AllDirectories));
+        Assert.Contains(
+            reporter.Messages,
+            m => m.Level == LogLevel.Warning
+                && m.Message == DesignStrings.SnapshotFileNotFoundCreatingNew(ContextWithMigrationsSnapshotFileName, newSnapshotFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_throws_and_writes_nothing_when_the_last_migration_was_deleted_and_the_snapshot_is_not_found()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", "20200101000000_First.cs");
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithDeletedMigrationSnapshotFileName);
+        var snapshotContent = File.ReadAllText(snapshotFile);
+        var scaffolder = CreateMigrationScaffolder<ContextWithDeletedMigration>();
+
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
+
+        Assert.Equal(DesignStrings.RemoveMigrationSnapshotFileNotFound(ContextWithDeletedMigrationSnapshotFileName), ex.Message);
+        Assert.True(File.Exists(migrationFile));
+        Assert.Equal(snapshotContent, File.ReadAllText(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void RemoveMigration_reverts_snapshot_in_output_dir_when_the_last_migration_was_deleted()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", "20200101000000_First.cs");
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithDeletedMigrationSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithDeletedMigration>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: "../other/Migrations");
+
+        Assert.Null(files.MigrationFile);
+        Assert.True(File.Exists(migrationFile));
+
+        // The snapshot is reverted in place, to the target model of the remaining migration
+        Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
+        Assert.DoesNotContain("Blogs", File.ReadAllText(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    private const string SecondMigrationFileName = "20200102000000_Second.cs";
+    private static readonly string ContextWithMigrationsSnapshotFileName = nameof(ContextWithMigrationsModelSnapshot) + ".cs";
+
+    private static readonly string ContextWithDeletedMigrationSnapshotFileName =
+        nameof(ContextWithDeletedMigrationModelSnapshot) + ".cs";
+
+    private static string CreateFile(string projectDir, string relativeDir, string fileName, string content = "// migration")
+    {
+        var directory = Path.Combine(projectDir, relativeDir.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, fileName);
+        File.WriteAllText(file, content);
+        return file;
+    }
+
     private static readonly string SnapshotFileName = nameof(ContextWithSnapshotModelSnapshot) + ".cs";
 
     private static string CreateSnapshotFile(string projectDir, string relativeDir, string? fileName = null)
@@ -213,13 +511,15 @@ public class MigrationsScaffolderTest
         return file;
     }
 
-    private IMigrationsScaffolder CreateMigrationScaffolder<TContext>()
+    private IMigrationsScaffolder CreateMigrationScaffolder<TContext>(TestOperationReporter? reporter = null)
         where TContext : DbContext, new()
-        =>CreateMigrationScaffolder<TContext>(out _);
+        => CreateMigrationScaffolder<TContext>(out _, reporter: reporter);
 
     private IMigrationsScaffolder CreateMigrationScaffolder<TContext>(
         out IMigrationsAssembly migrationsAssembly,
-        Func<IMigrationsAssembly, IMigrationsAssembly>? decorateMigrationsAssembly = null)
+        Func<IMigrationsAssembly, IMigrationsAssembly>? decorateMigrationsAssembly = null,
+        TestOperationReporter? reporter = null,
+        IReadOnlyList<HistoryRow>? appliedMigrations = null)
         where TContext : DbContext, new()
     {
         var currentContext = new CurrentDbContext(new TContext());
@@ -231,7 +531,7 @@ public class MigrationsScaffolderTest
         var sqlServerAnnotationCodeGenerator = new SqlServerAnnotationCodeGenerator(
             new AnnotationCodeGeneratorDependencies(sqlServerTypeMappingSource));
         var code = new CSharpHelper(sqlServerTypeMappingSource);
-        var reporter = new TestOperationReporter();
+        reporter ??= new TestOperationReporter();
         var migrationAssembly
             = new MigrationsAssembly(
                 currentContext,
@@ -240,7 +540,7 @@ public class MigrationsScaffolderTest
                 new FakeDiagnosticsLogger<DbLoggerCategory.Migrations>());
         migrationsAssembly = decorateMigrationsAssembly?.Invoke(migrationAssembly) ?? migrationAssembly;
         var scaffolderMigrationsAssembly = migrationsAssembly;
-        var historyRepository = new MockHistoryRepository();
+        var historyRepository = new MockHistoryRepository(appliedMigrations);
 
         var services = FakeRelationalTestHelpers.Instance.CreateContextServices();
         var model = new Model().FinalizeModel();
@@ -266,6 +566,17 @@ public class MigrationsScaffolderTest
                 new MigrationsCodeGeneratorSelector(
                 [
                     new CSharpMigrationsGenerator(
+                        new MigrationsCodeGeneratorDependencies(
+                            sqlServerAnnotationCodeGenerator),
+                        new CSharpMigrationsGeneratorDependencies(
+                            code,
+                            new CSharpMigrationOperationGenerator(
+                                new CSharpMigrationOperationGeneratorDependencies(
+                                    code)),
+                            new CSharpSnapshotGenerator(
+                                new CSharpSnapshotGeneratorDependencies(
+                                    code, sqlServerTypeMappingSource, sqlServerAnnotationCodeGenerator)))),
+                    new VisualBasicTestMigrationsGenerator(
                         new MigrationsCodeGeneratorDependencies(
                             sqlServerAnnotationCodeGenerator),
                         new CSharpMigrationsGeneratorDependencies(
@@ -303,6 +614,54 @@ public class MigrationsScaffolderTest
 
     // ReSharper disable once UnusedTypeParameter
     private class GenericContext<T> : DbContext;
+
+    private class ContextWithMigrations : DbContext;
+
+    [DbContext(typeof(ContextWithMigrations))]
+    private class ContextWithMigrationsModelSnapshot : ModelSnapshot
+    {
+        protected override void BuildModel(ModelBuilder modelBuilder)
+        {
+        }
+    }
+
+    [DbContext(typeof(ContextWithMigrations))]
+    [Migration("20200101000000_First")]
+    private class FirstMigration : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+        }
+    }
+
+    [DbContext(typeof(ContextWithMigrations))]
+    [Migration("20200102000000_Second")]
+    private class SecondMigration : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+        }
+    }
+
+    private class ContextWithDeletedMigration : DbContext;
+
+    // Still has the table added by a later migration that was deleted manually, so it differs from the target model of the
+    // remaining migration
+    [DbContext(typeof(ContextWithDeletedMigration))]
+    private class ContextWithDeletedMigrationModelSnapshot : ModelSnapshot
+    {
+        protected override void BuildModel(ModelBuilder modelBuilder)
+            => ContextWithMigrationInitial.BuildBlogs(modelBuilder);
+    }
+
+    [DbContext(typeof(ContextWithDeletedMigration))]
+    [Migration("20200101000000_First")]
+    private class ContextWithDeletedMigrationFirst : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+        }
+    }
 
     private class ContextWithSnapshot : DbContext;
 
@@ -383,7 +742,20 @@ public class MigrationsScaffolderTest
             => throw new NotSupportedException();
     }
 
-    private class MockHistoryRepository : IHistoryRepository
+    // Generates C# code, but pretends to be a generator for another language, with the file extension of that language
+    private class VisualBasicTestMigrationsGenerator(
+        MigrationsCodeGeneratorDependencies dependencies,
+        CSharpMigrationsGeneratorDependencies csharpDependencies)
+        : CSharpMigrationsGenerator(dependencies, csharpDependencies)
+    {
+        public override string Language
+            => "VB";
+
+        public override string FileExtension
+            => ".vb";
+    }
+
+    private class MockHistoryRepository(IReadOnlyList<HistoryRow>? appliedMigrations = null) : IHistoryRepository
     {
         public virtual LockReleaseBehavior LockReleaseBehavior
             => LockReleaseBehavior.Explicit;
@@ -410,10 +782,10 @@ public class MigrationsScaffolderTest
             => Task.FromResult(false);
 
         public IReadOnlyList<HistoryRow> GetAppliedMigrations()
-            => null!;
+            => appliedMigrations!;
 
         public Task<IReadOnlyList<HistoryRow>> GetAppliedMigrationsAsync(CancellationToken cancellationToken)
-            => Task.FromResult<IReadOnlyList<HistoryRow>>(null!);
+            => Task.FromResult<IReadOnlyList<HistoryRow>>(appliedMigrations!);
 
         public string GetDeleteScript(string migrationId)
             => null!;

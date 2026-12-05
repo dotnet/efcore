@@ -2,6 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
@@ -224,7 +227,9 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <returns>The removed migration files.</returns>
     public virtual MigrationFiles RemoveMigration(string projectDir, string rootNamespace, bool force, bool dryRun)
+#pragma warning disable CS0618 // Type or member is obsolete
         => RemoveMigration(projectDir, rootNamespace, force, language: null, dryRun: dryRun, offline: false);
+#pragma warning restore CS0618 // Type or member is obsolete
 
     /// <summary>
     ///     Removes the previous migration.
@@ -236,6 +241,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <param name="offline">Remove the migration without connecting to the database.</param>
     /// <returns>The removed migration files.</returns>
+    [Obsolete("Use the overload that accepts an output directory instead.")]
     public virtual MigrationFiles RemoveMigration(
         string projectDir,
         string? rootNamespace,
@@ -243,8 +249,37 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         string? language,
         bool dryRun = false,
         bool offline = false)
+        => RemoveMigration(projectDir, rootNamespace, force, language, dryRun, offline, outputDir: null);
+
+    /// <summary>
+    ///     Removes the previous migration.
+    /// </summary>
+    /// <param name="projectDir">The project's root directory.</param>
+    /// <param name="rootNamespace">The project's root namespace.</param>
+    /// <param name="force">Revert the migration if it has been applied to the database.</param>
+    /// <param name="language">The project's language.</param>
+    /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
+    /// <param name="offline">Remove the migration without connecting to the database.</param>
+    /// <param name="outputDir">
+    ///     An additional directory to look for the migration files in, for when they are not under the project directory.
+    ///     Paths are relative to the project directory.
+    /// </param>
+    /// <returns>The removed migration files.</returns>
+    public virtual MigrationFiles RemoveMigration(
+        string projectDir,
+        string? rootNamespace,
+        bool force,
+        string? language,
+        bool dryRun,
+        bool offline,
+        string? outputDir)
     {
         var files = new MigrationFiles();
+
+        if (outputDir != null)
+        {
+            outputDir = Path.GetFullPath(Path.Combine(projectDir, outputDir));
+        }
 
         var modelSnapshot = GetModelSnapshot();
         if (modelSnapshot == null)
@@ -253,6 +288,19 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         }
 
         var codeGenerator = Dependencies.MigrationsCodeGeneratorSelector.Select(language);
+
+        var modelSnapshotName = modelSnapshot.GetType().Name;
+        var modelSnapshotFileName = modelSnapshotName + codeGenerator.FileExtension;
+        var modelSnapshotFiles = FindSnapshotFiles(
+            projectDir, outputDir, modelSnapshotFileName, modelSnapshot.GetType().Namespace, modelSnapshotName);
+        if (modelSnapshotFiles.Count > 1)
+        {
+            throw new OperationException(
+                DesignStrings.MultipleExistingSnapshotFiles(
+                    modelSnapshotName, string.Join(", ", modelSnapshotFiles.Select(f => $"'{f}'"))));
+        }
+
+        var modelSnapshotFile = modelSnapshotFiles.FirstOrDefault();
 
         IModel? model = null;
         var migrations = Dependencies.MigrationsAssembly.Migrations
@@ -267,6 +315,15 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                     model.GetRelationalModel(),
                     Dependencies.SnapshotModelProcessor.Process(modelSnapshot.Model, resetVersion: true).GetRelationalModel()))
             {
+                // Look for the files before anything is reverted, so that nothing is rolled back if the removal can't be completed.
+                var migrationFileName = migration.GetId() + codeGenerator.FileExtension;
+                var migrationFile = TryFindFile(projectDir, outputDir, migrationFileName);
+                if (migrationFile == null && modelSnapshotFile == null)
+                {
+                    // Nothing can be removed or restored safely; most likely the files are outside the project directory.
+                    throw new OperationException(DesignStrings.RemoveMigrationFilesNotFound(migrationFileName, modelSnapshotFileName));
+                }
+
                 var applied = false;
 
                 if (!offline)
@@ -299,8 +356,6 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                     }
                 }
 
-                var migrationFileName = migration.GetId() + codeGenerator.FileExtension;
-                var migrationFile = TryGetProjectFile(projectDir, migrationFileName);
                 if (migrationFile != null)
                 {
                     Dependencies.OperationReporter.WriteInformation(DesignStrings.RemovingMigration(migration.GetId()));
@@ -318,7 +373,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                 }
 
                 var migrationMetadataFileName = migration.GetId() + ".Designer" + codeGenerator.FileExtension;
-                var migrationMetadataFile = TryGetProjectFile(projectDir, migrationMetadataFileName);
+                var migrationMetadataFile = TryFindFile(projectDir, outputDir, migrationMetadataFileName);
                 if (migrationMetadataFile != null)
                 {
                     if (!dryRun)
@@ -341,14 +396,17 @@ public class MigrationsScaffolder : IMigrationsScaffolder
             else
             {
                 Dependencies.OperationReporter.WriteVerbose(DesignStrings.ManuallyDeleted);
+
+                // Only the snapshot is reverted on this path, so writing a new one would most likely duplicate the existing one.
+                if (modelSnapshotFile == null)
+                {
+                    throw new OperationException(DesignStrings.RemoveMigrationSnapshotFileNotFound(modelSnapshotFileName));
+                }
             }
         }
 
         var latestMigrationId = migrations.Count > 1 ? migrations[^2].GetId() : null;
 
-        var modelSnapshotName = modelSnapshot.GetType().Name;
-        var modelSnapshotFileName = modelSnapshotName + codeGenerator.FileExtension;
-        var modelSnapshotFile = TryGetProjectFile(projectDir, modelSnapshotFileName);
         if (model == null)
         {
             if (modelSnapshotFile != null)
@@ -381,14 +439,21 @@ public class MigrationsScaffolder : IMigrationsScaffolder
                 model,
                 latestMigrationId);
 
-            modelSnapshotFile ??= Path.Combine(
-                GetDirectory(projectDir, null, GetSubNamespace(rootNamespace, modelSnapshotNamespace)),
-                modelSnapshotFileName);
+            if (modelSnapshotFile == null)
+            {
+                modelSnapshotFile = Path.Combine(
+                    GetDirectory(projectDir, null, GetSubNamespace(rootNamespace, modelSnapshotNamespace)),
+                    modelSnapshotFileName);
+
+                Dependencies.OperationReporter.WriteWarning(
+                    DesignStrings.SnapshotFileNotFoundCreatingNew(modelSnapshotFileName, modelSnapshotFile));
+            }
 
             Dependencies.OperationReporter.WriteInformation(DesignStrings.RevertingSnapshot);
 
             if (!dryRun)
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(modelSnapshotFile)!);
                 File.WriteAllText(modelSnapshotFile, modelSnapshotCode, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
         }
@@ -501,6 +566,93 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         }
 
         return defaultDirectory;
+    }
+
+    private static bool IsSameFile(string file1, string file2)
+        => Path.GetFullPath(file1).Equals(
+            Path.GetFullPath(file2),
+            OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    // C# files are parsed, so that comments are ignored, a class is only matched with the namespace blocks that enclose it,
+    // nested namespace blocks are combined, and escaped identifiers (@event) are compared by their value.
+    // Snapshots in other languages are found by file name only; when there are several, removal fails as ambiguous.
+    private static bool DeclaresSnapshot(string file, string? snapshotNamespace, string snapshotClassName)
+    {
+        if (!string.Equals(Path.GetExtension(file), ".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        snapshotNamespace ??= string.Empty;
+
+        return CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot()
+            .DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .Any(c => c.Identifier.ValueText == snapshotClassName && GetNamespace(c) == snapshotNamespace);
+
+        static string GetNamespace(SyntaxNode declaration)
+            => string.Join(
+                '.',
+                declaration.Ancestors()
+                    .OfType<BaseNamespaceDeclarationSyntax>()
+                    .Reverse()
+                    .SelectMany(n => n.Name.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+                    .Select(i => i.Identifier.ValueText));
+    }
+
+    /// <summary>
+    ///     Finds the files declaring the current model snapshot: directly in the output directory, and anywhere under the project directory.
+    /// </summary>
+    private static List<string> FindSnapshotFiles(
+        string projectDir,
+        string? outputDir,
+        string snapshotFileName,
+        string? snapshotNamespace,
+        string snapshotClassName)
+    {
+        var candidates = new List<string>();
+        if (outputDir != null)
+        {
+            var inOutputDir = Path.Combine(outputDir, snapshotFileName);
+            if (File.Exists(inOutputDir))
+            {
+                candidates.Add(inOutputDir);
+            }
+        }
+
+        if (Directory.Exists(projectDir))
+        {
+            candidates.AddRange(Directory.EnumerateFiles(projectDir, snapshotFileName, SearchOption.AllDirectories));
+        }
+
+        var found = new List<string>();
+        foreach (var candidate in candidates)
+        {
+            if (!found.Any(f => IsSameFile(f, candidate))
+                && DeclaresSnapshot(candidate, snapshotNamespace, snapshotClassName))
+            {
+                found.Add(candidate);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    ///     Tries to find a file in the output directory, then anywhere under the project directory.
+    /// </summary>
+    private string? TryFindFile(string projectDir, string? outputDir, string fileName)
+    {
+        if (outputDir != null)
+        {
+            var inOutputDir = Path.Combine(outputDir, fileName);
+            if (File.Exists(inOutputDir))
+            {
+                return inOutputDir;
+            }
+        }
+
+        return TryGetProjectFile(projectDir, fileName);
     }
 
     /// <summary>
