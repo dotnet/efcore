@@ -117,7 +117,7 @@
           "Member": "static string Hex(this Microsoft.EntityFrameworkCore.DbFunctions _, byte[] bytes);"
         },
         {
-          "Member": "static object? JsonExtract(this Microsoft.EntityFrameworkCore.DbFunctions _, object expression, string path);"
+          "Member": "static T JsonExtract<T>(this Microsoft.EntityFrameworkCore.DbFunctions _, object expression, string path);"
         },
         {
           "Member": "static string? JsonExtract(this Microsoft.EntityFrameworkCore.DbFunctions _, object expression, params string[] paths);"

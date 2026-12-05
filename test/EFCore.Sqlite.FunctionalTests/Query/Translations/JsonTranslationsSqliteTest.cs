@@ -28,37 +28,6 @@ WHERE json_type("j"."JsonString", '$.OptionalInt') IS NOT NULL
 """);
     }
 
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_coalesce_object_fallback_preserves_boxed_type(bool async)
-    {
-        await using var context = CreateContext();
-        object fallback = 8;
-        var query = context.JsonEntities.Where(e => e.Id == 1)
-            .Select(e => (int)(EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? fallback));
-
-        Assert.DoesNotContain("COALESCE", query.ToQueryString());
-        var result = async ? await query.SingleAsync() : query.Single();
-
-        Assert.Equal(8, result);
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_coalesce_dynamic_right_preserves_result_type(bool async)
-    {
-        await using var context = CreateContext();
-        var query = context.JsonEntities.OrderBy(e => e.Id)
-            .Select(e => (e.Id == 1 ? null : e.JsonString)
-                ?? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt"));
-
-        var results = async ? await query.ToListAsync() : query.ToList();
-
-        Assert.Equal(4, results.Count);
-        Assert.Equal(8L, Assert.IsType<long>(results[0]));
-        Assert.IsType<string>(results[1]);
-        Assert.IsType<string>(results[2]);
-        Assert.IsType<string>(results[3]);
-    }
-
     [Fact]
     public override async Task JsonPathExists_on_complex_property()
     {
@@ -91,18 +60,39 @@ WHERE json_type("j"."JsonOwnedType", '$.OptionalInt') IS NOT NULL
         await using var context = CreateContext();
         var path = "$.OptionalInt";
         var query = context.JsonEntities.OrderBy(e => e.Id)
-            .Select(e => EF.Functions.JsonExtract(e.JsonString, path));
+            .Select(e => EF.Functions.JsonExtract<long?>(e.JsonString, path));
 
         var results = async ? await query.ToListAsync() : query.ToList();
 
-        Assert.Equal(new object?[] { 8L, 9L, null, null }, results);
+        Assert.Equal(new long?[] { 8, 9, null, null }, results);
         AssertSql(
             """
 @path='$.OptionalInt' (Size = 13)
 
-SELECT json_extract("j"."JsonString", @path)
+SELECT CAST(json_extract("j"."JsonString", @path) AS INTEGER)
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_document_from_client_helper(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities.Where(e => e.Id == 1)
+            .Select(e => EF.Functions.JsonExtract<int>(GetJsonDocument(EF.Functions), "$.value"));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(8, result);
+        AssertSql(
+            """
+@GetJsonDocument='{"value":8}' (Size = 11)
+
+SELECT CAST(json_extract(@GetJsonDocument, '$.value') AS INTEGER)
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
 """);
     }
 
@@ -132,17 +122,17 @@ ORDER BY "j"."Id"
         var query = context.JsonEntities.OrderBy(e => e.Id)
             .Select(e => new
             {
-                Complex = EF.Functions.JsonExtract(e.JsonComplexType, "$.RequiredInt"),
-                Owned = EF.Functions.JsonExtract(e.JsonOwnedType, "$.RequiredInt")
+                Complex = EF.Functions.JsonExtract<int>(e.JsonComplexType, "$.RequiredInt"),
+                Owned = EF.Functions.JsonExtract<int>(e.JsonOwnedType, "$.RequiredInt")
             });
 
         var results = async ? await query.ToListAsync() : query.ToList();
 
-        Assert.Equal(new object?[] { 8L, 9L, 10L, 10L }, results.Select(e => e.Complex));
-        Assert.Equal(new object?[] { 8L, 9L, 10L, 10L }, results.Select(e => e.Owned));
+        Assert.Equal(new[] { 8, 9, 10, 10 }, results.Select(e => e.Complex));
+        Assert.Equal(new[] { 8, 9, 10, 10 }, results.Select(e => e.Owned));
         AssertSql(
             """
-SELECT json_extract("j"."JsonComplexType", '$.RequiredInt') AS "Complex", json_extract("j"."JsonOwnedType", '$.RequiredInt') AS "Owned"
+SELECT CAST(json_extract("j"."JsonComplexType", '$.RequiredInt') AS INTEGER) AS "Complex", CAST(json_extract("j"."JsonOwnedType", '$.RequiredInt') AS INTEGER) AS "Owned"
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
 """);
@@ -153,7 +143,7 @@ ORDER BY "j"."Id"
     {
         await using var context = CreateContext();
         var query = context.JsonEntities
-            .Where(e => EF.Functions.JsonExtract(e.JsonString, "$.OptionalInt") == null)
+            .Where(e => EF.Functions.JsonExtract<long?>(e.JsonString, "$.OptionalInt") == null)
             .OrderBy(e => e.Id)
             .Select(e => e.Id);
 
@@ -164,7 +154,7 @@ ORDER BY "j"."Id"
             """
 SELECT "j"."Id"
 FROM "JsonEntities" AS "j"
-WHERE json_extract("j"."JsonString", '$.OptionalInt') IS NULL
+WHERE CAST(json_extract("j"."JsonString", '$.OptionalInt') AS INTEGER) IS NULL
 ORDER BY "j"."Id"
 """);
     }
@@ -176,23 +166,23 @@ ORDER BY "j"."Id"
         var json = """{"number":42,"real":1.5,"true":true,"false":false,"text":"hello","array":[1,2],"object":{"x":1},"null":null}""";
         var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
         {
-            Number = EF.Functions.JsonExtract(json, "$.number"),
-            Real = EF.Functions.JsonExtract(json, "$.real"),
-            True = EF.Functions.JsonExtract(json, "$.true"),
-            False = EF.Functions.JsonExtract(json, "$.false"),
-            Text = EF.Functions.JsonExtract(json, "$.text"),
-            Array = EF.Functions.JsonExtract(json, "$.array"),
-            Object = EF.Functions.JsonExtract(json, "$.object"),
-            Null = EF.Functions.JsonExtract(json, "$.null"),
-            Missing = EF.Functions.JsonExtract(json, "$.missing")
+            Number = EF.Functions.JsonExtract<int>(json, "$.number"),
+            Real = EF.Functions.JsonExtract<double>(json, "$.real"),
+            True = EF.Functions.JsonExtract<bool>(json, "$.true"),
+            False = EF.Functions.JsonExtract<bool>(json, "$.false"),
+            Text = EF.Functions.JsonExtract<string>(json, "$.text"),
+            Array = EF.Functions.JsonExtract<string>(json, "$.array"),
+            Object = EF.Functions.JsonExtract<string>(json, "$.object"),
+            Null = EF.Functions.JsonExtract<string?>(json, "$.null"),
+            Missing = EF.Functions.JsonExtract<int?>(json, "$.missing")
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
 
-        Assert.Equal(42L, result.Number);
+        Assert.Equal(42, result.Number);
         Assert.Equal(1.5, result.Real);
-        Assert.Equal(1L, result.True);
-        Assert.Equal(0L, result.False);
+        Assert.True(result.True);
+        Assert.False(result.False);
         Assert.Equal("hello", result.Text);
         Assert.Equal("[1,2]", result.Array);
         Assert.Equal("""{"x":1}""", result.Object);
@@ -202,11 +192,97 @@ ORDER BY "j"."Id"
             """
 @json='{"number":42,"real":1.5,"true":true,"false":false,"text":"hello","array":[1,2],"object":{"x":1},"null":null}' (Size = 108)
 
-SELECT json_extract(@json, '$.number') AS "Number", json_extract(@json, '$.real') AS "Real", json_extract(@json, '$.true') AS "True", json_extract(@json, '$.false') AS "False", json_extract(@json, '$.text') AS "Text", json_extract(@json, '$.array') AS "Array", json_extract(@json, '$.object') AS "Object", json_extract(@json, '$.null') AS "Null", json_extract(@json, '$.missing') AS "Missing"
+SELECT CAST(json_extract(@json, '$.number') AS INTEGER) AS "Number", CAST(json_extract(@json, '$.real') AS REAL) AS "Real", CAST(json_extract(@json, '$.true') AS INTEGER) AS "True", CAST(json_extract(@json, '$.false') AS INTEGER) AS "False", CAST(json_extract(@json, '$.text') AS TEXT) AS "Text", CAST(json_extract(@json, '$.array') AS TEXT) AS "Array", CAST(json_extract(@json, '$.object') AS TEXT) AS "Object", CAST(json_extract(@json, '$.null') AS TEXT) AS "Null", CAST(json_extract(@json, '$.missing') AS INTEGER) AS "Missing"
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
 """);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_sqlite_conversions(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"integer":8,"real":8.5,"text":"8","invalid":"abc"}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
+        {
+            TextAsInteger = EF.Functions.JsonExtract<long>(json, "$.text"),
+            IntegerAsText = EF.Functions.JsonExtract<string>(json, "$.integer"),
+            IntegerAsReal = EF.Functions.JsonExtract<double>(json, "$.integer"),
+            RealAsInteger = EF.Functions.JsonExtract<long>(json, "$.real"),
+            InvalidAsInteger = EF.Functions.JsonExtract<long>(json, "$.invalid")
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(8L, result.TextAsInteger);
+        Assert.Equal("8", result.IntegerAsText);
+        Assert.Equal(8.0, result.IntegerAsReal);
+        Assert.Equal(8L, result.RealAsInteger);
+        Assert.Equal(0L, result.InvalidAsInteger);
+        AssertSql(
+            """
+@json='{"integer":8,"real":8.5,"text":"8","invalid":"abc"}' (Size = 51)
+
+SELECT CAST(json_extract(@json, '$.text') AS INTEGER) AS "TextAsInteger", CAST(json_extract(@json, '$.integer') AS TEXT) AS "IntegerAsText", CAST(json_extract(@json, '$.integer') AS REAL) AS "IntegerAsReal", CAST(json_extract(@json, '$.real') AS INTEGER) AS "RealAsInteger", CAST(json_extract(@json, '$.invalid') AS INTEGER) AS "InvalidAsInteger"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_sqlite_conversions_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"number":8,"text":"8"}""";
+        var query = context.JsonEntities
+            .Where(e => e.Id == 1
+                && EF.Functions.JsonExtract<long>(json, "$.text") == 8L
+                && EF.Functions.JsonExtract<string>(json, "$.number") == "8")
+            .Select(e => e.Id);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(new[] { 1 }, result);
+        AssertSql(
+            """
+@json='{"number":8,"text":"8"}' (Size = 23)
+
+SELECT "j"."Id"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.text') AS INTEGER) = 8 AND CAST(json_extract(@json, '$.number') AS TEXT) = '8'
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_non_nullable_result_with_null_is_not_defaulted(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities.Where(e => e.Id == 3)
+            .Select(e => EF.Functions.JsonExtract<long>(e.JsonString, "$.OptionalInt"));
+
+        if (async)
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => query.SingleAsync());
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => query.Single());
+        }
+    }
+
+    [Fact]
+    public void JsonExtract_unmapped_result_type_is_not_translated()
+    {
+        using var context = CreateContext();
+
+        Assert.Throws<InvalidOperationException>(
+            () => context.JsonEntities.Where(e => EF.Functions.JsonExtract<object>(e.JsonString, "$.RequiredInt") != null)
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => context.JsonEntities.Where(e => EF.Functions.JsonExtract<List<int>>(e.JsonString, "$.RequiredInt") != null)
+                .ToQueryString());
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -234,14 +310,14 @@ ORDER BY "j"."Id"
     public async Task JsonExtract_on_value_converted_column(bool async)
     {
         await using var context = CreateContext();
-        var query = context.Set<JsonConvertedEntity>().Select(e => EF.Functions.JsonExtract(e.Json, "$.value"));
+        var query = context.Set<JsonConvertedEntity>().Select(e => EF.Functions.JsonExtract<string>(e.Json, "$.value"));
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("converted", result);
         AssertSql(
             """
-SELECT json_extract("j"."Json", '$.value')
+SELECT CAST(json_extract("j"."Json", '$.value') AS TEXT)
 FROM "JsonConvertedEntity" AS "j"
 LIMIT 2
 """);
@@ -252,7 +328,7 @@ LIMIT 2
     {
         await using var context = CreateContext();
         var query = context.JsonEntities
-            .Where(e => (long)EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt")! > 8)
+            .Where(e => EF.Functions.JsonExtract<long>(e.JsonString, "$.RequiredInt") > 8)
             .OrderBy(e => e.Id)
             .Select(e => e.Id);
 
@@ -269,55 +345,123 @@ ORDER BY "j"."Id"
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_conditional_projection_preserves_boxed_numeric_types(bool async)
+    public async Task JsonExtract_conditional_projection(bool async)
     {
         await using var context = CreateContext();
         var query = context.JsonEntities.OrderBy(e => e.Id)
-            .Select(e => e.Id == 1
-                ? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt")
-                : (long)e.Id);
+            .Select(e => e.Id == 1 ? EF.Functions.JsonExtract<long>(e.JsonString, "$.RequiredInt") : (long)e.Id);
 
         var results = async ? await query.ToListAsync() : query.ToList();
 
-        Assert.Equal(8L, Assert.IsType<long>(results[0]));
-        Assert.Equal(2L, Assert.IsType<long>(results[1]));
-        Assert.Equal(3L, Assert.IsType<long>(results[2]));
-        Assert.Equal(4L, Assert.IsType<long>(results[3]));
+        Assert.Equal(new long[] { 8, 2, 3, 4 }, results);
+        AssertSql(
+            """
+SELECT CASE
+    WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
+    ELSE "j"."Id"
+END
+FROM "JsonEntities" AS "j"
+ORDER BY "j"."Id"
+""");
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_conditional_object_parameter_preserves_boxed_type(bool async)
+    public async Task JsonExtract_conditional_parameter(bool async)
     {
         await using var context = CreateContext();
-        object fallback = 8;
+        var fallback = 8;
         var query = context.JsonEntities.OrderBy(e => e.Id)
-            .Select(e => e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") : fallback);
+            .Select(e => e.Id == 1 ? EF.Functions.JsonExtract<int>(e.JsonString, "$.RequiredInt") : fallback);
 
         var results = async ? await query.ToListAsync() : query.ToList();
 
-        Assert.Equal(8L, Assert.IsType<long>(results[0]));
-        Assert.Equal(8, Assert.IsType<int>(results[1]));
-        Assert.Equal(8, Assert.IsType<int>(results[2]));
-        Assert.Equal(8, Assert.IsType<int>(results[3]));
+        Assert.Equal(new[] { 8, 8, 8, 8 }, results);
+        AssertSql(
+            """
+@fallback='8'
+
+SELECT CASE
+    WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
+    ELSE @fallback
+END
+FROM "JsonEntities" AS "j"
+ORDER BY "j"."Id"
+""");
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_nested_conditional_projection_preserves_boxed_types(bool async)
+    public async Task JsonExtract_nested_conditional_projection(bool async)
     {
         await using var context = CreateContext();
         var query = context.JsonEntities.OrderBy(e => e.Id)
             .Select(e => new
             {
-                Coalesce = e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? 8L : (long)e.Id,
-                Nested = e.Id == 1 ? e.Id == 1 ? EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") : null : (long)e.Id
+                Coalesce = e.Id == 1 ? EF.Functions.JsonExtract<long?>(e.JsonString, "$.missing") ?? 8L : (long)e.Id,
+                Nested = e.Id == 1 ? e.Id == 1 ? EF.Functions.JsonExtract<long?>(e.JsonString, "$.RequiredInt") : null : (long)e.Id
             });
 
         var results = async ? await query.ToListAsync() : query.ToList();
 
-        Assert.Equal(8L, Assert.IsType<long>(results[0].Coalesce));
-        Assert.Equal(8L, Assert.IsType<long>(results[0].Nested));
-        Assert.Equal(2L, Assert.IsType<long>(results[1].Coalesce));
-        Assert.Equal(2L, Assert.IsType<long>(results[1].Nested));
+        Assert.Equal(new long[] { 8, 2, 3, 4 }, results.Select(e => e.Coalesce));
+        Assert.Equal(new long?[] { 8, 2, 3, 4 }, results.Select(e => e.Nested));
+        AssertSql(
+            """
+SELECT CASE
+    WHEN "j"."Id" = 1 THEN COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS INTEGER), 8)
+    ELSE "j"."Id"
+END AS "Coalesce", CASE
+    WHEN "j"."Id" = 1 THEN CASE
+        WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
+    END
+    ELSE "j"."Id"
+END AS "Nested"
+FROM "JsonEntities" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_coalesce_parameter(bool async)
+    {
+        await using var context = CreateContext();
+        var fallback = 8;
+        var query = context.JsonEntities.Where(e => e.Id == 1)
+            .Select(e => EF.Functions.JsonExtract<int?>(e.JsonString, "$.missing") ?? fallback);
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(8, result);
+        AssertSql(
+            """
+@fallback='8'
+
+SELECT COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS INTEGER), @fallback)
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_coalesce_on_right(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.JsonEntities.OrderBy(e => e.Id)
+            .Select(e => (e.Id == 1 ? null : (long?)e.Id)
+                ?? EF.Functions.JsonExtract<long?>(e.JsonString, "$.RequiredInt"));
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(new long?[] { 8, 2, 3, 4 }, results);
+        AssertSql(
+            """
+SELECT COALESCE(CASE
+    WHEN "j"."Id" = 1 THEN NULL
+    ELSE "j"."Id"
+END, CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER))
+FROM "JsonEntities" AS "j"
+ORDER BY "j"."Id"
+""");
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -358,11 +502,11 @@ WHERE CAST(json_extract("j"."JsonString", '$.RequiredInt') AS TEXT) = '8'
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_object_equals_numeric_predicate(bool async)
+    public async Task JsonExtract_equality_predicate(bool async)
     {
         await using var context = CreateContext();
         var query = context.JsonEntities
-            .Where(e => object.Equals(EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt"), 8L))
+            .Where(e => EF.Functions.JsonExtract<long>(e.JsonString, "$.RequiredInt") == 8L)
             .Select(e => e.Id);
 
         var results = async ? await query.ToListAsync() : query.ToList();
@@ -372,69 +516,41 @@ WHERE CAST(json_extract("j"."JsonString", '$.RequiredInt') AS TEXT) = '8'
             """
 SELECT "j"."Id"
 FROM "JsonEntities" AS "j"
-WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND json_extract("j"."JsonString", '$.RequiredInt') = 8
+WHERE CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER) = 8
 """);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_typed_object_equals(bool async)
+    public async Task JsonExtract_equals_methods_and_nulls(bool async)
     {
         await using var context = CreateContext();
         var json = """{"integer":8,"real":8.0,"text":"8","null":null}""";
         var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
         {
-            Integer = 8L.Equals(EF.Functions.JsonExtract(json, "$.integer")),
-            DifferentInteger = 8.Equals(EF.Functions.JsonExtract(json, "$.integer")),
-            Real = 8.0.Equals(EF.Functions.JsonExtract(json, "$.real")),
-            DifferentReal = 8.0.Equals(EF.Functions.JsonExtract(json, "$.integer")),
-            Text = "8".Equals(EF.Functions.JsonExtract(json, "$.text")),
-            Null = 8L.Equals(EF.Functions.JsonExtract(json, "$.null"))
+            Integer = 8L.Equals(EF.Functions.JsonExtract<long>(json, "$.integer")),
+            Real = EF.Functions.JsonExtract<double>(json, "$.real").Equals(8.0),
+            Text = object.Equals(EF.Functions.JsonExtract<string>(json, "$.text"), "8"),
+            Null = object.Equals(EF.Functions.JsonExtract<long?>(json, "$.null"), 8L),
+            EqualNulls = object.Equals(
+                EF.Functions.JsonExtract<long?>(json, "$.null"), EF.Functions.JsonExtract<long?>(json, "$.missing"))
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.True(result.Integer);
-        Assert.False(result.DifferentInteger);
         Assert.True(result.Real);
-        Assert.False(result.DifferentReal);
         Assert.True(result.Text);
         Assert.False(result.Null);
-    }
+        Assert.True(result.EqualNulls);
+        AssertSql(
+            """
+@json='{"integer":8,"real":8.0,"text":"8","null":null}' (Size = 47)
 
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_as_string_preserves_runtime_type(bool async)
-    {
-        await using var context = CreateContext();
-        var json = """{"number":8,"text":"8","null":null}""";
-        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
-        {
-            Number = EF.Functions.JsonExtract(json, "$.number") as string,
-            Text = EF.Functions.JsonExtract(json, "$.text") as string,
-            Null = EF.Functions.JsonExtract(json, "$.null") as string,
-            Integer = EF.Functions.JsonExtract(json, "$.number") as long?,
-            DifferentInteger = EF.Functions.JsonExtract(json, "$.text") as long?
-        });
-
-        var result = async ? await query.SingleAsync() : query.Single();
-
-        Assert.Null(result.Number);
-        Assert.Equal("8", result.Text);
-        Assert.Null(result.Null);
-        Assert.Equal(8L, result.Integer);
-        Assert.Null(result.DifferentInteger);
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_as_string_in_predicate(bool async)
-    {
-        await using var context = CreateContext();
-        var query = context.JsonEntities
-            .Where(e => (EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") as string) == "8")
-            .Select(e => e.Id);
-
-        var result = async ? await query.ToListAsync() : query.ToList();
-
-        Assert.Empty(result);
+SELECT 8 = CAST(json_extract(@json, '$.integer') AS INTEGER) AND CAST(json_extract(@json, '$.integer') AS INTEGER) IS NOT NULL AS "Integer", CAST(json_extract(@json, '$.real') AS REAL) = 8.0 AND CAST(json_extract(@json, '$.real') AS REAL) IS NOT NULL AS "Real", CAST(json_extract(@json, '$.text') AS TEXT) = '8' AND CAST(json_extract(@json, '$.text') AS TEXT) IS NOT NULL AS "Text", CAST(json_extract(@json, '$.null') AS INTEGER) = 8 AND CAST(json_extract(@json, '$.null') AS INTEGER) IS NOT NULL AS "Null", (CAST(json_extract(@json, '$.null') AS INTEGER) = CAST(json_extract(@json, '$.missing') AS INTEGER) AND CAST(json_extract(@json, '$.null') AS INTEGER) IS NOT NULL AND CAST(json_extract(@json, '$.missing') AS INTEGER) IS NOT NULL) OR (CAST(json_extract(@json, '$.null') AS INTEGER) IS NULL AND CAST(json_extract(@json, '$.missing') AS INTEGER) IS NULL) AS "EqualNulls"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -442,9 +558,9 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
     {
         await using var context = CreateContext();
         var query = context.Set<JsonConvertedEntity>()
-            .Where(e => object.Equals(EF.Functions.JsonExtract(e.JsonString, "$.number"), (double)e.ConvertedNumber));
+            .Where(e => object.Equals(EF.Functions.JsonExtract<double>(e.JsonString, "$.number"), (double)e.ConvertedNumber));
         var reversed = context.Set<JsonConvertedEntity>()
-            .Where(e => object.Equals((double)e.ConvertedNumber, EF.Functions.JsonExtract(e.JsonString, "$.number")));
+            .Where(e => object.Equals((double)e.ConvertedNumber, EF.Functions.JsonExtract<double>(e.JsonString, "$.number")));
 
         if (async)
         {
@@ -465,17 +581,18 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
         var entities = context.Set<JsonConvertedEntity>();
 
         Assert.Throws<InvalidOperationException>(
-            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText) != null).ToQueryString());
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(e.JsonString, e.ConvertedText) != null).ToQueryString());
         Assert.Throws<InvalidOperationException>(
             () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, new[] { "$.value", e.ConvertedText }) != null)
                 .ToQueryString());
         Assert.Throws<InvalidOperationException>(
-            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.Id == 1 ? e.ConvertedText : "$.value") != null)
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(
+                e.JsonString, e.Id == 1 ? e.ConvertedText : "$.value") != null).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(e.JsonString, e.ConvertedText + ".value") != null)
                 .ToQueryString());
         Assert.Throws<InvalidOperationException>(
-            () => entities.Where(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText + ".value") != null).ToQueryString());
-        Assert.Throws<InvalidOperationException>(
-            () => entities.Where(e => EF.Functions.JsonExtract(
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(
                 e.JsonString, entities.OrderBy(x => x.Id).Select(x => x.ConvertedText).First()) != null).ToQueryString());
         Assert.Throws<InvalidOperationException>(
             () => entities.Where(e => EF.Functions.JsonPathExists(e.JsonString, e.ConvertedText)).ToQueryString());
@@ -486,15 +603,24 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
     {
         await using var context = CreateContext();
         var query = context.Set<JsonConvertedEntity>()
-            .Select(e => EF.Functions.JsonExtract(e.JsonString, e.ConvertedText == "fallback" ? "$.value" : "$.missing"));
+            .Select(e => EF.Functions.JsonExtract<string>(e.JsonString, e.ConvertedText == "fallback" ? "$.value" : "$.missing"));
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("converted", result);
+        AssertSql(
+            """
+SELECT CAST(json_extract("j"."JsonString", CASE
+    WHEN "j"."ConvertedText" = 'xfallback' THEN '$.value'
+    ELSE '$.missing'
+END) AS TEXT)
+FROM "JsonConvertedEntity" AS "j"
+LIMIT 2
+""");
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task Json_functions_use_model_values_for_paths_with_default_string_converter(bool async)
+    public async Task Json_functions_use_model_values_with_default_string_converter(bool async)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -505,14 +631,16 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
         await context.SaveChangesAsync();
 
         var path = "$.number";
+        var fallback = "fallback";
         var query = context.Set<ConvertedJsonEntity>().Select(e => new
         {
-            Parameter = EF.Functions.JsonExtract(e.Json, path),
-            Constant = EF.Functions.JsonExtract(e.Json, "$.number"),
+            Parameter = EF.Functions.JsonExtract<long>(e.Json, path),
+            Constant = EF.Functions.JsonExtract<long>(e.Json, "$.number"),
             Paths = EF.Functions.JsonExtract(e.Json, new[] { "$.number", path }),
             Exists = EF.Functions.JsonPathExists(e.Json, path),
-            Matches = 8L.Equals(EF.Functions.JsonExtract(e.Json, path)),
-            Text = EF.Functions.JsonExtract(e.Json, "$.text") as string
+            Matches = 8L.Equals(EF.Functions.JsonExtract<long>(e.Json, path)),
+            Text = EF.Functions.JsonExtract<string>(e.Json, "$.text"),
+            Fallback = EF.Functions.JsonExtract<string>(e.Json, "$.missing") ?? fallback
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
@@ -523,26 +651,11 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
         Assert.True(result.Exists);
         Assert.True(result.Matches);
         Assert.Equal("8", result.Text);
+        Assert.Equal("fallback", result.Fallback);
     }
 
-    [Fact]
-    public async Task JsonExtract_object_equals_converted_property_is_not_translated()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ConvertedJsonContext>().UseSqlite(connection).Options;
-        await using var context = new ConvertedJsonContext(options);
-        await context.Database.EnsureCreatedAsync();
-        context.Add(new ConvertedJsonEntity { Json = """{"number":8}""", Number = 8, Text = "fallback" });
-        await context.SaveChangesAsync();
-
-        var query = context.Entities
-            .Where(e => object.Equals(EF.Functions.JsonExtract(e.Json, "$.number"), e.Number));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
-    }
-
-    [Fact]
-    public async Task JsonExtract_object_equals_default_converted_parameter_is_not_translated()
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_equality_with_default_converted_parameter_uses_model_value(bool async)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -553,117 +666,34 @@ WHERE typeof(json_extract("j"."JsonString", '$.RequiredInt')) = 'integer' AND js
         await context.SaveChangesAsync();
 
         long value = 8;
-        var query = context.Set<ConvertedJsonEntity>()
-            .Where(e => object.Equals(EF.Functions.JsonExtract(e.Json, "$.number"), value));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
-
-        var reversedQuery = context.Set<ConvertedJsonEntity>()
-            .Where(e => object.Equals(value, EF.Functions.JsonExtract(e.Json, "$.number")));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => reversedQuery.ToListAsync());
-
-        var constantQuery = context.Set<ConvertedJsonEntity>()
-            .Where(e => object.Equals(EF.Functions.JsonExtract(e.Json, "$.number"), 8L));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => constantQuery.ToListAsync());
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_binary_object_equality_is_not_translated(bool async)
-    {
-        await using var context = CreateContext();
-        var query = context.JsonEntities
-            .Where(e => EF.Functions.JsonExtract(e.JsonString, "$.RequiredInt") == (object)8L);
-
-        if (async)
+        var query = context.Set<ConvertedJsonEntity>().Select(e => new
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
-        }
-        else
-        {
-            Assert.Throws<InvalidOperationException>(() => query.ToList());
-        }
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_object_equals_respects_result_types_and_nulls(bool async)
-    {
-        await using var context = CreateContext();
-        var json = """{"integer":8,"real":8.0,"text":"8","null":null}""";
-        var equivalentJson = """{"integer":8}""";
-        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
-        {
-            EqualInteger = object.Equals(EF.Functions.JsonExtract(json, "$.integer"), 8L),
-            DifferentIntegerType = object.Equals(EF.Functions.JsonExtract(json, "$.integer"), 8),
-            DifferentNumericType = object.Equals(EF.Functions.JsonExtract(json, "$.integer"), 8.0),
-            EqualReal = object.Equals(EF.Functions.JsonExtract(json, "$.real"), 8.0),
-            EqualText = object.Equals(EF.Functions.JsonExtract(json, "$.text"), "8"),
-            InstanceEquals = EF.Functions.JsonExtract(json, "$.integer")!.Equals(8L),
-            DifferentDynamicTypes = object.Equals(
-                EF.Functions.JsonExtract(json, "$.integer"), EF.Functions.JsonExtract(json, "$.real")),
-            EqualDynamicValues = object.Equals(
-                EF.Functions.JsonExtract(json, "$.integer"), EF.Functions.JsonExtract(equivalentJson, "$.integer")),
-            EqualNulls = object.Equals(
-                EF.Functions.JsonExtract(json, "$.null"), EF.Functions.JsonExtract(json, "$.missing"))
+            Equal = EF.Functions.JsonExtract<long>(e.Json, "$.number") == value,
+            Reversed = value == EF.Functions.JsonExtract<long>(e.Json, "$.number"),
+            Constant = EF.Functions.JsonExtract<long>(e.Json, "$.number") == 8L,
+            Fallback = EF.Functions.JsonExtract<long?>(e.Json, "$.missing") ?? value
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
 
-        Assert.True(result.EqualInteger);
-        Assert.False(result.DifferentIntegerType);
-        Assert.False(result.DifferentNumericType);
-        Assert.True(result.EqualReal);
-        Assert.True(result.EqualText);
-        Assert.True(result.InstanceEquals);
-        Assert.False(result.DifferentDynamicTypes);
-        Assert.True(result.EqualDynamicValues);
-        Assert.True(result.EqualNulls);
-        AssertSql(
-            """
-@json='{"integer":8,"real":8.0,"text":"8","null":null}' (Size = 47)
-@equivalentJson='{"integer":8}' (Size = 13)
-
-SELECT typeof(json_extract(@json, '$.integer')) = 'integer' AND json_extract(@json, '$.integer') = 8 AND json_extract(@json, '$.integer') IS NOT NULL AS "EqualInteger", 0 AS "DifferentIntegerType", typeof(json_extract(@json, '$.integer')) = 'real' AND json_extract(@json, '$.integer') = 8.0 AND json_extract(@json, '$.integer') IS NOT NULL AS "DifferentNumericType", typeof(json_extract(@json, '$.real')) = 'real' AND json_extract(@json, '$.real') = 8.0 AND json_extract(@json, '$.real') IS NOT NULL AS "EqualReal", typeof(json_extract(@json, '$.text')) = 'text' AND json_extract(@json, '$.text') = '8' AND json_extract(@json, '$.text') IS NOT NULL AS "EqualText", (json_extract(@json, '$.integer') IS NULL AND json_extract(@json, '$.real') IS NULL) OR (typeof(json_extract(@json, '$.integer')) = typeof(json_extract(@json, '$.real')) AND ((json_extract(@json, '$.integer') = json_extract(@json, '$.real') AND json_extract(@json, '$.integer') IS NOT NULL AND json_extract(@json, '$.real') IS NOT NULL) OR (json_extract(@json, '$.integer') IS NULL AND json_extract(@json, '$.real') IS NULL))) AS "DifferentDynamicTypes", (json_extract(@json, '$.integer') IS NULL AND json_extract(@equivalentJson, '$.integer') IS NULL) OR (typeof(json_extract(@json, '$.integer')) = typeof(json_extract(@equivalentJson, '$.integer')) AND ((json_extract(@json, '$.integer') = json_extract(@equivalentJson, '$.integer') AND json_extract(@json, '$.integer') IS NOT NULL AND json_extract(@equivalentJson, '$.integer') IS NOT NULL) OR (json_extract(@json, '$.integer') IS NULL AND json_extract(@equivalentJson, '$.integer') IS NULL))) AS "EqualDynamicValues", (json_extract(@json, '$.null') IS NULL AND json_extract(@json, '$.missing') IS NULL) OR (typeof(json_extract(@json, '$.null')) = typeof(json_extract(@json, '$.missing')) AND ((json_extract(@json, '$.null') = json_extract(@json, '$.missing') AND json_extract(@json, '$.null') IS NOT NULL AND json_extract(@json, '$.missing') IS NOT NULL) OR (json_extract(@json, '$.null') IS NULL AND json_extract(@json, '$.missing') IS NULL))) AS "EqualNulls"
-FROM "JsonEntities" AS "j"
-WHERE "j"."Id" = 1
-LIMIT 2
-""");
+        Assert.True(result.Equal);
+        Assert.True(result.Reversed);
+        Assert.True(result.Constant);
+        Assert.Equal(8L, result.Fallback);
     }
 
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_object_equals_with_blob_fallback_is_not_translated(bool async)
+    [Fact]
+    public void JsonExtract_comparison_with_converted_property_is_not_translated()
     {
-        await using var context = CreateContext();
-        byte[] fallback = [1, 2];
-        var query = context.JsonEntities.Select(e =>
-            object.Equals(EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? fallback, fallback));
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
 
-        if (async)
-        {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
-        }
-        else
-        {
-            Assert.Throws<InvalidOperationException>(() => query.ToList());
-        }
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task JsonExtract_object_equals_dynamic_fallback_is_not_translated(bool async)
-    {
-        await using var context = CreateContext();
-        byte[] fallback = [1, 2];
-        var query = context.JsonEntities.Select(e =>
-            object.Equals(
-                EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? fallback,
-                EF.Functions.JsonExtract(e.JsonString, "$.alsoMissing") ?? fallback));
-
-        if (async)
-        {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToListAsync());
-        }
-        else
-        {
-            Assert.Throws<InvalidOperationException>(() => query.ToList());
-        }
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract<long>(e.JsonString, "$.number") == e.ConvertedNumber)
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => e.ConvertedNumber == EF.Functions.JsonExtract<long>(e.JsonString, "$.number"))
+                .ToQueryString());
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -671,14 +701,14 @@ LIMIT 2
     {
         await using var context = CreateContext();
         var query = context.JsonEntities.Where(e => e.Id == 1)
-            .Select(e => EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? "don't'); SELECT 1; --");
+            .Select(e => EF.Functions.JsonExtract<string>(e.JsonString, "$.missing") ?? "don't'); SELECT 1; --");
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("don't'); SELECT 1; --", result);
         AssertSql(
             """
-SELECT COALESCE(json_extract("j"."JsonString", '$.missing'), 'don''t''); SELECT 1; --')
+SELECT COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), 'don''t''); SELECT 1; --')
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
@@ -691,72 +721,67 @@ LIMIT 2
         await using var context = CreateContext();
         var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
         {
-            Integer = EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? 8L,
-            Real = EF.Functions.JsonExtract(e.JsonString, "$.missing") ?? 1.5
+            Integer = EF.Functions.JsonExtract<long?>(e.JsonString, "$.missing") ?? 8L,
+            Real = EF.Functions.JsonExtract<double?>(e.JsonString, "$.missing") ?? 1.5
         });
 
         var result = async ? await query.SingleAsync() : query.Single();
 
-        Assert.Equal(8L, Assert.IsType<long>(result.Integer));
-        Assert.Equal(1.5, Assert.IsType<double>(result.Real));
+        Assert.Equal(8L, result.Integer);
+        Assert.Equal(1.5, result.Real);
         AssertSql(
             """
-SELECT COALESCE(json_extract("j"."JsonString", '$.missing'), 8) AS "Integer", COALESCE(json_extract("j"."JsonString", '$.missing'), 1.5) AS "Real"
+SELECT COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS INTEGER), 8) AS "Integer", COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS REAL), 1.5) AS "Real"
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
 """);
     }
 
-    [Fact]
-    public async Task JsonExtract_coalesce_with_converted_fallback_preserves_model_value()
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_coalesce_with_converted_fallback_preserves_model_value(bool async)
     {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        var options = new DbContextOptionsBuilder<ConvertedJsonContext>().UseSqlite(connection).Options;
-        await using var context = new ConvertedJsonContext(options);
-        await context.Database.EnsureCreatedAsync();
-        context.Add(new ConvertedJsonEntity { Json = """{"value":"present"}""", Number = 8, Text = "fallback" });
-        await context.SaveChangesAsync();
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Missing = EF.Functions.JsonExtract<string>(e.JsonString, "$.missing") ?? e.ConvertedText,
+            Present = EF.Functions.JsonExtract<string>(e.JsonString, "$.value") ?? e.ConvertedText,
+            Case = EF.Functions.JsonExtract<string>(e.JsonString, "$.missing") ?? (e.Id == 1 ? e.ConvertedText : null),
+            CaseNull = EF.Functions.JsonExtract<string>(e.JsonString, "$.missing") ?? (e.Id != 1 ? e.ConvertedText : null),
+            Conditional = e.Id != 1 ? EF.Functions.JsonExtract<string>(e.JsonString, "$.value") : e.ConvertedText,
+            Nested = (EF.Functions.JsonExtract<string>(e.JsonString, "$.missing")
+                    ?? EF.Functions.JsonExtract<string>(e.JsonString, "$.value"))
+                ?? e.ConvertedText
+        });
 
-        var query = context.Entities.Select(e => EF.Functions.JsonExtract(e.Json, "$.missing") ?? e.Text);
-        var sql = query.ToQueryString();
-        Assert.DoesNotContain("COALESCE", sql);
-        Assert.Contains("\"Text\"", sql);
+        var result = async ? await query.SingleAsync() : query.Single();
 
-        var result = await query.SingleAsync();
-        Assert.Equal("fallback", result);
+        Assert.Equal("fallback", result.Missing);
+        Assert.Equal("converted", result.Present);
+        Assert.Equal("fallback", result.Case);
+        Assert.Null(result.CaseNull);
+        Assert.Equal("fallback", result.Conditional);
+        Assert.Equal("converted", result.Nested);
+        AssertSql(
+            """
+SELECT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), "j"."ConvertedText", CAST(json_extract("j"."JsonString", '$.value') AS TEXT), CASE
+    WHEN "j"."Id" = 1 THEN "j"."ConvertedText"
+END, CASE
+    WHEN "j"."Id" <> 1 THEN "j"."ConvertedText"
+END, "j"."Id" <> 1, COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), CAST(json_extract("j"."JsonString", '$.value') AS TEXT))
+FROM "JsonConvertedEntity" AS "j"
+LIMIT 2
+""");
+    }
 
-        var caseResult = await context.Entities.Select(e =>
-            EF.Functions.JsonExtract(e.Json, "$.missing") ?? (e.Id == 1 ? e.Text : null)).SingleAsync();
-        Assert.Equal("fallback", caseResult);
+    [Fact]
+    public void JsonExtract_converted_fallback_in_predicate_is_not_translated()
+    {
+        using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>().Where(e =>
+            (EF.Functions.JsonExtract<string>(e.JsonString, "$.missing") ?? (e.Id == 1 ? e.ConvertedText : null)) == "fallback");
 
-        var caseNullResult = await context.Entities.Select(e =>
-            EF.Functions.JsonExtract(e.Json, "$.missing") ?? (e.Id != 1 ? e.Text : null)).SingleAsync();
-        Assert.Null(caseNullResult);
-
-        var casePresentResult = await context.Entities.Select(e =>
-            EF.Functions.JsonExtract(e.Json, "$.value") ?? (e.Id == 1 ? e.Text : null)).SingleAsync();
-        Assert.Equal("present", casePresentResult);
-
-        var conditionalConvertedResult = await context.Entities
-            .Select(e => e.Id != 1 ? EF.Functions.JsonExtract(e.Json, "$.value") : e.Text)
-            .SingleAsync();
-        Assert.Equal("fallback", conditionalConvertedResult);
-
-        var nestedResult = await context.Entities.Select(e =>
-            (EF.Functions.JsonExtract(e.Json, "$.missing") ?? EF.Functions.JsonExtract(e.Json, "$.alsoMissing")) ?? e.Text)
-            .SingleAsync();
-        Assert.Equal("fallback", nestedResult);
-
-        var nestedPresentResult = await context.Entities.Select(e =>
-            (EF.Functions.JsonExtract(e.Json, "$.missing") ?? EF.Functions.JsonExtract(e.Json, "$.value")) ?? e.Text)
-            .SingleAsync();
-        Assert.Equal("present", nestedPresentResult);
-
-        var predicate = context.Entities.Where(e =>
-            object.Equals(EF.Functions.JsonExtract(e.Json, "$.missing") ?? (e.Id == 1 ? e.Text : null), "fallback"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => predicate.ToListAsync());
+        Assert.Throws<InvalidOperationException>(() => query.ToQueryString());
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -804,18 +829,6 @@ LIMIT 2
         public string Text { get; set; } = null!;
     }
 
-    private sealed class ConvertedJsonContext(DbContextOptions<ConvertedJsonContext> options) : DbContext(options)
-    {
-        public DbSet<ConvertedJsonEntity> Entities => Set<ConvertedJsonEntity>();
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<ConvertedJsonEntity>(b =>
-            {
-                b.Property(e => e.Number).HasConversion(value => value + 100, value => value - 100);
-                b.Property(e => e.Text).HasConversion(value => "x" + value, value => value.Substring(1));
-            });
-    }
-
     public sealed class LongOffsetConverter() : ValueConverter<long, long>(value => value + 100, value => value - 100);
 
     public sealed class StringPrefixConverter() : ValueConverter<string, string>(value => "x" + value, value => value.Substring(1));
@@ -831,15 +844,19 @@ LIMIT 2
 
     private sealed class DefaultConvertedJsonContext(DbContextOptions<DefaultConvertedJsonContext> options) : DbContext(options)
     {
-        public DbSet<ConvertedJsonEntity> Entities => Set<ConvertedJsonEntity>();
-
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
             => configurationBuilder.DefaultTypeMapping<long>().HasConversion<LongOffsetConverter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ConvertedJsonEntity>();
     }
 
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    private static string GetJsonDocument(DbFunctions _)
+        => """{"value":8}""";
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
