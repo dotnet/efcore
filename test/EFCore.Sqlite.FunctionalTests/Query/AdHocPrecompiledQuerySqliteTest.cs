@@ -35,7 +35,8 @@ ORDER BY "r"."Id"
     public async Task Buffered_query_with_two_provider_specific_fallback_getters(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<ProviderSpecificFallbackContext>(
-            addServices: services => services.AddScoped<IExecutionStrategyFactory, BufferedQueryRelationalTestBase.BufferingStrategyFactory>(),
+            addServices: services => services.AddScoped<
+                IExecutionStrategyFactory, AdHocMiscellaneousQueryRelationalTestBase.BufferingStrategyFactory>(),
             seed: async context =>
             {
                 context.Rows.Add(new ProviderSpecificFallbackRow { First = "one", Second = "two" });
