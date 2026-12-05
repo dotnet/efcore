@@ -31,21 +31,24 @@ public static class SqliteDbFunctionsExtensions
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(Glob)));
 
     /// <summary>
-    ///     Extracts a single value from well-formed JSON using SQLite's <c>json_extract</c> function.
+    ///     Extracts a single value from well-formed JSON using SQLite's <c>json_extract</c> function and converts it to the requested type.
     /// </summary>
     /// <remarks>
+    ///     SQLite <c>CAST</c> conversion rules apply before the value is read as <typeparamref name="T" />.
+    ///     Use a nullable result type to allow a missing path or JSON null.
     ///     See <see href="https://aka.ms/efcore-docs-database-functions">Database functions</see>, and
     ///     <see href="https://aka.ms/efcore-docs-sqlite">Accessing SQLite databases with EF Core</see> for more information and examples.
     /// </remarks>
+    /// <typeparam name="T">The result type, which must be a scalar type mapped by the SQLite provider.</typeparam>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="expression">The JSON value to search.</param>
     /// <param name="path">The JSON path to extract. Paths derived from value-converted properties are not translated.</param>
     /// <returns>
-    ///     The extracted value, or <see langword="null" /> for a missing path or JSON null. Numbers and booleans are returned
-    ///     as SQLite numeric values; strings are returned as text, and objects and arrays as JSON text.
+    ///     The extracted value converted to <typeparamref name="T" />, or <see langword="null" /> for a missing path or JSON null
+    ///     when the result type is nullable.
     /// </returns>
     /// <seealso href="https://www.sqlite.org/json1.html#the_json_extract_function">SQLite documentation for <c>json_extract</c>.</seealso>
-    public static object? JsonExtract(this DbFunctions _, object expression, string path)
+    public static T JsonExtract<T>(this DbFunctions _, object expression, string path)
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonExtract)));
 
     /// <summary>

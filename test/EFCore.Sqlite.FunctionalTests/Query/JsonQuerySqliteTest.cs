@@ -22,7 +22,7 @@ public class JsonQuerySqliteTest : JsonQueryRelationalTestBase<JsonQuerySqliteFi
     {
         await using var context = Fixture.CreateContext();
         var query = context.JsonEntitiesBasic.Where(e => e.Id == 1)
-            .Select(e => EF.Functions.JsonExtract(
+            .Select(e => EF.Functions.JsonExtract<string>(
                 e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf, "$.SomethingSomething"));
 
         var result = async ? await query.SingleAsync() : query.Single();
@@ -30,7 +30,7 @@ public class JsonQuerySqliteTest : JsonQueryRelationalTestBase<JsonQuerySqliteFi
         Assert.Equal("e1_r_r_r", result);
         AssertSql(
             """
-SELECT json_extract("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf', '$.SomethingSomething')
+SELECT CAST(json_extract("j"."OwnedReferenceRoot" ->> '$.OwnedReferenceBranch.OwnedReferenceLeaf', '$.SomethingSomething') AS TEXT)
 FROM "JsonEntitiesBasic" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
