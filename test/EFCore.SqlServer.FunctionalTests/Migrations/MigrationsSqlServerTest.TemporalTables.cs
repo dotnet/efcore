@@ -265,14 +265,6 @@ EXEC(N'CREATE TABLE [Customer] (
 """);
     }
 
-    protected class CustomerWithDateOnlyPeriodNames
-    {
-        public int Id { get; set; }
-        public string? Name { get; set; }
-        public DateOnly PeriodStart { get; set; }
-        public DateOnly PeriodEnd { get; set; }
-    }
-
     [Fact]
     public virtual async Task Create_temporal_table_default_column_mappings_and_custom_history_table()
     {
@@ -10420,5 +10412,13 @@ ALTER TABLE [HistoryTable] ADD [Number] int NOT NULL DEFAULT 0;
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
 EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
 """);
+    }
+
+    protected class CustomerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 }

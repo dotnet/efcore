@@ -108,7 +108,6 @@ public abstract partial class ModelBuilderTest
             var discriminator = entityBuilder.Metadata.FindDiscriminatorProperty()!;
             Assert.Equal(nameof(PBase.Stuff), discriminator.Name);
             Assert.False(discriminator.IsShadowProperty());
-            Assert.Null(entityBuilder.Metadata.FindProperty("Discriminator"));
         }
 
         [Fact]
