@@ -404,7 +404,7 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
             switch (path[i])
             {
                 case { PropertyName: { } propertyName }:
-                    Sql.Append(".").Append(propertyName);
+                    Sql.Append(".").Append(Dependencies.SqlGenerationHelper.DelimitJsonPathElement(propertyName));
                     break;
 
                 case { ArrayIndex: { } arrayIndex }:
