@@ -353,6 +353,81 @@ public class RelationalTypeMappingSourceTest : RelationalTypeMappingSourceTestBa
             GetMapping(mapper, model.FindEntityType(typeof(MyRelatedType4))!.FindProperty("Relationship2Id")!).StoreType);
     }
 
+    [Fact]
+    public void DefaultTypeMapping_with_converter_uses_mapping_hints()
+    {
+        var model = CreateModelBuilder(c =>
+        {
+            c.DefaultTypeMapping<WrappedDecimal>()
+                .HasConversion<WrappedDecimalConverter>();
+
+            c.DefaultTypeMapping<WrappedString>()
+                .HasConversion<WrappedStringConverter>();
+        }).FinalizeModel();
+
+        var mapper = CreateRelationalTypeMappingSource(model);
+
+        var decimalMapping = mapper.FindMapping(typeof(WrappedDecimal), model)!;
+        Assert.Equal(28, decimalMapping.Precision);
+        Assert.Equal(0, decimalMapping.Scale);
+
+        var stringMapping = mapper.FindMapping(typeof(WrappedString), model)!;
+        Assert.Equal(40, stringMapping.Size);
+        Assert.False(stringMapping.IsUnicode);
+        Assert.True(stringMapping.IsFixedLength);
+
+        var relationalInfo = new RelationalTypeMappingInfo(typeof(WrappedString), model.FindTypeMappingConfiguration(typeof(WrappedString))!);
+        Assert.Equal(System.Data.DbType.AnsiStringFixedLength, relationalInfo.DbType);
+
+        var coreInfo = new TypeMappingInfo(typeof(WrappedDecimal), model.FindTypeMappingConfiguration(typeof(WrappedDecimal))!);
+        Assert.Equal(28, coreInfo.Precision);
+        Assert.Equal(0, coreInfo.Scale);
+    }
+
+    [Fact]
+    public void DefaultTypeMapping_explicit_facets_override_converter_mapping_hints()
+    {
+        var model = CreateModelBuilder(c =>
+        {
+            c.DefaultTypeMapping<WrappedDecimal>()
+                .HasConversion<WrappedDecimalConverter>()
+                .HasPrecision(10, 4);
+
+            c.DefaultTypeMapping<WrappedString>()
+                .HasConversion<WrappedStringConverter>()
+                .HasMaxLength(20)
+                .IsUnicode()
+                .IsFixedLength(false);
+        }).FinalizeModel();
+
+        var mapper = CreateRelationalTypeMappingSource(model);
+
+        var decimalMapping = mapper.FindMapping(typeof(WrappedDecimal), model)!;
+        Assert.Equal(10, decimalMapping.Precision);
+        Assert.Equal(4, decimalMapping.Scale);
+
+        var stringMapping = mapper.FindMapping(typeof(WrappedString), model)!;
+        Assert.Equal(20, stringMapping.Size);
+        Assert.True(stringMapping.IsUnicode);
+        Assert.False(stringMapping.IsFixedLength);
+    }
+
+    private readonly record struct WrappedDecimal(decimal Value);
+
+    private readonly record struct WrappedString(string Value);
+
+    private class WrappedDecimalConverter()
+        : ValueConverter<WrappedDecimal, decimal>(
+            v => v.Value,
+            v => new WrappedDecimal(v),
+            new ConverterMappingHints(precision: 28, scale: 0));
+
+    private class WrappedStringConverter()
+        : ValueConverter<WrappedString, string>(
+            v => v.Value,
+            v => new WrappedString(v),
+            new RelationalConverterMappingHints(size: 40, unicode: false, fixedLength: true, dbType: System.Data.DbType.AnsiStringFixedLength));
+
     public static RelationalTypeMapping GetMapping(
         IRelationalTypeMappingSource typeMappingSource,
         IProperty property)
