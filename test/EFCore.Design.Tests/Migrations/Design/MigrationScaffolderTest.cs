@@ -282,6 +282,81 @@ public class MigrationsScaffolderTest
         Assert.Equal(snapshotFile, files.SnapshotFile);
     }
 
+    [Theory]
+    [InlineData( // Nested namespace blocks
+        "namespace Microsoft.EntityFrameworkCore { namespace Migrations.Design { class ContextWithSnapshotModelSnapshot { } } }")]
+    [InlineData(
+        "namespace Microsoft { namespace EntityFrameworkCore.Migrations { namespace Design {\n"
+        + "class ContextWithSnapshotModelSnapshot { } } } }")]
+    [InlineData( // The class is declared in the second of two namespace blocks
+        "namespace Other.Migrations { class Other { } }\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class ContextWithSnapshotModelSnapshot { } }")]
+    [InlineData( // Escaped identifiers
+        "namespace @Microsoft.EntityFrameworkCore { namespace Migrations.@Design { class @ContextWithSnapshotModelSnapshot { } } }")]
+    [InlineData( // Commented-out declarations of another namespace
+        "// namespace Other.Migrations;\n/* namespace Other.Migrations { */\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\nclass ContextWithSnapshotModelSnapshot { }")]
+    public void RemoveMigration_finds_snapshot_declared_in_its_namespace(string code)
+    {
+        using var project = new TempDirectory();
+        var snapshotFile = CreateFile(project, "Migrations", SnapshotFileName, code);
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: true, offline: true, outputDir: null);
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+    }
+
+    [Theory]
+    [InlineData( // The declaration of the snapshot's namespace is commented out
+        "/*\nnamespace Microsoft.EntityFrameworkCore.Migrations.Design;\n*/\n"
+        + "namespace Other.Migrations;\nclass ContextWithMigrationsModelSnapshot { }")]
+    [InlineData( // The snapshot's namespace and the class are in two unrelated namespace blocks
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class Other { } }\n"
+        + "namespace Other.Migrations { class ContextWithMigrationsModelSnapshot { } }")]
+    [InlineData(
+        "namespace Other.Migrations { class ContextWithMigrationsModelSnapshot { } }\n"
+        + "namespace Microsoft.EntityFrameworkCore.Migrations.Design { class Other { } }")]
+    [InlineData( // The class is nested in a namespace inside the snapshot's namespace
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design { namespace Old { class ContextWithMigrationsModelSnapshot { } } }")]
+    [InlineData( // The class declaration is commented out
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\n// class ContextWithMigrationsModelSnapshot { }\nclass Other { }")]
+    [InlineData( // The class is in the global namespace
+        "class ContextWithMigrationsModelSnapshot { }")]
+    public void RemoveMigration_ignores_file_that_does_not_declare_the_snapshot_in_its_namespace(string code)
+    {
+        using var project = new TempDirectory();
+        var migrationFile = CreateFile(project, "Migrations", SecondMigrationFileName);
+        var otherFile = CreateFile(project, "Other", ContextWithMigrationsSnapshotFileName, code);
+        var snapshotFile = CreateSnapshotFile(project, "Migrations", ContextWithMigrationsSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithMigrations>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
+
+        Assert.Equal(migrationFile, files.MigrationFile);
+        Assert.False(File.Exists(migrationFile));
+        Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
+        Assert.Equal(code, File.ReadAllText(otherFile));
+    }
+
+    [Fact]
+    public void RemoveMigration_does_not_delete_file_that_declares_the_snapshot_class_in_another_namespace()
+    {
+        using var project = new TempDirectory();
+        var code = "/*\nnamespace Microsoft.EntityFrameworkCore.Migrations.Design;\n*/\n"
+            + "namespace Other.Migrations;\nclass ContextWithSnapshotModelSnapshot { }";
+        var otherFile = CreateFile(project, "Other", SnapshotFileName, code);
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null);
+
+        Assert.Null(files.SnapshotFile);
+        Assert.Equal(code, File.ReadAllText(otherFile));
+    }
+
     [Fact]
     public void RemoveMigration_finds_files_by_name_for_code_generators_of_other_languages()
     {
@@ -367,12 +442,12 @@ public class MigrationsScaffolderTest
     private const string SecondMigrationFileName = "20200102000000_Second.cs";
     private static readonly string ContextWithMigrationsSnapshotFileName = nameof(ContextWithMigrationsModelSnapshot) + ".cs";
 
-    private static string CreateFile(string projectDir, string relativeDir, string fileName)
+    private static string CreateFile(string projectDir, string relativeDir, string fileName, string content = "// migration")
     {
         var directory = Path.Combine(projectDir, relativeDir.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(directory);
         var file = Path.Combine(directory, fileName);
-        File.WriteAllText(file, "// migration");
+        File.WriteAllText(file, content);
         return file;
     }
 
