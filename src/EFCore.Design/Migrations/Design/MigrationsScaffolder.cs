@@ -2,7 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text;
-using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations.Internal;
@@ -565,33 +567,31 @@ public class MigrationsScaffolder : IMigrationsScaffolder
             Path.GetFullPath(file2),
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    private static string? DeclaredNamespace(string code)
-    {
-        var match = Regex.Match(code, @"^\s*namespace\s+([\w.@]+)\s*(;|\{|$)", RegexOptions.Multiline);
-
-        return match.Success ? match.Groups[1].Value : null;
-    }
-
-    // Namespaces and class names are matched textually; scaffolded snapshots always declare one flat namespace.
-    // The declaration syntax is only known for C#; for other languages the file name has to be enough.
-    private static bool DeclaresSnapshot(string file, string? namespace1, string? namespace2, string className)
+    // C# files are parsed, so that comments are ignored, a class is only matched with the namespace blocks that enclose it,
+    // nested namespace blocks are combined, and escaped identifiers (@event) are compared by their value.
+    // Snapshots in other languages are found by file name only; when there are several, removal fails as ambiguous.
+    private static bool DeclaresSnapshot(string file, string? snapshotNamespace, string snapshotClassName)
     {
         if (!string.Equals(Path.GetExtension(file), ".cs", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        var classDeclaration = new Regex(@"\bclass\s+@?" + Regex.Escape(className) + @"\b");
-        var namespaces = new[] { namespace1, namespace2 }.Where(n => n != null).Distinct().ToList();
-        // Each identifier of a namespace may be escaped with @ (as in "namespace App.@event;")
-        static string NamespacePattern(string n)
-            => string.Join(@"\.", n.Split('.').Select(identifier => "@?" + Regex.Escape(identifier)));
-        var lines = File.ReadLines(file).ToList();
+        snapshotNamespace ??= string.Empty;
 
-        return lines.Any(l => classDeclaration.IsMatch(l))
-            && (namespaces.Count == 0
-                || namespaces.Any(
-                    n => lines.Any(l => Regex.IsMatch(l, @"^\s*namespace\s+" + NamespacePattern(n!) + @"\s*(;|\{|$)"))));
+        return CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot()
+            .DescendantNodes()
+            .OfType<ClassDeclarationSyntax>()
+            .Any(c => c.Identifier.ValueText == snapshotClassName && GetNamespace(c) == snapshotNamespace);
+
+        static string GetNamespace(SyntaxNode declaration)
+            => string.Join(
+                '.',
+                declaration.Ancestors()
+                    .OfType<BaseNamespaceDeclarationSyntax>()
+                    .Reverse()
+                    .SelectMany(n => n.Name.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+                    .Select(i => i.Identifier.ValueText));
     }
 
     /// <summary>
@@ -623,7 +623,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         foreach (var candidate in candidates)
         {
             if (!found.Any(f => IsSameFile(f, candidate))
-                && DeclaresSnapshot(candidate, snapshotNamespace, null, snapshotClassName))
+                && DeclaresSnapshot(candidate, snapshotNamespace, snapshotClassName))
             {
                 found.Add(candidate);
             }
