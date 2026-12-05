@@ -1032,7 +1032,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property, table);
 
         /// <summary>
-        ///     Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only project properties of the target entity.
+        ///     Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only read properties of the target entity, or expressions over them that can be translated or evaluated on the client.
         /// </summary>
         public static string ExecuteMergeReturningUnsupportedExpression(object? expression)
             => string.Format(
@@ -1088,12 +1088,20 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 expression);
 
         /// <summary>
-        ///     The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge WhenMatched setter.
+        ///     The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge setter.
         /// </summary>
         public static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType)
             => string.Format(
                 GetString("ExecuteMergeUpdateValueTypeMismatch", nameof(value), nameof(valueType), nameof(property), nameof(propertyType)),
                 value, valueType, property, propertyType);
+
+        /// <summary>
+        ///     The value '{value}' cannot be assigned to the property '{property}' in ExecuteMerge because it uses a different value converter than the property.
+        /// </summary>
+        public static string ExecuteMergeValueConverterMismatch(object? value, object? property)
+            => string.Format(
+                GetString("ExecuteMergeValueConverterMismatch", nameof(value), nameof(property)),
+                value, property);
 
         /// <summary>
         ///     The operation '{operation}' is being applied on entity type '{entityType}', which uses entity splitting. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on entity types using entity splitting are not supported.

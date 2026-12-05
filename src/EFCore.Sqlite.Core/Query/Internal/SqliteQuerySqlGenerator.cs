@@ -14,6 +14,8 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
 /// </summary>
 public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : QuerySqlGenerator(dependencies)
 {
+    private string? _mergeTargetAlias;
+
     /// <inheritdoc />
     protected override void GenerateExists(ExistsExpression existsExpression, bool negated)
     {
@@ -92,6 +94,38 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override void VisitMerge(MergeExpression mergeExpression)
+    {
+        _mergeTargetAlias = mergeExpression.Table.Alias;
+        try
+        {
+            GenerateMerge(mergeExpression);
+        }
+        finally
+        {
+            _mergeTargetAlias = null;
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override Expression VisitColumn(ColumnExpression columnExpression)
+    {
+        // Within an upsert, the target row's columns are referenced unqualified: in DO UPDATE and RETURNING they refer to the target
+        // table, while the incoming row is read through the "excluded" pseudo-row.
+        if (_mergeTargetAlias is not null && columnExpression.TableAlias == _mergeTargetAlias)
+        {
+            Sql.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(columnExpression.Name));
+            return columnExpression;
+        }
+
+        return base.VisitColumn(columnExpression);
+    }
+
+    private void GenerateMerge(MergeExpression mergeExpression)
     {
         var helper = Dependencies.SqlGenerationHelper;
 
