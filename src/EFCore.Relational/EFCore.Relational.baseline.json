@@ -9294,11 +9294,13 @@
         {
           "Member": "ReaderColumn(bool nullable, string? name, Microsoft.EntityFrameworkCore.Metadata.IPropertyBase? property, System.Linq.Expressions.Expression<System.Func<System.Data.Common.DbDataReader, int[], T>> getFieldValueExpression);",
           "Stage": "Experimental"
-        }
-      ],
-      "Properties": [
+        },
         {
-          "Member": "virtual System.Func<System.Data.Common.DbDataReader, int[], T> GetFieldValue { get; }"
+          "Member": "virtual T GetFieldValue(System.Data.Common.DbDataReader reader, int ordinal, int[] indexMap);"
+        },
+        {
+          "Member": "virtual T GetFieldValue(System.Data.Common.DbDataReader reader, int[] indexMap);",
+          "Stage": "Obsolete"
         }
       ]
     },
