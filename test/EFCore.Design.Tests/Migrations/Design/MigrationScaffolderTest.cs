@@ -439,8 +439,54 @@ public class MigrationsScaffolderTest
                 && m.Message == DesignStrings.SnapshotFileNotFoundCreatingNew(ContextWithMigrationsSnapshotFileName, newSnapshotFile));
     }
 
+    [Fact]
+    public void RemoveMigration_throws_and_writes_nothing_when_the_last_migration_was_deleted_and_the_snapshot_is_not_found()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", "20200101000000_First.cs");
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithDeletedMigrationSnapshotFileName);
+        var snapshotContent = File.ReadAllText(snapshotFile);
+        var scaffolder = CreateMigrationScaffolder<ContextWithDeletedMigration>();
+
+        var ex = Assert.Throws<OperationException>(
+            () => scaffolder.RemoveMigration(
+                project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: null));
+
+        Assert.Equal(DesignStrings.RemoveMigrationSnapshotFileNotFound(ContextWithDeletedMigrationSnapshotFileName), ex.Message);
+        Assert.True(File.Exists(migrationFile));
+        Assert.Equal(snapshotContent, File.ReadAllText(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void RemoveMigration_reverts_snapshot_in_output_dir_when_the_last_migration_was_deleted()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var migrationFile = CreateFile(root, "other/Migrations", "20200101000000_First.cs");
+        var snapshotFile = CreateSnapshotFile(root, "other/Migrations", ContextWithDeletedMigrationSnapshotFileName);
+        var scaffolder = CreateMigrationScaffolder<ContextWithDeletedMigration>();
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: true, outputDir: "../other/Migrations");
+
+        Assert.Null(files.MigrationFile);
+        Assert.True(File.Exists(migrationFile));
+
+        // The snapshot is reverted in place, to the target model of the remaining migration
+        Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
+        Assert.DoesNotContain("Blogs", File.ReadAllText(snapshotFile));
+        Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
     private const string SecondMigrationFileName = "20200102000000_Second.cs";
     private static readonly string ContextWithMigrationsSnapshotFileName = nameof(ContextWithMigrationsModelSnapshot) + ".cs";
+
+    private static readonly string ContextWithDeletedMigrationSnapshotFileName =
+        nameof(ContextWithDeletedMigrationModelSnapshot) + ".cs";
 
     private static string CreateFile(string projectDir, string relativeDir, string fileName, string content = "// migration")
     {
@@ -591,6 +637,26 @@ public class MigrationsScaffolderTest
     [DbContext(typeof(ContextWithMigrations))]
     [Migration("20200102000000_Second")]
     private class SecondMigration : Migration
+    {
+        protected override void Up(MigrationBuilder migrationBuilder)
+        {
+        }
+    }
+
+    private class ContextWithDeletedMigration : DbContext;
+
+    // Still has the table added by a later migration that was deleted manually, so it differs from the target model of the
+    // remaining migration
+    [DbContext(typeof(ContextWithDeletedMigration))]
+    private class ContextWithDeletedMigrationModelSnapshot : ModelSnapshot
+    {
+        protected override void BuildModel(ModelBuilder modelBuilder)
+            => ContextWithMigrationInitial.BuildBlogs(modelBuilder);
+    }
+
+    [DbContext(typeof(ContextWithDeletedMigration))]
+    [Migration("20200101000000_First")]
+    private class ContextWithDeletedMigrationFirst : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
