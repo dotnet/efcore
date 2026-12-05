@@ -2161,6 +2161,48 @@ public class ChangeDetectorTest
         Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Detects_nullness_change_of_a_snapshot_tracked_derived_entity_whose_base_type_uses_notifications(bool startNull)
+    {
+        using var context = new MixedStrategiesNullableCollectionContext();
+        Assert.Equal(
+            ChangeTrackingStrategy.Snapshot,
+            context.Model.FindEntityType(typeof(DerivedNotifyingNullableCollectionParent))!.GetChangeTrackingStrategy());
+
+        var parent = new DerivedNotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = startNull ? [] : null;
+        context.ChangeTracker.DetectChanges();
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Detects_nullness_change_of_a_notifying_base_entity_whose_derived_type_uses_snapshot_tracking(bool startNull)
+    {
+        using var context = new MixedStrategiesNullableCollectionContext();
+        var parent = new NotifyingNullableCollectionParent { Id = 1, Children = startNull ? null : [] };
+        context.Attach(parent);
+        Assert.False(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        parent.Children = startNull ? [] : null;
+
+        Assert.Equal(EntityState.Modified, context.Entry(parent).State);
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+
+        // Changing it back is not a nullness change from the original value, but, like for a property, the navigation stays modified
+        parent.Children = startNull ? null : [];
+        context.ChangeTracker.DetectChanges();
+        Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
+    }
+
     [Fact]
     public void Nullness_change_of_a_derived_entity_does_not_affect_its_other_properties()
     {

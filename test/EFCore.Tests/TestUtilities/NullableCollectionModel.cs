@@ -108,6 +108,11 @@ internal class NotifyingNullableCollectionParent : NotifyingNullableCollectionEn
     }
 }
 
+internal class DerivedNotifyingNullableCollectionParent : NotifyingNullableCollectionParent
+{
+    public string? Extra { get; set; }
+}
+
 internal class NotifyingNullableCollectionChild : NotifyingNullableCollectionEntity
 {
     private int _id;
@@ -163,4 +168,22 @@ internal class ChangingAndChangedNotificationsWithOriginalValuesNullableCollecti
 {
     protected override ChangeTrackingStrategy Strategy
         => ChangeTrackingStrategy.ChangingAndChangedNotificationsWithOriginalValues;
+}
+
+// The base type uses notifications without original values, while the derived type uses the model's default, snapshot tracking.
+internal class MixedStrategiesNullableCollectionContext : DbContext
+{
+    protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IModelValidator, ModelValidator>();
+
+    protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<NotifyingNullableCollectionParent>()
+            .HasChangeTrackingStrategy(ChangeTrackingStrategy.ChangingAndChangedNotifications)
+            .OwnsMany(p => p.Children);
+        modelBuilder.Entity<NotifyingNullableCollectionParent>().Navigation(p => p.Children).IsRequired(false);
+        modelBuilder.Entity<DerivedNotifyingNullableCollectionParent>();
+    }
 }
