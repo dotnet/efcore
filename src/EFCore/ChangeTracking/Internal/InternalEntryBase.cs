@@ -153,17 +153,18 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void SetEntityState(
+    public virtual bool SetEntityState(
         EntityState entityState,
         bool acceptChanges = false,
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
-        EntityState? fallbackState = null)
+        EntityState? fallbackState = null,
+        bool deferCascade = false)
     {
         var oldState = _stateData.EntityState;
         PrepareForAdd(entityState);
 
-        SetEntityState(oldState, entityState, acceptChanges, modifyProperties);
+        return SetEntityState(oldState, entityState, acceptChanges, modifyProperties, deferCascade);
     }
 
     /// <summary>
@@ -222,7 +223,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    protected virtual bool SetEntityState(
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         var structuralType = StructuralType;
 
@@ -312,7 +314,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
 
         if (oldState == newState)
         {
-            return;
+            return false;
         }
 
         if (newState == EntityState.Unchanged)
@@ -388,7 +390,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
             }
         }
 
-        OnStateChanged(oldState);
+        return OnStateChanged(oldState, deferCascade);
     }
 
     /// <summary>
@@ -446,9 +448,8 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected virtual void OnStateChanged(EntityState oldState)
-    {
-    }
+    protected virtual bool OnStateChanged(EntityState oldState, bool deferCascade = false)
+        => false;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1572,9 +1573,9 @@ public abstract partial class InternalEntryBase : IInternalEntry
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
-    {
-    }
+    public virtual bool HandleConceptualNulls(
+        bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade = false)
+        => false;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

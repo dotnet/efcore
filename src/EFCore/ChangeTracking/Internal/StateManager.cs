@@ -16,6 +16,7 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
+    private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
 
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
@@ -1331,12 +1332,44 @@ public class StateManager : IStateManager
     /// </summary>
     public virtual void CascadeDelete(InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys = null)
     {
+        var stackDepth = _cascadeDeleteStack.Count;
+        _cascadeDeleteStack.Push(CascadeDeleteCore(entry, force, foreignKeys).GetEnumerator());
+
+        try
+        {
+            while (_cascadeDeleteStack.Count > stackDepth
+                   && _cascadeDeleteStack.TryPeek(out var current))
+            {
+                if (current.MoveNext())
+                {
+                    var (dependent, dependentForce) = current.Current;
+                    _cascadeDeleteStack.Push(
+                        CascadeDeleteCore(dependent, dependentForce, foreignKeys: null).GetEnumerator());
+                }
+                else
+                {
+                    _cascadeDeleteStack.Pop().Dispose();
+                }
+            }
+        }
+        finally
+        {
+            while (_cascadeDeleteStack.Count > stackDepth)
+            {
+                _cascadeDeleteStack.Pop().Dispose();
+            }
+        }
+    }
+
+    private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
+        InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
+    {
         // When an owned entity is replaced (e.g., via record 'with' expression), the old entry is
         // marked Deleted and a new entry with the same key is linked via SharedIdentityEntry.
         // Skip cascade from the old entry since the replacement handles its own dependents.
         if (entry.SharedIdentityEntry != null)
         {
-            return;
+            yield break;
         }
 
         var doCascadeDelete = force || CascadeDeleteTiming != CascadeTiming.Never;
@@ -1366,6 +1399,19 @@ public class StateManager : IStateManager
                     ChangeDetector.DetectChanges(dependent);
                 }
 
+                if (principalIsDetached
+                    && FindPrincipal(dependent, fk) is { } currentPrincipal
+                    && currentPrincipal != entry)
+                {
+                    continue;
+                }
+
+                if (principalIsDetached
+                    && !GetDependents(entry, fk).Contains(dependent))
+                {
+                    continue;
+                }
+
                 if (dependent.EntityState != EntityState.Deleted
                     && dependent.EntityState != EntityState.Detached
                     && (dependent.EntityState == EntityState.Added
@@ -1388,9 +1434,12 @@ public class StateManager : IStateManager
                             UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
                         }
 
-                        dependent.SetEntityState(cascadeState);
+                        if (dependent.SetEntityState(cascadeState, deferCascade: true))
+                        {
+                            yield return (dependent, false);
+                        }
 
-                        CascadeDelete(dependent, force);
+                        yield return (dependent, force);
                     }
                     else if (!principalIsDetached)
                     {
@@ -1408,7 +1457,11 @@ public class StateManager : IStateManager
 
                         if (dependent.HasConceptualNull)
                         {
-                            dependent.HandleConceptualNulls(SensitiveLoggingEnabled, force, isCascadeDelete: true);
+                            if (dependent.HandleConceptualNulls(
+                                    SensitiveLoggingEnabled, force, isCascadeDelete: true, deferCascade: true))
+                            {
+                                yield return (dependent, false);
+                            }
                         }
                     }
                 }

@@ -204,12 +204,13 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void SetEntityState(
+    public override bool SetEntityState(
         EntityState entityState,
         bool acceptChanges = false,
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
-        EntityState? fallbackState = null)
+        EntityState? fallbackState = null,
+        bool deferCascade = false)
     {
         var oldState = EntityState;
         var adding = PrepareForAdd(entityState);
@@ -224,7 +225,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             entityState = PropagateToUnknownKey(oldState, entityState, adding, forceStateWhenUnknownKey);
         }
 
-        SetEntityState(oldState, entityState, acceptChanges, modifyProperties);
+        return SetEntityState(oldState, entityState, acceptChanges, modifyProperties, deferCascade);
     }
 
     /// <summary>
@@ -294,9 +295,9 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void OnStateChanged(EntityState oldState)
+    protected override bool OnStateChanged(EntityState oldState, bool deferCascade = false)
     {
-        base.OnStateChanged(oldState);
+        base.OnStateChanged(oldState, deferCascade);
 
         // Save shared identity entity before it's detached
         var sharedIdentityEntry = SharedIdentityEntry;
@@ -325,8 +326,15 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             && sharedIdentityEntry == null
             && StateManager.CascadeDeleteTiming == CascadeTiming.Immediate)
         {
+            if (deferCascade)
+            {
+                return true;
+            }
+
             StateManager.CascadeDelete(this, force: false);
         }
+
+        return false;
     }
 
     private EntityState PropagateToUnknownKey(
@@ -762,7 +770,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
+    public override bool HandleConceptualNulls(
+        bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade = false)
     {
         var fks = new List<IForeignKey>();
         foreach (var foreignKey in EntityType.GetForeignKeys())
@@ -827,7 +836,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                 StateManager.UpdateLogger.CascadeDeleteOrphan(this, cascadeFk.PrincipalEntityType, cascadeState);
             }
 
-            SetEntityState(cascadeState);
+            return SetEntityState(cascadeState, deferCascade: deferCascade);
         }
         else if (fks.Count > 0)
         {
@@ -870,6 +879,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                         EntityType.DisplayName()));
             }
         }
+
+        return false;
     }
 
     /// <summary>
