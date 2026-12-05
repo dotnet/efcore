@@ -1934,10 +1934,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Field)),
-                            _g.AttributeArgument(
-                                nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(member.Name))));
+                            UnsafeAccessorAttributeName(),
+                            [
+                                _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Field)),
+                                _g.AttributeArgument(
+                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(member.Name))
+                            ]));
                 break;
             }
 
@@ -1963,10 +1965,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Method)),
-                            _g.AttributeArgument(
-                                nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(memberName))));
+                            UnsafeAccessorAttributeName(),
+                            [
+                                _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Method)),
+                                _g.AttributeArgument(
+                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(memberName))
+                            ]));
 
                 break;
             }
@@ -1990,8 +1994,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Constructor))));
+                            UnsafeAccessorAttributeName(),
+                            [_g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Constructor))]));
 
                 break;
             }
@@ -3004,6 +3008,11 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             || _capturedVariableNames.Contains(name)
             || _liftedState.VariableNames.Contains(name)
             || _stack.Any(frame => frame.VariableNames.Contains(name));
+
+    private NameSyntax UnsafeAccessorAttributeName()
+        => UseGloballyQualifiedTypeNames
+            ? GloballyQualified(typeof(UnsafeAccessorAttribute).Namespace, IdentifierName("UnsafeAccessor"))
+            : IdentifierName("UnsafeAccessor");
 
     private static NameSyntax GloballyQualified(string? @namespace, SimpleNameSyntax name)
     {
