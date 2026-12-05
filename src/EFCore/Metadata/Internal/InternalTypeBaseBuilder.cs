@@ -420,9 +420,7 @@ public abstract class InternalTypeBaseBuilder :
         // Resolve the element type up front so it is set when the property is created.
         var effectiveType = propertyType
             ?? memberInfo?.GetMemberType()
-            ?? (Metadata.IsPropertyBag
-                ? null
-                : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault()?.GetMemberType());
+            ?? FindClrMember(propertyName)?.GetMemberType();
         elementType ??= effectiveType?.TryGetElementType(typeof(IEnumerable<>));
         return elementType == null
             && effectiveType != null
@@ -1666,9 +1664,7 @@ public abstract class InternalTypeBaseBuilder :
                 }
             }
 
-            memberInfo ??= Metadata.IsPropertyBag
-                ? null
-                : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault();
+            memberInfo ??= FindClrMember(propertyName);
         }
 
         if (propertyType == null)
@@ -2090,7 +2086,8 @@ public abstract class InternalTypeBaseBuilder :
                     name ?? DefaultDiscriminatorName,
                     typeConfigurationSource: discriminatorType != null
                         ? configurationSource
-                        : null));
+                        : null,
+                    configurationSource));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -2104,7 +2101,8 @@ public abstract class InternalTypeBaseBuilder :
     private bool CanAddDiscriminatorProperty(
         Type propertyType,
         string name,
-        ConfigurationSource? typeConfigurationSource)
+        ConfigurationSource? typeConfigurationSource,
+        ConfigurationSource configurationSource)
     {
         var conflictingProperty = Metadata.FindPropertiesInHierarchy(name).FirstOrDefault();
         if (conflictingProperty != null
@@ -2116,7 +2114,9 @@ public abstract class InternalTypeBaseBuilder :
             return false;
         }
 
-        return !CanDeclineClrMemberType(propertyType, typeConfigurationSource, configurationSource: null)
+        // GetOrCreateDiscriminatorProperty uses a Convention type configuration source when the type wasn't specified
+        return !CanDeclineClrMemberType(
+                propertyType, typeConfigurationSource ?? ConfigurationSource.Convention, configurationSource)
             || !IsClrMemberTypeMismatch(propertyType, FindClrMember(name));
     }
 
@@ -2446,9 +2446,7 @@ public abstract class InternalTypeBaseBuilder :
         else
         {
             var effectiveType = propertyType
-                ?? (Metadata.IsPropertyBag
-                    ? null
-                    : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault()?.GetMemberType());
+                ?? FindClrMember(propertyName)?.GetMemberType();
             if (elementType == null
                 && effectiveType != null
                 && effectiveType.TryGetElementType(typeof(IEnumerable<>)) == null)

@@ -2007,6 +2007,41 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
             AssertTemporalTPHWithNonDateTimePeriodNames(modelBuilder.Model);
         }
 
+        [Fact]
+        public virtual void Temporal_table_with_custom_period_names_and_navigation_and_complex_collection_named_like_default_periods()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var model = modelBuilder.Model;
+
+            modelBuilder.Entity<CustomerWithNavigationAndComplexCollectionPeriodNames>(b =>
+            {
+                b.ToTable(tb => tb.IsTemporal(ttb =>
+                {
+                    ttb.HasPeriodStart("ValidFrom");
+                    ttb.HasPeriodEnd("ValidTo");
+                }));
+                b.ComplexCollection(e => e.PeriodEnd, cb => cb.ToJson());
+            });
+
+            modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(CustomerWithNavigationAndComplexCollectionPeriodNames))!;
+            Assert.True(entity.IsTemporal());
+            Assert.Equal(
+                ["Id", "Name", "PeriodStartId", "ValidFrom", "ValidTo"],
+                entity.GetProperties().Select(p => p.Name).Order());
+            Assert.Equal("ValidFrom", entity.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entity.GetPeriodEndPropertyName());
+
+            var navigation = entity.GetNavigations().Single();
+            Assert.Equal(nameof(CustomerWithNavigationAndComplexCollectionPeriodNames.PeriodStart), navigation.Name);
+            Assert.Equal(typeof(PeriodTarget), navigation.TargetEntityType.ClrType);
+
+            var complexCollection = entity.GetComplexProperties().Single();
+            Assert.Equal(nameof(CustomerWithNavigationAndComplexCollectionPeriodNames.PeriodEnd), complexCollection.Name);
+            Assert.True(complexCollection.IsCollection);
+        }
+
         [Fact(Skip = "Issue #39921")]
         public virtual void Temporal_TPH_with_custom_period_names_and_derived_CLR_properties_named_like_default_periods()
         {
@@ -3198,6 +3233,19 @@ public class SqlServerModelBuilderTestBase : RelationalModelBuilderTest
     protected class DateOnlyToDateTimeConverter() : ValueConverter<DateOnly, DateTime>(
         d => d.ToDateTime(TimeOnly.MinValue),
         d => DateOnly.FromDateTime(d));
+
+    protected class CustomerWithNavigationAndComplexCollectionPeriodNames
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public PeriodTarget? PeriodStart { get; set; }
+        public List<PeriodDetails> PeriodEnd { get; set; } = [];
+    }
+
+    protected class PeriodTarget
+    {
+        public int Id { get; set; }
+    }
 
     protected class TemporalCustomerBase
     {
