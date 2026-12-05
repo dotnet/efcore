@@ -2084,9 +2084,6 @@ public abstract class InternalTypeBaseBuilder :
                 || Metadata.GetRootType().Builder.CanAddDiscriminatorProperty(
                     discriminatorType ?? DefaultDiscriminatorType,
                     name ?? DefaultDiscriminatorName,
-                    typeConfigurationSource: discriminatorType != null
-                        ? configurationSource
-                        : null,
                     configurationSource));
 
     /// <summary>
@@ -2101,22 +2098,20 @@ public abstract class InternalTypeBaseBuilder :
     private bool CanAddDiscriminatorProperty(
         Type propertyType,
         string name,
-        ConfigurationSource? typeConfigurationSource,
         ConfigurationSource configurationSource)
     {
         var conflictingProperty = Metadata.FindPropertiesInHierarchy(name).FirstOrDefault();
         if (conflictingProperty != null
             && (conflictingProperty.IsShadowProperty() || conflictingProperty.IsIndexerProperty())
             && conflictingProperty.ClrType != propertyType
-            && typeConfigurationSource != null
-            && !typeConfigurationSource.Overrides(conflictingProperty.GetTypeConfigurationSource()))
+            && !configurationSource.Overrides(conflictingProperty.GetTypeConfigurationSource()))
         {
             return false;
         }
 
-        // GetOrCreateDiscriminatorProperty uses a Convention type configuration source when the type wasn't specified
-        return !CanDeclineClrMemberType(
-                propertyType, typeConfigurationSource ?? ConfigurationSource.Convention, configurationSource)
+        // GetOrCreateDiscriminatorProperty always adds the property with a Convention type configuration source,
+        // so only an explicit call gets past a CLR member of another type (and then throws)
+        return configurationSource == ConfigurationSource.Explicit
             || !IsClrMemberTypeMismatch(propertyType, FindClrMember(name));
     }
 
