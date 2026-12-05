@@ -231,6 +231,10 @@ public abstract class InternalTypeBaseBuilder :
                     }
 
                     memberInfo ??= existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo;
+                    if (DeclinesClrMemberTypeChange(propertyType, memberInfo, typeConfigurationSource, configurationSource))
+                    {
+                        return null;
+                    }
                 }
                 else if (!configurationSource.Overrides(existingProperty.GetConfigurationSource()))
                 {
@@ -263,9 +267,12 @@ public abstract class InternalTypeBaseBuilder :
                 return null;
             }
 
-            memberInfo ??= Metadata.IsPropertyBag
-                ? null
-                : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault();
+            memberInfo ??= FindClrMember(propertyName);
+
+            if (DeclinesClrMemberTypeChange(propertyType, memberInfo, typeConfigurationSource, configurationSource))
+            {
+                return null;
+            }
 
             if (propertyType == null)
             {
@@ -314,6 +321,39 @@ public abstract class InternalTypeBaseBuilder :
             ? builder
             : Metadata.FindProperty(propertyName)?.Builder;
     }
+
+    // The type of a property backed by a CLR member can't be changed, so a non-explicit request for another type is
+    // declined instead of throwing. This way a convention doesn't fail on a CLR member that happens to have the same name,
+    // e.g. the default temporal period properties. A request with an explicit type or an explicit configuration source
+    // still throws in TypeBase.AddProperty: the caller of an explicit configuration expects a property, so it shouldn't
+    // get null back even if the type was chosen by a convention. A request without a type configuration source uses the
+    // member type.
+    private static bool DeclinesClrMemberTypeChange(
+        Type? propertyType,
+        MemberInfo? clrMember,
+        ConfigurationSource? typeConfigurationSource,
+        ConfigurationSource? configurationSource)
+        => CanDeclineClrMemberType(propertyType, typeConfigurationSource, configurationSource)
+            && IsClrMemberTypeMismatch(propertyType, clrMember);
+
+    private static bool CanDeclineClrMemberType(
+        [NotNullWhen(true)] Type? propertyType,
+        ConfigurationSource? typeConfigurationSource,
+        ConfigurationSource? configurationSource)
+        => propertyType != null
+            && typeConfigurationSource is not null and not ConfigurationSource.Explicit
+            && configurationSource != ConfigurationSource.Explicit;
+
+    private MemberInfo? FindClrMember(string name)
+        => Metadata.IsPropertyBag
+            ? null
+            : Metadata.ClrType.GetMembersInHierarchy(name).FirstOrDefault();
+
+    private static bool IsClrMemberTypeMismatch(Type? propertyType, [NotNullWhen(true)] MemberInfo? clrMember)
+        => propertyType != null
+            && clrMember != null
+            && propertyType != clrMember.GetMemberType()
+            && !(clrMember is PropertyInfo propertyInfo && propertyInfo.IsIndexerProperty());
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -380,9 +420,7 @@ public abstract class InternalTypeBaseBuilder :
         // Resolve the element type up front so it is set when the property is created.
         var effectiveType = propertyType
             ?? memberInfo?.GetMemberType()
-            ?? (Metadata.IsPropertyBag
-                ? null
-                : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault()?.GetMemberType());
+            ?? FindClrMember(propertyName)?.GetMemberType();
         elementType ??= effectiveType?.TryGetElementType(typeof(IEnumerable<>));
         return elementType == null
             && effectiveType != null
@@ -1337,7 +1375,38 @@ public abstract class InternalTypeBaseBuilder :
         bool checkClrProperty = false)
     {
         var existingProperty = Metadata.FindProperty(propertyName);
-        return existingProperty != null ? (IsCompatible(memberInfo, existingProperty) && (propertyType == null || propertyType == existingProperty.ClrType)) || ((memberInfo == null || (memberInfo is PropertyInfo propertyInfo && propertyInfo.IsIndexerProperty())) && (existingProperty.GetTypeConfigurationSource() is not { } existingTypeConfigurationSource || typeConfigurationSource.Overrides(existingTypeConfigurationSource))) || configurationSource.Overrides(existingProperty.GetConfigurationSource()) : configurationSource.HasValue && CanAddProperty( propertyType ?? memberInfo?.GetMemberType(), propertyName, configurationSource.Value, checkClrProperty: checkClrProperty);
+        if (existingProperty == null)
+        {
+            if (CanDeclineClrMemberType(propertyType, typeConfigurationSource, configurationSource)
+                && IsClrMemberTypeMismatch(propertyType, memberInfo ?? FindClrMember(propertyName)))
+            {
+                return false;
+            }
+
+            return configurationSource.HasValue
+                && CanAddProperty(
+                    propertyType ?? memberInfo?.GetMemberType(), propertyName, configurationSource.Value,
+                    checkClrProperty: checkClrProperty);
+        }
+
+        if (IsCompatible(memberInfo, existingProperty)
+            && (propertyType == null || propertyType == existingProperty.ClrType))
+        {
+            return true;
+        }
+
+        if (memberInfo == null
+            && DeclinesClrMemberTypeChange(
+                propertyType, existingProperty.PropertyInfo ?? (MemberInfo?)existingProperty.FieldInfo,
+                typeConfigurationSource, configurationSource))
+        {
+            return false;
+        }
+
+        return ((memberInfo == null || (memberInfo is PropertyInfo propertyInfo && propertyInfo.IsIndexerProperty()))
+                && (existingProperty.GetTypeConfigurationSource() is not { } existingTypeConfigurationSource
+                    || typeConfigurationSource.Overrides(existingTypeConfigurationSource)))
+            || configurationSource.Overrides(existingProperty.GetConfigurationSource());
     }
 
     /// <summary>
@@ -1595,9 +1664,7 @@ public abstract class InternalTypeBaseBuilder :
                 }
             }
 
-            memberInfo ??= Metadata.IsPropertyBag
-                ? null
-                : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault();
+            memberInfo ??= FindClrMember(propertyName);
         }
 
         if (propertyType == null)
@@ -1921,7 +1988,31 @@ public abstract class InternalTypeBaseBuilder :
         {
             if (configurationSource != ConfigurationSource.Convention)
             {
-                rootType.Builder.RemoveProperty(rootType.FindProperty(name)!, configurationSource);
+                // Removing a property backed by a CLR member doesn't allow it to be recreated with another type
+                var clrMember = memberInfo ?? rootType.Builder.FindClrMember(name);
+                if (IsClrMemberTypeMismatch(type, clrMember))
+                {
+                    if (configurationSource == ConfigurationSource.Explicit)
+                    {
+                        throw new InvalidOperationException(
+                            CoreStrings.PropertyWrongClrType(
+                                name, rootType.DisplayName(), clrMember.GetMemberType().ShortDisplayName(), type.ShortDisplayName()));
+                    }
+
+                    return null;
+                }
+
+                var existingProperty = rootType.FindProperty(name);
+                if (existingProperty != null)
+                {
+                    rootType.Builder.RemoveProperty(existingProperty, configurationSource);
+                }
+                else if (rootType.FindIgnoredConfigurationSource(name) is { } ignoredConfigurationSource
+                         && configurationSource.Overrides(ignoredConfigurationSource))
+                {
+                    rootType.RemoveIgnored(name);
+                }
+
                 discriminatorPropertyBuilder = rootType.Builder.Property(
                     type,
                     name,
@@ -1993,9 +2084,7 @@ public abstract class InternalTypeBaseBuilder :
                 || Metadata.GetRootType().Builder.CanAddDiscriminatorProperty(
                     discriminatorType ?? DefaultDiscriminatorType,
                     name ?? DefaultDiscriminatorName,
-                    typeConfigurationSource: discriminatorType != null
-                        ? configurationSource
-                        : null));
+                    configurationSource));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -2009,26 +2098,21 @@ public abstract class InternalTypeBaseBuilder :
     private bool CanAddDiscriminatorProperty(
         Type propertyType,
         string name,
-        ConfigurationSource? typeConfigurationSource)
+        ConfigurationSource configurationSource)
     {
         var conflictingProperty = Metadata.FindPropertiesInHierarchy(name).FirstOrDefault();
         if (conflictingProperty != null
             && (conflictingProperty.IsShadowProperty() || conflictingProperty.IsIndexerProperty())
             && conflictingProperty.ClrType != propertyType
-            && typeConfigurationSource != null
-            && !typeConfigurationSource.Overrides(conflictingProperty.GetTypeConfigurationSource()))
+            && !configurationSource.Overrides(conflictingProperty.GetTypeConfigurationSource()))
         {
             return false;
         }
 
-        var memberInfo = Metadata.IsPropertyBag
-            ? null
-            : Metadata.ClrType.GetMembersInHierarchy(name).FirstOrDefault();
-
-        return memberInfo == null
-            || propertyType == memberInfo.GetMemberType()
-            || typeConfigurationSource == null
-            || typeConfigurationSource == ConfigurationSource.Explicit;
+        // GetOrCreateDiscriminatorProperty always adds the property with a Convention type configuration source,
+        // so only an explicit call gets past a CLR member of another type (and then throws)
+        return configurationSource == ConfigurationSource.Explicit
+            || !IsClrMemberTypeMismatch(propertyType, FindClrMember(name));
     }
 
     /// <summary>
@@ -2357,9 +2441,7 @@ public abstract class InternalTypeBaseBuilder :
         else
         {
             var effectiveType = propertyType
-                ?? (Metadata.IsPropertyBag
-                    ? null
-                    : Metadata.ClrType.GetMembersInHierarchy(propertyName).FirstOrDefault()?.GetMemberType());
+                ?? FindClrMember(propertyName)?.GetMemberType();
             if (elementType == null
                 && effectiveType != null
                 && effectiveType.TryGetElementType(typeof(IEnumerable<>)) == null)

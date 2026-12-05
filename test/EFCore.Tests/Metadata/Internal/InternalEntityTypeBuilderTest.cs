@@ -1564,6 +1564,152 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
+    public void Property_returns_null_for_CLR_property_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+
+        var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention)!;
+
+        Assert.False(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Explicit, ConfigurationSource.Explicit));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
+
+        Assert.Same(propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(
+                    typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Convention,
+                    configurationSource: ConfigurationSource.Explicit)).Message);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(
+                    typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Explicit,
+                    configurationSource: ConfigurationSource.Convention)).Message);
+    }
+
+    [Fact]
+    public void CanHaveProperty_agrees_with_Property()
+    {
+        // Existing CLR property, same type
+        AssertCanHavePropertyAgrees(
+            typeof(Order), b => b.Property(Order.IdProperty, ConfigurationSource.Convention),
+            typeof(int), Order.IdProperty.Name, ConfigurationSource.Convention, ConfigurationSource.Convention, expected: true);
+
+        // Existing CLR property, other type
+        AssertCanHavePropertyAgrees(
+            typeof(Order), b => b.Property(Order.IdProperty, ConfigurationSource.Convention),
+            typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation, ConfigurationSource.DataAnnotation,
+            expected: false);
+
+        // CLR member not in the model, other type
+        AssertCanHavePropertyAgrees(
+            typeof(Order), _ => { },
+            typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation, ConfigurationSource.DataAnnotation,
+            expected: false);
+
+        // Existing shadow property, other type with a type configuration source that overrides
+        AssertCanHavePropertyAgrees(
+            typeof(Order), b => b.Property(typeof(int), "Shadow", ConfigurationSource.Convention),
+            typeof(string), "Shadow", ConfigurationSource.Convention, ConfigurationSource.Convention, expected: true);
+
+        // Existing shadow property, other type with a type configuration source that doesn't override
+        AssertCanHavePropertyAgrees(
+            typeof(Order), b => b.Property(typeof(int), "Shadow", ConfigurationSource.Explicit),
+            typeof(string), "Shadow", ConfigurationSource.Convention, ConfigurationSource.Convention, expected: false);
+
+        // New shadow property without a configuration source
+        AssertCanHavePropertyAgrees(
+            typeof(Order), _ => { },
+            typeof(string), "Shadow", typeConfigurationSource: null, configurationSource: null, expected: false);
+
+        // New shadow property
+        AssertCanHavePropertyAgrees(
+            typeof(Order), _ => { },
+            typeof(string), "Shadow", ConfigurationSource.Convention, ConfigurationSource.Convention, expected: true);
+
+        // Existing shadow property replaced by an indexer property
+        var entityBuilder = CreateModelBuilder().Entity(typeof(IndexedClass), ConfigurationSource.Explicit)!;
+        entityBuilder.Property(typeof(int), IndexedClass.IndexerPropertyName, ConfigurationSource.Convention);
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(string), IndexedClass.IndexerPropertyName, entityBuilder.Metadata.FindIndexerPropertyInfo(),
+                ConfigurationSource.DataAnnotation, ConfigurationSource.DataAnnotation));
+        Assert.NotNull(
+            entityBuilder.IndexerProperty(typeof(string), IndexedClass.IndexerPropertyName, ConfigurationSource.DataAnnotation));
+    }
+
+    private void AssertCanHavePropertyAgrees(
+        Type entityType,
+        Action<InternalEntityTypeBuilder> setup,
+        Type propertyType,
+        string propertyName,
+        ConfigurationSource? typeConfigurationSource,
+        ConfigurationSource? configurationSource,
+        bool expected)
+    {
+        var entityBuilder = CreateModelBuilder().Entity(entityType, ConfigurationSource.Explicit)!;
+        setup(entityBuilder);
+
+        Assert.Equal(
+            expected,
+            entityBuilder.CanHaveProperty(
+                propertyType, propertyName, memberInfo: null, typeConfigurationSource, configurationSource));
+        Assert.Equal(
+            expected,
+            entityBuilder.Property(propertyType, propertyName, typeConfigurationSource, configurationSource) != null);
+    }
+
+    [Fact]
+    public void Property_returns_null_for_CLR_member_not_in_model_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.False(
+            entityBuilder.CanHaveProperty(
+                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(int), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.Property(
+                    typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Explicit,
+                    configurationSource: ConfigurationSource.Convention)).Message);
+
+        var propertyBuilder = entityBuilder.Property(
+            typeof(string), Order.IdProperty.Name, typeConfigurationSource: null, configurationSource: ConfigurationSource.Convention)!;
+        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
+    }
+
+    [Fact]
     public void GetActualProperties_resolves_complex_property_no_longer_in_model()
     {
         var modelBuilder = CreateModelBuilder();
@@ -1587,6 +1733,47 @@ public class InternalEntityTypeBuilderTest
         Assert.Same(newComplexBuilder.Metadata, resolved[0]);
     }
 
+    [Fact]
+    public void Property_returns_null_for_complex_type_CLR_property_with_different_type_unless_explicit()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var entityBuilder = modelBuilder.Entity(typeof(EntityWithComplexProperty), ConfigurationSource.Explicit);
+        var complexTypeBuilder = entityBuilder.ComplexProperty(
+            EntityWithComplexProperty.DetailsProperty, complexTypeName: null, collection: false, ConfigurationSource.Explicit)!
+            .Metadata.ComplexType.Builder;
+
+        var nameProperty = typeof(ComplexDetails).GetProperty(nameof(ComplexDetails.Name))!;
+        Assert.False(
+            complexTypeBuilder.CanHaveProperty(
+                typeof(int), nameProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Metadata.FindProperty(nameProperty.Name));
+
+        var propertyBuilder = complexTypeBuilder.Property(nameProperty, ConfigurationSource.Convention)!;
+
+        Assert.False(
+            complexTypeBuilder.CanHaveProperty(
+                typeof(int), nameProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
+        Assert.Null(complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Convention));
+        Assert.Same(propertyBuilder.Metadata, complexTypeBuilder.Metadata.FindProperty(nameProperty.Name));
+        Assert.Equal(typeof(string), propertyBuilder.Metadata.ClrType);
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(
+                nameProperty.Name, complexTypeBuilder.Metadata.DisplayName(), "string", "int"),
+            Assert.Throws<InvalidOperationException>(
+                () => complexTypeBuilder.Property(typeof(int), nameProperty.Name, ConfigurationSource.Explicit)).Message);
+    }
+
+    private class EntityWithIntDiscriminator
+    {
+        public static readonly PropertyInfo DiscriminatorProperty =
+            typeof(EntityWithIntDiscriminator).GetProperty(nameof(Discriminator))!;
+
+        public int Id { get; set; }
+        public int Discriminator { get; set; }
+    }
+
     private class EntityWithComplexProperty
     {
         public static readonly PropertyInfo DetailsProperty =
@@ -1599,6 +1786,7 @@ public class InternalEntityTypeBuilderTest
     private class ComplexDetails
     {
         public string Name { get; set; } = null!;
+        public int Rank { get; set; }
     }
 
     [Fact]
@@ -1709,6 +1897,28 @@ public class InternalEntityTypeBuilderTest
                 nameof(Order.Customer), nameof(Order), "navigation"),
             Assert.Throws<InvalidOperationException>(() => dependentEntityBuilder
                 .Property(Order.CustomerProperty, ConfigurationSource.Explicit)).Message);
+    }
+
+    [Fact]
+    public void Property_returns_null_for_convention_navigation_with_different_type()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var principalEntityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit);
+        var dependentEntityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
+
+        dependentEntityBuilder.HasRelationship(principalEntityBuilder.Metadata, ConfigurationSource.Convention)!.HasNavigation(
+            Order.CustomerProperty.Name,
+            pointsToPrincipal: true,
+            ConfigurationSource.Convention);
+
+        Assert.False(
+            dependentEntityBuilder.CanHaveProperty(
+                typeof(string), Order.CustomerProperty.Name, memberInfo: null, ConfigurationSource.Convention,
+                ConfigurationSource.Convention));
+        Assert.Null(dependentEntityBuilder.Property(typeof(string), Order.CustomerProperty.Name, ConfigurationSource.Convention));
+
+        Assert.NotNull(dependentEntityBuilder.Metadata.FindNavigation(Order.CustomerProperty.Name));
+        Assert.Null(dependentEntityBuilder.Metadata.FindProperty(Order.CustomerProperty.Name));
     }
 
     [Fact]
@@ -3196,6 +3406,7 @@ public class InternalEntityTypeBuilderTest
 
         // Without a configured element type a non-collection type with no requested element type cannot be a collection.
         Assert.False(typeBuilder.CanHavePrimitiveCollection(typeof(int), "Scalar", elementType: null));
+        Assert.False(typeBuilder.CanHavePrimitiveCollection(propertyType: null, nameof(Order.Id), elementType: null));
         Assert.True(typeBuilder.CanHavePrimitiveCollection(typeof(List<int>), "Other", elementType: null));
     }
 
@@ -3246,6 +3457,167 @@ public class InternalEntityTypeBuilderTest
         Assert.Equal(typeof(int), typeBuilder.Metadata.FindDiscriminatorProperty()!.ClrType);
 
         Assert.Null(typeBuilder.HasNoDiscriminator());
+    }
+
+    [Fact]
+    public void Discriminator_with_type_different_from_CLR_property_throws_only_if_explicit()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Explicit)!;
+
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit));
+
+        Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit)).Message);
+
+        Assert.Same(propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+        Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    // Checks that the explicit retry in GetOrCreateDiscriminatorProperty throws when the CLR member isn't in the model
+    [Fact]
+    public void Discriminator_with_type_different_from_CLR_property_not_in_model_throws_only_if_explicit()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit));
+
+        Assert.Null(entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Convention));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.HasDiscriminator(Order.IdProperty.Name, typeof(string), ConfigurationSource.Explicit)).Message);
+
+        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
+        Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    [Fact]
+    public void Complex_type_discriminator_with_type_different_from_CLR_property_throws_only_if_explicit()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(EntityWithComplexProperty), ConfigurationSource.Explicit)!;
+        var complexTypeBuilder = entityBuilder.ComplexProperty(
+                EntityWithComplexProperty.DetailsProperty, complexTypeName: null, collection: false, ConfigurationSource.Explicit)!
+            .Metadata.ComplexType.Builder;
+        var propertyBuilder = complexTypeBuilder.Property(
+            typeof(ComplexDetails).GetProperty(nameof(ComplexDetails.Name))!, ConfigurationSource.Explicit)!;
+
+        Assert.Null(complexTypeBuilder.HasDiscriminator(nameof(ComplexDetails.Name), typeof(int), ConfigurationSource.Convention));
+
+        // Without a type the discriminator is a string, which doesn't match the int CLR property
+        var rank = nameof(ComplexDetails.Rank);
+        Assert.False(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.Convention));
+        Assert.False(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.DataAnnotation));
+        Assert.True(complexTypeBuilder.CanSetDiscriminator(rank, type: null, ConfigurationSource.Explicit));
+        Assert.Null(complexTypeBuilder.HasDiscriminator(rank, type: null, ConfigurationSource.DataAnnotation));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(
+                nameof(ComplexDetails.Name), complexTypeBuilder.Metadata.DisplayName(), "string", "int"),
+            Assert.Throws<InvalidOperationException>(
+                () => complexTypeBuilder.HasDiscriminator(
+                    nameof(ComplexDetails.Name), typeof(int), ConfigurationSource.Explicit)).Message);
+
+        Assert.Same(propertyBuilder.Metadata, complexTypeBuilder.Metadata.FindProperty(nameof(ComplexDetails.Name)));
+        Assert.Null(((IReadOnlyComplexType)complexTypeBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    [Fact]
+    public void Default_discriminator_with_type_different_from_CLR_property_throws_only_if_explicit()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(EntityWithIntDiscriminator), ConfigurationSource.Explicit)!;
+        var propertyBuilder = entityBuilder.Property(
+            EntityWithIntDiscriminator.DiscriminatorProperty, ConfigurationSource.Explicit)!;
+        var name = nameof(EntityWithIntDiscriminator.Discriminator);
+
+        Assert.False(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.DataAnnotation));
+        Assert.True(entityBuilder.CanSetDiscriminator(name, type: null, ConfigurationSource.Explicit));
+        Assert.True(entityBuilder.CanSetDiscriminator(name, typeof(int), ConfigurationSource.Convention));
+
+        Assert.Null(entityBuilder.HasDiscriminator(ConfigurationSource.Convention));
+        Assert.Null(entityBuilder.HasDiscriminator(ConfigurationSource.DataAnnotation));
+        Assert.Null(
+            entityBuilder.HasDiscriminator(
+                nameof(EntityWithIntDiscriminator.Discriminator), type: null, ConfigurationSource.DataAnnotation));
+
+        Assert.Equal(
+            CoreStrings.PropertyWrongClrType(
+                nameof(EntityWithIntDiscriminator.Discriminator), nameof(EntityWithIntDiscriminator), "int", "string"),
+            Assert.Throws<InvalidOperationException>(
+                () => entityBuilder.HasDiscriminator(ConfigurationSource.Explicit)).Message);
+
+        Assert.Same(
+            propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(nameof(EntityWithIntDiscriminator.Discriminator)));
+        Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+    }
+
+    [Fact]
+    public void Discriminator_without_type_replaces_shadow_property_with_different_type_only_if_source_overrides()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Property(typeof(int), "Discriminator", ConfigurationSource.Explicit));
+
+        Assert.False(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.Convention));
+        Assert.False(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.DataAnnotation));
+        Assert.Null(entityBuilder.HasDiscriminator("Discriminator", type: null, ConfigurationSource.DataAnnotation));
+        Assert.Equal(typeof(int), entityBuilder.Metadata.FindProperty("Discriminator")!.ClrType);
+
+        Assert.True(entityBuilder.CanSetDiscriminator("Discriminator", type: null, ConfigurationSource.Explicit));
+        Assert.NotNull(entityBuilder.HasDiscriminator("Discriminator", type: null, ConfigurationSource.Explicit));
+        Assert.Equal(typeof(string), ((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty()!.ClrType);
+    }
+
+    // Checks that the explicit retry in GetOrCreateDiscriminatorProperty replaces a shadow property of another type
+    [Fact]
+    public void Explicit_discriminator_replaces_shadow_property_with_different_type()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Property(typeof(int), "Shadow", ConfigurationSource.Explicit));
+
+        Assert.Null(entityBuilder.HasDiscriminator("Shadow", typeof(string), ConfigurationSource.DataAnnotation));
+        Assert.Equal(typeof(int), entityBuilder.Metadata.FindProperty("Shadow")!.ClrType);
+
+        Assert.NotNull(entityBuilder.HasDiscriminator("Shadow", typeof(string), ConfigurationSource.Explicit));
+
+        var discriminator = ((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty()!;
+        Assert.Equal("Shadow", discriminator.Name);
+        Assert.Equal(typeof(string), discriminator.ClrType);
+        Assert.Same(discriminator, entityBuilder.Metadata.FindProperty("Shadow"));
+    }
+
+    [Fact]
+    public void Discriminator_on_ignored_CLR_property_is_set_if_the_source_overrides_the_ignore()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Ignore(Order.CustomerIdProperty.Name, ConfigurationSource.Explicit));
+
+        Assert.Null(entityBuilder.HasDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.Convention));
+        Assert.Null(
+            entityBuilder.HasDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.DataAnnotation));
+        Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+        Assert.Equal(
+            ConfigurationSource.Explicit,
+            entityBuilder.Metadata.FindIgnoredConfigurationSource(Order.CustomerIdProperty.Name));
+
+        Assert.NotNull(
+            entityBuilder.HasDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.Explicit));
+
+        var discriminator = ((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty()!;
+        Assert.Equal(Order.CustomerIdProperty.Name, discriminator.Name);
+        Assert.Same(Order.CustomerIdProperty, discriminator.PropertyInfo);
+        Assert.Null(entityBuilder.Metadata.FindIgnoredConfigurationSource(Order.CustomerIdProperty.Name));
     }
 
     [Fact]
