@@ -39,7 +39,7 @@ public static class SqliteDbFunctionsExtensions
     /// </remarks>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="expression">The JSON value to search.</param>
-    /// <param name="path">The JSON path to extract.</param>
+    /// <param name="path">The JSON path to extract. Paths derived from value-converted properties are not translated.</param>
     /// <returns>
     ///     The extracted value, or <see langword="null" /> for a missing path or JSON null. Numbers and booleans are returned
     ///     as SQLite numeric values; strings are returned as text, and objects and arrays as JSON text.
@@ -59,7 +59,7 @@ public static class SqliteDbFunctionsExtensions
     /// <param name="expression">The JSON value to search.</param>
     /// <param name="paths">
     ///     The JSON paths to extract. The number of paths must be known at query compilation time; captured arrays are embedded as constants
-    ///     and cannot be used in precompiled queries.
+    ///     and cannot be used in precompiled queries. Paths derived from value-converted properties are not translated.
     /// </param>
     /// <returns>
     ///     A JSON array if multiple paths are provided, the extracted value as text for one path, or <see langword="null" />

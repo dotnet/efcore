@@ -21,7 +21,13 @@ public class SqliteDynamicEqualsTranslator(ISqlExpressionFactory sqlExpressionFa
         IReadOnlyList<SqlExpression> arguments,
         IDiagnosticsLogger<DbLoggerCategory.Query> logger)
     {
-        if (method.DeclaringType != typeof(object) || method.Name != nameof(object.Equals))
+        if (method.Name != nameof(object.Equals)
+            || (method.DeclaringType != typeof(object)
+                && !(method is { IsStatic: false, IsVirtual: true, DeclaringType: { } declaringType }
+                    && (declaringType.IsPrimitive || declaringType == typeof(string) || declaringType == typeof(decimal))
+                    && method.GetBaseDefinition().DeclaringType == typeof(object)
+                    && method.GetParameters() is [{ ParameterType: var parameterType }]
+                    && parameterType == typeof(object))))
         {
             return null;
         }
@@ -50,7 +56,8 @@ public class SqliteDynamicEqualsTranslator(ISqlExpressionFactory sqlExpressionFa
         }
 
         right = sqlExpressionFactory.ApplyDefaultTypeMapping(right)!;
-        if (right.TypeMapping?.Converter is not null)
+        if (right.TypeMapping is not SqliteDynamicTypeMapping
+            && SqliteSqlTranslatingExpressionVisitor.HasValueConverter(right))
         {
             throw new InvalidOperationException(CoreStrings.TranslationFailed(method.Name));
         }
@@ -96,6 +103,7 @@ public class SqliteDynamicEqualsTranslator(ISqlExpressionFactory sqlExpressionFa
                 [expression],
                 nullable: false,
                 argumentsPropagateNullability: [false],
-                typeof(string));
+                typeof(string),
+                SqliteStringTypeMapping.Default);
     }
 }
