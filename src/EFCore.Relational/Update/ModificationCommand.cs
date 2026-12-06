@@ -98,20 +98,20 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table, i.e. a table
     ///     for which a row is only expected to exist when at least one non-key property mapped to it is non-<see langword="null" />.
     /// </summary>
-    public virtual bool IsOptionalSplitFragment
+    public virtual bool IsOptionalMappingFragment
         => StoreStoredProcedure is null
             && _entries.Count > 0
-            && GetTableMapping(_entries[0].EntityType) is { IsSplitFragmentOptional: true };
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true };
 
     /// <summary>
     ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table whose row is
     ///     assumed not to exist, because every non-key property mapped to it had a <see langword="null" /> original value
     ///     when the entity was loaded or last saved.
     /// </summary>
-    public virtual bool IsOptionalSplitFragmentRowAssumedAbsent
+    public virtual bool IsOptionalMappingFragmentRowAssumedAbsent
         => StoreStoredProcedure is null
             && _entries.Count > 0
-            && GetTableMapping(_entries[0].EntityType) is { IsSplitFragmentOptional: true } tableMapping
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true } tableMapping
             && tableMapping.ColumnMappings
                 .Where(m => !m.Property.IsPrimaryKey())
                 .All(m => _entries[0].GetOriginalValue(m.Property) is null);
@@ -120,10 +120,10 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     ///     Gets a value indicating whether this command targets an optional entity-splitting fragment table for which
     ///     every non-key property mapped to it now has a <see langword="null" /> current value.
     /// </summary>
-    public virtual bool IsOptionalSplitFragmentPayloadAllNull
+    public virtual bool IsOptionalMappingFragmentPayloadAllNull
         => StoreStoredProcedure is null
             && _entries.Count > 0
-            && GetTableMapping(_entries[0].EntityType) is { IsSplitFragmentOptional: true } tableMapping
+            && GetTableMapping(_entries[0].EntityType) is { IsMappingFragmentOptional: true } tableMapping
             && tableMapping.ColumnMappings
                 .Where(m => !m.Property.IsPrimaryKey())
                 .All(m => _entries[0].GetCurrentValue(m.Property) is null);
@@ -195,14 +195,14 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             // An optional entity-splitting fragment's row may not exist yet. If every non-key value mapped to it was
             // null when the entity was loaded, assume the row is absent and insert it rather than updating it.
             if (_entityState == EntityState.Modified
-                && IsOptionalSplitFragmentRowAssumedAbsent)
+                && IsOptionalMappingFragmentRowAssumedAbsent)
             {
                 _entityState = EntityState.Added;
             }
             // Conversely, if the row exists but every non-key value mapped to it is now null, delete it rather than
             // leaving behind an all-null row that a later save would misdetect as absent and try to re-insert.
             else if (_entityState == EntityState.Modified
-                && IsOptionalSplitFragmentPayloadAllNull)
+                && IsOptionalMappingFragmentPayloadAllNull)
             {
                 _entityState = EntityState.Deleted;
             }

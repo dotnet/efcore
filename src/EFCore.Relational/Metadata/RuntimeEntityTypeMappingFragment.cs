@@ -37,7 +37,7 @@ public class RuntimeEntityTypeMappingFragment : AnnotatableBase, IEntityTypeMapp
 
         if (isOptional)
         {
-            SetAnnotation(RelationalAnnotationNames.EntityTypeMappingFragmentIsOptional, true);
+            SetAnnotation(RelationalAnnotationNames.MappingFragmentIsOptional, true);
         }
     }
 
@@ -55,7 +55,7 @@ public class RuntimeEntityTypeMappingFragment : AnnotatableBase, IEntityTypeMapp
 
     /// <inheritdoc />
     public virtual bool IsOptional
-        => (bool?)this[RelationalAnnotationNames.EntityTypeMappingFragmentIsOptional] ?? false;
+        => (bool?)this[RelationalAnnotationNames.MappingFragmentIsOptional] ?? false;
 
     /// <inheritdoc />
     public override string ToString()

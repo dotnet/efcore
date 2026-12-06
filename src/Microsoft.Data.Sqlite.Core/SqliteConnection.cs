@@ -298,10 +298,10 @@ public partial class SqliteConnection : DbConnection
                     "PRAGMA foreign_keys = " + (ConnectionOptions.ForeignKeys.Value ? "1" : "0") + ";");
             }
 
-            if (ConnectionOptions.Synchronous.HasValue)
+            if (ConnectionOptions.SynchronousMode.HasValue)
             {
                 this.ExecuteNonQuery(
-                    "PRAGMA synchronous = " + (int)ConnectionOptions.Synchronous.Value + ";");
+                    "PRAGMA synchronous = " + (int)ConnectionOptions.SynchronousMode.Value + ";");
             }
 
             if (ConnectionOptions.RecursiveTriggers)

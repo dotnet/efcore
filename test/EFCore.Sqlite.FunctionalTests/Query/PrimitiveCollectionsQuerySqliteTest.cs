@@ -1495,6 +1495,15 @@ WHERE @id IN (
 """,
             //
             """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE "c"."GuidValue" IN (
+    SELECT "g"."value"
+    FROM json_each("c"."Guids") AS "g"
+)
+""",
+            //
+            """
 @date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
 
 SELECT "c"."Id"
@@ -1502,6 +1511,24 @@ FROM "ContainsOwner" AS "c"
 WHERE @date IN (
     SELECT "d"."value"
     FROM json_each("c"."Dates") AS "d"
+)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE "c"."DateOffset" IN (
+    SELECT "d"."value"
+    FROM json_each("c"."DateOffsets") AS "d"
+)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE "c"."Time" IN (
+    SELECT "t"."value"
+    FROM json_each("c"."Times") AS "t"
 )
 """,
             //
@@ -1524,6 +1551,15 @@ FROM "ContainsOwner" AS "c"
 WHERE @date IN (
     SELECT "d"."value"
     FROM json_each("c"."Owned" ->> 'Dates') AS "d"
+)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ContainsOwner" AS "c"
+WHERE 42 IN (
+    SELECT "i"."value"
+    FROM json_each("c"."Ints") AS "i"
 )
 """,
             //
@@ -2109,6 +2145,36 @@ WHERE (
 SELECT "p"."Id", "p"."Bool", "p"."Bools", "p"."DateTime", "p"."DateTimes", "p"."Enum", "p"."Enums", "p"."Int", "p"."Ints", "p"."NullableInt", "p"."NullableInts", "p"."NullableString", "p"."NullableStrings", "p"."NullableWrappedId", "p"."NullableWrappedIdWithNullableComparer", "p"."String", "p"."Strings", "p"."WrappedId"
 FROM "PrimitiveCollectionsEntity" AS "p"
 WHERE json_array_length("p"."Ints") > 0
+""");
+    }
+
+    public override async Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        await base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides();
+
+        AssertSql(
+            """
+SELECT "p"."Id", "p"."Bool", "p"."Bools", "p"."DateTime", "p"."DateTimes", "p"."Enum", "p"."Enums", "p"."Int", "p"."Ints", "p"."NullableInt", "p"."NullableInts", "p"."NullableString", "p"."NullableStrings", "p"."NullableWrappedId", "p"."NullableWrappedIdWithNullableComparer", "p"."String", "p"."Strings", "p"."WrappedId"
+FROM "PrimitiveCollectionsEntity" AS "p"
+WHERE EXISTS (
+    SELECT 1
+    FROM json_each("p"."Ints") AS "i"
+    WHERE "i"."value" = "p"."Int" - "i"."value")
+""");
+    }
+
+    public override async Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        await base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides();
+
+        AssertSql(
+            """
+SELECT "p"."Id", "p"."Bool", "p"."Bools", "p"."DateTime", "p"."DateTimes", "p"."Enum", "p"."Enums", "p"."Int", "p"."Ints", "p"."NullableInt", "p"."NullableInts", "p"."NullableString", "p"."NullableStrings", "p"."NullableWrappedId", "p"."NullableWrappedIdWithNullableComparer", "p"."String", "p"."Strings", "p"."WrappedId"
+FROM "PrimitiveCollectionsEntity" AS "p"
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM json_each("p"."Ints") AS "i"
+    WHERE "i"."value" = "p"."Int" - "i"."value")
 """);
     }
 

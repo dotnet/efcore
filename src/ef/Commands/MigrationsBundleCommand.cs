@@ -161,16 +161,12 @@ internal partial class MigrationsBundleCommand
             publishArgs.Add("--runtime");
             publishArgs.Add(runtime);
 
-            var baseLength = runtime.IndexOfAny(['-', '.', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
-            var baseRid = baseLength < 0 ? runtime : runtime.Substring(0, baseLength);
-            var exe = string.Equals(baseRid, "win", StringComparison.OrdinalIgnoreCase)
-                ? ".exe"
-                : null;
+            var exe = GetExecutableExtension(runtime);
 
             var outputPath = _output!.HasValue()
                 ? _output!.Value()!
                 : "efbundle" + exe;
-            var bundleName = Path.GetFileNameWithoutExtension(outputPath);
+            var bundleName = GetBundleName(outputPath, exe, Project!.Value()!, StartupProject.Value()!);
 
             File.WriteAllText(
                 Path.Combine(directory, bundleName + ".csproj"),
@@ -238,5 +234,39 @@ internal partial class MigrationsBundleCommand
         }
 
         return base.Execute(args);
+    }
+
+    internal static string? GetExecutableExtension(string runtime)
+    {
+        var baseLength = runtime.IndexOfAny(['-', '.', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
+        var baseRid = baseLength < 0 ? runtime : runtime.Substring(0, baseLength);
+        return string.Equals(baseRid, "win", StringComparison.OrdinalIgnoreCase)
+            ? ".exe"
+            : null;
+    }
+
+    internal static string GetBundleName(
+        string outputPath,
+        string? executableExtension,
+        string project,
+        string startupProject)
+    {
+        var bundleName = Path.GetFileName(outputPath);
+        if (executableExtension != null
+            && bundleName.EndsWith(executableExtension, StringComparison.OrdinalIgnoreCase)
+            && bundleName.Length > executableExtension.Length)
+        {
+            bundleName = bundleName.Substring(0, bundleName.Length - executableExtension.Length);
+        }
+
+        var projectName = Path.GetFileNameWithoutExtension(project);
+        var startupProjectName = Path.GetFileNameWithoutExtension(startupProject);
+        while (string.Equals(bundleName, projectName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(bundleName, startupProjectName, StringComparison.OrdinalIgnoreCase))
+        {
+            bundleName += ".Bundle";
+        }
+
+        return bundleName;
     }
 }

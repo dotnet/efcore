@@ -8,8 +8,8 @@
 /NuGet.config                           @AndriySvyryd @wtgodbe
 Directory.Build.*                       @AndriySvyryd @wtgodbe
 Directory.Packages.props                @AndriySvyryd @wtgodbe
-/.agents/                               @dotnet/efteam @wtgodbe
+/.agents/                               @dotnet/efteam
 /.config/                               @AndriySvyryd @wtgodbe
-/.github/                               @dotnet/efteam @wtgodbe
+/.github/                               @AndriySvyryd @wtgodbe
 /eng/                                   @AndriySvyryd @wtgodbe
-/benchmark/                             @dotnet/efteam @wtgodbe
+/benchmark/                             @dotnet/efteam

@@ -44,7 +44,7 @@ public interface ITableMappingBase : IAnnotatable, IComparable<ITableMappingBase
     ///     Gets the value indicating whether a row for this mapping might not exist even when a row exists in the
     ///     principal table-like object for the entity type. Always <see langword="false" /> for the principal mapping.
     /// </summary>
-    bool IsSplitFragmentOptional
+    bool IsMappingFragmentOptional
         => false;
 
     /// <summary>
@@ -118,9 +118,9 @@ public interface ITableMappingBase : IAnnotatable, IComparable<ITableMappingBase
                 builder.Append("IsSplitEntityTypePrincipal");
             }
 
-            if (IsSplitFragmentOptional)
+            if (IsMappingFragmentOptional)
             {
-                builder.Append(" IsSplitFragmentOptional");
+                builder.Append(" IsMappingFragmentOptional");
             }
 
             if (!singleLine && (options & MetadataDebugStringOptions.IncludeAnnotations) != 0)
