@@ -1530,6 +1530,23 @@ LIMIT 2
 """);
     }
 
+    public override async Task On_entity_sharing_view_with_entity_in_other_table_reads_own_table_columns(bool async)
+    {
+        await base.On_entity_sharing_view_with_entity_in_other_table_reads_own_table_columns(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='new' (Size = 3)
+
+INSERT INTO "SharedViewDetails" ("Id", "Label")
+VALUES (@p1, @p2)
+ON CONFLICT ("Id") DO UPDATE SET
+"Label" = excluded."Label"
+RETURNING "Id";
+""");
+    }
+
     public override async Task Default_insert_skips_properties_generated_on_add_or_update(bool async)
     {
         await base.Default_insert_skips_properties_generated_on_add_or_update(async);
@@ -1784,6 +1801,36 @@ RETURNING "Stars";
         await base.Returning_unwrapped_null_value_throws(async);
 
         AssertSql(
+            """
+@p1='1'
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, NULL)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
+""",
+            //
+            """
+@p1='1'
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, NULL)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
+""",
+            //
+            """
+@p1='1'
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, NULL)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
+""",
+            //
             """
 @p1='1'
 

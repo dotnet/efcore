@@ -413,9 +413,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 return base.VisitExtension(node);
             }
 
-            var property = column.PropertyMappings[0].Property;
-            var tableColumn = table.FindColumn(property)
-                ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergePropertyNotMapped(property.Name, table.Name));
+            // A view column can be shared by properties of entity types mapped to other tables.
+            var tableColumn = column.PropertyMappings.Select(m => table.FindColumn(m.Property)).FirstOrDefault(c => c is not null)
+                ?? throw new InvalidOperationException(
+                    RelationalStrings.ExecuteMergePropertyNotMapped(column.PropertyMappings[0].Property.Name, table.Name));
 
             return new ColumnExpression(
                 tableColumn.Name, columnExpression.TableAlias, tableColumn, columnExpression.Type, columnExpression.TypeMapping,
@@ -784,19 +785,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             }
 
             // Translation drops the unwrapping of a nullable value, which must still throw for null, so it's applied client-side.
-            switch (node)
-            {
-                case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert
-                    when convert.Operand.Type.IsNullableValueType() && convert.Operand.Type.UnwrapNullableType() == convert.Type:
-                    return convert.Update(Visit(convert.Operand));
-
-                case MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } nullable } member
-                    when nullable.Type.IsNullableValueType():
-                    return member.Update(Visit(nullable));
-            }
-
-            if (visitor.TranslateMergeExpression(target, node, targetParam, targetAlias, targetTable, applyDefaultTypeMapping: true)
-                is { } translation)
+            if (!NullableUnwrapFinder.Contains(node)
+                && visitor.TranslateMergeExpression(target, node, targetParam, targetAlias, targetTable, applyDefaultTypeMapping: true)
+                    is { } translation)
             {
                 return ReadValue(visitor.ApplyDefaultTypeMappingsToLeaves(translation), node.Type);
             }
@@ -822,6 +813,33 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             }
 
             return visitor.CreateReturningColumnRead(readerParam, ordinal, translation.TypeMapping!, type);
+        }
+    }
+
+    private sealed class NullableUnwrapFinder : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool Contains(Expression expression)
+        {
+            var finder = new NullableUnwrapFinder();
+            finder.Visit(expression);
+            return finder._found;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            _found |= node switch
+            {
+                UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert
+                    => convert.Operand.Type.IsNullableValueType() && convert.Operand.Type.UnwrapNullableType() == convert.Type,
+                MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } nullable }
+                    => nullable.Type.IsNullableValueType(),
+                _ => false
+            };
+
+            return _found ? node : base.Visit(node);
         }
     }
 

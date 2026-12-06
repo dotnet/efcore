@@ -961,13 +961,23 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             });
         await using var context = contextFactory.CreateDbContext();
 
-        var stars = await MergeReturning(
+        var results = await MergeReturning(
             async, context.Set<Starred>(),
             [new Starred { Id = 1, Stars = 5 }],
             merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
-            t => (int)t.Stars!);
+            t => new
+            {
+                Unwrapped = (int)t.Stars!,
+                Boxed = (object)(int)t.Stars!,
+                Computed = (int)t.Stars! + 1,
+                Value = t.Stars!.Value
+            });
 
-        Assert.Equal(5, Assert.Single(stars));
+        var result = Assert.Single(results);
+        Assert.Equal(5, result.Unwrapped);
+        Assert.Equal(5, result.Boxed);
+        Assert.Equal(6, result.Computed);
+        Assert.Equal(5, result.Value);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -981,12 +991,18 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             });
         await using var context = contextFactory.CreateDbContext();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            () => MergeReturning(
-                async, context.Set<Starred>(),
-                [new Starred { Id = 1, Stars = null }],
-                merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
-                t => (int)t.Stars!));
+        await AssertThrows(t => (int)t.Stars!);
+        await AssertThrows(t => (object)(int)t.Stars!);
+        await AssertThrows(t => (int)t.Stars! + 1);
+        await AssertThrows(t => t.Stars!.Value);
+
+        Task AssertThrows<TResult>(Expression<Func<Starred, TResult>> returning)
+            => Assert.ThrowsAsync<InvalidOperationException>(
+                () => MergeReturning(
+                    async, context.Set<Starred>(),
+                    [new Starred { Id = 1, Stars = null }],
+                    merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
+                    returning));
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -1053,6 +1069,27 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
 
         Assert.Equal(["old!"], names);
         Assert.Equal("old!", (await context.Set<Widget>().SingleAsync()).Name);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task On_entity_sharing_view_with_entity_in_other_table_reads_own_table_columns(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedViewContext>(
+            seed: context =>
+            {
+                context.Add(new SharedViewOwner { Id = 1, Name = "owner", Detail = new SharedViewDetail { Label = "old" } });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        // The view's Id column is shared with SharedViewOwner, whose Id isn't mapped to the merged table.
+        var ids = await MergeReturning(
+            async, context.Set<SharedViewDetail>(),
+            [new SharedViewDetail { Id = 1, Label = "new" }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Label, (t, s) => s.Label)),
+            t => t.Id);
+
+        Assert.Equal([1], ids);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -1291,6 +1328,35 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                     b.Property(e => e.Id).ValueGeneratedNever();
                     b.ToTable("Widgets").ToView("WidgetsView", v => v.Property(e => e.Name).HasColumnName("ViewName"));
                 });
+    }
+
+    protected class SharedViewContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SharedViewOwner>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.ToTable("SharedViewOwners").ToView("SharedView");
+                    b.HasOne(e => e.Detail).WithOne().HasForeignKey<SharedViewDetail>(e => e.Id);
+                    b.Navigation(e => e.Detail).IsRequired();
+                });
+            modelBuilder.Entity<SharedViewDetail>(b => b.ToTable("SharedViewDetails").ToView("SharedView"));
+        }
+    }
+
+    protected class SharedViewOwner
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+        public SharedViewDetail Detail { get; set; } = null!;
+    }
+
+    protected class SharedViewDetail
+    {
+        public int Id { get; set; }
+        public string Label { get; set; } = null!;
     }
 
     protected class Widget
