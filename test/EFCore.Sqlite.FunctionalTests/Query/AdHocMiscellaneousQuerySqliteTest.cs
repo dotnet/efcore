@@ -1003,6 +1003,59 @@ FROM (
         }
     }
 
+    // A Guid is stored as TEXT by default, so under a NOCASE collation an uppercase and a lowercase spelling are one group, and every
+    // row the SelectMany flattens out of it reads the one key the group has, spelled the same.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_SelectMany_Select_Guid_key_under_NOCASE(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context28002_GuidNoCase>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Items
+            .GroupBy(i => i.Token)
+            .SelectMany(g => g.Select(i => new { KeyText = g.Key.ToString(), i.Id }));
+        var rows = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows.Select(r => r.KeyText).Distinct(StringComparer.Ordinal));
+
+        AssertSql(
+            """
+SELECT COALESCE("i0"."Token0", '') AS "KeyText", "i0"."Id"
+FROM (
+    SELECT "i"."Id", MIN("i"."Token") OVER(PARTITION BY "i"."Token") AS "Token0"
+    FROM "Items" AS "i"
+) AS "i0"
+""");
+    }
+
+    protected class Context28002_GuidNoCase(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().Property(i => i.Token).UseCollation("NOCASE");
+        }
+
+        public async Task SeedAsync()
+        {
+            var token = new Guid("a1b2c3d4-e5f6-4789-abcd-ef0123456789");
+            AddRange(new Item { Id = 1, Token = token }, new Item { Id = 2, Token = token });
+            await SaveChangesAsync();
+
+            await Database.ExecuteSqlRawAsync("""UPDATE "Items" SET "Token" = lower("Token") WHERE "Id" = 2""");
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public Guid Token { get; set; }
+        }
+    }
+
     #endregion
 
     #region 39241

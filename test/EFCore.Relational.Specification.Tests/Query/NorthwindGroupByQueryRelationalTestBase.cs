@@ -562,6 +562,46 @@ public abstract class NorthwindGroupByQueryRelationalTestBase<TFixture>(TFixture
                 AssertInclude(e.Order, a.Order, new ExpectedInclude<Order>(o => o.OrderDetails));
             });
 
+    // The funcletizer rejects member bindings other than assignments, before navigation expansion reconstructs the element selector
+    // to apply the include.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Include_GroupBy_dto_with_list_binding_element_selector_SelectMany_OrderBy_Take_throws(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .Include(o => o.OrderDetails)
+                .GroupBy(o => o.CustomerID, o => new OrderHolderWithBindings { Order = o, Keys = { o.CustomerID } })
+                .SelectMany(g => g.OrderBy(x => x.Order.OrderID).Take(1))))).Message;
+
+        Assert.Equal(CoreStrings.MemberListBindingNotSupported, message);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Include_GroupBy_dto_with_member_binding_element_selector_SelectMany_OrderBy_Take_throws(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .Include(o => o.OrderDetails)
+                .GroupBy(o => o.CustomerID, o => new OrderHolderWithBindings { Order = o, Inner = { Key = o.CustomerID } })
+                .SelectMany(g => g.OrderBy(x => x.Order.OrderID).Take(1))))).Message;
+
+        Assert.Equal(CoreStrings.MemberMemberBindingNotSupported, message);
+    }
+
+    // The order of the rows within each group is kept when the groups are ordered, so with a single group the outer Take takes its
+    // first element.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_constant_key_OrderBy_key_SelectMany_OrderByDescending_Take(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => 1)
+                .OrderBy(g => g.Key)
+                .SelectMany(g => g.OrderByDescending(o => o.OrderID))
+                .Take(1));
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_SelectMany_OrderBy_Skip_constant_Take_int_MaxValue_parameter(bool async)
     {
@@ -969,5 +1009,17 @@ public abstract class NorthwindGroupByQueryRelationalTestBase<TFixture>(TFixture
     {
         public string? Key { get; set; }
         public Order Order { get; set; } = null!;
+    }
+
+    protected class OrderHolderWithBindings
+    {
+        public Order Order { get; set; } = null!;
+        public List<string?> Keys { get; } = [];
+        public KeyHolder Inner { get; } = new();
+    }
+
+    protected class KeyHolder
+    {
+        public string? Key { get; set; }
     }
 }

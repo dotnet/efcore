@@ -1028,6 +1028,27 @@ public abstract class NorthwindSetOperationsQueryTestBase<TFixture>(TFixture fix
         Assert.Equal(CoreStrings.SetOperationWithDifferentIncludesInOperands, message);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_dto_with_members_in_different_order_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10260).Select(o => new OrderHolder { Order = o, Key = o.CustomerID })
+                .Union(ss.Set<Order>().Where(o => o.OrderID > 11070).Select(o => new OrderHolder { Key = o.CustomerID, Order = o }))
+                .Select(x => new { x.Order.OrderID, x.Order.Customer!.City }),
+            elementSorter: e => e.OrderID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Include_Union_dto_with_members_in_different_order_only_on_one_side_throws(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10260).Include(o => o.Customer)
+                .Select(o => new OrderHolder { Order = o, Key = o.CustomerID })
+                .Union(ss.Set<Order>().Where(o => o.OrderID > 11070).Select(o => new OrderHolder { Key = o.CustomerID, Order = o }))))).Message;
+
+        Assert.Equal(CoreStrings.SetOperationWithDifferentIncludesInOperands, message);
+    }
+
     protected class OrderHolder
     {
         public Order Order { get; set; } = null!;

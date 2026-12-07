@@ -594,14 +594,14 @@ public partial class NavigationExpandingExpressionVisitor
                     {
                         if (ReconstructAnonymousType(navigationTreeExpression, newExpression, out var replacement))
                         {
-                            return replacement;
+                            return GuardNullable(navigationTreeExpression, replacement);
                         }
                     }
 
                     if (navigationTreeExpression.Value is MemberInitExpression memberInitExpression
                         && ReconstructMemberInit(navigationTreeExpression, memberInitExpression, out var memberInitReplacement))
                     {
-                        return memberInitReplacement;
+                        return GuardNullable(navigationTreeExpression, memberInitReplacement);
                     }
 
                     break;
@@ -778,6 +778,16 @@ public partial class NavigationExpandingExpressionVisitor
             return changed;
         }
 
+        // An object which is reconstructed is a new one, constructed even where the original is null, as on the nullable side of an
+        // outer join for a row without a match. So the reconstruction is only used where the original isn't null.
+        private static Expression GuardNullable(NavigationTreeExpression navigationTreeExpression, Expression replacement)
+            => navigationTreeExpression.IsNullable && !replacement.Type.IsValueType
+                ? Expression.Condition(
+                    Expression.Equal(navigationTreeExpression, Expression.Constant(null, navigationTreeExpression.Type)),
+                    Expression.Default(replacement.Type),
+                    replacement)
+                : replacement;
+
         private Expression ReconstructMember(Expression currentRoot, Expression snapshot)
             => snapshot switch
             {
@@ -791,7 +801,8 @@ public partial class NavigationExpandingExpressionVisitor
 
         // The counterpart of ReconstructAnonymousType for a type initialized through its members, e.g. new Dto { Order = o }, which
         // re-initializes the members from the current root so that the includes of the entities among them are applied. Only done when
-        // there are includes, and only for a parameterless constructor, since constructor arguments can't be read back.
+        // there are includes, and only for a parameterless constructor, since constructor arguments can't be read back. The bindings are
+        // all assignments: the funcletizer rejects the other kinds.
         private bool ReconstructMemberInit(
             Expression currentRoot,
             MemberInitExpression memberInitExpression,
@@ -1267,6 +1278,11 @@ public partial class NavigationExpandingExpressionVisitor
                 return entityReference;
             }
 
+            if (node is NavigationTreeExpression navigationTreeExpression)
+            {
+                navigationTreeExpression.MarkAsNullable();
+            }
+
             return base.Visit(node);
         }
     }
@@ -1314,7 +1330,13 @@ public partial class NavigationExpandingExpressionVisitor
                 case NavigationTreeExpression navigationTreeExpression:
                     if (!_clonedMap.TryGetValue(navigationTreeExpression, out var clonedNavigationTreeExpression))
                     {
-                        clonedNavigationTreeExpression = new NavigationTreeExpression(Visit(navigationTreeExpression.Value));
+                        var clone = new NavigationTreeExpression(Visit(navigationTreeExpression.Value));
+                        if (navigationTreeExpression.IsNullable)
+                        {
+                            clone.MarkAsNullable();
+                        }
+
+                        clonedNavigationTreeExpression = clone;
                         _clonedMap[navigationTreeExpression] = clonedNavigationTreeExpression;
                     }
 

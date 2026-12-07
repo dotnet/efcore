@@ -1049,6 +1049,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             queryable);
 
         var navigationTree = new NavigationTreeExpression(newStructure);
+        navigationTree.MarkAsNullable();
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -2660,8 +2661,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 return primaryNewExpression.Update(arguments);
 
             case MemberInitExpression primaryMemberInit:
-                // The operands may initialize different members, or in a different order. Members can then only be followed when they
-                // match; otherwise the projection is opaque, as it is for any other type.
+                // The operands may initialize the same members in a different order, which are matched by member, or different
+                // members, in which case the projection is opaque, as it is for any other type. The funcletizer has already rejected
+                // bindings other than assignments.
                 if (other is not MemberInitExpression otherMemberInit
                     || primaryMemberInit.NewExpression.Arguments.Count > 0
                     || otherMemberInit.NewExpression.Arguments.Count > 0
@@ -2674,8 +2676,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 for (var i = 0; i < bindings.Length; i++)
                 {
                     var primaryBinding = (MemberAssignment)primaryMemberInit.Bindings[i];
-                    if (otherMemberInit.Bindings[i] is not MemberAssignment otherBinding
-                        || otherBinding.Member != primaryBinding.Member)
+                    if (otherMemberInit.Bindings.FirstOrDefault(b => b.Member == primaryBinding.Member) is not MemberAssignment
+                        otherBinding)
                     {
                         return Expression.Default(primaryMemberInit.Type);
                     }

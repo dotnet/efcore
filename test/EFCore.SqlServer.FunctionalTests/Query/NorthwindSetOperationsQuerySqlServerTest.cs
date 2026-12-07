@@ -2057,6 +2057,99 @@ WHERE [c].[CustomerID] LIKE N'A%'
         AssertSql();
     }
 
+    public override async Task Union_dto_with_members_in_different_order_navigation(bool async)
+    {
+        await base.Union_dto_with_members_in_different_order_navigation(async);
+
+        AssertSql(
+            """
+SELECT [u].[OrderID], [c].[City]
+FROM (
+    SELECT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], [o].[CustomerID] AS [Key]
+    FROM [Orders] AS [o]
+    WHERE [o].[OrderID] < 10260
+    UNION
+    SELECT [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[CustomerID] AS [Key]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[OrderID] > 11070
+) AS [u]
+LEFT JOIN [Customers] AS [c] ON [u].[CustomerID] = [c].[CustomerID]
+""");
+    }
+
+    public override async Task Include_Union_dto_with_members_in_different_order_only_on_one_side_throws(bool async)
+    {
+        await base.Include_Union_dto_with_members_in_different_order_only_on_one_side_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task LeftJoin_Include_Distinct_dto_unmatched(bool async)
+    {
+        await base.LeftJoin_Include_Distinct_dto_unmatched(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[marker], [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT DISTINCT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [marker]
+    FROM [Orders] AS [o]
+) AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%' OR [c].[CustomerID] LIKE N'P%'
+""");
+    }
+
+    public override async Task LeftJoin_Distinct_dto_unmatched(bool async)
+    {
+        await base.LeftJoin_Distinct_dto_unmatched(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[marker]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT DISTINCT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [marker]
+    FROM [Orders] AS [o]
+) AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%' OR [c].[CustomerID] LIKE N'P%'
+""");
+    }
+
+    public override async Task LeftJoin_Include_Distinct_anonymous_unmatched(bool async)
+    {
+        await base.LeftJoin_Include_Distinct_anonymous_unmatched(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[marker], [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT DISTINCT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [marker]
+    FROM [Orders] AS [o]
+) AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%' OR [c].[CustomerID] LIKE N'P%'
+""");
+    }
+
+    public override async Task LeftJoin_Distinct_anonymous_unmatched(bool async)
+    {
+        await base.LeftJoin_Distinct_anonymous_unmatched(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[marker]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT DISTINCT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [marker]
+    FROM [Orders] AS [o]
+) AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%' OR [c].[CustomerID] LIKE N'P%'
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

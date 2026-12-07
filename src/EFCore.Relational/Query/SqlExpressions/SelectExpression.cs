@@ -2083,21 +2083,31 @@ public sealed partial class SelectExpression : TableExpressionBase
         return true;
 
         // Decided by the value the database stores, so a value converted to a string counts as a string, and by the column type it is
-        // stored as: one that isn't the provider's default for the value's type (an int configured as TEXT) can be compared differently.
+        // stored as: one that isn't the provider's default for the value's type (an int configured as TEXT) can be compared differently,
+        // and so can one stored as text, even by default (a Guid on SQLite), since the column's collation applies to it. The collation
+        // itself isn't known here, as it isn't kept in the model used at runtime.
         static bool IsComparedLoosely(SqlExpression term, IRelationalTypeMappingSource typeMappingSource)
         {
             var providerType = (term.TypeMapping?.Converter?.ProviderClrType ?? term.Type).UnwrapNullableType();
             if (providerType == typeof(string)
                 || providerType == typeof(char)
                 || providerType == typeof(DateTimeOffset)
-                || providerType == typeof(byte[]))
+                || providerType == typeof(byte[])
+                || term is CollateExpression)
             {
                 return true;
             }
 
-            return term.TypeMapping is { } typeMapping
-                && typeMappingSource.FindMapping(providerType) is { } defaultMapping
-                && !string.Equals(typeMapping.StoreTypeNameBase, defaultMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase);
+            if (term.TypeMapping is not { } typeMapping)
+            {
+                return false;
+            }
+
+            return (typeMappingSource.FindMapping(providerType) is { } defaultMapping && !IsStoredAs(defaultMapping))
+                || (typeMappingSource.FindMapping(typeof(string)) is { } stringMapping && IsStoredAs(stringMapping));
+
+            bool IsStoredAs(RelationalTypeMapping otherMapping)
+                => string.Equals(typeMapping.StoreTypeNameBase, otherMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase);
         }
 
         static bool ContainsTerm(Expression expression, SqlExpression term)
