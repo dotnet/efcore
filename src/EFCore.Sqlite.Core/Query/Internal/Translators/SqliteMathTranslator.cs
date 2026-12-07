@@ -36,7 +36,7 @@ public class SqliteMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : 
                 : method.Name switch
                 {
                     nameof(Math.Abs) when arguments is [var arg]
-                        && arg.Type is { } t
+                        && method.GetParameters() is [{ ParameterType: var t }]
                         && (t == typeof(double)
                             || t == typeof(float)
                             || t == typeof(int)
@@ -121,7 +121,7 @@ public class SqliteMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : 
                         => TranslateRoundWithDigits(arg, digits),
 
                     nameof(Math.Sign) when arguments is [var arg]
-                        && arg.Type is { } t
+                        && method.GetParameters() is [{ ParameterType: var t }]
                         && (t == typeof(double) || t == typeof(float) || t == typeof(long) || t == typeof(sbyte) || t == typeof(short))
                         => TranslateFunction("sign", arg),
 

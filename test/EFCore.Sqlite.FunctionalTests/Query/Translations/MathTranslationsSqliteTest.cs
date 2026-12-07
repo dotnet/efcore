@@ -51,6 +51,23 @@ WHERE abs("b"."Float") = 9.5
 """);
     }
 
+    public override async Task Abs_enum_subtraction()
+    {
+        await base.Abs_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
+FROM "BasicTypesEntities" AS "b"
+WHERE abs("b"."Enum" - 2) = 1
+""",
+            //
+            """
+SELECT abs("b"."Enum" - 2)
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
+
     public override async Task Ceiling()
     {
         await base.Ceiling();
@@ -429,6 +446,9 @@ FROM "BasicTypesEntities" AS "b"
 
     public override async Task Sign_int()
         => await AssertTranslationFailed(base.Sign_int); // SQLite int support
+
+    public override async Task Sign_enum_subtraction()
+        => await AssertTranslationFailed(base.Sign_enum_subtraction); // SQLite int support
 
     public override async Task Sign_float()
     {

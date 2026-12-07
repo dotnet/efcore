@@ -17,6 +17,57 @@ public class JsonQuerySqliteTest : JsonQueryRelationalTestBase<JsonQuerySqliteFi
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
 
+    public override async Task Json_collection_of_primitives_in_json_collection_contains(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains(async);
+
+        AssertSql(
+            """
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o"."value" ->> 'Names' AS "Names"
+        FROM json_each("j"."OwnedCollectionRoot", '$') AS "o"
+    ) AS "o0"
+    WHERE 'e1_c11' IN (
+        SELECT "n"."value"
+        FROM json_each("o0"."Names") AS "n"
+    ))
+FROM "JsonEntitiesBasic" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
+    public override async Task Json_collection_of_primitives_in_json_collection_contains_after_concat(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains_after_concat(async);
+
+        AssertSql(
+            """
+SELECT EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o0"."Names"
+        FROM (
+            SELECT "o"."value" ->> 'Names' AS "Names"
+            FROM json_each("j"."OwnedCollectionRoot", '$') AS "o"
+        ) AS "o0"
+        UNION ALL
+        SELECT "o2"."Names"
+        FROM (
+            SELECT "o1"."value" ->> 'Names' AS "Names"
+            FROM json_each("j"."OwnedCollectionRoot", '$') AS "o1"
+        ) AS "o2"
+    ) AS "u"
+    WHERE 'e1_c11' IN (
+        SELECT "n"."value"
+        FROM json_each("u"."Names") AS "n"
+    ))
+FROM "JsonEntitiesBasic" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
     public override async Task Json_scalar_length(bool async)
     {
         await base.Json_scalar_length(async);
@@ -939,6 +990,108 @@ ORDER BY "e0"."Id", "i"."key"
             base.SelectMany_over_primitive_collection_nested_in_complex_collection_inside_json_column);
 
     #endregion
+
+    [Fact]
+    public virtual async Task HasJsonPropertyName_with_special_characters_in_collection_and_update_paths()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextSpecialJsonNames>(
+            onConfiguring: b => b.ConfigureWarnings(ConfigureWarnings),
+            onModelCreating: m => m.Entity<ContextSpecialJsonNames.Entity>().ComplexProperty(
+                e => e.Json, b =>
+                {
+                    b.ToJson();
+
+                    b.ComplexProperty(
+                        j => j.Nested, b =>
+                        {
+                            b.HasJsonPropertyName("nested.type's");
+                            b.ComplexCollection(x => x.Items, b => b.HasJsonPropertyName("nested.collection's"));
+                        });
+                }),
+            seed: context =>
+            {
+                context.Set<ContextSpecialJsonNames.Entity>().Add(
+                    new ContextSpecialJsonNames.Entity
+                    {
+                        Json = new ContextSpecialJsonNames.JsonRoot
+                        {
+                            Nested = new ContextSpecialJsonNames.JsonNested
+                            {
+                                Int = 1, Items = [new ContextSpecialJsonNames.JsonItem { Int = 2 }]
+                            }
+                        }
+                    });
+
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // json_each() path
+        Assert.Equal(1, await context.Set<ContextSpecialJsonNames.Entity>().CountAsync(e => e.Json.Nested.Items.Any(x => x.Int == 2)));
+
+        // json_set() path
+        Assert.Equal(
+            1, await context.Set<ContextSpecialJsonNames.Entity>().ExecuteUpdateAsync(s => s.SetProperty(e => e.Json.Nested.Int, 10)));
+
+        var entity = await context.Set<ContextSpecialJsonNames.Entity>().AsNoTracking().SingleAsync();
+        Assert.Equal(10, entity.Json.Nested.Int);
+        Assert.Equal(2, Assert.Single(entity.Json.Nested.Items).Int);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "Entities" AS "e"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "n"."value" ->> 'Int' AS "Int"
+        FROM json_each("e"."Json", '$."nested.type\u0027s"."nested.collection\u0027s"') AS "n"
+    ) AS "n0"
+    WHERE "n0"."Int" = 2)
+""",
+            //
+            """
+@p='10'
+
+UPDATE "Entities" AS "e"
+SET "Json" = json_set("e"."Json", '$."nested.type\u0027s".Int', @p)
+""",
+            //
+            """
+SELECT "e"."Id", "e"."Json"
+FROM "Entities" AS "e"
+LIMIT 2
+""");
+    }
+
+    protected class ContextSpecialJsonNames(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Entity> Entities
+            => Set<Entity>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public JsonRoot Json { get; set; } = null!;
+        }
+
+        public class JsonRoot
+        {
+            public JsonNested Nested { get; set; } = null!;
+        }
+
+        public class JsonNested
+        {
+            public int Int { get; set; }
+            public List<JsonItem> Items { get; set; } = null!;
+        }
+
+        public class JsonItem
+        {
+            public int Int { get; set; }
+        }
+    }
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
