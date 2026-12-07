@@ -1839,6 +1839,16 @@ VALUES (@p1, NULL)
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
+""",
+            //
+            """
+@p1='1'
+
+INSERT INTO "Starred" ("Id", "Stars")
+VALUES (@p1, NULL)
+ON CONFLICT ("Id") DO UPDATE SET
+"Stars" = excluded."Stars"
+RETURNING "Stars";
 """);
     }
 

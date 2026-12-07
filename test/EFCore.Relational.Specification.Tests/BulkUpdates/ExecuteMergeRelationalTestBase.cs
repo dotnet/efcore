@@ -970,7 +970,9 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                 Unwrapped = (int)t.Stars!,
                 Boxed = (object)(int)t.Stars!,
                 Computed = (int)t.Stars! + 1,
-                Value = t.Stars!.Value
+                Value = t.Stars!.Value,
+                Widened = (long)t.Stars!,
+                IsInt = t.Stars is int
             });
 
         var result = Assert.Single(results);
@@ -978,6 +980,8 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
         Assert.Equal(5, result.Boxed);
         Assert.Equal(6, result.Computed);
         Assert.Equal(5, result.Value);
+        Assert.Equal(5L, result.Widened);
+        Assert.True(result.IsInt);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -995,6 +999,7 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
         await AssertThrows(t => (object)(int)t.Stars!);
         await AssertThrows(t => (int)t.Stars! + 1);
         await AssertThrows(t => t.Stars!.Value);
+        await AssertThrows(t => (long)t.Stars!);
 
         Task AssertThrows<TResult>(Expression<Func<Starred, TResult>> returning)
             => Assert.ThrowsAsync<InvalidOperationException>(

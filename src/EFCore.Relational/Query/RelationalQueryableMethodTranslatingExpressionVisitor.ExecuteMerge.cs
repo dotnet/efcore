@@ -794,7 +794,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
             // The rest of the selector is evaluated client-side over the values that can be translated.
             if (node is MethodCallExpression or UnaryExpression or BinaryExpression or ConditionalExpression or InvocationExpression
-                or MemberExpression { Expression: not ParameterExpression })
+                or TypeBinaryExpression or MemberExpression { Expression: not ParameterExpression })
             {
                 return base.Visit(node);
             }
@@ -833,7 +833,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             _found |= node switch
             {
                 UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } convert
-                    => convert.Operand.Type.IsNullableValueType() && convert.Operand.Type.UnwrapNullableType() == convert.Type,
+                    => convert.Operand.Type.IsNullableValueType() && convert.Type.IsValueType && !convert.Type.IsNullableValueType(),
                 MemberExpression { Member.Name: nameof(Nullable<int>.Value), Expression: { } nullable }
                     => nullable.Type.IsNullableValueType(),
                 _ => false
