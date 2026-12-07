@@ -366,6 +366,29 @@ public sealed partial class SelectExpression
         }
     }
 
+    private sealed class ClientProjectionReadFindingExpressionVisitor(SelectExpression selectExpression) : ExpressionVisitor
+    {
+        public HashSet<int> Indexes { get; } = [];
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (node is ProjectionBindingExpression { Index: { } index } projectionBindingExpression
+                && ReferenceEquals(projectionBindingExpression.QueryExpression, selectExpression))
+            {
+                Indexes.Add(index);
+
+                return node;
+            }
+
+            // An enclosing query's grouping or subquery (e.g. in Count(e => e.First < g.Max(...)), nested in a projection over g)
+            // doesn't read from this select, and can't be visited into.
+            return node is GroupByShaperExpression or ShapedQueryExpression
+                ? node
+                : base.Visit(node);
+        }
+    }
+
     private sealed class ProjectionIndexRemappingExpressionVisitor(
         SelectExpression oldSelectExpression,
         SelectExpression newSelectExpression,
@@ -528,10 +551,29 @@ public sealed partial class SelectExpression
         public Expression ShaperExpression { get; } = shaperExpression;
     }
 
-    private sealed class ClientProjectionRemappingExpressionVisitor(List<object> clientProjectionIndexMap) : ExpressionVisitor
+    // Remaps a shaper's client projection bindings, each to a new index or to the shaper that replaces it. ApplyProjection remaps all
+    // of them, as it finalizes the projection. When a select to rebind is given, its client projections were rebuilt in the middle of
+    // translation instead: only its bindings are remapped, and the replacing shapers are already bound to the rebuilt projections.
+    private sealed class ClientProjectionRemappingExpressionVisitor(
+        List<object> clientProjectionIndexMap,
+        SelectExpression? selectExpressionToRebind = null)
+        : ExpressionVisitor
     {
         protected override Expression VisitExtension(Expression node)
         {
+            if (selectExpressionToRebind is not null)
+            {
+                return node is ProjectionBindingExpression { Index: { } index } bindingToRebind
+                    && ReferenceEquals(bindingToRebind.QueryExpression, selectExpressionToRebind)
+                        ? clientProjectionIndexMap[index] switch
+                        {
+                            int newIndex => new ProjectionBindingExpression(selectExpressionToRebind, newIndex, bindingToRebind.Type),
+                            Expression replacingShaper => replacingShaper,
+                            _ => throw new InvalidCastException()
+                        }
+                        : base.VisitExtension(node);
+            }
+
             switch (node)
             {
                 case ProjectionBindingExpression projectionBindingExpression:
