@@ -801,6 +801,22 @@ WHERE [s].[row] > @skip AND ([s].[row] - @skip <= @take OR [s].[row] <= @take)
 """);
     }
 
+    public override async Task LeftJoin_Include_Distinct_dto_unmatched()
+    {
+        await base.LeftJoin_Include_Distinct_dto_unmatched();
+
+        AssertSql(
+            """
+SELECT [b].[Name], [p0].[Id], [p0].[BlogId], [p0].[Title], [p0].[marker], [b0].[Id], [b0].[Name], [b0].[Json]
+FROM [Blogs] AS [b]
+LEFT JOIN (
+    SELECT DISTINCT [p].[Id], [p].[BlogId], [p].[Title], 1 AS [marker]
+    FROM [Posts] AS [p]
+) AS [p0] ON [b].[Id] * 3 - 3 = [p0].[Id]
+LEFT JOIN [Blogs] AS [b0] ON [p0].[BlogId] = [b0].[Id]
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators

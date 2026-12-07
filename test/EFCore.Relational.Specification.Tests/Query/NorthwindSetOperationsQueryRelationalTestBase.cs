@@ -265,4 +265,170 @@ public abstract class NorthwindSetOperationsQueryRelationalTestBase<TFixture>(TF
                 Assert.Equal(e.h.Key, a.h.Key);
                 AssertEqual(e.h.Order, a.h.Order);
             });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SelectMany_Include_Distinct_DefaultIfEmpty_dto_unmatched(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                  from h in ss.Set<Order>().Include(o => o.Customer).Where(o => o.CustomerID == c.CustomerID)
+                      .Select(o => new OrderHolder { Order = o, Key = o.CustomerID }).Distinct().DefaultIfEmpty()
+                  select new { c.CustomerID, h },
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.Key, a.h.Key);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SelectMany_Include_Distinct_DefaultIfEmpty_anonymous_unmatched(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                  from h in ss.Set<Order>().Include(o => o.Customer).Where(o => o.CustomerID == c.CustomerID)
+                      .Select(o => new { Order = o, Key = o.CustomerID }).Distinct().DefaultIfEmpty()
+                  select new { c.CustomerID, h },
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SelectMany_Distinct_DefaultIfEmpty_anonymous_unmatched(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                  from h in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
+                      .Select(o => new { Order = o, Key = o.CustomerID }).Distinct().DefaultIfEmpty()
+                  select new { c.CustomerID, h },
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.Key, a.h.Key);
+                AssertEqual(e.h.Order, a.h.Order);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LeftJoin_Include_Distinct_dto_unmatched_Distinct(bool async)
+        => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                   join h in ss.Set<Order>().Include(o => o.Customer).Select(o => new OrderHolder { Order = o, Key = o.CustomerID })
+                           .Distinct()
+                       on c.CustomerID equals h.Key into hs
+                   from h in hs.DefaultIfEmpty()
+                   select new { c.CustomerID, h }).Distinct(),
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.Key, a.h.Key);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LeftJoin_Include_Distinct_anonymous_unmatched_Distinct(bool async)
+        => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                   join h in ss.Set<Order>().Include(o => o.Customer).Select(o => new { Order = o, Key = o.CustomerID })
+                           .Distinct()
+                       on c.CustomerID equals h.Key into hs
+                   from h in hs.DefaultIfEmpty()
+                   select new { c.CustomerID, h }).Distinct(),
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LeftJoin_Distinct_anonymous_unmatched_Distinct(bool async)
+        => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                   join h in ss.Set<Order>().Select(o => new { Order = o, Key = o.CustomerID }).Distinct()
+                       on c.CustomerID equals h.Key into hs
+                   from h in hs.DefaultIfEmpty()
+                   select new { c.CustomerID, h }).Distinct(),
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.Key, a.h.Key);
+                AssertEqual(e.h.Order, a.h.Order);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LeftJoin_Include_Distinct_anonymous_value_member_unmatched_Distinct(bool async)
+        => AssertQuery(
+            async,
+            ss => (from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                   join h in ss.Set<Order>().Include(o => o.Customer).Select(o => new { Order = o, o.OrderID, Key = o.CustomerID })
+                           .Distinct()
+                       on c.CustomerID equals h.Key into hs
+                   from h in hs.DefaultIfEmpty()
+                   select new { c.CustomerID, h }).Distinct(),
+            elementSorter: e => (e.CustomerID, e.h == null ? 0 : e.h.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.OrderID, a.h.OrderID);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
 }

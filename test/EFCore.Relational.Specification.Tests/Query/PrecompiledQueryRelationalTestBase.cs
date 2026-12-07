@@ -469,6 +469,32 @@ var titles = await context.Posts
 Assert.Equal(new[] { "Post12", "Post22" }, titles.OrderBy(t => t));
 """);
 
+    [Fact]
+    public virtual Task LeftJoin_Include_Distinct_dto_unmatched()
+        => Test(
+            """
+var rows = await context.Blogs
+    .LeftJoin(
+        context.Posts.Include(p => p.Blog).Select(p => new PostHolder { Post = p, Id = p.Id }).Distinct(),
+        b => b.Id * 3 - 3,
+        h => h.Id,
+        (b, h) => new { b.Name, h })
+    .ToListAsync();
+Assert.Collection(
+    rows.OrderBy(r => r.Name),
+    r =>
+    {
+        Assert.Equal("Blog1", r.Name);
+        Assert.Equal("Post21", r.h!.Post!.Title);
+        Assert.Equal("Blog2", r.h.Post.Blog!.Name);
+    },
+    r =>
+    {
+        Assert.Equal("Blog2", r.Name);
+        Assert.Null(r.h);
+    });
+""");
+
     #endregion Regular operators
 
     #region Terminating operators
@@ -1685,6 +1711,12 @@ await using var context = new PrecompiledQueryContext(dbContextOptions);
         public int Id { get; init; }
         public required string? Name { get; init; }
         public RequiredBlogDto? Details { get; init; }
+    }
+
+    public class PostHolder
+    {
+        public Post? Post { get; set; }
+        public int Id { get; set; }
     }
 
     public class JsonBranch
