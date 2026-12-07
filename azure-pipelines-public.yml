@@ -226,6 +226,44 @@ stages:
                   artifactType: Container
                   parallel: true
 
+          - job: Linux_Cosmos
+            displayName: 'Linux Cosmos'
+            condition: ${{ or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"Linux_Cosmos"')) }}
+            timeoutInMinutes: 120
+            enablePublishTestResults: true
+            pool:
+              vmImage: ubuntu-22.04
+            variables:
+              - skipComponentGovernanceDetection: true
+              - Codeql.SkipTaskAutoInjection: true
+            steps:
+              - script: eng/common/build.sh --restore --build --test --ci --configuration $(_BuildConfig) --prepareMachine $(_InternalRuntimeDownloadArgs)
+                  /p:CollectCoverage=true
+                  /p:Projects="$(Build.SourcesDirectory)/test/EFCore.Cosmos.FunctionalTests/EFCore.Cosmos.FunctionalTests.csproj"
+                env:
+                  Test__Cosmos__DefaultConnection: ''
+                displayName: Test Cosmos
+              - pwsh: . ./eng/merge-coverage.ps1 -CoverageDirectory artifacts/coverage -OutputFile artifacts/coverage/coverage.cobertura.xml
+                displayName: Merge coverage reports
+                condition: always()
+                continueOnError: true
+              - task: PublishPipelineArtifact@1
+                displayName: Upload code coverage
+                inputs:
+                  targetPath: artifacts/coverage/coverage.cobertura.xml
+                  artifact: Coverage_$(Agent.JobName)_$(System.JobAttempt)
+                condition: always()
+                continueOnError: true
+              - task: PublishBuildArtifacts@1
+                displayName: Upload TestResults
+                condition: always()
+                continueOnError: true
+                inputs:
+                  pathtoPublish: artifacts/TestResults/$(_BuildConfig)/
+                  artifactName: $(Agent.Os)_$(Agent.JobName) TestResults_Attempt_$(System.JobAttempt)
+                  artifactType: Container
+                  parallel: true
+
           - job: Helix_Windows
             displayName: 'Helix Windows'
             condition: ${{ or(eq(parameters.jobs, '[]'), contains(parameters.jobs, '"Helix_Windows"')) }}
@@ -523,6 +561,7 @@ stages:
       HelixWindowsSqlServerResult: $[ stageDependencies.build.Helix_Windows_SqlServer.result ]
       HelixWindowsCosmosResult: $[ stageDependencies.build.Helix_Windows_Cosmos.result ]
       LinuxResult: $[ stageDependencies.build.Linux.result ]
+      LinuxCosmosResult: $[ stageDependencies.build.Linux_Cosmos.result ]
       HelixUbuntuResult: $[ stageDependencies.build.Helix_Ubuntu.result ]
       HelixUbuntuSqlServerResult: $[ stageDependencies.build.Helix_Ubuntu_SqlServer.result ]
       MacOsArm64Result: $[ stageDependencies.build.macOS_ARM64.result ]
@@ -563,6 +602,7 @@ stages:
             Helix_Windows_SqlServer = "$(HelixWindowsSqlServerResult)"
             Helix_Windows_Cosmos = "$(HelixWindowsCosmosResult)"
             Linux = "$(LinuxResult)"
+            Linux_Cosmos = "$(LinuxCosmosResult)"
             Helix_Ubuntu = "$(HelixUbuntuResult)"
             Helix_Ubuntu_SqlServer = "$(HelixUbuntuSqlServerResult)"
             macOS_ARM64 = "$(MacOsArm64Result)"
