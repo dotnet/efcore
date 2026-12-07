@@ -909,6 +909,7 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
         }
 
         AssignOnDeleteAction(foreignKey, newForeignKey);
+        AssignOnUpdateAction(foreignKey, newForeignKey);
 
         newForeignKey.AddAnnotations(foreignKey.GetAnnotations());
 
@@ -1312,6 +1313,16 @@ public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
             ReferentialAction.Restrict => DeleteBehavior.Restrict,
             _ => DeleteBehavior.ClientSetNull,
         };
+
+    private static void AssignOnUpdateAction(
+        DatabaseForeignKey databaseForeignKey,
+        IMutableForeignKey foreignKey)
+    {
+        if (databaseForeignKey.OnUpdate is { } onUpdate and not ReferentialAction.NoAction)
+        {
+            foreignKey.SetOnUpdateAction(onUpdate);
+        }
+    }
 
     // TODO use CSharpUniqueNamer
     private static string NavigationUniquifier(string proposedIdentifier, ICollection<string>? existingIdentifiers)

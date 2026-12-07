@@ -2975,6 +2975,34 @@ namespace Microsoft.EntityFrameworkCore.Metadata
         }
 
         [Fact]
+        public void Foreign_key_constraint_uses_configured_on_update_action()
+        {
+            var modelBuilder = CreateConventionModelBuilder();
+
+            modelBuilder.Entity("Customer", e => e.Property<int>("Id"));
+            modelBuilder.Entity("Order", e =>
+            {
+                e.Property<int>("Id");
+                e.HasOne("Customer").WithMany().HasForeignKey("CustomerId")
+                    .OnUpdate(ReferentialAction.Cascade);
+            });
+            modelBuilder.Entity("Invoice", e =>
+            {
+                e.Property<int>("Id");
+                e.HasOne("Customer").WithMany().HasForeignKey("CustomerId");
+            });
+
+            var model = Finalize(modelBuilder);
+
+            var orderForeignKey = Assert.Single(model.FindTable("Order", null)!.ForeignKeyConstraints);
+            Assert.Equal(ReferentialAction.Cascade, orderForeignKey.OnUpdateAction);
+            Assert.Equal(ReferentialAction.NoAction, orderForeignKey.OnDeleteAction);
+
+            var invoiceForeignKey = Assert.Single(model.FindTable("Invoice", null)!.ForeignKeyConstraints);
+            Assert.Equal(ReferentialAction.NoAction, invoiceForeignKey.OnUpdateAction);
+        }
+
+        [Fact]
         public void Can_use_relational_model_with_SQL_queries()
         {
             var modelBuilder = CreateConventionModelBuilder();

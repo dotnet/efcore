@@ -4235,6 +4235,143 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             operations => Assert.Empty(operations));
 
     [Fact]
+    public void Add_foreign_key_with_on_update_action()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                    .OnUpdate(ReferentialAction.Cascade)
+            ),
+            operations =>
+            {
+                Assert.Equal(2, operations.Count);
+                Assert.IsType<CreateIndexOperation>(operations[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(operations[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Cascade, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.Cascade, addFkOperation.OnUpdate);
+                Assert.Empty(addFkOperation.GetAnnotations());
+            });
+
+    [Fact]
+    public void Create_table_with_foreign_key_with_on_update_action()
+        => Execute(
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int?>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .OnUpdate(ReferentialAction.SetNull);
+                }),
+            operations =>
+            {
+                var createTableOperation = Assert.Single(operations.OfType<CreateTableOperation>());
+                var addFkOperation = Assert.Single(createTableOperation.ForeignKeys);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.NoAction, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.SetNull, addFkOperation.OnUpdate);
+            });
+
+    [Fact]
+    public void Alter_foreign_key_on_update_action()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+            ),
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+                    .OnUpdate(ReferentialAction.Cascade)
+            ),
+            upOps =>
+            {
+                Assert.Equal(2, upOps.Count);
+
+                var dropFkOperation = Assert.IsType<DropForeignKeyOperation>(upOps[0]);
+                Assert.Equal("dbo", dropFkOperation.Schema);
+                Assert.Equal("Amoeba", dropFkOperation.Table);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", dropFkOperation.Name);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(upOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.Cascade, addFkOperation.OnUpdate);
+            },
+            downOps =>
+            {
+                Assert.Equal(2, downOps.Count);
+
+                Assert.IsType<DropForeignKeyOperation>(downOps[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(downOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.NoAction, addFkOperation.OnUpdate);
+            });
+
+    [Fact]
+    public void Foreign_key_with_on_update_action_unchanged()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .OnUpdate(ReferentialAction.Cascade);
+                }),
+            _ => { },
+            _ => { },
+            operations => Assert.Empty(operations));
+
+    [Fact]
+    public void Explicit_no_action_on_update_is_same_as_default()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+            ),
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                    .OnUpdate(ReferentialAction.NoAction)
+            ),
+            operations => Assert.Empty(operations));
+
+    [Fact]
     public void Add_optional_foreign_key()
         => Execute(
             source => source.Entity(

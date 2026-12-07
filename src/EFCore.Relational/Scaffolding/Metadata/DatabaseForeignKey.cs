@@ -44,6 +44,12 @@ public class DatabaseForeignKey : Annotatable
     /// </summary>
     public virtual ReferentialAction? OnDelete { get; set; }
 
+    /// <summary>
+    ///     The action performed by the database when a value of the referenced key
+    ///     is updated, or <see langword="null" /> if there is no action defined.
+    /// </summary>
+    public virtual ReferentialAction? OnUpdate { get; set; }
+
     /// <inheritdoc />
     public override string ToString()
         => Name ?? "<UNKNOWN>";

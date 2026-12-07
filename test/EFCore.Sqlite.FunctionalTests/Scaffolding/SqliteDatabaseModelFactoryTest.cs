@@ -1911,6 +1911,67 @@ CREATE TABLE DependentTable (
 DROP TABLE DependentTable;
 DROP TABLE PrincipalTable;");
 
+    [Fact]
+    public void Set_update_referential_action_for_foreign_key()
+        => Test(
+            @"
+CREATE TABLE PrincipalTable (
+    Id int PRIMARY KEY
+);
+
+CREATE TABLE CascadeTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE CASCADE
+);
+
+CREATE TABLE SetNullTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON DELETE CASCADE ON UPDATE SET NULL
+);
+
+CREATE TABLE SetDefaultTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE SET DEFAULT
+);
+
+CREATE TABLE NoActionTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE NO ACTION
+);
+
+CREATE TABLE RestrictTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE RESTRICT
+);",
+            [],
+            [],
+            dbModel =>
+            {
+                ReferentialAction? GetOnUpdate(string table)
+                    => Assert.Single(dbModel.Tables.Single(t => t.Name == table).ForeignKeys).OnUpdate;
+
+                Assert.Equal(ReferentialAction.Cascade, GetOnUpdate("CascadeTable"));
+                Assert.Equal(ReferentialAction.SetNull, GetOnUpdate("SetNullTable"));
+                Assert.Equal(ReferentialAction.SetDefault, GetOnUpdate("SetDefaultTable"));
+                Assert.Equal(ReferentialAction.NoAction, GetOnUpdate("NoActionTable"));
+                Assert.Equal(ReferentialAction.Restrict, GetOnUpdate("RestrictTable"));
+                Assert.Equal(
+                    ReferentialAction.Cascade,
+                    Assert.Single(dbModel.Tables.Single(t => t.Name == "SetNullTable").ForeignKeys).OnDelete);
+            },
+            @"
+DROP TABLE CascadeTable;
+DROP TABLE SetNullTable;
+DROP TABLE SetDefaultTable;
+DROP TABLE NoActionTable;
+DROP TABLE RestrictTable;
+DROP TABLE PrincipalTable;");
+
     #endregion
 
     #region Warnings

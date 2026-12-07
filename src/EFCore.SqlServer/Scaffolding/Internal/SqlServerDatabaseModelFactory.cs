@@ -1490,6 +1490,7 @@ SELECT
 	SCHEMA_NAME(tab2.[schema_id]) AS [principal_table_schema],
 	[tab2].name AS [principal_table_name],
 	[f].[delete_referential_action_desc],
+	[f].[update_referential_action_desc],
     [col1].[name] AS [column_name],
     [col2].[name] AS [referenced_column_name]
 FROM [sys].[foreign_keys] AS [f]
@@ -1518,7 +1519,8 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 .GroupBy(c => (Name: c.GetValueOrDefault<string>("name"),
                     PrincipalTableSchema: c.GetValueOrDefault<string>("principal_table_schema"),
                     PrincipalTableName: c.GetValueOrDefault<string>("principal_table_name"),
-                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc")));
+                    OnDeleteAction: c.GetValueOrDefault<string>("delete_referential_action_desc"),
+                    OnUpdateAction: c.GetValueOrDefault<string>("update_referential_action_desc")));
 
             foreach (var foreignKeyGroup in foreignKeyGroups)
             {
@@ -1526,6 +1528,7 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                 var principalTableSchema = foreignKeyGroup.Key.PrincipalTableSchema;
                 var principalTableName = foreignKeyGroup.Key.PrincipalTableName;
                 var onDeleteAction = foreignKeyGroup.Key.OnDeleteAction;
+                var onUpdateAction = foreignKeyGroup.Key.OnUpdateAction;
 
                 if (principalTableName == null)
                 {
@@ -1562,7 +1565,8 @@ ORDER BY [table_schema], [table_name], [f].[name], [fc].[constraint_column_id];
                     Table = table,
                     Name = fkName,
                     PrincipalTable = principalTable,
-                    OnDelete = ConvertToReferentialAction(onDeleteAction)
+                    OnDelete = ConvertToReferentialAction(onDeleteAction),
+                    OnUpdate = ConvertToReferentialAction(onUpdateAction)
                 };
 
                 var invalid = false;
@@ -1709,8 +1713,8 @@ ORDER BY [table_schema], [table_name], [tr].[name];
     private static string DisplayName(string? schema, string name)
         => (!string.IsNullOrEmpty(schema) ? schema + "." : "") + name;
 
-    private static ReferentialAction? ConvertToReferentialAction(string? onDeleteAction)
-        => onDeleteAction switch
+    private static ReferentialAction? ConvertToReferentialAction(string? referentialAction)
+        => referentialAction switch
         {
             "NO_ACTION" => ReferentialAction.NoAction,
             "CASCADE" => ReferentialAction.Cascade,

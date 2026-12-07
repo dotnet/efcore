@@ -373,4 +373,50 @@ public static class RelationalForeignKeyExtensions
     /// <returns>The <see cref="ConfigurationSource" /> for the deferrability of the foreign key constraint.</returns>
     public static ConfigurationSource? GetDeferrabilityConfigurationSource(this IConventionForeignKey foreignKey)
         => foreignKey.FindAnnotation(RelationalAnnotationNames.Deferrability)?.GetConfigurationSource();
+
+    /// <summary>
+    ///     Returns the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <remarks>
+    ///     This only affects the database schema. EF itself never updates key values of tracked entities.
+    /// </remarks>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The action performed by the database when a value of the referenced key is updated.</returns>
+    public static ReferentialAction GetOnUpdateAction(this IReadOnlyForeignKey foreignKey)
+        => foreignKey is RuntimeForeignKey
+            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
+            : (ReferentialAction?)foreignKey[RelationalAnnotationNames.OnUpdateAction] ?? ReferentialAction.NoAction;
+
+    /// <summary>
+    ///     Sets the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="onUpdateAction">The value to set.</param>
+    public static void SetOnUpdateAction(this IMutableForeignKey foreignKey, ReferentialAction? onUpdateAction)
+        => foreignKey.SetOrRemoveAnnotation(RelationalAnnotationNames.OnUpdateAction, onUpdateAction);
+
+    /// <summary>
+    ///     Sets the action performed by the database when a value of the referenced key is updated.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <param name="onUpdateAction">The value to set.</param>
+    /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>
+    /// <returns>The configured value.</returns>
+    public static ReferentialAction? SetOnUpdateAction(
+        this IConventionForeignKey foreignKey,
+        ReferentialAction? onUpdateAction,
+        bool fromDataAnnotation = false)
+        => (ReferentialAction?)foreignKey.SetOrRemoveAnnotation(
+            RelationalAnnotationNames.OnUpdateAction,
+            onUpdateAction,
+            fromDataAnnotation)?.Value;
+
+    /// <summary>
+    ///     Gets the <see cref="ConfigurationSource" /> for the action performed by the database when a value of the referenced key
+    ///     is updated.
+    /// </summary>
+    /// <param name="foreignKey">The foreign key.</param>
+    /// <returns>The <see cref="ConfigurationSource" /> for the action performed when a value of the referenced key is updated.</returns>
+    public static ConfigurationSource? GetOnUpdateActionConfigurationSource(this IConventionForeignKey foreignKey)
+        => foreignKey.FindAnnotation(RelationalAnnotationNames.OnUpdateAction)?.GetConfigurationSource();
 }

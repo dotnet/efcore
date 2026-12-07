@@ -1864,6 +1864,90 @@ CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
 """);
     }
 
+    public override async Task Add_foreign_key_with_on_update()
+    {
+        await base.Add_foreign_key_with_on_update();
+
+        AssertSql(
+            """
+CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
+""",
+            //
+            """
+CREATE TABLE "ef_temp_Orders" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
+    "CustomerId" INTEGER NOT NULL,
+    CONSTRAINT "FK_Orders_Customers_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON UPDATE CASCADE ON DELETE CASCADE
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Orders" ("Id", "CustomerId")
+SELECT "Id", "CustomerId"
+FROM "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Orders";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Orders" RENAME TO "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""",
+            //
+            """
+CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
+""");
+    }
+
+    public override async Task Alter_foreign_key_on_update()
+    {
+        await base.Alter_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Orders" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
+    "CustomerId" INTEGER NULL,
+    CONSTRAINT "FK_Orders_Customers_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON UPDATE SET NULL
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Orders" ("Id", "CustomerId")
+SELECT "Id", "CustomerId"
+FROM "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Orders";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Orders" RENAME TO "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""",
+            //
+            """
+CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
+""");
+    }
+
     public override async Task Add_unique_constraint()
     {
         await base.Add_unique_constraint();
@@ -2388,6 +2472,74 @@ CREATE TABLE "Customers" (
 
     protected override string NonDefaultCollation
         => "NOCASE";
+
+    [Fact]
+    public virtual async Task Rebuild_table_keeps_foreign_key_on_update()
+    {
+        await Test(
+            builder =>
+            {
+                builder.Entity(
+                    "Customers", e =>
+                    {
+                        e.Property<int>("Id");
+                        e.HasKey("Id");
+                    });
+                builder.Entity(
+                    "Orders", e =>
+                    {
+                        e.Property<int>("Id");
+                        e.Property<int>("CustomerId");
+                        e.HasOne("Customers").WithMany().HasForeignKey("CustomerId")
+                            .OnUpdate(ReferentialAction.Cascade);
+                    });
+            },
+            builder => builder.Entity("Orders").Property<string>("Name"),
+            builder => builder.Entity("Orders").Property<string>("Name").IsRequired(),
+            model =>
+            {
+                var ordersTable = Assert.Single(model.Tables, t => t.Name == "Orders");
+                var foreignKey = Assert.Single(ordersTable.ForeignKeys);
+                Assert.Equal(ReferentialAction.Cascade, foreignKey.OnDelete);
+                Assert.Equal(ReferentialAction.Cascade, foreignKey.OnUpdate);
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Orders" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
+    "CustomerId" INTEGER NOT NULL,
+    "Name" TEXT NOT NULL,
+    CONSTRAINT "FK_Orders_Customers_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON UPDATE CASCADE ON DELETE CASCADE
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Orders" ("Id", "CustomerId", "Name")
+SELECT "Id", "CustomerId", IFNULL("Name", '')
+FROM "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Orders";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Orders" RENAME TO "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""",
+            //
+            """
+CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
+""");
+    }
 
     [Fact]
     public virtual async Task Replace_string_primary_key_with_autoincrement_identity()

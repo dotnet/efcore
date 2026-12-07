@@ -159,6 +159,24 @@ public static class RelationalForeignKeyExtensions
                 : false;
         }
 
+        var updateAction = foreignKey.GetOnUpdateAction();
+        var duplicateUpdateAction = duplicateForeignKey.GetOnUpdateAction();
+        if (updateAction != duplicateUpdateAction)
+        {
+            return shouldThrow
+                ? throw new InvalidOperationException(
+                    RelationalStrings.DuplicateForeignKeyUpdateBehaviorMismatch(
+                        foreignKey.Properties.Format(),
+                        foreignKey.DeclaringEntityType.DisplayName(),
+                        duplicateForeignKey.Properties.Format(),
+                        duplicateForeignKey.DeclaringEntityType.DisplayName(),
+                        foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                        foreignKey.GetConstraintName(storeObject, principalTable.Value),
+                        updateAction,
+                        duplicateUpdateAction))
+                : false;
+        }
+
         var referentialAction = RelationalModel.ToReferentialAction(foreignKey.DeleteBehavior);
         var duplicateReferentialAction = RelationalModel.ToReferentialAction(duplicateForeignKey.DeleteBehavior);
         return referentialAction != duplicateReferentialAction

@@ -6172,6 +6172,71 @@ CREATE TABLE DependentTable (
 DROP TABLE DependentTable;
 DROP TABLE PrincipalTable;");
 
+    [Fact]
+    public void Set_update_referential_action_for_foreign_key()
+        => Test(
+            @"
+CREATE TABLE PrincipalTable (
+    Id int PRIMARY KEY,
+);
+
+CREATE TABLE CascadeTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE CASCADE,
+);
+
+CREATE TABLE SetNullTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON DELETE CASCADE ON UPDATE SET NULL,
+);
+
+CREATE TABLE SetDefaultTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE SET DEFAULT,
+);
+
+CREATE TABLE NoActionTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId int,
+    FOREIGN KEY (ForeignKeyId) REFERENCES PrincipalTable(Id) ON UPDATE NO ACTION,
+);",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                ReferentialAction? GetOnUpdate(string table)
+                    => Assert.Single(dbModel.Tables.Single(t => t.Name == table).ForeignKeys).OnUpdate;
+
+                Assert.Equal(ReferentialAction.Cascade, GetOnUpdate("CascadeTable"));
+                Assert.Equal(ReferentialAction.SetNull, GetOnUpdate("SetNullTable"));
+                Assert.Equal(ReferentialAction.SetDefault, GetOnUpdate("SetDefaultTable"));
+                Assert.Equal(ReferentialAction.NoAction, GetOnUpdate("NoActionTable"));
+                Assert.Equal(
+                    ReferentialAction.Cascade,
+                    Assert.Single(dbModel.Tables.Single(t => t.Name == "SetNullTable").ForeignKeys).OnDelete);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+
+                IForeignKey GetForeignKey(string entityType)
+                    => Assert.Single(model.FindEntityType(entityType)!.GetForeignKeys());
+
+                Assert.Equal(ReferentialAction.Cascade, GetForeignKey("CascadeTable").GetOnUpdateAction());
+                Assert.Equal(ReferentialAction.SetNull, GetForeignKey("SetNullTable").GetOnUpdateAction());
+                Assert.Equal(DeleteBehavior.Cascade, GetForeignKey("SetNullTable").DeleteBehavior);
+                Assert.Equal(ReferentialAction.SetDefault, GetForeignKey("SetDefaultTable").GetOnUpdateAction());
+                Assert.Equal(ReferentialAction.NoAction, GetForeignKey("NoActionTable").GetOnUpdateAction());
+                Assert.Null(GetForeignKey("NoActionTable").FindAnnotation(RelationalAnnotationNames.OnUpdateAction));
+            },
+            @"
+DROP TABLE CascadeTable;
+DROP TABLE SetNullTable;
+DROP TABLE SetDefaultTable;
+DROP TABLE NoActionTable;
+DROP TABLE PrincipalTable;");
+
     #endregion
 
     #region Types
