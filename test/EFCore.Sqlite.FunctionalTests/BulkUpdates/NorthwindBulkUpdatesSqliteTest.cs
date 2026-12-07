@@ -1552,6 +1552,24 @@ WHERE "o2"."OrderID" = "s"."OrderID" AND "o2"."ProductID" = "s"."ProductID"
 """);
     }
 
+    public override async Task Update_with_grouped_projection_reads_current_target_value(bool async)
+    {
+        await base.Update_with_grouped_projection_reads_current_target_value(async);
+
+        AssertExecuteUpdateSql(
+            """
+UPDATE "Products" AS "p0"
+SET "UnitsInStock" = "p0"."UnitsInStock" + "s"."Quantity"
+FROM (
+    SELECT "p"."ProductID", COALESCE(SUM("o"."Quantity"), 0) AS "Quantity"
+    FROM "Order Details" AS "o"
+    INNER JOIN "Products" AS "p" ON "o"."ProductID" = "p"."ProductID"
+    GROUP BY "p"."ProductID", "p"."Discontinued", "p"."ProductName", "p"."SupplierID", "p"."UnitPrice", "p"."UnitsInStock"
+) AS "s"
+WHERE "p0"."ProductID" = "s"."ProductID"
+""");
+    }
+
     public override async Task Update_with_select_mixed_entity_scalar_anonymous_projection(bool async)
     {
         await base.Update_with_select_mixed_entity_scalar_anonymous_projection(async);
