@@ -6852,6 +6852,37 @@ ORDER BY [o0].[OrderID], [o1].[OrderID], [o1].[ProductID]
 """);
     }
 
+    public override async Task Include_GroupBy_dto_with_list_binding_element_selector_SelectMany_OrderBy_Take_throws(bool async)
+    {
+        await base.Include_GroupBy_dto_with_list_binding_element_selector_SelectMany_OrderBy_Take_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_constant_key_OrderBy_key_SelectMany_OrderByDescending_Take(bool async)
+    {
+        await base.GroupBy_constant_key_OrderBy_key_SelectMany_OrderByDescending_Take(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(@p) [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate]
+FROM (
+    SELECT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [Key]
+    FROM [Orders] AS [o]
+) AS [o0]
+ORDER BY [o0].[Key], [o0].[OrderID] DESC
+""");
+    }
+
+    public override async Task Include_GroupBy_dto_with_member_binding_element_selector_SelectMany_OrderBy_Take_throws(bool async)
+    {
+        await base.Include_GroupBy_dto_with_member_binding_element_selector_SelectMany_OrderBy_Take_throws(async);
+
+        AssertSql();
+    }
+
     public override async Task GroupBy_SelectMany_OrderBy_Skip_constant_Take_int_MaxValue_parameter(bool async)
     {
         await base.GroupBy_SelectMany_OrderBy_Skip_constant_Take_int_MaxValue_parameter(async);
