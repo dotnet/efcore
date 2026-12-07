@@ -237,6 +237,7 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
     {
         var id = new Guid("12345678-1234-1234-1234-123456789abc");
         var date = new DateTime(2026, 1, 2, 12, 30, 0);
+        var dateOffset = new DateTimeOffset(date, TimeSpan.Zero);
 
         var contextFactory = await InitializeNonSharedTest<TestContext>(
             onModelCreating: mb =>
@@ -250,13 +251,23 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
                 context.AddRange(
                     new ContainsOwner
                     {
-                        Id = 1, Guids = [id], Dates = [date], ConvertedInts = [42],
+                        Id = 1, Guids = [id], GuidValue = id, Dates = [date],
+                        DateOffsets = [dateOffset], DateOffset = dateOffset,
+                        Ints = [42], ConvertedInts = [42],
                         Owned = new ContainsOwned { Guids = [id], Dates = [date] }
                     },
                     new ContainsOwner
                     {
-                        Id = 2, Guids = [], Dates = [], ConvertedInts = [],
+                        Id = 2, Guids = [], GuidValue = Guid.Empty, Dates = [],
+                        DateOffsets = [], DateOffset = DateTimeOffset.MinValue,
+                        Ints = [], ConvertedInts = [],
                         Owned = new ContainsOwned { Guids = [], Dates = [] }
+                    },
+                    new ContainsOwner
+                    {
+                        Id = 3, Guids = [Guid.Empty], GuidValue = id, Dates = [date.AddDays(1)],
+                        DateOffsets = [dateOffset.AddDays(1)], DateOffset = dateOffset, Ints = [41], ConvertedInts = [41],
+                        Owned = new ContainsOwned { Guids = [Guid.Empty], Dates = [date.AddDays(1)] }
                     });
                 return context.SaveChangesAsync();
             });
@@ -264,9 +275,12 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
         await using var context = contextFactory.CreateDbContext();
 
         await AssertIds(context.Set<ContainsOwner>().Where(e => e.Guids.Contains(id)));
+        await AssertIds(context.Set<ContainsOwner>().Where(e => e.Guids.Contains(e.GuidValue)));
         await AssertIds(context.Set<ContainsOwner>().Where(e => e.Dates.Contains(date)));
+        await AssertIds(context.Set<ContainsOwner>().Where(e => e.DateOffsets.Contains(e.DateOffset)));
         await AssertIds(context.Set<ContainsOwner>().Where(e => e.Owned.Guids.Contains(id)));
         await AssertIds(context.Set<ContainsOwner>().Where(e => e.Owned.Dates.Any(d => d == date)));
+        await AssertIds(context.Set<ContainsOwner>().Where(e => e.Ints.Contains(42)));
         await AssertIds(context.Set<ContainsOwner>().Where(e => e.ConvertedInts.Contains(42)));
 
         async Task AssertIds(IQueryable<ContainsOwner> query)
@@ -380,7 +394,11 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
     {
         public int Id { get; set; }
         public Guid[] Guids { get; set; } = null!;
+        public Guid GuidValue { get; set; }
         public DateTime[] Dates { get; set; } = null!;
+        public DateTimeOffset[] DateOffsets { get; set; } = null!;
+        public DateTimeOffset DateOffset { get; set; }
+        public int[] Ints { get; set; } = null!;
         public int[] ConvertedInts { get; set; } = null!;
         public ContainsOwned Owned { get; set; } = null!;
     }
