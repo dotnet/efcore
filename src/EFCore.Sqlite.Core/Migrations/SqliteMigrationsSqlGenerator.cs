@@ -462,18 +462,14 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // DropForeignKeyOperation doesn't carry the principal table, so any table drop in a migration where
         // a rebuild removes a foreign key is deferred into the "PRAGMA foreign_keys = 0" section below,
         // where the drop is safe regardless of which foreign key was removed. A drop is not deferred if the
-        // table is rebuilt in the same migration (the rebuild renames the new table to its name), or if the
-        // table is recreated or renamed to in the same migration, since those operations are emitted before
-        // the rebuilds.
+        // table is rebuilt in the same migration (the rebuild renames the new table to its name).
         var deferredDropTables = new List<DropTableOperation>();
         if (rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
         {
             for (var i = operations.Count - 1; i >= 0; i--)
             {
                 if (operations[i] is DropTableOperation dropTableOperation
-                    && !rebuilds.ContainsKey((dropTableOperation.Name, dropTableOperation.Schema))
-                    && !operations.OfType<CreateTableOperation>().Any(o => o.Name == dropTableOperation.Name)
-                    && !operations.OfType<RenameTableOperation>().Any(o => o.NewName == dropTableOperation.Name))
+                    && !rebuilds.ContainsKey((dropTableOperation.Name, dropTableOperation.Schema)))
                 {
                     deferredDropTables.Add(dropTableOperation);
                     operations.RemoveAt(i);
@@ -482,6 +478,48 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
             deferredDropTables.Reverse();
         }
+
+        // A deferred drop must still run before any operation that depends on the table being gone, such as
+        // recreating the table under the same name or renaming another table to that name. Those operations,
+        // along with operations on the recreated table and raw SQL (which may reference it), are deferred
+        // with the drop and emitted after it, so the drop stays after the rebuild while the
+        // drop-before-create dependency is preserved. See #39876.
+        var deferredOperations = new List<MigrationOperation>();
+        var dropDependencies = deferredDropTables
+            .Select(
+                dropTableOperation =>
+                {
+                    var droppedTable = (dropTableOperation.Name, dropTableOperation.Schema);
+                    return (DroppedTable: droppedTable, BarrierIndex: operations.FindIndex(
+                        o => o is CreateTableOperation createTableOperation
+                            && (createTableOperation.Name, createTableOperation.Schema) == droppedTable
+                            || o is RenameTableOperation renameTableOperation
+                            && (renameTableOperation.NewName, renameTableOperation.NewSchema) == droppedTable));
+                })
+            .Where(d => d.BarrierIndex >= 0)
+            .ToList();
+
+        for (var i = operations.Count - 1; i >= 0; i--)
+        {
+            var operation = operations[i];
+            if (operation is SqlOperation sqlOperation
+                && sqlOperation.Sql.Contains("\"ef_temp_", StringComparison.Ordinal))
+            {
+                // The INSERT INTO "ef_temp_..." statements generated for the rebuilds above; they must stay
+                // in place, before the rebuilds' DROP TABLE/RENAME pairs.
+                continue;
+            }
+
+            if (dropDependencies.Any(
+                    d => i >= d.BarrierIndex
+                        && (operation is SqlOperation || ReferencesTable(operation, d.DroppedTable))))
+            {
+                deferredOperations.Add(operation);
+                operations.RemoveAt(i);
+            }
+        }
+
+        deferredOperations.Reverse();
 
         if (rebuilds.Any())
         {
@@ -514,6 +552,11 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
         }
 
+        foreach (var deferredOperation in deferredOperations)
+        {
+            operations.Add(deferredOperation);
+        }
+
         foreach (var index in indexesToRebuild)
         {
             operations.Add(CreateIndexOperation.CreateFrom(index));
@@ -521,6 +564,24 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         return operations;
     }
+
+    private static bool ReferencesTable(MigrationOperation operation, (string Name, string? Schema) table)
+        => operation switch
+        {
+            CreateTableOperation createTableOperation
+                => (createTableOperation.Name, createTableOperation.Schema) == table,
+            RenameTableOperation renameTableOperation
+                => (renameTableOperation.Name, renameTableOperation.Schema) == table
+                || (renameTableOperation.NewName, renameTableOperation.NewSchema) == table,
+            RenameIndexOperation renameIndexOperation
+                => (renameIndexOperation.Table, renameIndexOperation.Schema) == table,
+            AddForeignKeyOperation addForeignKeyOperation
+                => (addForeignKeyOperation.Table, addForeignKeyOperation.Schema) == table
+                || (addForeignKeyOperation.PrincipalTable, addForeignKeyOperation.PrincipalSchema) == table,
+            ITableMigrationOperation tableOperation
+                => (tableOperation.Table, tableOperation.Schema) == table,
+            _ => false
+        };
 
     /// <summary>
     ///     Builds commands for the given <see cref="AlterDatabaseOperation" /> by making calls on the given

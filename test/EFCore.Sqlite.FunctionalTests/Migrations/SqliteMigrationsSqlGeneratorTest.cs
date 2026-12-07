@@ -667,6 +667,149 @@ PRAGMA foreign_keys = 1;
 """);
     }
 
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_when_table_is_recreated()
+    {
+        Generate(
+            modelBuilder =>
+            {
+                modelBuilder.Entity(
+                    "Post",
+                    x =>
+                    {
+                        x.ToTable("Posts");
+                        x.Property<int>("Id");
+                    });
+                modelBuilder.Entity(
+                    "Author",
+                    x =>
+                    {
+                        x.ToTable("Authors");
+                        x.Property<int>("Id");
+                        x.Property<string>("Name");
+                    });
+            },
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+                migrationBuilder.CreateTable(
+                    name: "Authors",
+                    columns: table => new
+                    {
+                        Id = table.Column<int>(nullable: false)
+                            .Annotation("Sqlite:Autoincrement", true),
+                        Name = table.Column<string>(nullable: true)
+                    },
+                    constraints: table => table.PrimaryKey("PK_Authors", x => x.Id));
+                migrationBuilder.CreateIndex(
+                    name: "IX_Authors_Name",
+                    table: "Authors",
+                    column: "Name");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE TABLE "Authors" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Authors" PRIMARY KEY AUTOINCREMENT,
+    "Name" TEXT NULL
+);
+GO
+
+CREATE INDEX "IX_Authors_Name" ON "Authors" ("Name");
+""");
+    }
+
+    [Fact]
+    public virtual void DropTable_after_rebuild_that_removes_foreign_key_when_table_is_renamed_to()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Post",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(
+                    name: "FK_Posts_Authors_AuthorId",
+                    table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.DropIndex(name: "IX_Posts_AuthorId", table: "Posts");
+                migrationBuilder.DropColumn(name: "AuthorId", table: "Posts");
+                migrationBuilder.RenameTable(
+                    name: "Writers",
+                    newName: "Authors");
+            });
+
+        AssertSql(
+            """
+DROP INDEX "IX_Posts_AuthorId";
+GO
+
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id")
+SELECT "Id"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+ALTER TABLE "Writers" RENAME TO "Authors";
+""");
+    }
+
     public override void AlterColumnOperation_without_column_type()
     {
         var ex = Assert.Throws<NotSupportedException>(base.AlterColumnOperation_without_column_type);
