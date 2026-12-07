@@ -318,9 +318,9 @@ public static class ExpressionExtensions
                             typeof(object))));
 
     /// <summary>
-    ///     Creates an expression tree representing access to the given property, including any containing complex properties.
+    ///     Creates an expression tree representing access to the given property from its containing entity, including all containing complex properties.
     /// </summary>
-    /// <param name="target">The expression for the containing entity or complex type where property access starts.</param>
+    /// <param name="target">The expression for the containing entity where property access starts.</param>
     /// <param name="property">The property to access.</param>
     /// <param name="makeNullable">A value indicating whether the property value should be nullable.</param>
     /// <returns>An expression to access the property.</returns>
