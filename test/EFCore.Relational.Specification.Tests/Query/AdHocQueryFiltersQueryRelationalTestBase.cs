@@ -972,6 +972,50 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_lifted_aggregate_with_subquery_over_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        // The lifted aggregate keeps group 2 and reads null for its filtered-out principal (#38965). The subquery in the
+        // rest of the projection is expanded as it is when nothing is lifted: the required navigation to the filtered
+        // principal is an inner join, so group 2's dependent is not counted.
+        var query = context.Dependents
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.Principal.Value),
+                WithPrincipal = context.Dependents.Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, null, 0)],
+            results.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
+
+        var queryWithoutFilters = context.Dependents
+            .IgnoreQueryFilters()
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.Principal.Value),
+                WithPrincipal = context.Dependents.IgnoreQueryFilters().Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var resultsWithoutFilters = async ? await queryWithoutFilters.ToListAsync() : queryWithoutFilters.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, (int?)20, 1)],
+            resultsWithoutFilters.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Repeated_single_result_subquery_with_non_deterministic_query_filter(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<Context39107>(

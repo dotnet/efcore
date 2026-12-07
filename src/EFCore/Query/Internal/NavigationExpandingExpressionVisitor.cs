@@ -1850,10 +1850,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         // over another entity type) still needs navigation expansion, which applies query filters and expands
         // navigations (#39690). Stand placeholders in for g.Key and the aggregates, so that expansion never
         // sees the grouping, expand the remainder as ProcessSelect does when nothing is lifted, then
-        // substitute the rebuilt aggregates. The placeholders are named after what they stand for, so that an error
-        // raised while expanding the remainder prints the original g.Key and aggregates.
-        var keyPlaceholder = Expression.Parameter(
-            groupingParameter.Type.GetGenericArguments()[0], selector.Parameters[0].Name + "." + nameof(IGrouping<object, object>.Key));
+        // substitute the rebuilt aggregates.
+        var keyPlaceholder = Expression.Parameter(groupingParameter.Type.GetGenericArguments()[0], GetParameterName("k"));
         var placeholders = new List<Expression> { keyPlaceholder };
         var replacements = new List<Expression> { groupingKey };
 
@@ -1870,7 +1868,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 ? null
                 : GenerateLambda(aggregateGuardBodies[i]!, parent.CurrentParameter);
 
-            var placeholder = Expression.Parameter(aggregate.Call.Type, aggregate.Call.Print());
+            var placeholder = Expression.Parameter(aggregate.Call.Type, GetParameterName("a"));
             aggregatePlaceholders[aggregate.Call] = placeholder;
             placeholders.Add(placeholder);
             replacements.Add(
@@ -1881,6 +1879,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             .Visit(selector.Body);
         resultBody = Visit(resultBody);
         resultBody = new PendingSelectorExpandingExpressionVisitor(this, _extensibilityHelper, applyIncludes: true).Visit(resultBody);
+
+        // As in ProcessSelect, snapshot the structure before reducing, so that navigations accessed on the result
+        // afterwards can still be expanded. The placeholders are plain parameters, which the snapshot turns into defaults.
+        var newStructure = SnapshotSelectorStructure(resultBody);
+
         resultBody = Reduce(resultBody);
         resultBody = new ReplacingExpressionVisitor(placeholders, replacements).Visit(resultBody);
         var result = Expression.Call(
@@ -1888,7 +1891,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             groupByCall,
             Expression.Quote(Expression.Lambda(resultBody, groupingParameter)));
 
-        var navigationTree = new NavigationTreeExpression(Expression.Default(result.Type.GetSequenceType()));
+        var navigationTree = new NavigationTreeExpression(newStructure);
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, GetParameterName("e"));
     }
