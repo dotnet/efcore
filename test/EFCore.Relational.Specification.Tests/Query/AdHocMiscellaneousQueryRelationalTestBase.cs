@@ -3505,6 +3505,55 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
         }
 
         #endregion
+
+        #region 39933
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Members_of_single_result_subquery_element_are_read_from_one_row(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // Every row in the category ties on the ordering, so only reading all members from one row guarantees First == Second.
+            var query = context.Rows
+                .GroupBy(e => e.Category)
+                .Select(g => g.OrderBy(e => e.Category).First(e => e.Id > 0))
+                .Where(e => e.First != e.Second)
+                .Select(e => e.Id);
+
+            Assert.Empty(async ? await query.ToListAsync() : query.ToList());
+        }
+
+        protected static async Task Seed39933(Context39933 context)
+        {
+            context.Rows.AddRange(
+                new Context39933.Row { Category = 1, First = 1, Second = 1 },
+                new Context39933.Row { Category = 1, First = 2, Second = 2 });
+            await context.SaveChangesAsync();
+        }
+
+        protected class Context39933(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows
+                => Set<Row>();
+
+            public static int FlipOrder(int id)
+                => throw new NotSupportedException();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.HasDbFunction(typeof(Context39933).GetMethod(nameof(FlipOrder))!).HasName("flip_order");
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public int Category { get; set; }
+                public int First { get; set; }
+                public int Second { get; set; }
+            }
+        }
+
+        #endregion
     }
 }
 

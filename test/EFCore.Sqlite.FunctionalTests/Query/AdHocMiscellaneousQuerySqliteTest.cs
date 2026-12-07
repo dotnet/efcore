@@ -1159,4 +1159,159 @@ LEFT JOIN (
     }
 
     #endregion
+
+    #region 39933
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Reading_single_result_subquery_after_take_with_scalar_projection(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => new { Category = g.Key, Row = g.OrderBy(e => e.Id).First(e => e.Id > 0) })
+            .OrderBy(e => e.Category)
+            .Take(1)
+            .Where(e => e.Row.First == e.Row.Second)
+            .Select(e => e.Row.First);
+
+        Assert.Equal(new[] { 1 }, async ? await query.ToListAsync() : query.ToList());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Members_of_single_result_subquery_used_as_inner_join_key_are_read_from_one_row(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+        using var context = contextFactory.CreateDbContext();
+
+        // Reverse the ordering after each scan of the two rows.
+        var calls = 0;
+        ((Microsoft.Data.Sqlite.SqliteConnection)context.Database.GetDbConnection()).CreateFunction<int, int>(
+            "flip_order", id => calls++ / 2 % 2 == 0 ? id : -id);
+
+        var grouped = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => Context39933.FlipOrder(e.Id)).First(e => e.Id > 0));
+        var query = context.Rows.Join(
+            grouped,
+            outer => new { outer.First, outer.Second },
+            inner => new { inner.First, inner.Second },
+            (outer, inner) => outer.Category);
+
+        Assert.Equal(new[] { 1 }, async ? await query.ToListAsync() : query.ToList());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Members_of_single_result_subquery_used_in_secondary_ordering_are_read_from_one_row(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+        using var context = contextFactory.CreateDbContext();
+
+        context.Rows.Add(new Context39933.Row { Category = 2, First = 3, Second = 4 });
+        await context.SaveChangesAsync();
+
+        // Reverse the ordering on every scan of the two rows in category 1.
+        var calls = 0;
+        ((Microsoft.Data.Sqlite.SqliteConnection)context.Database.GetDbConnection()).CreateFunction<int, int>(
+            "flip_order", id => id > 2 || calls++ / 2 % 2 == 0 ? id : -id);
+
+        var query = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => new { Category = g.Key, Row = g.OrderBy(e => Context39933.FlipOrder(e.Id)).First(e => e.Id > 0) })
+            .OrderBy(e => e.Category > 0)
+            .ThenBy(e => Math.Abs(e.Row.First - e.Row.Second))
+            .ThenByDescending(e => e.Category)
+            .Select(e => e.Category);
+
+        Assert.Equal(new[] { 1, 2 }, async ? await query.ToListAsync() : query.ToList());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Reading_nested_single_result_subquery_with_client_projection(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+        using var context = contextFactory.CreateDbContext();
+
+        var grouped = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.First == e.Second);
+
+        var query = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => new { Category = g.Key, Row = grouped.Where(r => r.Category == g.Key).OrderBy(r => r.Id).FirstOrDefault() })
+            .Where(e => e.Row!.First == e.Row.Second)
+            .Select(e => e.Category);
+
+        Assert.Equal(new[] { 1 }, async ? await query.ToListAsync() : query.ToList());
+    }
+
+    public override async Task Members_of_single_result_subquery_element_are_read_from_one_row(bool async)
+    {
+        await base.Members_of_single_result_subquery_element_are_read_from_one_row(async);
+
+        AssertSql(
+            """
+SELECT "r3"."Id"
+FROM (
+    SELECT "r"."Category"
+    FROM "Rows" AS "r"
+    GROUP BY "r"."Category"
+) AS "r1"
+LEFT JOIN (
+    SELECT "r2"."Id", "r2"."Category", "r2"."First", "r2"."Second"
+    FROM (
+        SELECT "r0"."Id", "r0"."Category", "r0"."First", "r0"."Second", ROW_NUMBER() OVER(PARTITION BY "r0"."Category" ORDER BY "r0"."Category") AS "row"
+        FROM "Rows" AS "r0"
+        WHERE "r0"."Id" > 0
+    ) AS "r2"
+    WHERE "r2"."row" <= 1
+) AS "r3" ON "r1"."Category" = "r3"."Category"
+WHERE ("r3"."First" <> "r3"."Second" OR "r3"."First" IS NULL OR "r3"."Second" IS NULL) AND ("r3"."First" IS NOT NULL OR "r3"."Second" IS NOT NULL)
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Members_of_single_result_subquery_element_are_read_from_one_row_with_volatile_ordering(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39933>(seed: Seed39933);
+        using var context = contextFactory.CreateDbContext();
+
+        // An ordering that isn't stable across evaluations: it reverses after each scan of the two rows.
+        var calls = 0;
+        ((Microsoft.Data.Sqlite.SqliteConnection)context.Database.GetDbConnection()).CreateFunction<int, int>(
+            "flip_order", id => calls++ / 2 % 2 == 0 ? id : -id);
+        ClearLog();
+
+        var query = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => Context39933.FlipOrder(e.Id)).First(e => e.Id > 0))
+            .Where(e => e.First != e.Second)
+            .Select(e => e.Id);
+
+        Assert.Empty(async ? await query.ToListAsync() : query.ToList());
+
+        AssertSql(
+            """
+SELECT "r3"."Id"
+FROM (
+    SELECT "r"."Category"
+    FROM "Rows" AS "r"
+    GROUP BY "r"."Category"
+) AS "r1"
+LEFT JOIN (
+    SELECT "r2"."Id", "r2"."Category", "r2"."First", "r2"."Second"
+    FROM (
+        SELECT "r0"."Id", "r0"."Category", "r0"."First", "r0"."Second", ROW_NUMBER() OVER(PARTITION BY "r0"."Category" ORDER BY "flip_order"("r0"."Id")) AS "row"
+        FROM "Rows" AS "r0"
+        WHERE "r0"."Id" > 0
+    ) AS "r2"
+    WHERE "r2"."row" <= 1
+) AS "r3" ON "r1"."Category" = "r3"."Category"
+WHERE ("r3"."First" <> "r3"."Second" OR "r3"."First" IS NULL OR "r3"."Second" IS NULL) AND ("r3"."First" IS NOT NULL OR "r3"."Second" IS NOT NULL)
+""");
+    }
+
+    #endregion
 }
