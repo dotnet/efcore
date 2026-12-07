@@ -3964,8 +3964,10 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
         },
         skipSourceConventions: true);
 
-    [Fact]
-    public void Add_foreign_key()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ReferentialAction.Cascade)]
+    public void Add_foreign_key(ReferentialAction? onUpdate)
         => Execute(
             common => common.Entity(
                 "Amoeba",
@@ -3978,8 +3980,14 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             _ => { },
             target => target.Entity(
                 "Amoeba",
-                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
-            ),
+                x =>
+                {
+                    var relationship = x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId");
+                    if (onUpdate != null)
+                    {
+                        relationship.OnUpdate(onUpdate.Value);
+                    }
+                }),
             operations =>
             {
                 Assert.Equal(2, operations.Count);
@@ -3999,7 +4007,7 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("Amoeba", addFkOperation.PrincipalTable);
                 Assert.Equal(new[] { "Id" }, addFkOperation.PrincipalColumns);
                 Assert.Equal(ReferentialAction.Cascade, addFkOperation.OnDelete);
-                Assert.Equal(ReferentialAction.NoAction, addFkOperation.OnUpdate);
+                Assert.Equal(onUpdate ?? ReferentialAction.NoAction, addFkOperation.OnUpdate);
             });
 
     [Fact]
@@ -4232,6 +4240,110 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 }),
             _ => { },
             _ => { },
+            operations => Assert.Empty(operations));
+
+    [Fact]
+    public void Create_table_with_foreign_key_with_on_update_action()
+        => Execute(
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int?>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .OnUpdate(ReferentialAction.SetNull);
+                }),
+            operations =>
+            {
+                var createTableOperation = Assert.Single(operations.OfType<CreateTableOperation>());
+                var addFkOperation = Assert.Single(createTableOperation.ForeignKeys);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.NoAction, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.SetNull, addFkOperation.OnUpdate);
+            });
+
+    [Fact]
+    public void Alter_foreign_key_on_update_action()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+            ),
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+                    .OnUpdate(ReferentialAction.Cascade)
+            ),
+            upOps =>
+            {
+                Assert.Equal(2, upOps.Count);
+
+                var dropFkOperation = Assert.IsType<DropForeignKeyOperation>(upOps[0]);
+                Assert.Equal("dbo", dropFkOperation.Schema);
+                Assert.Equal("Amoeba", dropFkOperation.Table);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", dropFkOperation.Name);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(upOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.Cascade, addFkOperation.OnUpdate);
+            },
+            downOps =>
+            {
+                Assert.Equal(2, downOps.Count);
+
+                Assert.IsType<DropForeignKeyOperation>(downOps[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(downOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ReferentialAction.NoAction, addFkOperation.OnUpdate);
+            });
+
+    [Theory]
+    [InlineData(ReferentialAction.Cascade, ReferentialAction.Cascade)]
+    [InlineData(null, ReferentialAction.NoAction)]
+    public void Foreign_key_on_update_action_unchanged(ReferentialAction? sourceAction, ReferentialAction? targetAction)
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x =>
+                {
+                    var relationship = x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId");
+                    if (sourceAction != null)
+                    {
+                        relationship.OnUpdate(sourceAction.Value);
+                    }
+                }),
+            target => target.Entity(
+                "Amoeba",
+                x =>
+                {
+                    var relationship = x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId");
+                    if (targetAction != null)
+                    {
+                        relationship.OnUpdate(targetAction.Value);
+                    }
+                }),
             operations => Assert.Empty(operations));
 
     [Fact]

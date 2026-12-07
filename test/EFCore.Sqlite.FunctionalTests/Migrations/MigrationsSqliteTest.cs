@@ -1740,7 +1740,7 @@ CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
 CREATE TABLE "ef_temp_Orders" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
     "CustomerId" INTEGER NOT NULL,
-    CONSTRAINT "FK_Foo" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON DELETE CASCADE
+    CONSTRAINT "FK_Foo" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON UPDATE CASCADE ON DELETE CASCADE
 );
 """,
             //
@@ -1834,6 +1834,46 @@ CREATE TABLE "ef_temp_Orders" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
     "CustomerId" INTEGER NOT NULL,
     CONSTRAINT "FK_Orders_Customers_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED
+);
+""",
+            //
+            """
+INSERT INTO "ef_temp_Orders" ("Id", "CustomerId")
+SELECT "Id", "CustomerId"
+FROM "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 0;
+""",
+            //
+            """
+DROP TABLE "Orders";
+""",
+            //
+            """
+ALTER TABLE "ef_temp_Orders" RENAME TO "Orders";
+""",
+            //
+            """
+PRAGMA foreign_keys = 1;
+""",
+            //
+            """
+CREATE INDEX "IX_Orders_CustomerId" ON "Orders" ("CustomerId");
+""");
+    }
+
+    public override async Task Alter_foreign_key_on_update()
+    {
+        await base.Alter_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Orders" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
+    "CustomerId" INTEGER NULL,
+    CONSTRAINT "FK_Orders_Customers_CustomerId" FOREIGN KEY ("CustomerId") REFERENCES "Customers" ("Id") ON UPDATE SET NULL
 );
 """,
             //

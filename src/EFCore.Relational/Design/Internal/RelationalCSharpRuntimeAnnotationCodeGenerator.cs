@@ -2481,6 +2481,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
         {
             parameters.Annotations.Remove(RelationalAnnotationNames.IsForeignKeyExcludedFromMigrations);
             parameters.Annotations.Remove(RelationalAnnotationNames.Deferrability);
+            parameters.Annotations.Remove(RelationalAnnotationNames.OnUpdateAction);
         }
 
         base.Generate(foreignKey, parameters);
