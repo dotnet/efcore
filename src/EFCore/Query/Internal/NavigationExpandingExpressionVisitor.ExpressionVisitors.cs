@@ -557,6 +557,8 @@ public partial class NavigationExpandingExpressionVisitor
 
         private readonly bool _ignoreAutoIncludes = navigationExpandingExpressionVisitor._queryCompilationContext.IgnoreAutoIncludes;
 
+        private readonly NavigationExpandingExpressionVisitor _navigationExpandingExpressionVisitor = navigationExpandingExpressionVisitor;
+
         private readonly IDiagnosticsLogger<DbLoggerCategory.Query> _logger = navigationExpandingExpressionVisitor._queryCompilationContext
             .Logger;
 
@@ -594,14 +596,14 @@ public partial class NavigationExpandingExpressionVisitor
                     {
                         if (ReconstructAnonymousType(navigationTreeExpression, newExpression, out var replacement))
                         {
-                            return GuardNullable(navigationTreeExpression, replacement);
+                            return GuardNullable(navigationTreeExpression, newExpression, replacement);
                         }
                     }
 
                     if (navigationTreeExpression.Value is MemberInitExpression memberInitExpression
                         && ReconstructMemberInit(navigationTreeExpression, memberInitExpression, out var memberInitReplacement))
                     {
-                        return GuardNullable(navigationTreeExpression, memberInitReplacement);
+                        return GuardNullable(navigationTreeExpression, memberInitExpression, memberInitReplacement);
                     }
 
                     break;
@@ -751,7 +753,7 @@ public partial class NavigationExpandingExpressionVisitor
                     if (ReconstructAnonymousType(newRoot, innerNewExpression, out var innerReplacement))
                     {
                         changed = true;
-                        arguments[i] = innerReplacement;
+                        arguments[i] = GuardNullable(newRoot, innerNewExpression, innerReplacement);
                     }
                     else
                     {
@@ -762,7 +764,7 @@ public partial class NavigationExpandingExpressionVisitor
                          && ReconstructMemberInit(newRoot, innerMemberInitExpression, out var memberInitReplacement))
                 {
                     changed = true;
-                    arguments[i] = memberInitReplacement;
+                    arguments[i] = GuardNullable(newRoot, innerMemberInitExpression, memberInitReplacement);
                 }
                 else
                 {
@@ -779,23 +781,27 @@ public partial class NavigationExpandingExpressionVisitor
         }
 
         // An object which is reconstructed is a new one, constructed even where the original is null, as on the nullable side of an
-        // outer join for a row without a match. So the reconstruction is only used where the original isn't null.
-        private static Expression GuardNullable(NavigationTreeExpression navigationTreeExpression, Expression replacement)
-            => navigationTreeExpression.IsNullable && !replacement.Type.IsValueType
-                ? Expression.Condition(
-                    Expression.Equal(navigationTreeExpression, Expression.Constant(null, navigationTreeExpression.Type)),
-                    Expression.Default(replacement.Type),
-                    replacement)
-                : replacement;
+        // outer join for a row without a match. So the reconstruction is only used where the original isn't null. That holds for the
+        // object of a nullable tree, and for one taken from such a tree into another object, e.g. h in new { c.CustomerID, h }.
+        private Expression GuardNullable(Expression root, Expression structure, Expression replacement)
+            => (root is NavigationTreeExpression { IsNullable: true }
+                    || _navigationExpandingExpressionVisitor.IsNullableStructure(structure))
+                && !replacement.Type.IsValueType
+                    ? Expression.Condition(
+                        Expression.Equal(root, Expression.Constant(null, root.Type)),
+                        Expression.Default(replacement.Type),
+                        replacement)
+                    : replacement;
 
         private Expression ReconstructMember(Expression currentRoot, Expression snapshot)
             => snapshot switch
             {
                 EntityReference entityReference => ExpandInclude(currentRoot, entityReference),
                 NewExpression newExpression when ReconstructAnonymousType(currentRoot, newExpression, out var replacement)
-                    => replacement,
+                    => GuardNullable(currentRoot, newExpression, replacement),
                 MemberInitExpression memberInitExpression
-                    when ReconstructMemberInit(currentRoot, memberInitExpression, out var replacement) => replacement,
+                    when ReconstructMemberInit(currentRoot, memberInitExpression, out var replacement)
+                    => GuardNullable(currentRoot, memberInitExpression, replacement),
                 _ => currentRoot
             };
 

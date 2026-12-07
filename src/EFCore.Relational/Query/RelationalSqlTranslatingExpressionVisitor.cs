@@ -576,6 +576,57 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         }
     }
 
+    // #30915: once a query is pushed down, a non-entity object from the nullable side of an outer join is shaped as
+    // marker == null ? default(T) : new T { ... }. A member of it, as a later join key or an include's key reads it, is that member
+    // of the object where the marker isn't null. An entity's columns all come from the nullable side, so they're null already where
+    // the marker is.
+    private Expression? TryTranslateMemberOfNullabilityGate(ConditionalExpression conditional, MemberInfo member)
+    {
+        if (conditional is not
+            {
+                Test: BinaryExpression
+                {
+                    NodeType: ExpressionType.Equal,
+                    Left: ProjectionBindingExpression { ProjectionMember.Last: var markerMember } marker,
+                    Right: ConstantExpression { Value: null }
+                },
+                IfTrue: DefaultExpression
+            }
+            || !Equals(markerMember, SelectExpression.NullabilityMarkerMemberInfo))
+        {
+            return null;
+        }
+
+        var memberValue = conditional.IfFalse.UnwrapTypeConversion(out _) switch
+        {
+            NewExpression newExpression when newExpression.Members?.IndexOf(member) is int index && index >= 0
+                => newExpression.Arguments[index],
+            MemberInitExpression memberInitExpression
+                when memberInitExpression.Bindings.SingleOrDefault(b => b.Member.IsSameAs(member)) is MemberAssignment assignment
+                => assignment.Expression,
+            _ => null
+        };
+
+        switch (memberValue)
+        {
+            case null:
+            case StructuralTypeShaperExpression { IsNullable: false }:
+                return null;
+
+            case StructuralTypeShaperExpression:
+                return Visit(memberValue);
+        }
+
+        // CASE WHEN marker IS NOT NULL THEN member END, built here rather than from the conditional, since a null constant of a value
+        // type can't be quoted for a precompiled query.
+        var translatedMarker = Visit(marker);
+        var translatedMember = Visit(memberValue);
+        return TranslationFailed(marker, translatedMarker, out var sqlMarker)
+            || TranslationFailed(memberValue, translatedMember, out var sqlMember)
+                ? QueryCompilationContext.NotTranslatedExpression
+                : _sqlExpressionFactory.Case([new CaseWhenClause(_sqlExpressionFactory.IsNotNull(sqlMarker!), sqlMember!)], elseResult: null);
+    }
+
     /// <inheritdoc />
     protected override Expression VisitConditional(ConditionalExpression node)
     {
@@ -738,6 +789,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
         switch (node.Expression)
         {
+            case ConditionalExpression conditional when TryTranslateMemberOfNullabilityGate(conditional, member) is { } translated:
+                return translated;
+
             // Fold member access into conditional, i.e. transform
             // (test ? expr1 : expr2).Member -> (test ? expr1.Member : expr2.Member)
             case ConditionalExpression conditional:

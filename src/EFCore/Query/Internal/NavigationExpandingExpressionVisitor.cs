@@ -59,6 +59,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
     private readonly Dictionary<string, object?> _parameters = [];
 
+    // The snapshotted structures (anonymous or member-initialized objects) of trees that can be null, as on the nullable side of a
+    // join or after DefaultIfEmpty, kept when the object becomes a member of another one, e.g. h in new { c.CustomerID, h }. A
+    // reconstruction of such an object is guarded, as one of a nullable tree is (see NavigationTreeExpression.IsNullable).
+    private readonly HashSet<Expression> _nullableStructures = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -1058,12 +1063,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private NavigationExpansionExpression ProcessDistinct(NavigationExpansionExpression source, MethodInfo genericMethod)
     {
         source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
-        var newStructure = SnapshotExpression(source.PendingSelector);
+        var navigationTree = SnapshotNavigationTree(source.PendingSelector);
         var queryable = Reduce(source);
 
         var result = Expression.Call(genericMethod.MakeGenericMethod(queryable.Type.GetSequenceType()), queryable);
 
-        var navigationTree = new NavigationTreeExpression(newStructure);
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1523,7 +1527,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         if (collectionSelectorBody is NavigationExpansionExpression collectionSource)
         {
             collectionSource = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(collectionSource);
-            var innerTree = new NavigationTreeExpression(SnapshotExpression(collectionSource.PendingSelector));
+            var innerTree = SnapshotNavigationTree(collectionSource.PendingSelector);
             collectionSelector = GenerateLambda(collectionSource, source.CurrentParameter);
             var collectionElementType = collectionSelector.ReturnType.GetSequenceType();
 
@@ -1623,14 +1627,13 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 && source.Type == methodCallExpression.Type)
             {
                 source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
-                var newStructure = SnapshotExpression(source.PendingSelector);
+                var navigationTree = SnapshotNavigationTree(source.PendingSelector);
                 var queryable = Reduce(source);
 
                 var result = Expression.Call(
                     methodCallExpression.Method.GetGenericMethodDefinition().MakeGenericMethod(queryableElementType),
                     new[] { queryable }.Concat(methodCallExpression.Arguments.Skip(1).Select(e => Visit(e))));
 
-                var navigationTree = new NavigationTreeExpression(newStructure);
                 var parameterName = GetParameterName("e");
 
                 return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1730,7 +1733,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return new NavigationExpansionExpression(newSource, navigationTree, navigationTree, parameterName);
     }
 
-    private static Expression SnapshotSelectorStructure(Expression expression)
+    private Expression SnapshotSelectorStructure(Expression expression)
         => expression is NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: not null } navigationExpansion
             // A cardinality-reduced subquery yields its pending selector's shape as the element
             // (e.g. the group element entity for g.OrderBy(...).First()), so entity references
@@ -3112,7 +3115,35 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private Expression Reduce(Expression source)
         => _reducingExpressionVisitor.Visit(source);
 
-    private static Expression SnapshotExpression(Expression selector)
+    // A new tree over the same elements: an element that can be null (from DefaultIfEmpty or the nullable side of a join) still
+    // can be, so its reconstruction stays guarded.
+    private NavigationTreeExpression SnapshotNavigationTree(Expression pendingSelector)
+    {
+        var navigationTree = new NavigationTreeExpression(SnapshotExpression(pendingSelector));
+        if (pendingSelector is NavigationTreeExpression { IsNullable: true })
+        {
+            navigationTree.MarkAsNullable();
+        }
+
+        return navigationTree;
+    }
+
+    private bool IsNullableStructure(Expression structure)
+        => _nullableStructures.Contains(structure);
+
+    private Expression SnapshotExpression(Expression selector)
+    {
+        var snapshot = SnapshotExpressionCore(selector);
+        if (snapshot is NewExpression or MemberInitExpression
+            && (selector is NavigationTreeExpression { IsNullable: true } || _nullableStructures.Contains(selector)))
+        {
+            _nullableStructures.Add(snapshot);
+        }
+
+        return snapshot;
+    }
+
+    private Expression SnapshotExpressionCore(Expression selector)
     {
         switch (selector)
         {
