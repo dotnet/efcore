@@ -1624,6 +1624,60 @@ LIMIT 2
 """);
     }
 
+    public override async Task Type_test_on_default_complex_struct_from_empty_subquery(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_empty_subquery(async);
+
+        AssertSql(
+            """
+SELECT "v"."Id", "v"."Name", "v"."BillingAddress_AddressLine1", "v"."BillingAddress_AddressLine2", "v"."BillingAddress_ZipCode", "v"."BillingAddress_Country_Code", "v"."BillingAddress_Country_FullName", "v"."ShippingAddress_AddressLine1", "v"."ShippingAddress_AddressLine2", "v"."ShippingAddress_ZipCode", "v"."ShippingAddress_Country_Code", "v"."ShippingAddress_Country_FullName"
+FROM "ValuedCustomer" AS "v"
+""");
+    }
+
+    public override async Task Type_test_on_default_complex_struct_from_DefaultIfEmpty(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_DefaultIfEmpty(async);
+
+        AssertSql(
+            """
+SELECT 1
+FROM (
+    SELECT 1
+) AS "e"
+LEFT JOIN "ValuedCustomer" AS "v" ON "v"."Id" < 0
+""");
+    }
+
+    public override async Task Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(async);
+
+        AssertSql(
+            """
+SELECT "v"."Id", "v"."Name", "v"."BillingAddress_AddressLine1", "v"."BillingAddress_AddressLine2", "v"."BillingAddress_ZipCode", "v"."BillingAddress_Country_Code", "v"."BillingAddress_Country_FullName", "v"."ShippingAddress_AddressLine1", "v"."ShippingAddress_AddressLine2", "v"."ShippingAddress_ZipCode", "v"."ShippingAddress_Country_Code", "v"."ShippingAddress_Country_FullName"
+FROM "ValuedCustomer" AS "v"
+""");
+    }
+
+    public override async Task Type_test_on_converted_optional_complex_struct()
+    {
+        await base.Type_test_on_converted_optional_complex_struct();
+
+        AssertSql(
+            """
+SELECT "h"."Optional_Number" IS NOT NULL
+FROM "Holder" AS "h"
+ORDER BY "h"."Id"
+""",
+            //
+            """
+SELECT "h"."Id"
+FROM "Holder" AS "h"
+WHERE "h"."Optional_Number" IS NOT NULL
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

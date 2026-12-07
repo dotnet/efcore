@@ -2713,6 +2713,1136 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
     #endregion
 
+    #region 36296
+
+    // Details is an optional dependent whose Name shares a column with its owner, so the column holds the owner's value when Details
+    // is absent; binding Details.Name on the element of a grouping must check that Details is present, as it does without a subquery.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_property_sharing_owner_column_on_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<Context36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details!.Name == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+    }
+
+    // The JsonDetails of the "With details" product is a document whose values are all null; comparing JsonDetails to null on the
+    // element of a grouping must check the document itself, as it does without a subquery.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_json_compared_to_null_on_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var elements = context.Set<Context36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0));
+
+        var nullQuery = elements.Where(e => e.JsonDetails == null).Select(e => e.Category);
+        var notNullQuery = elements.Where(e => e.JsonDetails != null).Select(e => e.Category);
+
+        var nullResult = async ? await nullQuery.ToListAsync() : nullQuery.ToList();
+        var notNullResult = async ? await notNullQuery.ToListAsync() : notNullQuery.ToList();
+
+        Assert.Equal("Without details", Assert.Single(nullResult));
+        Assert.Equal("With details", Assert.Single(notNullResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class Context36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>(b =>
+            {
+                b.Property(e => e.Name).HasColumnName("Name");
+                b.OwnsOne(e => e.Details, d => d.Property(e => e.Name).HasColumnName("Name"));
+                b.OwnsOne(e => e.JsonDetails, d => d.ToJson());
+            });
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product
+                {
+                    Category = "With details",
+                    Name = "Shared",
+                    Details = new Details { Name = "Shared", Weight = 1 },
+                    JsonDetails = new JsonDetails()
+                },
+                new Product { Category = "Without details", Name = "Shared" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public string Name { get; set; } = null!;
+            public Details? Details { get; set; }
+            public JsonDetails? JsonDetails { get; set; }
+        }
+
+        public class Details
+        {
+            public string? Name { get; set; }
+            public int Weight { get; set; }
+        }
+
+        public class JsonDetails
+        {
+            public string? Note { get; set; }
+        }
+    }
+
+    // Details is an optional dependent whose complex property Address has a Name that shares a column with its owner, so the column
+    // holds the owner's value when Details is absent; binding Details.Address.Name must check that Details is present.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_complex_property_sharing_owner_column(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ComplexContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<ComplexContext36296.Product>()
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_complex_property_sharing_owner_column_on_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ComplexContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<ComplexContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class ComplexContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>(b =>
+            {
+                b.Property(e => e.Name).HasColumnName("Name");
+                b.OwnsOne(
+                    e => e.Details,
+                    d => d.ComplexProperty(e => e.Address, a => a.Property(e => e.Name).HasColumnName("Name")));
+            });
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product
+                {
+                    Category = "With details",
+                    Name = "Shared",
+                    Details = new Details { Weight = 1, Address = new Address { Name = "Shared" } }
+                },
+                new Product { Category = "Without details", Name = "Shared" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public string Name { get; set; } = null!;
+            public Details? Details { get; set; }
+        }
+
+        public class Details
+        {
+            public int Weight { get; set; }
+            public Address Address { get; set; } = null!;
+        }
+
+        public class Address
+        {
+            public string? Name { get; set; }
+        }
+    }
+
+    // As above, with the owner's shared columns mapped through its own complex property Address: Details.Code and Details.Address.Name
+    // must also be guarded on Details being present.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_property_sharing_column_with_owner_complex_property(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnerComplexContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var propertyQuery = context.Set<OwnerComplexContext36296.Product>()
+            .Where(e => e.Details!.Code == "Shared")
+            .Select(e => e.Category);
+        var complexPropertyQuery = context.Set<OwnerComplexContext36296.Product>()
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+
+        var propertyResult = async ? await propertyQuery.ToListAsync() : propertyQuery.ToList();
+        var complexPropertyResult = async ? await complexPropertyQuery.ToListAsync() : complexPropertyQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(propertyResult));
+        Assert.Equal("With details", Assert.Single(complexPropertyResult));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_property_sharing_column_with_owner_complex_property_on_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnerComplexContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var elements = context.Set<OwnerComplexContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0));
+        var propertyQuery = elements.Where(e => e.Details!.Code == "Shared").Select(e => e.Category);
+        var complexPropertyQuery = elements.Where(e => e.Details!.Address.Name == "Shared").Select(e => e.Category);
+
+        var propertyResult = async ? await propertyQuery.ToListAsync() : propertyQuery.ToList();
+        var complexPropertyResult = async ? await complexPropertyQuery.ToListAsync() : complexPropertyQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(propertyResult));
+        Assert.Equal("With details", Assert.Single(complexPropertyResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class OwnerComplexContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>(b =>
+            {
+                b.ComplexProperty(
+                    e => e.Address, a =>
+                    {
+                        a.Property(e => e.Name).HasColumnName("Name");
+                        a.Property(e => e.Code).HasColumnName("Code");
+                    });
+                b.OwnsOne(
+                    e => e.Details, d =>
+                    {
+                        d.Property(e => e.Code).HasColumnName("Code");
+                        d.ComplexProperty(e => e.Address, a => a.Property(e => e.Name).HasColumnName("Name"));
+                    });
+            });
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product
+                {
+                    Category = "With details",
+                    Address = new Address { Name = "Shared", Code = "Shared" },
+                    Details = new Details { Weight = 1, Code = "Shared", Address = new DetailsAddress { Name = "Shared" } }
+                },
+                new Product { Category = "Without details", Address = new Address { Name = "Shared", Code = "Shared" } });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Address Address { get; set; } = null!;
+            public Details? Details { get; set; }
+        }
+
+        public class Address
+        {
+            public string? Name { get; set; }
+            public string? Code { get; set; }
+        }
+
+        public class Details
+        {
+            public int Weight { get; set; }
+            public string? Code { get; set; }
+            public DetailsAddress Address { get; set; } = null!;
+        }
+
+        public class DetailsAddress
+        {
+            public string? Name { get; set; }
+        }
+    }
+
+    // Details.Address.Name shares a column with Address.Name, a complex property of SpecialProduct's base type, so the column holds the
+    // owner's value when Details is absent.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_complex_property_sharing_inherited_owner_column(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedColumnTphContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SharedColumnTphContext36296.SpecialProduct>()
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<SharedColumnTphContext36296.SpecialProduct>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+    }
+
+    // Details.Address.Code shares a column with Sibling.Address.Code, so the column holds the sibling's value when Details is absent.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_complex_property_sharing_sibling_column(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedColumnTphContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SharedColumnTphContext36296.SpecialProduct>()
+            .Where(e => e.Details!.Address.Code == "Shared")
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<SharedColumnTphContext36296.SpecialProduct>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details!.Address.Code == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Empty(result);
+        Assert.Empty(groupByElementResult);
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class SharedColumnTphContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Product>().ComplexProperty(e => e.Address, a => a.Property(e => e.Name).HasColumnName("SharedName"));
+            modelBuilder.Entity<SpecialProduct>(b =>
+            {
+                b.OwnsOne(
+                    e => e.Details,
+                    d => d.ComplexProperty(
+                        e => e.Address, a =>
+                        {
+                            a.Property(e => e.Name).HasColumnName("SharedName");
+                            a.Property(e => e.Code).HasColumnName("SharedCode");
+                        }));
+                b.OwnsOne(
+                    e => e.Sibling,
+                    d => d.ComplexProperty(e => e.Address, a => a.Property(e => e.Code).HasColumnName("SharedCode")));
+            });
+        }
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new SpecialProduct
+                {
+                    Category = "With details",
+                    Address = new Address { Name = "Shared" },
+                    Details = new Details { Weight = 1, Address = new Address { Name = "Shared" } }
+                },
+                new SpecialProduct
+                {
+                    Category = "With sibling",
+                    Address = new Address { Name = "Shared" },
+                    Sibling = new Details { Weight = 1, Address = new Address { Code = "Shared" } }
+                });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Address Address { get; set; } = null!;
+        }
+
+        public class SpecialProduct : Product
+        {
+            public Details? Details { get; set; }
+            public Details? Sibling { get; set; }
+        }
+
+        public class Details
+        {
+            public int Weight { get; set; }
+            public Address Address { get; set; } = null!;
+        }
+
+        public class Address
+        {
+            public string? Name { get; set; }
+            public string? Code { get; set; }
+        }
+    }
+
+    // Details.Address.Name shares a column with Address.Name, a complex property of SpecialProduct's base type. With TPC the base type
+    // isn't mapped to SpecialProduct's table, and the column holds the owner's value when Details is absent.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_complex_property_sharing_inherited_owner_column_with_TPC(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedColumnTpcContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SharedColumnTpcContext36296.SpecialProduct>()
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<SharedColumnTpcContext36296.SpecialProduct>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details!.Address.Name == "Shared")
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class SharedColumnTpcContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Product>(b =>
+            {
+                b.UseTpcMappingStrategy();
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Address, a => a.Property(e => e.Name).HasColumnName("SharedName"));
+            });
+            modelBuilder.Entity<SpecialProduct>()
+                .OwnsOne(e => e.Details, d => d.ComplexProperty(e => e.Address, a => a.Property(e => e.Name).HasColumnName("SharedName")));
+        }
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new SpecialProduct
+                {
+                    Id = 1,
+                    Category = "With details",
+                    Address = new Address { Name = "Shared" },
+                    Details = new Details { Weight = 1, Address = new Address { Name = "Shared" } }
+                },
+                new SpecialProduct { Id = 2, Category = "Without details", Address = new Address { Name = "Shared" } });
+
+            return SaveChangesAsync();
+        }
+
+        public abstract class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Address Address { get; set; } = null!;
+        }
+
+        public class SpecialProduct : Product
+        {
+            public Details? Details { get; set; }
+        }
+
+        public class Details
+        {
+            public int Weight { get; set; }
+            public Address Address { get; set; } = null!;
+        }
+
+        public class Address
+        {
+            public string? Name { get; set; }
+        }
+    }
+
+    // Details has only optional properties, so its Code column identifies it. The column is shared with OtherProduct.Code, but
+    // OtherProduct is a sibling of Details' owner, so it can't populate the column in the owner's rows.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_identified_by_column_shared_with_owner_sibling(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SiblingPresenceContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SiblingPresenceContext36296.DetailedProduct>()
+            .OrderBy(e => e.Id);
+        var nullCheckQuery = context.Set<SiblingPresenceContext36296.DetailedProduct>()
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<SiblingPresenceContext36296.DetailedProduct>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var nullCheckResult = async ? await nullCheckQuery.ToListAsync() : nullCheckQuery.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Collection(
+            result,
+            e => Assert.Equal("Details", e.Details?.Code),
+            e => Assert.Null(e.Details));
+        Assert.Equal("With details", Assert.Single(nullCheckResult));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class SiblingPresenceContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Product>();
+            modelBuilder.Entity<DetailedProduct>().OwnsOne(e => e.Details, d => d.Property(e => e.Code).HasColumnName("SharedCode"));
+            modelBuilder.Entity<OtherProduct>().Property(e => e.Code).HasColumnName("SharedCode");
+        }
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new DetailedProduct { Category = "With details", Details = new Details { Code = "Details" } },
+                new DetailedProduct { Category = "Without details" },
+                new OtherProduct { Category = "Other", Code = "Other" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+        }
+
+        public class DetailedProduct : Product
+        {
+            public Details? Details { get; set; }
+        }
+
+        public class OtherProduct : Product
+        {
+            public string? Code { get; set; }
+        }
+
+        public class Details
+        {
+            public string? Code { get; set; }
+        }
+    }
+
+    // Details has only optional properties. Its Code column is shared with Sibling.Code, so it holds the sibling's value when Details is
+    // absent, and only its Name column identifies it. Sibling has no other column, so it's identified by the shared one. The only column of
+    // Labels is shared with the owner, so whether it's present is unknown and it's always materialized.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_identified_by_column_not_shared_with_sibling_owned(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SiblingOwnedPresenceContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SiblingOwnedPresenceContext36296.Product>()
+            .OrderBy(e => e.Id);
+        var nullCheckQuery = context.Set<SiblingOwnedPresenceContext36296.Product>()
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<SiblingOwnedPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var siblingQuery = context.Set<SiblingOwnedPresenceContext36296.Product>()
+            .OrderBy(e => e.Id)
+            .Select(e => new
+            {
+                IsNull = e.Sibling == null,
+                IsSibling = e.Sibling is SiblingOwnedPresenceContext36296.Sibling,
+                IsLabels = e.Labels is SiblingOwnedPresenceContext36296.Labels
+            });
+        var groupByElementSiblingQuery = context.Set<SiblingOwnedPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Sibling == null && !(e.Sibling is SiblingOwnedPresenceContext36296.Sibling))
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var nullCheckResult = async ? await nullCheckQuery.ToListAsync() : nullCheckQuery.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        var siblingResult = async ? await siblingQuery.ToListAsync() : siblingQuery.ToList();
+        var groupByElementSiblingResult = async ? await groupByElementSiblingQuery.ToListAsync() : groupByElementSiblingQuery.ToList();
+
+        Assert.Collection(
+            result,
+            e => Assert.Equal("Details", e.Details?.Name),
+            e =>
+            {
+                Assert.Null(e.Details);
+                Assert.Equal("Sibling", e.Sibling?.Code);
+            },
+            e =>
+            {
+                Assert.Null(e.Details);
+                Assert.Null(e.Sibling);
+            });
+        Assert.All(result, e => Assert.NotNull(e.Labels));
+        Assert.Equal("With details", Assert.Single(nullCheckResult));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+
+        // The shared column can't tell the siblings apart, so Sibling also looks present when only Details is
+        Assert.Equal([false, false, true], siblingResult.Select(e => e.IsNull));
+        Assert.Equal([true, true, false], siblingResult.Select(e => e.IsSibling));
+        Assert.All(siblingResult, e => Assert.True(e.IsLabels));
+        Assert.Equal("With neither", Assert.Single(groupByElementSiblingResult));
+    }
+
+    // A value in the column Details shares with Sibling doesn't identify Details, so it's read back as null, and saving it must warn
+    [Fact]
+    public virtual async Task Warn_when_saving_optional_owned_with_only_shared_column_value()
+    {
+        var contextFactory = await InitializeNonSharedTest<SiblingOwnedPresenceContext36296>(shouldLogCategory: _ => true);
+        using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(
+                new SiblingOwnedPresenceContext36296.Product
+                {
+                    Category = "Identified",
+                    Details = new SiblingOwnedPresenceContext36296.Details { Code = "Details", Name = "Details" }
+                });
+
+            ClearLog();
+            await context.SaveChangesAsync();
+            Assert.DoesNotContain(ListLoggerFactory.Log, l => l.Id == RelationalEventId.OptionalDependentWithAllNullPropertiesWarning);
+
+            context.Add(
+                new SiblingOwnedPresenceContext36296.Product
+                {
+                    Category = "Not identified", Details = new SiblingOwnedPresenceContext36296.Details { Code = "Details" }
+                });
+
+            ClearLog();
+            await context.SaveChangesAsync();
+            Assert.Single(ListLoggerFactory.Log, l => l.Id == RelationalEventId.OptionalDependentWithAllNullPropertiesWarning);
+        }
+
+        using (var context = contextFactory.CreateDbContext())
+        {
+            var products = await context.Set<SiblingOwnedPresenceContext36296.Product>().OrderBy(e => e.Id).ToListAsync();
+            Assert.Equal([false, true], products.Select(e => e.Details == null));
+        }
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class SiblingOwnedPresenceContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>(b =>
+            {
+                b.Property(e => e.Category).HasColumnName("Category");
+                b.OwnsOne(e => e.Details, d => d.Property(e => e.Code).HasColumnName("SharedCode"));
+                b.OwnsOne(e => e.Sibling, d => d.Property(e => e.Code).HasColumnName("SharedCode"));
+                b.OwnsOne(e => e.Labels, d => d.Property(e => e.Category).HasColumnName("Category"));
+            });
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product { Category = "With details", Details = new Details { Code = "Details", Name = "Details" } },
+                new Product { Category = "With sibling", Sibling = new Sibling { Code = "Sibling" } },
+                new Product { Category = "With neither" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Details? Details { get; set; }
+            public Sibling? Sibling { get; set; }
+            public Labels? Labels { get; set; }
+        }
+
+        public class Labels
+        {
+            public string? Category { get; set; }
+        }
+
+        public class Details
+        {
+            public string? Code { get; set; }
+            public string? Name { get; set; }
+        }
+
+        public class Sibling
+        {
+            public string? Code { get; set; }
+        }
+    }
+
+    // Details has no properties of its own, and its required JSON complex property Payload identifies it, so comparing Details to null
+    // checks the Payload document, and so does a type test on Details, which is false when Details is null.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_identified_by_required_json_complex_property_compared_to_null(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonPresenceContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<JsonPresenceContext36296.Product>()
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<JsonPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementTypeTestQuery = context.Set<JsonPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details is JsonPresenceContext36296.Details)
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+        var groupByElementTypeTestResult = async
+            ? await groupByElementTypeTestQuery.ToListAsync()
+            : groupByElementTypeTestQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+        Assert.Equal("With details", Assert.Single(groupByElementTypeTestResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class JsonPresenceContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>().OwnsOne(
+                e => e.Details,
+                d => d.ComplexProperty(e => e.Payload, p => p.ToJson().IsRequired()));
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product { Category = "With details", Details = new Details { Payload = new Payload() } },
+                new Product { Category = "Without details" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Details? Details { get; set; }
+        }
+
+        public class Details
+        {
+            public Payload Payload { get; set; } = null!;
+        }
+
+        public class Payload
+        {
+            public string? Note { get; set; }
+        }
+    }
+
+    // A type test is false for a null reference, so testing the type of an optional owned navigation must check that it's present
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Type_test_on_optional_owned_navigation(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var elements = context.Set<Context36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0));
+
+        var query = context.Set<Context36296.Product>()
+            .Where(e => e.Details is Context36296.Details)
+            .Select(e => e.Category);
+        var jsonQuery = context.Set<Context36296.Product>()
+            .Where(e => e.JsonDetails is Context36296.JsonDetails)
+            .Select(e => e.Category);
+        var groupByElementQuery = elements
+            .Where(e => e.Details is Context36296.Details)
+            .Select(e => e.Category);
+        var groupByElementJsonQuery = elements
+            .Where(e => e.JsonDetails is Context36296.JsonDetails)
+            .Select(e => e.Category);
+
+        Assert.Equal("With details", Assert.Single(async ? await query.ToListAsync() : query.ToList()));
+        Assert.Equal("With details", Assert.Single(async ? await jsonQuery.ToListAsync() : jsonQuery.ToList()));
+        Assert.Equal(
+            "With details", Assert.Single(async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList()));
+        Assert.Equal(
+            "With details", Assert.Single(async ? await groupByElementJsonQuery.ToListAsync() : groupByElementJsonQuery.ToList()));
+    }
+
+    // Details has no properties of its own, and its required JSON complex collection Payloads identifies it, so comparing Details to
+    // null checks the Payloads document, which exists even when the collection is empty.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_identified_by_required_json_complex_collection_compared_to_null(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonCollectionPresenceContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<JsonCollectionPresenceContext36296.Product>()
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<JsonCollectionPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class JsonCollectionPresenceContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>().OwnsOne(
+                e => e.Details,
+                d => d.ComplexCollection(e => e.Payloads, p => p.ToJson().IsRequired()));
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Product { Category = "With details", Details = new Details() },
+                new Product { Category = "Without details" });
+
+            return SaveChangesAsync();
+        }
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string Category { get; set; } = null!;
+            public Details? Details { get; set; }
+        }
+
+        public class Details
+        {
+            public List<Payload> Payloads { get; set; } = [];
+        }
+
+        public class Payload
+        {
+            public string? Note { get; set; }
+        }
+    }
+
+    // Details has no properties of its own, and its optional JSON complex collection Payloads identifies it, since an empty collection
+    // is still a document, so comparing Details to null checks the Payloads document.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_owned_identified_by_optional_json_complex_collection_compared_to_null(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<OptionalJsonCollectionPresenceContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<JsonCollectionPresenceContext36296.Product>()
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+        var groupByElementQuery = context.Set<JsonCollectionPresenceContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0))
+            .Where(e => e.Details != null)
+            .Select(e => e.Category);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        var groupByElementResult = async ? await groupByElementQuery.ToListAsync() : groupByElementQuery.ToList();
+
+        Assert.Equal("With details", Assert.Single(result));
+        Assert.Equal("With details", Assert.Single(groupByElementResult));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class OptionalJsonCollectionPresenceContext36296(DbContextOptions options) : JsonCollectionPresenceContext36296(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<Product>().OwnsOne(e => e.Details, d => d.ComplexCollection(e => e.Payloads).IsRequired(false));
+        }
+    }
+
+    // FirstOrDefault returns no row for a group without a matching element, and a type test is false for the resulting null
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Type_test_on_missing_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<Context36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).FirstOrDefault(e => e.Id < 0))
+            .Where(e => e is Context36296.Product)
+            .Select(e => e!.Category);
+
+        Assert.Empty(async ? await query.ToListAsync() : query.ToList());
+    }
+
+    // SpecialProduct is the only concrete type, so the type test holds for every row there is, but FirstOrDefault has no row for a
+    // group without a matching element, and the type test is false for the resulting null
+    // The type test is translated over a copy of the element's subquery, so that the element can still be used in the rest of the query
+    [Fact]
+    public virtual async Task Type_test_on_GroupBy_element_with_owned_type()
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb =>
+            {
+                var animal = mb.Entity<Animal36296>();
+                animal.Property(e => e.Id).ValueGeneratedNever();
+                animal.OwnsOne(e => e.Tag);
+                animal.UseTptMappingStrategy();
+                mb.Entity<Dog36296>();
+            },
+            seed: c =>
+            {
+                c.AddRange(
+                    new Dog36296 { Id = 1, Group = 1, Tag = new Tag36296 { Name = "Dog" } },
+                    new Animal36296 { Id = 2, Group = 1 },
+                    new Animal36296 { Id = 3, Group = 2 },
+                    new Dog36296 { Id = 4, Group = 2 });
+                return c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var elements = context.Set<Animal36296>()
+            .GroupBy(e => e.Group)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0));
+
+        // The type test comes first, so that Id is bound after it
+        var projected = await elements.Select(e => new { IsDog = e is Dog36296, e.Id }).ToListAsync();
+        var typeTest = await elements.Where(e => e is Dog36296).Select(e => e.Id).ToListAsync();
+        var getType = await elements.Where(e => e.GetType() == typeof(Dog36296)).Select(e => e.Id).ToListAsync();
+        var entity = await elements.Where(e => e is Dog36296).SingleAsync();
+
+        Assert.Equal([(true, 1), (false, 3)], projected.OrderBy(e => e.Id).Select(e => (e.IsDog, e.Id)));
+        Assert.Equal(1, Assert.Single(typeTest));
+        Assert.Equal(1, Assert.Single(getType));
+        Assert.Equal("Dog", Assert.IsType<Dog36296>(entity).Tag!.Name);
+    }
+
+    protected class Animal36296
+    {
+        public int Id { get; set; }
+        public int Group { get; set; }
+        public Tag36296? Tag { get; set; }
+    }
+
+    protected class Dog36296 : Animal36296;
+
+    protected class Tag36296
+    {
+        public string? Name { get; set; }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Type_test_for_only_concrete_TPC_type_on_missing_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedColumnTpcContext36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<SharedColumnTpcContext36296.Product>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).FirstOrDefault(e => e.Id == 1))
+            .Where(e => e is SharedColumnTpcContext36296.SpecialProduct)
+            .Select(e => e!.Category);
+
+        Assert.Equal("With details", Assert.Single(async ? await query.ToListAsync() : query.ToList()));
+    }
+
+    // The key of an owned JSON entity is its owner's key, so it's read from the owner's column, which holds a value even when the
+    // optional JsonDetails document is absent; the key must be read only when JsonDetails is present. Comparing JsonDetails to a
+    // parameter compares its key.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Key_of_optional_owned_json_navigation(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context36296>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var keyName = context.Model.FindEntityType(typeof(Context36296.JsonDetails))!.FindPrimaryKey()!.Properties.Single().Name;
+        Context36296.JsonDetails? absent = null;
+        var products = context.Set<Context36296.Product>();
+        var groupByElements = products
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).First(e => e.Id > 0));
+
+        foreach (var source in new[] { products, groupByElements })
+        {
+            await AssertCategory("With details", source.Where(e => EF.Property<int?>(e.JsonDetails!, keyName) != null));
+            await AssertCategory("Without details", source.Where(e => e.JsonDetails == absent));
+            await AssertCategory("With details", source.Where(e => e.JsonDetails != absent));
+        }
+
+        async Task AssertCategory(string expected, IQueryable<Context36296.Product> query)
+        {
+            var categories = query.Select(e => e.Category);
+            Assert.Equal(expected, Assert.Single(async ? await categories.ToListAsync() : categories.ToList()));
+        }
+    }
+
+    // FirstOrDefault over an owned JSON collection has no element when nothing matches, and a type test is false for the resulting null
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Type_test_on_filtered_owned_json_collection_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonIndexContext36296>(
+            onConfiguring: o => o.ConfigureWarnings(w => w.Ignore(RelationalEventId.OwnedEntityMappedToJsonCollectionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<JsonIndexContext36296.Row>()
+            .Where(e => e.Items.FirstOrDefault(i => i.Child.Value > 2) is JsonIndexContext36296.Item)
+            .Select(e => e.ItemIndex);
+
+        Assert.Equal(0, Assert.Single(async ? await query.ToListAsync() : query.ToList()));
+    }
+
+    // A keyless entity can't be compared to null, so a type test on a nullable keyless result still matches the rows that exist
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Type_test_on_keyless_result_of_DefaultIfEmpty(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<KeylessContext36296>(
+            seed: c => c.Database.ExecuteSqlRawAsync("INSERT INTO KeylessRows (Value) VALUES (7)"));
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<KeylessContext36296.KeylessRow>()
+            .DefaultIfEmpty()
+            .Where(e => e is KeylessContext36296.KeylessRow)
+            .Select(e => e!.Value);
+
+        Assert.Equal(7, Assert.Single(async ? await query.ToListAsync() : query.ToList()));
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class KeylessContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<KeylessRow>().HasNoKey().ToTable("KeylessRows");
+
+        public class KeylessRow
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    // The element of the grouping is an owned JSON collection element indexed by a column, whose index is remapped along with the
+    // JSON column when the single-result subquery is copied to bind Child.Value.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Where_on_owned_json_collection_element_indexed_by_column_on_GroupBy_element(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<JsonIndexContext36296>(
+            onConfiguring: o => o.ConfigureWarnings(w => w.Ignore(RelationalEventId.OwnedEntityMappedToJsonCollectionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+
+        var query = context.Set<JsonIndexContext36296.Row>()
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Id).Select(e => e.Items[e.ItemIndex]).First())
+            .Where(e => e.Child.Value == 2);
+
+        Assert.Equal(1, async ? await query.CountAsync() : query.Count());
+    }
+
+    // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+    protected class JsonIndexContext36296(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Row>().OwnsMany(
+                e => e.Items, i =>
+                {
+                    i.ToJson();
+                    i.OwnsOne(e => e.Child);
+                });
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Row
+                {
+                    Category = 1,
+                    ItemIndex = 1,
+                    Items = [new Item { Child = new Child { Value = 1 } }, new Item { Child = new Child { Value = 2 } }]
+                },
+                new Row
+                {
+                    Category = 1,
+                    ItemIndex = 0,
+                    Items = [new Item { Child = new Child { Value = 3 } }]
+                });
+
+            return SaveChangesAsync();
+        }
+
+        public class Row
+        {
+            public int Id { get; set; }
+            public int Category { get; set; }
+            public int ItemIndex { get; set; }
+            public List<Item> Items { get; set; } = [];
+        }
+
+        public class Item
+        {
+            public Child Child { get; set; } = null!;
+        }
+
+        public class Child
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    #endregion
+
     protected override DbContextOptionsBuilder AddNonSharedOptions(DbContextOptionsBuilder builder)
         => base.AddNonSharedOptions(builder).ConfigureWarnings(c => c
             .Log(RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning)

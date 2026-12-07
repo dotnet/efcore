@@ -727,6 +727,72 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
             Assert.IsType<InvalidOperationException>(exception.InnerException).Message);
     }
 
+    // Reading a column that an optional owned type shares with its owner or a sibling is conditioned on the owned type being present, but
+    // the column is still what's updated
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Update_optional_owned_properties_sharing_columns(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedColumnsContext>(seed: async context =>
+        {
+            context.Add(
+                new SharedColumnsContext.Product
+                {
+                    City = "Paris",
+                    Price = new SharedColumnsContext.Money { Currency = "USD", Amount = 1 },
+                    Cost = new SharedColumnsContext.Money { Currency = "USD", Amount = 2 },
+                    Details = new SharedColumnsContext.Details { Weight = 1, Address = new SharedColumnsContext.Address { City = "Paris" } }
+                });
+            await context.SaveChangesAsync();
+        });
+
+        await AssertUpdate(
+            async,
+            contextFactory.CreateDbContext,
+            ss => ss.Set<SharedColumnsContext.Product>().Where(p => p.Details != null),
+            s => s
+                .SetProperty(p => p.Price!.Currency, "EUR")
+                .SetProperty(p => p.Details!.Address.City, p => p.Details!.Address.City + "!"),
+            rowsAffectedCount: 1);
+    }
+
+    protected class SharedColumnsContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Product>(b =>
+            {
+                b.Property(e => e.City).HasColumnName("City");
+                b.OwnsOne(e => e.Price, m => m.Property(e => e.Currency).HasColumnName("Currency"));
+                b.OwnsOne(e => e.Cost, m => m.Property(e => e.Currency).HasColumnName("Currency"));
+                b.OwnsOne(e => e.Details, d => d.ComplexProperty(e => e.Address, a => a.Property(e => e.City).HasColumnName("City")));
+            });
+
+        public class Product
+        {
+            public int Id { get; set; }
+            public string? City { get; set; }
+            public Money? Price { get; set; }
+            public Money? Cost { get; set; }
+            public Details? Details { get; set; }
+        }
+
+        public class Money
+        {
+            public string? Currency { get; set; }
+            public int Amount { get; set; }
+        }
+
+        public class Details
+        {
+            public int Weight { get; set; }
+            public Address Address { get; set; } = null!;
+        }
+
+        public class Address
+        {
+            public string? City { get; set; }
+        }
+    }
+
     protected class Context34677(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Foo> Foos
