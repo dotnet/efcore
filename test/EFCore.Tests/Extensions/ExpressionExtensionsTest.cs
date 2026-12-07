@@ -360,21 +360,24 @@ public class ExpressionExtensionsTest
         Assert.True(ExpressionEqualityComparer.Instance.Equals(expected, actual));
     }
 
-    [Fact]
-    public void CreateEFPropertyExpression_can_start_from_an_intermediate_complex_target()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Entity_rooted_property_access_preserves_complex_path_when_clr_types_match(bool predicate)
     {
         var modelBuilder = new ModelBuilder();
-        var entity = modelBuilder.Entity<PropertyExpressionEntity>();
-        entity.ComplexProperty(e => e.Details, b => b.ComplexProperty(e => e.Nested, n => n.Property(e => e.Value)));
-        var property = (IReadOnlyProperty)entity.Metadata.FindComplexProperty(nameof(PropertyExpressionEntity.Details))!.ComplexType
-            .FindComplexProperty(nameof(PropertyExpressionDetails.Nested))!.ComplexType
-            .FindProperty(nameof(PropertyExpressionNested.Value))!;
-        Expression<Func<PropertyExpressionDetails, int>> expected = details
+        var entity = modelBuilder.Entity<PropertyExpressionEntityWithSameClrType>();
+        entity.Property(e => e.Id);
+        entity.ComplexProperty(e => e.Link, b => b.Property(e => e.Id));
+        var property = (IProperty)entity.Metadata.FindComplexProperty(nameof(PropertyExpressionEntityWithSameClrType.Link))!.ComplexType
+            .FindProperty(nameof(PropertyExpressionEntityWithSameClrType.Id))!;
+        Expression<Func<PropertyExpressionEntityWithSameClrType, int>> expected = e
             => EF.Property<int>(
-                EF.Property<PropertyExpressionNested>(details, nameof(PropertyExpressionDetails.Nested)),
-                nameof(PropertyExpressionNested.Value));
+                EF.Property<PropertyExpressionEntityWithSameClrType>(e, nameof(PropertyExpressionEntityWithSameClrType.Link)),
+                nameof(PropertyExpressionEntityWithSameClrType.Id));
 
-        var actual = expected.Parameters[0].CreateEFPropertyExpression(property, makeNullable: false);
+        var actual = predicate
+            ? Assert.IsAssignableFrom<BinaryExpression>(
+                Internal.ExpressionExtensions.BuildPredicate([property], new ValueBuffer([11]), expected.Parameters[0])).Left
+            : expected.Parameters[0].CreateKeyValuesExpression([property]);
 
         Assert.True(ExpressionEqualityComparer.Instance.Equals(expected.Body, actual));
     }
@@ -418,5 +421,11 @@ public class ExpressionExtensionsTest
     private class PropertyExpressionNested
     {
         public int Value { get; set; }
+    }
+
+    private class PropertyExpressionEntityWithSameClrType
+    {
+        public int Id { get; set; }
+        public PropertyExpressionEntityWithSameClrType Link { get; set; } = null!;
     }
 }

@@ -312,17 +312,15 @@ public static class ExpressionExtensions
                     .Select(p => Expression.Convert(CreateEFPropertyExpression(target, (IReadOnlyProperty)p, makeNullable), typeof(object))));
 
     /// <summary>
-    ///     Creates an expression tree representing access to the given property, including any containing complex properties.
+    ///     Creates an expression tree representing access to the given property from its containing entity, including all containing complex properties.
     /// </summary>
-    /// <param name="target">The expression for the containing entity or complex type where property access starts.</param>
+    /// <param name="target">The expression for the containing entity where property access starts.</param>
     /// <param name="property">The property to access.</param>
     /// <param name="makeNullable">A value indicating whether the property value should be nullable.</param>
     /// <returns>An expression to access the property.</returns>
     public static Expression CreateEFPropertyExpression(this Expression target, IReadOnlyProperty property, bool makeNullable)
     {
-        var targetType = target.Type.UnwrapNullableType();
-        if (property.DeclaringType is not IReadOnlyComplexType
-            || property.DeclaringType.ClrType.IsAssignableFrom(targetType))
+        if (property.DeclaringType is not IReadOnlyComplexType)
         {
             return CreateEFPropertyExpression(
                 target, property.DeclaringType.ClrType, property.ClrType, property.Name, makeNullable);
@@ -330,8 +328,7 @@ public static class ExpressionExtensions
 
         var complexProperties = new Stack<IReadOnlyComplexProperty>();
         var declaringType = property.DeclaringType;
-        while (declaringType is IReadOnlyComplexType complexType
-               && !complexType.ClrType.IsAssignableFrom(targetType))
+        while (declaringType is IReadOnlyComplexType complexType)
         {
             complexProperties.Push(complexType.ComplexProperty);
             declaringType = complexType.ComplexProperty.DeclaringType;
