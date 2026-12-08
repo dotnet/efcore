@@ -153,6 +153,35 @@ WHERE [s].[Id] = @p
 """);
     }
 
+    public override void Find_string_key_tracked_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+    {
+        base.Find_string_key_tracked_with_no_tracking_behavior(queryTrackingBehavior);
+
+        Assert.Equal("", Sql);
+    }
+
+    public override void Find_string_key_from_store_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+    {
+        base.Find_string_key_from_store_with_no_tracking_behavior(queryTrackingBehavior);
+
+        AssertSql(
+            """
+@p='Cat' (Size = 450)
+
+SELECT TOP(1) [s].[Id], [s].[Foo]
+FROM [StringKey] AS [s]
+WHERE [s].[Id] = @p
+""",
+            //
+            """
+@p='Cat' (Size = 450)
+
+SELECT TOP(1) [s].[Id], [s].[Foo]
+FROM [StringKey] AS [s]
+WHERE [s].[Id] = @p
+""");
+    }
+
     public override void Find_composite_key_tracked()
     {
         base.Find_composite_key_tracked();
