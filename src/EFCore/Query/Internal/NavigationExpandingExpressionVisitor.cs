@@ -1603,8 +1603,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             innerQueryable);
         var navigationTree = new NavigationTreeExpression(
             useOuter
-                ? MergeSetOperationTrees(outerTreeStructure, innerTreeStructure)
-                : MergeSetOperationTrees(innerTreeStructure, outerTreeStructure));
+                ? MergeSetOperationTrees(outerTreeStructure, innerTreeStructure, genericMethod, primaryIsFirst: true)
+                : MergeSetOperationTrees(innerTreeStructure, outerTreeStructure, genericMethod, primaryIsFirst: false));
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -2624,9 +2624,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     }
 
     // Checks that the snapshots of a set operation's operands are compatible, and returns the snapshot of the result based on `primary`,
-    // the operand whose element type the set operation takes. An entity in the result is null wherever it is null in either operand, so
-    // it's optional if either of them is, which makes its navigations expand as optional.
-    private Expression MergeSetOperationTrees(Expression primary, Expression other)
+    // the operand whose element type the set operation takes, which is the first operand unless `primaryIsFirst` is false. An entity in
+    // the result can be null where it's null in a row the result keeps: Union and Concat keep rows of both operands, so it's optional if
+    // it is in either; Except keeps rows of the first, so it's optional as it is there; and Intersect keeps rows found in both, so it's
+    // optional only if it is in both. This decides whether its navigations expand as optional, as the shaper's nullability does.
+    private Expression MergeSetOperationTrees(Expression primary, Expression other, MethodInfo setOperation, bool primaryIsFirst)
     {
         switch (primary)
         {
@@ -2642,10 +2644,14 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     throw new InvalidOperationException(CoreStrings.IncompatibleSourcesForSetOperation);
                 }
 
-                if (otherEntityReference.IsOptional)
-                {
-                    primaryEntityReference.MarkAsOptional();
-                }
+                var isOptional = setOperation == QueryableMethods.Except
+                    ? (primaryIsFirst ? primaryEntityReference : otherEntityReference).IsOptional
+                    : setOperation == QueryableMethods.Intersect
+                        ? primaryEntityReference.IsOptional && otherEntityReference.IsOptional
+                        : primaryEntityReference.IsOptional || otherEntityReference.IsOptional;
+
+                // The snapshot is the primary operand's own copy, so it can be changed.
+                primaryEntityReference.SetIsOptional(isOptional);
 
                 return primaryEntityReference;
 
@@ -2658,7 +2664,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 var arguments = new Expression[primaryNewExpression.Arguments.Count];
                 for (var i = 0; i < arguments.Length; i++)
                 {
-                    arguments[i] = MergeSetOperationTrees(primaryNewExpression.Arguments[i], otherNewExpression.Arguments[i]);
+                    arguments[i] = MergeSetOperationTrees(
+                        primaryNewExpression.Arguments[i], otherNewExpression.Arguments[i], setOperation, primaryIsFirst);
                 }
 
                 return primaryNewExpression.Update(arguments);
@@ -2685,7 +2692,8 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         return Expression.Default(primaryMemberInit.Type);
                     }
 
-                    bindings[i] = primaryBinding.Update(MergeSetOperationTrees(primaryBinding.Expression, otherBinding.Expression));
+                    bindings[i] = primaryBinding.Update(
+                        MergeSetOperationTrees(primaryBinding.Expression, otherBinding.Expression, setOperation, primaryIsFirst));
                 }
 
                 return primaryMemberInit.Update(primaryMemberInit.NewExpression, bindings);
