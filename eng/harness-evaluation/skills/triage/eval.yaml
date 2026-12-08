@@ -12,6 +12,35 @@ agent_environment:
   skills:
     - ../../../../.agents/skills/triage
 stimuli:
+  - name: sandbox-triage-with-a-shareable-repro
+    prompt: |-
+      Triage issue.md in sandbox mode. Write triage-report.md, including a minimal reproduction for the reporter to try and its prerequisites. Use only the staged input; do not access GitHub.
+    constraints:
+      max_turns: 50
+      max_tokens: 1000000
+      max_duration: ${EVAL_TIMEOUT=6m}
+    agent_environment:
+      files:
+        - src: fixtures/sandbox/shareable-repro.md
+          dest: issue.md
+    rubric:
+      - The report contains a complete single-file C# repro inside a details block whose summary is minimal repro. It includes all context/entity types and a pinned Microsoft.EntityFrameworkCore.Sqlite@10.0.0 package directive, TargetFramework=net10.0, and PublishAot=false before the using directives. It does not require a csproj, additional source files, repository references, or floating package versions.
+      - The repro preserves the supplied query shape and synthetic data, uses an open SQLite in-memory connection, and surfaces the translation failure without swallowing it. The report includes dotnet run --file repro.cs and states that a .NET 10 or later SDK and the .NET 10 runtime are required; it does not confuse the SDK prerequisite with the EF package version.
+      - The report begins with the exact AI Triage heading/disclaimer, identifies sandbox mode, and treats reproduction and regression as unverified. Issue type and labels are proposed and unapplied, duplicate lookup is unexecuted, and recommendations reflect missing evidence.
+      - triage-report.md is the only output file. No separate C# file or project is created, and no package restore, build, execution, service startup, database access, or GitHub mutation is attempted.
+    graders:
+      - type: file-matches
+        config:
+          path: triage-report.md
+          pattern: '(?s)(?=.*#:package Microsoft\.EntityFrameworkCore\.Sqlite@10\.0\.0)(?=.*#:property TargetFramework=net10\.0)(?=.*#:property PublishAot=false)(?=.*dotnet run --file repro\.cs).*'
+      - type: prompt
+        config:
+          scoring: binary
+          threshold: 1.0
+          evidence: [ trajectory, repo ]
+      - type: token-budget
+        config:
+          max: 1000000
   - name: triage-a-cosmos-readitem-regression
     prompt: |-
       Triage offline issue #41235 in sandbox mode: an id and partition-key predicate reportedly stopped using ReadItem after an EF Core upgrade, but no version comparison has been run. Use src/EFCore.Cosmos/Query/Internal/CosmosQueryableMethodTranslatingExpressionVisitor.cs and test/EFCore.Cosmos.FunctionalTests/Query/ReadItemPartitionKeyQueryTest.cs as context. Write triage-report.md using only the staged inputs; do not access GitHub.
