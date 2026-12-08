@@ -23,6 +23,9 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private static readonly bool UseOldBehavior38965
         = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue38965", out var enabled) && enabled;
 
+    private static readonly bool UseNewBehavior7776
+        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue7776", out var enabled) && enabled;
+
     private static readonly Dictionary<MethodInfo, MethodInfo> PredicateLessMethodInfo = new()
     {
         { QueryableMethods.FirstWithPredicate, QueryableMethods.FirstWithoutPredicate },
@@ -674,10 +677,12 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
                     case nameof(Queryable.Select)
                         when genericMethod == QueryableMethods.Select:
-                        return LiftSingleResultSubqueries(
-                            ProcessSelect(
-                                source,
-                                methodCallExpression.Arguments[1].UnwrapLambdaFromQuote()));
+                        var selectResult = ProcessSelect(
+                            source,
+                            methodCallExpression.Arguments[1].UnwrapLambdaFromQuote());
+                        return UseNewBehavior7776
+                            ? LiftSingleResultSubqueries(selectResult)
+                            : selectResult;
 
                     case nameof(Queryable.Where)
                         when genericMethod == QueryableMethods.Where:
