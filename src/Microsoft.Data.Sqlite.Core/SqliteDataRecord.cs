@@ -26,6 +26,9 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
         public string TableName { get; set; } = tableName;
     }
 
+    private static readonly bool UseOldBehavior39947 =
+        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39947", out var enabled) && enabled;
+
     private byte[][]? _blobCache;
     private int?[]? _typeCache;
     private Dictionary<string, int>? _columnNameOrdinalCache;
@@ -439,7 +442,7 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
             // When committing a write statement fails, SQLite rolls back the changes and a subsequent reset would
             // return SQLITE_OK, hiding the data loss. Only read-only statements can be safely retried.
             if (timeout == -1
-                || sqlite3_stmt_readonly(Handle) == 0)
+                || (!UseOldBehavior39947 && sqlite3_stmt_readonly(Handle) == 0))
             {
                 break;
             }
