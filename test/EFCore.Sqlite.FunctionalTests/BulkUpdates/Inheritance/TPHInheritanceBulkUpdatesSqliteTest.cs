@@ -38,7 +38,7 @@ WHERE "a"."Id" IN (
     FROM "Animals" AS "a0"
     WHERE "a0"."Name" = 'Great spotted kiwi'
     ORDER BY "a0"."Name"
-    LIMIT @p1 OFFSET @p
+    LIMIT max(@p1, 0) OFFSET @p
 )
 """);
     }

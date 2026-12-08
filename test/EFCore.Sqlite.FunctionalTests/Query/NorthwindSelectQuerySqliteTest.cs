@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
@@ -23,6 +24,61 @@ public class NorthwindSelectQuerySqliteTest : NorthwindSelectQueryRelationalTest
             """
 SELECT CAST(strftime('%Y', "o"."OrderDate") AS INTEGER)
 FROM "Orders" AS "o"
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        var query = context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Skip(1)
+            .Take(-1)
+            .Select(c => c.CustomerID);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+
+        AssertSql(
+            """
+@p1='-1'
+@p='1'
+
+SELECT "c"."CustomerID"
+FROM "Customers" AS "c"
+ORDER BY "c"."CustomerID"
+LIMIT max(@p1, 0) OFFSET @p
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        Expression<Func<IQueryable<string>>> queryExpression = () => context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Take(EF.Constant(-1))
+            .Select(c => c.CustomerID);
+        var query = context.Set<Customer>().AsQueryable().Provider.CreateQuery<string>(queryExpression.Body);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID"
+FROM "Customers" AS "c"
+ORDER BY "c"."CustomerID"
+LIMIT 0
 """);
     }
 
@@ -233,7 +289,7 @@ INNER JOIN (
 SELECT "c"."CustomerID", "c"."Address", "c"."City", "c"."CompanyName", "c"."ContactName", "c"."ContactTitle", "c"."Country", "c"."Fax", "c"."Phone", "c"."PostalCode", "c"."Region"
 FROM "Customers" AS "c"
 ORDER BY "c"."CustomerID"
-LIMIT min(@p, @p1)
+LIMIT max(min(@p, @p1), 0)
 """);
     }
 

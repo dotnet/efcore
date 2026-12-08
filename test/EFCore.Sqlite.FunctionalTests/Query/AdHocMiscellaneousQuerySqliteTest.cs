@@ -528,7 +528,7 @@ LEFT JOIN (
     GROUP BY "r"."PickupStatusId"
 ) AS "r0" ON "s"."PickupStatusId" = "r0"."pickupStatusId"
 ORDER BY "s"."PickupStatusId"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 

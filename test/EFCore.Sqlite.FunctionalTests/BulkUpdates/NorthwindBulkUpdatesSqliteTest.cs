@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
 namespace Microsoft.EntityFrameworkCore.BulkUpdates;
 
@@ -108,7 +109,7 @@ WHERE EXISTS (
         FROM "Order Details" AS "o0"
         WHERE "o0"."OrderID" < 10300
         ORDER BY "o0"."OrderID"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "o1"
     WHERE "o1"."OrderID" = "o"."OrderID" AND "o1"."ProductID" = "o"."ProductID")
 """);
@@ -130,7 +131,7 @@ WHERE EXISTS (
         FROM "Order Details" AS "o0"
         WHERE "o0"."OrderID" < 10300
         ORDER BY "o0"."OrderID"
-        LIMIT @p OFFSET @p
+        LIMIT max(@p, 0) OFFSET @p
     ) AS "o1"
     WHERE "o1"."OrderID" = "o"."OrderID" AND "o1"."ProductID" = "o"."ProductID")
 """);
@@ -172,7 +173,32 @@ WHERE EXISTS (
         SELECT "o0"."OrderID", "o0"."ProductID"
         FROM "Order Details" AS "o0"
         WHERE "o0"."OrderID" < 10300
-        LIMIT @p
+        LIMIT max(@p, 0)
+    ) AS "o1"
+    WHERE "o1"."OrderID" = "o"."OrderID" AND "o1"."ProductID" = "o"."ProductID")
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Delete_Where_negative_Take(bool async)
+    {
+        await AssertDelete(
+            async,
+            ss => ss.Set<OrderDetail>().Where(e => e.OrderID < 10300).Take(-1),
+            rowsAffectedCount: 0);
+
+        AssertSql(
+            """
+@p='-1'
+
+DELETE FROM "Order Details" AS "o"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "o0"."OrderID", "o0"."ProductID"
+        FROM "Order Details" AS "o0"
+        WHERE "o0"."OrderID" < 10300
+        LIMIT max(@p, 0)
     ) AS "o1"
     WHERE "o1"."OrderID" = "o"."OrderID" AND "o1"."ProductID" = "o"."ProductID")
 """);
@@ -193,7 +219,7 @@ WHERE EXISTS (
         SELECT "o0"."OrderID", "o0"."ProductID"
         FROM "Order Details" AS "o0"
         WHERE "o0"."OrderID" < 10300
-        LIMIT @p OFFSET @p
+        LIMIT max(@p, 0) OFFSET @p
     ) AS "o1"
     WHERE "o1"."OrderID" = "o"."OrderID" AND "o1"."ProductID" = "o"."ProductID")
 """);
@@ -276,9 +302,9 @@ WHERE EXISTS (
             SELECT "o1"."OrderID", "o1"."ProductID"
             FROM "Order Details" AS "o1"
             WHERE "o1"."OrderID" < 10300
-            LIMIT @p OFFSET @p
+            LIMIT max(@p, 0) OFFSET @p
         ) AS "o0"
-        LIMIT @p3 OFFSET @p2
+        LIMIT max(@p3, 0) OFFSET @p2
     ) AS "o2"
     WHERE "o2"."OrderID" = "o"."OrderID" AND "o2"."ProductID" = "o"."ProductID")
 """);
@@ -517,7 +543,7 @@ WHERE EXISTS (
         FROM "Orders" AS "o2"
         WHERE "o2"."OrderID" < 10300
         ORDER BY "o2"."OrderID"
-        LIMIT @p1 OFFSET @p
+        LIMIT max(@p1, 0) OFFSET @p
     ) AS "o1" ON "o0"."OrderID" = "o1"."OrderID"
     WHERE "o0"."OrderID" = "o"."OrderID" AND "o0"."ProductID" = "o"."ProductID")
 """);
@@ -604,7 +630,7 @@ WHERE EXISTS (
         FROM "Orders" AS "o3"
         WHERE "o3"."OrderID" < 10300
         ORDER BY "o3"."OrderID"
-        LIMIT @p1 OFFSET @p
+        LIMIT max(@p1, 0) OFFSET @p
     ) AS "o2" ON "o0"."OrderID" = "o2"."OrderID"
     WHERE "o0"."OrderID" = "o"."OrderID" AND "o0"."ProductID" = "o"."ProductID")
 """);
@@ -806,7 +832,7 @@ FROM (
     SELECT "c"."CustomerID"
     FROM "Customers" AS "c"
     WHERE "c"."CustomerID" LIKE 'F%'
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c1"
 WHERE "c0"."CustomerID" = "c1"."CustomerID"
 """);
@@ -828,7 +854,7 @@ FROM (
     SELECT "c"."CustomerID"
     FROM "Customers" AS "c"
     WHERE "c"."CustomerID" LIKE 'F%'
-    LIMIT @p1 OFFSET @p
+    LIMIT max(@p1, 0) OFFSET @p
 ) AS "c1"
 WHERE "c0"."CustomerID" = "c1"."CustomerID"
 """);
@@ -891,7 +917,7 @@ FROM (
     FROM "Customers" AS "c"
     WHERE "c"."CustomerID" LIKE 'F%'
     ORDER BY "c"."City"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c1"
 WHERE "c0"."CustomerID" = "c1"."CustomerID"
 """);
@@ -914,7 +940,7 @@ FROM (
     FROM "Customers" AS "c"
     WHERE "c"."CustomerID" LIKE 'F%'
     ORDER BY "c"."City"
-    LIMIT @p1 OFFSET @p
+    LIMIT max(@p1, 0) OFFSET @p
 ) AS "c1"
 WHERE "c0"."CustomerID" = "c1"."CustomerID"
 """);
@@ -939,10 +965,10 @@ FROM (
         FROM "Customers" AS "c"
         WHERE "c"."CustomerID" LIKE 'F%'
         ORDER BY "c"."City"
-        LIMIT @p1 OFFSET @p
+        LIMIT max(@p1, 0) OFFSET @p
     ) AS "c0"
     ORDER BY "c0"."City"
-    LIMIT @p OFFSET @p
+    LIMIT max(@p, 0) OFFSET @p
 ) AS "c2"
 WHERE "c1"."CustomerID" = "c2"."CustomerID"
 """);
