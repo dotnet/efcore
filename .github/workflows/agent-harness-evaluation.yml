@@ -1,11 +1,12 @@
-# Discovers affected harness components for every PR. Automatic evaluation is
-# limited to trusted authors; harness changes are evaluated after they are merged.
+# Runs behavioral evaluations for PRs and after harness infrastructure merges.
+# Assumes an active Actions policy restricting pull_request_target for this
+# workflow to actors with write access.
 
 name: Agent Harness Evaluation
 
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review, synchronize, closed]
+    types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, closed]
   workflow_dispatch:
     inputs:
       pull_request:
@@ -13,7 +14,7 @@ on:
         required: true
         type: number
       commit_sha:
-        description: PR commit to evaluate; leave empty to evaluate the current head
+        description: PR commit to evaluate (also selects the runner)
         required: false
         type: string
       component:
@@ -25,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: agent-harness-evaluation-${{ github.event.pull_request.number || inputs.pull_request }}
+  group: agent-harness-evaluation-${{ github.event.pull_request.number || inputs.pull_request }}${{ (github.event.action == 'synchronize' || github.event.pull_request.draft == true) && '-reminder' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -38,19 +39,16 @@ jobs:
     outputs:
       base_sha: ${{ steps.pr.outputs.base_sha }}
       head_sha: ${{ steps.pr.outputs.target_sha }}
-      trusted_sha: ${{ steps.pr.outputs.trusted_sha }}
+      runner_sha: ${{ steps.pr.outputs.runner_sha }}
       pull_request: ${{ steps.pr.outputs.pull_request }}
-      can_use_secrets: ${{ steps.pr.outputs.can_use_secrets }}
-      component_filter: ${{ steps.pr.outputs.component_filter }}
-      author: ${{ steps.pr.outputs.author }}
       matrix: ${{ steps.pr.outputs.matrix }}
       has_entries: ${{ steps.pr.outputs.has_entries }}
-      harness_exists: ${{ steps.pr.outputs.harness_exists }}
+      run_evaluation: ${{ steps.pr.outputs.run_evaluation }}
       components: ${{ steps.pr.outputs.components }}
     steps:
-      - name: Resolve pull request and authorization
+      - name: Resolve pull request and affected evaluations
         id: pr
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        uses: actions/github-script@v9.0.0
         env:
           MANUAL_COMPONENT: ${{ inputs.component }}
           MANUAL_COMMIT_SHA: ${{ inputs.commit_sha }}
@@ -72,17 +70,25 @@ jobs:
               repo: context.repo.repo,
               pull_number: pullNumber
             });
-            const mergedIntoDefault = context.eventName === 'pull_request_target'
-              && context.payload.action === 'closed'
-              && pull.merged === true
-              && pull.base.ref === context.payload.repository.default_branch;
-            const author = pull.user.login;
+            const closed = !manual && context.payload.action === 'closed';
+            if (context.payload.action === 'synchronize' && pull.head.sha !== context.payload.pull_request.head.sha) {
+              core.notice('A newer update superseded this pull request event.');
+              return;
+            }
+            if (closed && !pull.merged) {
+              core.notice('The pull request closed without merging.');
+              return;
+            }
+            if (context.payload.action === 'converted_to_draft' && !pull.draft) {
+              core.notice('The pull request is no longer a draft.');
+              return;
+            }
             const componentFilter = manual ? process.env.MANUAL_COMPONENT.trim() : '';
             const requestedSha = manual ? process.env.MANUAL_COMMIT_SHA.trim().toLowerCase() : '';
             if (requestedSha && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(requestedSha)) {
               throw new Error(`Invalid commit SHA: ${requestedSha}`);
             }
-            const targetSha = requestedSha || (mergedIntoDefault ? pull.merge_commit_sha : pull.head.sha);
+            const targetSha = requestedSha || (closed ? pull.merge_commit_sha : pull.head.sha);
             if (requestedSha) {
               const commits = await github.paginate(github.rest.pulls.listCommits, {
                 owner: context.repo.owner,
@@ -95,58 +101,23 @@ jobs:
               }
             }
 
-            let permission = 'none';
-            if (!mergedIntoDefault) {
-              try {
-                const response = await github.rest.repos.getCollaboratorPermissionLevel({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  username: author
-                });
-                permission = response.data.permission;
-              } catch (error) {
-                if (error.status !== 404) throw error;
-              }
-            }
-
-            // Helper function to check if a user is a bot
-            const isBot = (username) => {
-              const lower = username.toLowerCase();
-              return lower === 'copilot' ||
-                     lower === 'dotnet-bot' ||
-                     lower.startsWith('app/') ||
-                     lower.includes('[bot]');
-            };
-            const fromBranch = pull.head.repo?.id === pull.base.repo.id;
-            const automatic = context.eventName === 'pull_request_target'
-              && !pull.draft
-              && !['synchronize', 'closed'].includes(context.payload.action);
-            const canUseSecrets = mergedIntoDefault || (isBot(author)
-              ? fromBranch && (manual || automatic)
-              : manual || (automatic && ['admin', 'maintain', 'write'].includes(permission)));
-
+            const runnerSha = closed || requestedSha
+              ? targetSha
+              : pull.base.sha;
             const evaluationRoot = 'eng/harness-evaluation';
             try {
               await github.rest.repos.getContent({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 path: evaluationRoot,
-                ref: mergedIntoDefault ? targetSha : pull.base.sha
+                ref: runnerSha
               });
             } catch (error) {
               if (error.status !== 404) throw error;
-              core.setOutput('matrix', JSON.stringify({ include: [] }));
-              core.setOutput('has_entries', 'false');
-              core.setOutput('harness_exists', 'false');
-              core.notice('Agent harness evaluation is not available on the target branch.');
+              core.notice(`Agent harness tools are not available at ${runnerSha}.`);
               return;
             }
 
-            const { data: trustedCommit } = await github.rest.repos.getCommit({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: mergedIntoDefault ? targetSha : context.payload.repository.default_branch
-            });
             const { data: targetCommit } = await github.rest.repos.getCommit({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -229,7 +200,7 @@ jobs:
             }
 
             let files;
-            if (mergedIntoDefault || targetSha === pull.head.sha) {
+            if (closed || targetSha === pull.head.sha) {
               files = await github.paginate(github.rest.pulls.listFiles, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -260,10 +231,8 @@ jobs:
               harnessInfrastructurePrefixes.some(prefix => path.startsWith(prefix)));
             const pathMatches = (path, candidate) => path === candidate || path.startsWith(`${candidate}/`);
             // Candidate harness infrastructure is not executed during PR evaluation; validate it only after merge.
-            let selected = context.payload.action === 'closed'
-              ? mergedIntoDefault && harnessInfrastructureChanged
-                ? components.map(component => component.id)
-                : []
+            let selected = harnessInfrastructureChanged
+              ? components.map(component => component.id)
               : components
                   .filter(component => changedFiles.some(path =>
                     pathMatches(path, component.eval.slice(0, component.eval.lastIndexOf('/')))
@@ -272,6 +241,26 @@ jobs:
                        : component.source)))
                   .map(component => component.id);
             selected = [...new Set(selected)].sort((left, right) => left.localeCompare(right));
+            if (closed && selected.length > 0) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                ...context.repo, issue_number: pullNumber, per_page: 100
+              });
+              const evaluated = new Set();
+              for (const comment of comments) {
+                if (comment.user?.login !== 'github-actions[bot]') continue;
+                const [marker, , , status] = (comment.body ?? '').split(/\r?\n/, 4);
+                const component = marker.match(/^<!-- agent-harness-eval:([^ ]+) -->$/)?.[1];
+                if (component && (status === `Status: **✅ passed** for \`${pull.head.sha}\`` ||
+                    status === `Status: **❌ failed** for \`${pull.head.sha}\``)) {
+                  evaluated.add(component);
+                }
+              }
+              selected = selected.filter(id => !evaluated.has(id));
+              core.info(`${evaluated.size} completed evaluations found for PR head ${pull.head.sha}.`);
+              if (selected.length === 0) {
+                core.info(`New evaluations not needed.`);
+              }
+            }
             const byId = new Map(components.map(component => [component.id, component]));
             if (componentFilter) {
               if (!byId.has(componentFilter)) {
@@ -294,31 +283,25 @@ jobs:
 
             core.setOutput('base_sha', pull.base.sha);
             core.setOutput('target_sha', targetSha);
-            core.setOutput('trusted_sha', trustedCommit.sha);
+            core.setOutput('runner_sha', runnerSha);
             core.setOutput('pull_request', String(pullNumber));
-            core.setOutput('can_use_secrets', String(canUseSecrets));
             core.setOutput('draft', String(pull.draft));
             core.setOutput('component_filter', componentFilter);
-            core.setOutput('author', author);
             core.setOutput('matrix', JSON.stringify(matrix));
             core.setOutput('has_entries', String(selected.length > 0));
-            core.setOutput('harness_exists', 'true');
+            core.setOutput('run_evaluation', String(selected.length > 0 &&
+              (manual || closed || (!pull.draft && !context.payload.pull_request.draft &&
+                context.payload.action !== 'synchronize'))));
             core.setOutput('components', JSON.stringify(selected));
             await core.summary
               .addHeading('Agent Harness Evaluation')
-              .addRaw(`PR #${pullNumber} by ${author}: repository permission ${permission}; ` +
-                `evaluation ${canUseSecrets ? 'authorized' : 'requires explicit authorization'} for ${targetSha}.`)
+              .addRaw(`PR #${pullNumber}: ${selected.length} affected evaluations for ${targetSha}.`)
               .write();
 
       - name: Update pull request metadata
-        if: >-
-          steps.pr.outputs.harness_exists == 'true' &&
-          (github.event.action != 'closed' ||
-           (github.event.pull_request.merged == true &&
-            github.event.pull_request.base.ref == github.event.repository.default_branch))
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        if: steps.pr.outputs.pull_request != ''
+        uses: actions/github-script@v9.0.0
         env:
-          CAN_USE_SECRETS: ${{ steps.pr.outputs.can_use_secrets }}
           COMPONENT_FILTER: ${{ steps.pr.outputs.component_filter }}
           PR_DRAFT: ${{ steps.pr.outputs.draft }}
           HEAD_SHA: ${{ steps.pr.outputs.target_sha }}
@@ -328,13 +311,30 @@ jobs:
           script: |
             const issueNumber = Number(process.env.PULL_REQUEST);
             const selected = new Set(JSON.parse(process.env.SELECTED_COMPONENTS));
-            const draft = process.env.PR_DRAFT === 'true';
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: issueNumber,
               per_page: 100
             });
+            const draftMarker = '<!-- agent-harness-evaluation:draft -->';
+            const draftReminder = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(draftMarker));
+            if (context.payload.action !== 'closed' && process.env.PR_DRAFT === 'true') {
+              if (context.eventName !== 'workflow_dispatch') {
+                if (selected.size > 0 && !draftReminder) {
+                  await github.rest.issues.createComment({
+                    ...context.repo, issue_number: issueNumber,
+                    body: `${draftMarker}\n### Agent harness evaluation deferred\n\n` +
+                      'Evaluations do not run automatically while this PR is a draft. ' +
+                      'A maintainer can comment `/eval` to run them manually.'
+                  });
+                }
+                return;
+              }
+            } else if (draftReminder && context.payload.action !== 'closed') {
+              await github.rest.issues.deleteComment({ ...context.repo, comment_id: draftReminder.id });
+            }
             if (context.payload.action !== 'closed' && !process.env.COMPONENT_FILTER) {
               for (const comment of comments) {
                 const match = comment.body?.match(/^<!-- agent-harness-eval:([^ ]+) -->/);
@@ -350,24 +350,24 @@ jobs:
               }
             }
 
-            const rerunMarker = '<!-- agent-harness-evaluation:rerun-required -->';
-            const rerunComment = comments.find(comment =>
-              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(rerunMarker));
-            if (context.payload.action === 'synchronize' && selected.size > 0 && !draft) {
-              const body = `${rerunMarker}\n### Agent harness evaluation is stale\n\n` +
-                `Evaluation does not run automatically for new commits. A contributor with write access can comment ` +
-                `\`/eval\` to run all affected components or \`/eval component-name\` to run one component.`;
-              if (rerunComment) {
-                core.info(`Updating stale evaluation comment ${rerunComment.id}.`);
-                await github.rest.issues.updateComment({
-                  owner: context.repo.owner, repo: context.repo.repo, comment_id: rerunComment.id, body
-                });
-              } else {
-                core.info(`Creating stale evaluation comment on PR #${issueNumber}.`);
+            const marker = '<!-- agent-harness-evaluation:rerun-required -->';
+            const reminder = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+            if (context.payload.action === 'synchronize' && selected.size > 0) {
+              const body = `${marker}\n### Agent harness evaluation needs a rerun\n\n` +
+                `Evaluation will not rerun automatically.` +
+                'A maintainer can comment `/eval` to evaluate the updated PR.';
+              if (!reminder) {
                 await github.rest.issues.createComment({
-                  owner: context.repo.owner, repo: context.repo.repo, issue_number: issueNumber, body
+                  ...context.repo, issue_number: issueNumber, body
+                });
+              } else if (reminder.body !== body) {
+                await github.rest.issues.updateComment({
+                  ...context.repo, comment_id: reminder.id, body
                 });
               }
+            } else if (reminder && !process.env.COMPONENT_FILTER && context.payload.action !== 'closed') {
+              await github.rest.issues.deleteComment({ ...context.repo, comment_id: reminder.id });
             }
 
             if (selected.size === 0) return;
@@ -393,54 +393,10 @@ jobs:
               labels: [label]
             });
 
-            if (context.payload.action === 'synchronize' && !draft) return;
-
-            const promptMarker = '<!-- agent-harness-evaluation:manual-required -->';
-            const prompt = comments.find(comment =>
-              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(promptMarker));
-            if (process.env.CAN_USE_SECRETS === 'true') {
-              if (prompt && !process.env.COMPONENT_FILTER) {
-                core.info(`Deleting manual-evaluation comment ${prompt.id}.`);
-                await github.rest.issues.deleteComment({
-                  owner: context.repo.owner, repo: context.repo.repo, comment_id: prompt.id
-                });
-              }
-              if (rerunComment) {
-                core.info(`Deleting stale evaluation comment ${rerunComment.id}.`);
-                await github.rest.issues.deleteComment({
-                  owner: context.repo.owner, repo: context.repo.repo, comment_id: rerunComment.id
-                });
-              }
-              return;
-            }
-
-            const manualUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}` +
-              '/actions/workflows/agent-harness-evaluation.yml';
-            const reason = draft
-              ? 'Automatic evaluation is deferred because this PR is currently marked as draft. ' +
-                'Once it is ready for review, the usual author authorization rules apply. '
-              : 'Its author cannot use repository secrets in an automatic run. ';
-            const body = `${promptMarker}\n### Agent harness evaluation ${draft ? 'deferred' : 'required'}\n\n` +
-              `This PR affects: ${[...selected].map(id => `\`${id}\``).join(', ')}. ` +
-              reason + `A contributor with write access can comment ` +
-              `\`/eval\` or \`/eval component-name\`, or ` +
-              `[run the workflow manually](${manualUrl}) for pull request **#${issueNumber}**.`;
-            if (prompt) {
-              core.info(`Updating manual-evaluation comment ${prompt.id}.`);
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner, repo: context.repo.repo, comment_id: prompt.id, body
-              });
-            } else {
-              core.info(`Creating manual-evaluation comment on PR #${issueNumber}.`);
-              await github.rest.issues.createComment({
-                owner: context.repo.owner, repo: context.repo.repo, issue_number: issueNumber, body
-              });
-            }
-
   evaluate:
     name: evaluate (${{ matrix.id }})
     needs: discover
-    if: needs.discover.outputs.has_entries == 'true' && needs.discover.outputs.can_use_secrets == 'true'
+    if: needs.discover.outputs.run_evaluation == 'true'
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -459,15 +415,15 @@ jobs:
       TRUSTED_ROOT: trusted
     steps:
       - name: Check out trusted evaluation runner
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ needs.discover.outputs.trusted_sha }}
+          ref: ${{ needs.discover.outputs.runner_sha }}
           path: ${{ env.TRUSTED_ROOT }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Check out pull request candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.discover.outputs.head_sha }}
           path: ${{ env.CANDIDATE_ROOT }}
@@ -477,7 +433,7 @@ jobs:
 
       - name: Report evaluation started
         continue-on-error: true
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        uses: actions/github-script@v9.0.0
         env:
           HEAD_SHA: ${{ needs.discover.outputs.head_sha }}
           PULL_REQUEST: ${{ needs.discover.outputs.pull_request }}
@@ -517,7 +473,7 @@ jobs:
           echo "$PWD/.dotnet" >> "$GITHUB_PATH"
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.22.0
           cache: npm
@@ -545,7 +501,7 @@ jobs:
       - name: Upload component results
         id: upload
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: harness-eval-result-${{ matrix.id }}
           path: ${{ env.RESULT_ROOT }}/
@@ -618,7 +574,7 @@ jobs:
       - name: Report component result
         if: ${{ !cancelled() }}
         continue-on-error: true
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        uses: actions/github-script@v9.0.0
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           BASE_SHA: ${{ needs.discover.outputs.base_sha }}
@@ -833,9 +789,18 @@ jobs:
             const artifactLink = process.env.ARTIFACT_URL
               ? `[Download Vally reports](${process.env.ARTIFACT_URL}) · `
               : '';
-            const status = reportGenerationFailed ? 'error' : passed ? 'passed' : 'failed';
+            let stale = false;
+            if (context.eventName === 'pull_request_target' && context.payload.action !== 'closed') {
+              const { data: pull } = await github.rest.pulls.get({
+                owner: context.repo.owner, repo: context.repo.repo, pull_number: issueNumber
+              });
+              stale = pull.head.sha !== process.env.HEAD_SHA;
+            }
+            const status = stale ? 'stale' : reportGenerationFailed ? 'error' : passed ? 'passed' : 'failed';
             const formattedStatus = status === 'passed' ? '✅ passed' : status === 'failed' ? '❌ failed' : status;
-            const report = reportGenerationFailed
+            const report = stale
+              ? 'The PR head changed during evaluation. Use `/eval` to evaluate the current head.'
+              : reportGenerationFailed
               ? 'An error occurred while generating the evaluation report.'
               : `${model ? `Model: **\`${model}\`**\n\n` : ''}${details}${gradeBreakdown}${baseline}`;
             const body = `${marker}\n### Agent evaluation: \`${process.env.COMPONENT}\`\n\n` +
@@ -863,6 +828,7 @@ jobs:
     needs: [discover, evaluate]
     if: always()
     runs-on: ubuntu-24.04
+    permissions: {}
     steps:
       - name: Fail when discovery did not complete
         if: needs.discover.result != 'success'
@@ -872,18 +838,11 @@ jobs:
 
       - name: No affected components
         if: needs.discover.result == 'success' && needs.discover.outputs.has_entries != 'true'
-        run: echo "No repository-owned harness evaluations are affected."
-
-      - name: Report deferred evaluation
-        if: >-
-          needs.discover.outputs.has_entries == 'true' &&
-          needs.discover.outputs.can_use_secrets != 'true'
-        run: echo "Evaluation requires a contributor-triggered manual run."
+        run: echo "No repository-owned harness evaluations need to run."
 
       - name: Fail when a component comparison failed
         if: >-
-          needs.discover.outputs.has_entries == 'true' &&
-          needs.discover.outputs.can_use_secrets == 'true' &&
+          needs.discover.outputs.run_evaluation == 'true' &&
           needs.evaluate.result != 'success'
         run: |
           echo "::error::At least one agent harness component comparison failed."
@@ -891,8 +850,7 @@ jobs:
 
       - name: Report successful evaluation
         if: >-
-          needs.discover.outputs.has_entries == 'true' &&
-          needs.discover.outputs.can_use_secrets == 'true' &&
+          needs.discover.outputs.run_evaluation == 'true' &&
           needs.evaluate.result == 'success'
         env:
           COMPONENTS: ${{ needs.discover.outputs.components }}

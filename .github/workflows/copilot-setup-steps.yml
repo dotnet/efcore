@@ -54,7 +54,7 @@ jobs:
           --health-timeout=5s
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@v7.0.1
 
       - name: Restore .NET SDK
         continue-on-error: true
