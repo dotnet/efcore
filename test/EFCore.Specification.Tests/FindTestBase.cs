@@ -86,6 +86,30 @@ namespace Microsoft.EntityFrameworkCore
             Assert.Null(Finder.Find<StringKey>(context, "Fox"));
         }
 
+        [Theory, InlineData(QueryTrackingBehavior.NoTracking), InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public virtual void Find_string_key_tracked_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+        {
+            using var context = CreateContext();
+            context.ChangeTracker.QueryTrackingBehavior = queryTrackingBehavior;
+            var entity = context.Attach(
+                new StringKey { Id = "Rabbit" }).Entity;
+
+            Assert.Same(entity, Finder.Find<StringKey>(context, "Rabbit"));
+        }
+
+        [Theory, InlineData(QueryTrackingBehavior.NoTracking), InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public virtual void Find_string_key_from_store_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+        {
+            using var context = CreateContext();
+            context.ChangeTracker.QueryTrackingBehavior = queryTrackingBehavior;
+
+            var entity = Finder.Find<StringKey>(context, "Cat");
+
+            Assert.Equal("Alice", entity!.Foo);
+            Assert.Empty(context.ChangeTracker.Entries());
+            Assert.NotSame(entity, Finder.Find<StringKey>(context, "Cat"));
+        }
+
         [Fact]
         public virtual void Find_composite_key_tracked()
         {
@@ -399,6 +423,44 @@ namespace Microsoft.EntityFrameworkCore
         {
             using var context = CreateContext();
             Assert.Null(await Finder.FindAsync<StringKey>(cancellationType, context, ["Fox"]));
+        }
+
+        [Theory, InlineData((int)CancellationType.Right, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.Wrong, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.None, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.Right, QueryTrackingBehavior.NoTrackingWithIdentityResolution),
+         InlineData((int)CancellationType.Wrong, QueryTrackingBehavior.NoTrackingWithIdentityResolution),
+         InlineData((int)CancellationType.None, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public virtual async Task Find_string_key_tracked_with_no_tracking_behavior_async(
+            CancellationType cancellationType,
+            QueryTrackingBehavior queryTrackingBehavior)
+        {
+            using var context = CreateContext();
+            context.ChangeTracker.QueryTrackingBehavior = queryTrackingBehavior;
+            var entity = context.Attach(
+                new StringKey { Id = "Rabbit" }).Entity;
+
+            Assert.Same(entity, await Finder.FindAsync<StringKey>(cancellationType, context, ["Rabbit"]));
+        }
+
+        [Theory, InlineData((int)CancellationType.Right, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.Wrong, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.None, QueryTrackingBehavior.NoTracking),
+         InlineData((int)CancellationType.Right, QueryTrackingBehavior.NoTrackingWithIdentityResolution),
+         InlineData((int)CancellationType.Wrong, QueryTrackingBehavior.NoTrackingWithIdentityResolution),
+         InlineData((int)CancellationType.None, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public virtual async Task Find_string_key_from_store_with_no_tracking_behavior_async(
+            CancellationType cancellationType,
+            QueryTrackingBehavior queryTrackingBehavior)
+        {
+            using var context = CreateContext();
+            context.ChangeTracker.QueryTrackingBehavior = queryTrackingBehavior;
+
+            var entity = await Finder.FindAsync<StringKey>(cancellationType, context, ["Cat"]);
+
+            Assert.Equal("Alice", entity!.Foo);
+            Assert.Empty(context.ChangeTracker.Entries());
+            Assert.NotSame(entity, await Finder.FindAsync<StringKey>(cancellationType, context, ["Cat"]));
         }
 
         [Theory, InlineData((int)CancellationType.Right), InlineData((int)CancellationType.Wrong),
