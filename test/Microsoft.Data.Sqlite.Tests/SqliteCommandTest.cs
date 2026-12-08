@@ -865,6 +865,19 @@ CREATE TABLE "Products" (
             }
         });
 
+    [Fact]
+    public Task ExecuteReader_NextResult_throws_when_busy_with_returning()
+        => Execute_throws_when_busy_with_returning(command =>
+        {
+            using var reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal(2L, reader.GetInt64(0));
+
+            var ex = Assert.Throws<SqliteException>(() => reader.NextResult());
+
+            AssertBusy(ex.SqliteErrorCode);
+        });
+
     [Fact(Skip = "#35585")]
     public Task ExecuteReader_throws_when_busy_with_returning_while_draining()
         => Execute_throws_when_busy_with_returning(command =>

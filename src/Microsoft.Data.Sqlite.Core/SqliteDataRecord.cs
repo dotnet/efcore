@@ -436,7 +436,10 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
 
         while (IsBusy(rc = sqlite3_reset(Handle)))
         {
-            if (timeout == -1)
+            // When committing a write statement fails, SQLite rolls back the changes and a subsequent reset would
+            // return SQLITE_OK, hiding the data loss. Only read-only statements can be safely retried.
+            if (timeout == -1
+                || sqlite3_stmt_readonly(Handle) == 0)
             {
                 break;
             }
