@@ -240,10 +240,14 @@ public readonly record struct TypeMappingInfo
         : this(
             typeMappingConfiguration.GetValueConverter()?.ProviderClrType ?? type,
             elementTypeMapping,
-            unicode: typeMappingConfiguration.IsUnicode(),
-            size: typeMappingConfiguration.GetMaxLength(),
-            precision: typeMappingConfiguration.GetPrecision(),
-            scale: typeMappingConfiguration.GetScale())
+            unicode: typeMappingConfiguration.IsUnicode()
+                ?? typeMappingConfiguration.GetValueConverter()?.MappingHints?.IsUnicode,
+            size: typeMappingConfiguration.GetMaxLength()
+                ?? typeMappingConfiguration.GetValueConverter()?.MappingHints?.Size,
+            precision: typeMappingConfiguration.GetPrecision()
+                ?? typeMappingConfiguration.GetValueConverter()?.MappingHints?.Precision,
+            scale: typeMappingConfiguration.GetScale()
+                ?? typeMappingConfiguration.GetValueConverter()?.MappingHints?.Scale)
     {
     }
 
