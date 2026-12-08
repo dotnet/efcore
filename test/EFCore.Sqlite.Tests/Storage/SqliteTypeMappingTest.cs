@@ -83,17 +83,48 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
                 }
             }).FinalizeModel();
         var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
-        var mapping = AsJson(source.FindMapping(typeof(string), model)!);
+        var nativeMapping = source.FindMapping(typeof(string), model)!;
+        var mapping = AsJson(nativeMapping);
+        var cachedMapping = source.FindMapping(mapping, model)!;
         var resolved = ResolveQuotedMapping(mapping, model, source);
         using var command = new SqliteCommand();
 
         Assert.Equal(mapping.GetType(), resolved.GetType());
         Assert.True(resolved.IsJson);
+        Assert.True(cachedMapping.IsJson);
+        Assert.False(nativeMapping.IsJson);
+        Assert.NotSame(nativeMapping, cachedMapping);
+        Assert.Equal(converted ? "43" : "\"43\"", cachedMapping.JsonValueReaderWriter!.ToJsonString("43"));
         Assert.Same(mapping.Converter, resolved.Converter);
+        Assert.Same(mapping.Converter, cachedMapping.Converter);
         Assert.Equal(converted ? (object)43L : "43", resolved.CreateParameter(command, "p", "43").Value);
         Assert.Equal(converted ? "43" : "'43'", resolved.GenerateSqlLiteral("43"));
-        Assert.Same(source.FindMapping(resolved, model), source.FindMapping(resolved, model));
+        Assert.Equal(converted ? (object)43L : "43", cachedMapping.CreateParameter(command, "p", "43").Value);
+        Assert.Same(cachedMapping, source.FindMapping(resolved, model));
+        Assert.Same(nativeMapping, source.FindMapping(typeof(string), model));
+        Assert.IsType<SqliteStructuralJsonTypeMapping>(source.FindMapping(typeof(string), model, null, "TEXT", json: true));
     }
+
+    [Fact]
+    public void Cached_JSON_string_mapping_applies_same_type_converter_once()
+    {
+        var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<string>().HasConversion<PrefixingStringConverter>()).FinalizeModel();
+        var source = Assert.IsAssignableFrom<RelationalTypeMappingSource>(CreateTypeMapper());
+        var original = AsJson(source.FindMapping(typeof(string), model)!);
+        var cached = source.FindMapping(original, model)!;
+        using var command = new SqliteCommand();
+
+        Assert.Same(original.Converter, cached.Converter);
+        Assert.Equal("\"prefix:value\"", cached.JsonValueReaderWriter!.ToJsonString("value"));
+        Assert.Equal("value", cached.JsonValueReaderWriter.FromJsonString("\"prefix:value\""));
+        Assert.Equal("prefix:value", cached.CreateParameter(command, "p", "value").Value);
+        Assert.Equal("'prefix:value'", cached.GenerateSqlLiteral("value"));
+        Assert.Same(cached, source.FindMapping(ResolveQuotedMapping(original, model, source), model));
+    }
+
+    public sealed class PrefixingStringConverter()
+        : ValueConverter<string, string>(value => "prefix:" + value, value => value.Substring(7));
 
     [Fact]
     public void JSON_facet_on_converted_value_does_not_select_document_mapping()

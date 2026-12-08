@@ -4,7 +4,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
 
@@ -31,8 +31,6 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 /// </remarks>
 public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRelationalTypeMappingSource
 {
-    private static readonly ConditionalWeakTable<RelationalTypeMapping, RelationalTypeMapping> JsonValueMappings = new();
-
     private readonly ConcurrentDictionary<(RelationalTypeMappingInfo, Type?, ValueConverter?, CoreTypeMapping?), RelationalTypeMapping?>
         _explicitMappings = new();
 
@@ -145,9 +143,10 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                 var (mappingInfo, providerClrType, customConverter, elementMapping) = k;
 
                 var sourceType = mappingInfo.ClrType;
-                var lookupInfo = mappingInfo.IsJson == true && (sourceType != typeof(string) || customConverter is not null)
-                    ? mappingInfo with { IsJson = false }
-                    : mappingInfo;
+                var lookupInfo = mappingInfo.IsJson == true
+                    && (sourceType != typeof(string) || customConverter is not null || mappingInfo.JsonValueReaderWriter is not null)
+                        ? mappingInfo with { IsJson = false }
+                        : mappingInfo;
                 RelationalTypeMapping? mapping = null;
 
                 if (providerClrType == null
@@ -576,9 +575,27 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
             fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale,
             json: typeMapping.IsJson && !jsonValue);
-        return jsonValue && mapping is not null
-            ? JsonValueMappings.GetValue(mapping, static value => value.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)))
-            : mapping;
+        if (!jsonValue || mapping is null)
+        {
+            return mapping;
+        }
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var readerWriter = mapping.JsonValueReaderWriter is IJsonConvertedValueReaderWriter convertedReaderWriter
+            ? convertedReaderWriter.InnerReaderWriter
+            : mapping.JsonValueReaderWriter;
+#pragma warning restore EF1001
+        return FindMappingWithConversion(
+            new RelationalTypeMappingInfo(
+                mapping.Converter?.ProviderClrType ?? mapping.ClrType,
+                storeTypeName: mapping.StoreType, storeTypeNameBase: mapping.StoreTypeNameBase,
+                unicode: mapping.IsUnicode, size: mapping.Size, fixedLength: mapping.IsFixedLength,
+                precision: mapping.Precision, scale: mapping.Scale, dbType: mapping.DbType, json: true) with
+            {
+                JsonValueReaderWriter = readerWriter
+            },
+            providerClrType: null,
+            customConverter: mapping.Converter);
     }
 
     /// <inheritdoc />

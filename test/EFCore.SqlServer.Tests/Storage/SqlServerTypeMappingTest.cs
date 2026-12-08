@@ -19,8 +19,8 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 {
-    [Fact]
-    public void Model_aware_lookup_preserves_explicit_string_facets()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Model_aware_lookup_preserves_explicit_string_facets(bool json)
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
             configureConventions: c =>
@@ -28,9 +28,11 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
             .FinalizeModel();
         IRelationalTypeMappingSource source = GetTypeMappingSource();
         var requestedMapping = source.FindMapping(
-            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!;
+            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!
+            .WithTypeMappingInfo(new RelationalTypeMappingInfo(json: json));
         var mapping = source.FindMapping(requestedMapping, model)!;
 
+        Assert.Equal(json, mapping.IsJson);
         Assert.Equal("char(32)", mapping.StoreType);
         Assert.Equal(32, mapping.Size);
         Assert.False(mapping.IsUnicode);
