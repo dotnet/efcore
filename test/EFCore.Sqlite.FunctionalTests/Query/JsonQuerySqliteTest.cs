@@ -1079,10 +1079,10 @@ WHERE EXISTS (
 """,
             //
             """
-@p='10'
+@p='10' (Size = 2)
 
 UPDATE "Entities" AS "e"
-SET "Json" = json_set("e"."Json", '$."nested.type\u0027s".Int', @p)
+SET "Json" = json_set("e"."Json", '$."nested.type\u0027s".Int', json(@p))
 """,
             //
             """
