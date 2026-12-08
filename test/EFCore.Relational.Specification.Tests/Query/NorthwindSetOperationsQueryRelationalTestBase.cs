@@ -431,4 +431,49 @@ public abstract class NorthwindSetOperationsQueryRelationalTestBase<TFixture>(TF
                 Assert.Equal(e.h.OrderID, a.h.OrderID);
                 AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
             });
+
+    // The DTO's operator == isn't null-safe, so the check that an unmatched row's object is null mustn't call it.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task LeftJoin_Include_Distinct_dto_with_equality_operator_unmatched(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F") || c.CustomerID.StartsWith("P"))
+                  join h in ss.Set<Order>().Include(o => o.Customer)
+                          .Select(o => new OrderHolderWithEqualityOperator { Order = o, Key = o.CustomerID })
+                          .Distinct()
+                      on c.CustomerID equals h.Key into hs
+                  from h in hs.DefaultIfEmpty()
+                  select new { c.CustomerID, h },
+            elementSorter: e => (e.CustomerID, e.h is null ? 0 : e.h.Order.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                if (e.h is null)
+                {
+                    Assert.Null(a.h);
+                    return;
+                }
+
+                Assert.NotNull(a.h);
+                Assert.Equal(e.h.Key, a.h.Key);
+                AssertInclude(e.h.Order, a.h.Order, new ExpectedInclude<Order>(o => o.Customer!));
+            });
+
+    protected class OrderHolderWithEqualityOperator
+    {
+        public Order Order { get; set; } = null!;
+        public string? Key { get; set; }
+
+        public static bool operator ==(OrderHolderWithEqualityOperator left, OrderHolderWithEqualityOperator right)
+            => left.Order.OrderID == right.Order.OrderID && left.Key == right.Key;
+
+        public static bool operator !=(OrderHolderWithEqualityOperator left, OrderHolderWithEqualityOperator right)
+            => !(left == right);
+
+        public override bool Equals(object? obj)
+            => obj is OrderHolderWithEqualityOperator other && this == other;
+
+        public override int GetHashCode()
+            => HashCode.Combine(Order.OrderID, Key);
+    }
 }

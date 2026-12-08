@@ -4339,6 +4339,38 @@ WHERE [i0].[row] <= 1
 """);
     }
 
+    public override async Task GroupBy_decimal_key_OrderBy_key_SelectMany_Take(bool async)
+    {
+        await base.GroupBy_decimal_key_OrderBy_key_SelectMany_Take(async);
+
+        AssertSql(
+            """
+SELECT [i0].[Id]
+FROM (
+    SELECT [i].[Id], [i].[Price], ROW_NUMBER() OVER(PARTITION BY [i].[Price] ORDER BY [i].[Id]) AS [row]
+    FROM [Items] AS [i]
+) AS [i0]
+WHERE [i0].[row] <= 1
+ORDER BY [i0].[Price], [i0].[Id]
+""");
+    }
+
+    public override async Task GroupBy_decimal_key_OrderBy_key_Select_First(bool async)
+    {
+        await base.GroupBy_decimal_key_OrderBy_key_Select_First(async);
+
+        AssertSql(
+            """
+SELECT [i0].[Id], [i0].[GroupId], [i0].[Price]
+FROM (
+    SELECT [i].[Id], [i].[GroupId], [i].[Price], ROW_NUMBER() OVER(PARTITION BY [i].[Price] ORDER BY [i].[Id]) AS [row]
+    FROM [Items] AS [i]
+) AS [i0]
+WHERE [i0].[row] <= 1
+ORDER BY [i0].[Price]
+""");
+    }
+
     public override async Task Distinct_complex_type_with_value_converted_reference_type_with_collection(bool async)
     {
         await base.Distinct_complex_type_with_value_converted_reference_type_with_collection(async);

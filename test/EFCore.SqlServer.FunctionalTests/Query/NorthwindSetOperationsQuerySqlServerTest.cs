@@ -2105,6 +2105,23 @@ WHERE [c].[CustomerID] LIKE N'F%'
 """);
     }
 
+    public override async Task LeftJoin_Include_Distinct_dto_with_equality_operator_unmatched(bool async)
+    {
+        await base.LeftJoin_Include_Distinct_dto_with_equality_operator_unmatched(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate], [o0].[marker], [c0].[CustomerID], [c0].[Address], [c0].[City], [c0].[CompanyName], [c0].[ContactName], [c0].[ContactTitle], [c0].[Country], [c0].[Fax], [c0].[Phone], [c0].[PostalCode], [c0].[Region]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT DISTINCT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], 1 AS [marker]
+    FROM [Orders] AS [o]
+) AS [o0] ON [c].[CustomerID] = [o0].[CustomerID]
+LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%' OR [c].[CustomerID] LIKE N'P%'
+""");
+    }
+
     public override async Task LeftJoin_Include_Distinct_dto_unmatched(bool async)
     {
         await base.LeftJoin_Include_Distinct_dto_unmatched(async);

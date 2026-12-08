@@ -1061,7 +1061,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             || selectExpression.IsDistinct
             || selectExpression.Having != null
             || selectExpression.HasClientProjections
-            || selectExpression.Orderings.Any(o => !selectExpression.GroupBy.Contains(o.Expression)))
+            || !IsOrderedByGroupingTerms(selectExpression))
         {
             // These apply to groups, not rows, so they can't be kept once the GROUP BY is dropped.
             return null;
@@ -1154,7 +1154,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             || selectExpression.IsDistinct
             || selectExpression.Having != null
             || selectExpression.HasClientProjections
-            || selectExpression.Orderings.Any(o => !selectExpression.GroupBy.Contains(o.Expression)))
+            || !IsOrderedByGroupingTerms(selectExpression))
         {
             // These apply to groups, not rows, so they can't be kept once the GROUP BY is dropped.
             return null;
@@ -1237,6 +1237,46 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             : groupByShaper.ElementSelector;
 
         return source.UpdateShaperExpression(shaper);
+    }
+
+    // Whether the groups are ordered only by their grouping terms, each as given or as the provider orders by it, e.g. collated as
+    // EF_DECIMAL for a decimal on SQLite. The provider is only asked about a term the ordering contains, since it can reject a term
+    // the groups aren't ordered by, as SQLite does a DateTimeOffset.
+    private bool IsOrderedByGroupingTerms(SelectExpression selectExpression)
+        => selectExpression.Orderings.All(
+            o => selectExpression.GroupBy.Any(
+                t => t.Equals(o.Expression)
+#pragma warning disable EF9001 // Window function support is experimental
+                    || (SqlTermFinder.Contains(o.Expression, t) && TranslateOrderingKey(t).Equals(o.Expression))));
+#pragma warning restore EF9001
+
+    private sealed class SqlTermFinder(SqlExpression term) : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool Contains(Expression expression, SqlExpression term)
+        {
+            var finder = new SqlTermFinder(term);
+            finder.Visit(expression);
+            return finder._found;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (_found || node is null)
+            {
+                return node;
+            }
+
+            if (node.Equals(term))
+            {
+                _found = true;
+                return node;
+            }
+
+            return base.Visit(node);
+        }
     }
 
     // The count of a Skip or a Take over a grouping is the same for every group, so it can't depend on the group, e.g. g.Take(g.Count()).

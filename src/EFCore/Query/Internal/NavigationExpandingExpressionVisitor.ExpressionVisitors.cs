@@ -782,13 +782,15 @@ public partial class NavigationExpandingExpressionVisitor
 
         // An object which is reconstructed is a new one, constructed even where the original is null, as on the nullable side of an
         // outer join for a row without a match. So the reconstruction is only used where the original isn't null. That holds for the
-        // object of a nullable tree, and for one taken from such a tree into another object, e.g. h in new { c.CustomerID, h }.
+        // object of a nullable tree, and for one taken from such a tree into another object, e.g. h in new { c.CustomerID, h }. The
+        // check compares references, so that an operator == of the object's type isn't called.
         private Expression GuardNullable(Expression root, Expression structure, Expression replacement)
             => (root is NavigationTreeExpression { IsNullable: true }
                     || _navigationExpandingExpressionVisitor.IsNullableStructure(structure))
                 && !replacement.Type.IsValueType
+                && !root.Type.IsValueType
                     ? Expression.Condition(
-                        Expression.Equal(root, Expression.Constant(null, root.Type)),
+                        Expression.ReferenceEqual(root, Expression.Constant(null, root.Type)),
                         Expression.Default(replacement.Type),
                         replacement)
                     : replacement;

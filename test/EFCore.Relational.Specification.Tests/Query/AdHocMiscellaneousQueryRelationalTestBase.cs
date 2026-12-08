@@ -3085,6 +3085,38 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
             Assert.Equal([1, 3], items.Select(i => i.Id).Order());
         }
 
+        // Groups ordered by a decimal key, which SQLite orders through its EF_DECIMAL collation: as text, 100.0 would come before 20.0.
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task GroupBy_decimal_key_OrderBy_key_SelectMany_Take(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextDecimalOrdering>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = context.Items
+                .GroupBy(i => i.Price)
+                .OrderBy(g => g.Key)
+                .SelectMany(g => g.OrderBy(i => i.Id).Take(1))
+                .Select(i => i.Id);
+            var ids = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal([2, 1, 4, 3], ids);
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task GroupBy_decimal_key_OrderBy_key_Select_First(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextDecimalOrdering>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = context.Items
+                .GroupBy(i => i.Price)
+                .OrderBy(g => g.Key)
+                .Select(g => g.OrderBy(i => i.Id).First());
+            var items = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal([2, 1, 4, 3], items.Select(i => i.Id));
+        }
+
         // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
         protected class ContextDecimalOrdering(DbContextOptions options) : DbContext(options)
         {
