@@ -355,7 +355,7 @@ jobs:
               comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
             if (context.payload.action === 'synchronize' && selected.size > 0) {
               const body = `${marker}\n### Agent harness evaluation needs a rerun\n\n` +
-                `Evaluation will not rerun automatically.` +
+                'Evaluation will not rerun automatically. ' +
                 'A maintainer can comment `/eval` to evaluate the updated PR.';
               if (!reminder) {
                 await github.rest.issues.createComment({

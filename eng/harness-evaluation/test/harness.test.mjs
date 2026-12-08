@@ -309,7 +309,7 @@ test('new PR commits post or update a reminder without starting behavioral evalu
   const created = (await updateMetadata({ action: 'synchronize', comments: [contributorComment] }))
     .filter((call) => /^(create|update)Comment$/.test(call.method));
   assert.deepEqual(created.map((call) => call.method), ['createComment']);
-  assert.match(created[0].body, /will not rerun automatically for `head`.*`\/eval`/);
+  assert.match(created[0].body, /Evaluation will not rerun automatically\. A maintainer can comment `\/eval`/);
   const updated = (await updateMetadata({ action: 'synchronize', comments: [contributorComment, botComment] }))
     .filter((call) => /^(create|update)Comment$/.test(call.method));
   assert.deepEqual(updated.map((call) => [call.method, call.comment_id, call.body]),
@@ -410,7 +410,7 @@ test('behavioral evaluation selects the runner and skips components already eval
     ['pull_request_target', 'ready_for_review', 'release-base', 'fork-head', false, true],
     ['workflow_dispatch', undefined, 'release-base', 'fork-head', true, true],
     ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
-    ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
+    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
     ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
       [result('example', 'older-head'), result('example', 'fork-head', 'running'),
         result('example', 'fork-head', '✅ passed', 'contributor')]],
