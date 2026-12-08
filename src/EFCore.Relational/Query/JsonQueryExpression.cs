@@ -273,18 +273,33 @@ public class JsonQueryExpression : Expression, IPrintableExpression
     {
         var jsonColumn = (ColumnExpression)visitor.Visit(JsonColumn);
 
-        if (KeyPropertyMap is null)
+        Dictionary<IProperty, ColumnExpression>? newKeyPropertyMap = null;
+        if (KeyPropertyMap is not null)
         {
-            return Update(jsonColumn, keyPropertyMap: null);
+            newKeyPropertyMap = [];
+            foreach (var (property, column) in KeyPropertyMap)
+            {
+                newKeyPropertyMap[property] = (ColumnExpression)visitor.Visit(column);
+            }
         }
 
-        var newKeyPropertyMap = new Dictionary<IProperty, ColumnExpression>();
-        foreach (var (property, column) in KeyPropertyMap)
+        // An array index in the path can be a column (e.g. Items[e.ItemIndex]), which is remapped like the JSON column
+        List<PathSegment>? newPath = null;
+        for (var i = 0; i < Path.Count; i++)
         {
-            newKeyPropertyMap[property] = (ColumnExpression)visitor.Visit(column);
+            var segment = Path[i];
+            if (segment.ArrayIndex is not null
+                && visitor.Visit(segment.ArrayIndex) is var newArrayIndex
+                && newArrayIndex != segment.ArrayIndex)
+            {
+                newPath ??= [.. Path];
+                newPath[i] = new PathSegment((SqlExpression)newArrayIndex);
+            }
         }
 
-        return Update(jsonColumn, newKeyPropertyMap);
+        return newPath is null
+            ? Update(jsonColumn, newKeyPropertyMap)
+            : new JsonQueryExpression(StructuralType, jsonColumn, newKeyPropertyMap, newPath, Type, IsCollection, IsNullable);
     }
 
     /// <summary>

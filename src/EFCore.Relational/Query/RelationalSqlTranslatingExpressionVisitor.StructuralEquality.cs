@@ -116,6 +116,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 return false;
         }
 
+        // A JSON document is null exactly when the structural type mapped to it is
+        SqlExpression JsonDocumentNullCheck(SqlExpression jsonDocument)
+            => nodeType == ExpressionType.Equal
+                ? _sqlExpressionFactory.IsNull(jsonDocument)
+                : _sqlExpressionFactory.IsNotNull(jsonDocument);
+
         bool TryRewriteEntityEquality([NotNullWhen(true)] out SqlExpression? result)
         {
             var leftReference = left as StructuralTypeReferenceExpression;
@@ -127,18 +133,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 var nonNullEntityReference = (left is SqlConstantExpression { Value: null } ? rightReference : leftReference)!;
                 var nullComparedEntityType = (IEntityType)nonNullEntityReference.StructuralType;
 
-                if (nonNullEntityReference is { Parameter.ValueBufferExpression: JsonQueryExpression jsonQueryExpression })
+                SqlExpression? jsonDocument = nonNullEntityReference switch
                 {
-                    var jsonScalarExpression = new JsonScalarExpression(
-                        jsonQueryExpression.JsonColumn,
-                        jsonQueryExpression.Path,
-                        jsonQueryExpression.JsonColumn.Type,
-                        jsonQueryExpression.JsonColumn.TypeMapping!,
-                        jsonQueryExpression.IsNullable);
+                    { Parameter.ValueBufferExpression: JsonQueryExpression jsonQueryExpression } => JsonDocument(jsonQueryExpression),
 
-                    result = nodeType == ExpressionType.Equal
-                        ? _sqlExpressionFactory.IsNull(jsonScalarExpression)
-                        : _sqlExpressionFactory.IsNotNull(jsonScalarExpression);
+                    // An owned JSON entity on the row of a single-result subquery (see TryBindMember)
+                    { Subquery: { } subquery } when GetSubqueryProjection(subquery) is JsonQueryExpression
+                        => BindOverSubquery(subquery, (projection, _) => JsonDocument((JsonQueryExpression)projection)),
+
+                    _ => null
+                };
+
+                if (jsonDocument != null)
+                {
+                    result = JsonDocumentNullCheck(jsonDocument);
 
                     return true;
                 }
@@ -181,10 +189,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                         var requiredNonPkProperties = nullComparedEntityType.GetRequiredNonPkProperties();
                         if (requiredNonPkProperties.Count > 0)
                         {
-                            condition = requiredNonPkProperties.Select(p => Infrastructure.ExpressionExtensions.CreateEqualsExpression(
-                                    CreatePropertyAccessExpression(nonNullEntityReference, p),
-                                    Expression.Constant(null, p.ClrType.MakeNullable()),
-                                    nodeType != ExpressionType.Equal))
+                            condition = requiredNonPkProperties.Select(p => p is IComplexProperty { IsCollection: true } complexCollection
+                                    && nonNullEntityReference.Subquery is { } subquery
+                                        // A complex collection can't be bound over a subquery (see TryBindMember), but the required
+                                        // collection identifies the entity through its JSON document, so check the document instead
+                                        ? JsonDocumentNullCheck(BindOverSubquery(
+                                            subquery,
+                                            (projection, _) => JsonDocument(
+                                                BindJsonComplexProperty((StructuralTypeProjectionExpression)projection, complexCollection))))
+                                        : Infrastructure.ExpressionExtensions.CreateEqualsExpression(
+                                            CreatePropertyAccessExpression(nonNullEntityReference, p),
+                                            Expression.Constant(null, p.ClrType.MakeNullable()),
+                                            nodeType != ExpressionType.Equal))
                                 .Aggregate((l, r) => nodeType == ExpressionType.Equal ? Expression.OrElse(l, r) : Expression.AndAlso(l, r));
                         }
 
@@ -287,6 +303,24 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         bool TryRewriteComplexTypeEquality(bool collection, [NotNullWhen(true)] out SqlExpression? result)
         {
+            // A JSON complex type on the row of a single-result subquery compared to null (e.g. a required JSON complex property
+            // identifying an optional owned entity compared to null): its document is null exactly when it is, so check the document
+            // in a copy of the subquery, as for an owned JSON entity, rather than comparing its properties.
+            if ((left, right) switch
+                {
+                    (StructuralTypeReferenceExpression { Subquery: { } s }, SqlConstantExpression { Value: null }) => s,
+                    (SqlConstantExpression { Value: null }, StructuralTypeReferenceExpression { Subquery: { } s }) => s,
+                    _ => null
+                } is { } nullComparedSubquery
+                && GetSubqueryProjection(nullComparedSubquery) is JsonQueryExpression)
+            {
+                var jsonDocument = BindOverSubquery(
+                    nullComparedSubquery, (projection, _) => JsonDocument((JsonQueryExpression)projection));
+                result = JsonDocumentNullCheck(jsonDocument);
+
+                return true;
+            }
+
             var leftComplexType = left switch
             {
                 StructuralTypeReferenceExpression { StructuralType: IComplexType type } reference
@@ -567,6 +601,26 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             }
         }
     }
+
+    // A JSON complex property is bound to a shaper of its JSON query, or for a collection, to a collection result of it
+    private static JsonQueryExpression BindJsonComplexProperty(
+        StructuralTypeProjectionExpression projection,
+        IComplexProperty complexProperty)
+        => projection.BindComplexProperty(complexProperty) switch
+        {
+            StructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression jsonQuery } => jsonQuery,
+            CollectionResultExpression { QueryExpression: JsonQueryExpression jsonQuery } => jsonQuery,
+            _ => throw new UnreachableException()
+        };
+
+    // The JSON document of an owned JSON entity or a JSON complex type, which is null exactly when the entity or complex type is
+    private static JsonScalarExpression JsonDocument(JsonQueryExpression jsonQueryExpression)
+        => new(
+            jsonQueryExpression.JsonColumn,
+            jsonQueryExpression.Path,
+            jsonQueryExpression.JsonColumn.Type,
+            jsonQueryExpression.JsonColumn.TypeMapping!,
+            jsonQueryExpression.IsNullable);
 
     private bool TryTranslatePropertyAccess(Expression target, IProperty property, [NotNullWhen(true)] out SqlExpression? translation)
     {
