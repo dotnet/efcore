@@ -1,6 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
+
 // ReSharper disable MethodHasAsyncOverload
 
 namespace Microsoft.EntityFrameworkCore.Update;
@@ -10,6 +14,173 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
 {
     protected override string NonSharedStoreName
         => "NonSharedModelUpdatesTestBase";
+
+    [Fact]
+    public virtual async Task Json_owned_reference_with_uniquified_column_can_be_saved_and_queried()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>(owner =>
+            {
+                owner.Property<string>("Conflicting").HasColumnName("Patch");
+                owner.OwnsOne(o => o.Patch, patch => patch.ToJson());
+            }));
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "original" } };
+            context.Add(owner);
+            context.Entry(owner).Property("Conflicting").CurrentValue = "scalar";
+            await context.SaveChangesAsync();
+
+            var jsonType = context.Model.FindEntityType(typeof(Context39595.Owner))!
+                .FindNavigation(nameof(Context39595.Owner.Patch))!.TargetEntityType;
+            var table = jsonType.GetTableMappings().Single().Table;
+            Assert.Equal("Patch1", jsonType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema)));
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("original", owner.Patch.Title);
+            Assert.Equal("scalar", context.Entry(owner).Property("Conflicting").CurrentValue);
+            owner.Patch.Title = "updated";
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var tableName = GetDelimitedTableName<Context39595.Owner>(context);
+            var owner = await context.Set<Context39595.Owner>().FromSqlRaw($"SELECT * FROM {tableName}").SingleAsync();
+            Assert.Equal("updated", owner.Patch.Title);
+            Assert.Equal("scalar", context.Entry(owner).Property("Conflicting").CurrentValue);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Json_owned_collection_with_uniquified_column_can_be_updated_and_cleared()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextJsonCollection>(
+            onModelCreating: b => b.Entity<ContextJsonCollection.Owner>(owner =>
+            {
+                owner.Property<string>("Conflicting").HasColumnName("Items");
+                owner.OwnsMany(o => o.Items, items => items.ToJson());
+            }),
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(RelationalEventId.OwnedEntityMappedToJsonCollectionWarning)));
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(new ContextJsonCollection.Owner { Items = [new ContextJsonCollection.Item { Name = "first" }] });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<ContextJsonCollection.Owner>().SingleAsync();
+            Assert.Equal("first", Assert.Single(owner.Items).Name);
+            owner.Items[0].Name = "updated";
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<ContextJsonCollection.Owner>().SingleAsync();
+            Assert.Equal("updated", Assert.Single(owner.Items).Name);
+            owner.Items.Clear();
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            Assert.Empty((await context.Set<ContextJsonCollection.Owner>().SingleAsync()).Items);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Json_complex_property_with_uniquified_column_can_be_queried_from_sql()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>(owner =>
+            {
+                owner.Property<string>("Conflicting").HasColumnName("Patch");
+                owner.ComplexProperty(o => o.Patch, patch => patch.ToJson());
+            }));
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "value" } };
+            context.Add(owner);
+            context.Entry(owner).Property("Conflicting").CurrentValue = "scalar";
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var tableName = GetDelimitedTableName<Context39595.Owner>(context);
+            var owner = await context.Set<Context39595.Owner>().FromSqlRaw($"SELECT * FROM {tableName}").SingleAsync();
+            Assert.Equal("value", owner.Patch.Title);
+            Assert.Equal("scalar", context.Entry(owner).Property("Conflicting").CurrentValue);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Json_explicit_column_with_uniquified_scalar_can_be_queried()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>(owner =>
+            {
+                var scalar = owner.Property<string>("Conflicting").Metadata;
+                ((IConventionProperty)scalar).Builder.HasColumnName("Patch");
+                owner.OwnsOne(o => o.Patch, patch => patch.ToJson("Patch"));
+            }));
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "value" } };
+            context.Add(owner);
+            context.Entry(owner).Property("Conflicting").CurrentValue = "scalar";
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("value", owner.Patch.Title);
+            Assert.Equal("scalar", context.Entry(owner).Property("Conflicting").CurrentValue);
+        }
+    }
+
+    private static string GetDelimitedTableName<TEntity>(DbContext context)
+        => context.GetService<ISqlGenerationHelper>().DelimitIdentifier(
+            context.Model.FindEntityType(typeof(TEntity))!.GetTableName()!);
+
+    protected class ContextJsonCollection(DbContextOptions options) : DbContext(options)
+    {
+        public class Owner
+        {
+            public int Id { get; set; }
+            public List<Item> Items { get; set; } = [];
+        }
+
+        public class Item
+        {
+            public string Name { get; set; } = null!;
+        }
+    }
+
+    protected class Context39595(DbContextOptions options) : DbContext(options)
+    {
+        public class Owner
+        {
+            public int Id { get; set; }
+            public Patch Patch { get; set; } = null!;
+        }
+
+        public class Patch
+        {
+            public string? Title { get; set; }
+            public int? Start { get; set; }
+        }
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))] // Issue #39596
     public virtual async Task Optional_complex_properties_on_sibling_types_sharing_columns_can_be_set_to_null(bool async)

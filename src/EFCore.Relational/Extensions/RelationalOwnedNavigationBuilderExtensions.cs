@@ -18,12 +18,14 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     This method should only be specified for the outer-most owned entity in the given ownership structure.
     ///     All entities owned by this will be automatically mapped to the same JSON column.
     ///     The ownerships must still be explicitly defined.
-    ///     Name of the navigation will be used as the JSON column name.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static OwnedNavigationBuilder ToJson(this OwnedNavigationBuilder builder)
-        => builder.ToJson(builder.Metadata.GetNavigation(pointsToPrincipal: false)!.Name);
+    {
+        builder.OwnedEntityType.SetContainerColumnName(string.Empty);
+        return builder;
+    }
 
     /// <summary>
     ///     Configures a relationship where this entity type and the entities that it owns are mapped to a JSON column in the database.
@@ -32,7 +34,6 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     This method should only be specified for the outer-most owned entity in the given ownership structure.
     ///     All entities owned by this will be automatically mapped to the same JSON column.
     ///     The ownerships must still be explicitly defined.
-    ///     Name of the navigation will be used as the JSON column name.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
@@ -51,7 +52,7 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     The ownerships must still be explicitly defined.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
-    /// <param name="jsonColumnName">JSON column name to use.</param>
+    /// <param name="jsonColumnName">The JSON column name, or <see langword="null" /> to remove the mapping.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> ToJson<TOwnerEntity, TDependentEntity>(
         this OwnedNavigationBuilder<TOwnerEntity, TDependentEntity> builder,
@@ -69,7 +70,7 @@ public static class RelationalOwnedNavigationBuilderExtensions
     ///     The ownerships must still be explicitly defined.
     /// </remarks>
     /// <param name="builder">The builder for the owned navigation being configured.</param>
-    /// <param name="jsonColumnName">JSON column name to use.</param>
+    /// <param name="jsonColumnName">The JSON column name, or <see langword="null" /> to remove the mapping.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static OwnedNavigationBuilder ToJson(
         this OwnedNavigationBuilder builder,

@@ -10213,7 +10213,13 @@
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> HasJsonPropertyName<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> complexCollectionBuilder, string? name) where TComplex : notnull;"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder ToJson(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder complexCollectionBuilder);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder ToJson(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder complexCollectionBuilder, string? jsonColumnName = null);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> ToJson<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> complexCollectionBuilder) where TComplex : notnull;"
         },
         {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> ToJson<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexCollectionBuilder<TComplex> complexCollectionBuilder, string? jsonColumnName = null) where TComplex : notnull;"
@@ -10247,7 +10253,13 @@
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> HasJsonPropertyName<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> complexPropertyBuilder, string? name) where TComplex : notnull;"
         },
         {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder ToJson(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder complexPropertyBuilder);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder ToJson(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder complexPropertyBuilder, string? jsonColumnName = null);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> ToJson<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> complexPropertyBuilder) where TComplex : class;"
         },
         {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> ToJson<TComplex>(this Microsoft.EntityFrameworkCore.Metadata.Builders.ComplexPropertyBuilder<TComplex> complexPropertyBuilder, string? jsonColumnName = null) where TComplex : class;"
