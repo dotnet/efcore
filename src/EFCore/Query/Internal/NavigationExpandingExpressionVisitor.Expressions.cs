@@ -46,6 +46,9 @@ public partial class NavigationExpandingExpressionVisitor
         public void MarkAsOptional()
             => IsOptional = true;
 
+        public void SetIsOptional(bool isOptional)
+            => IsOptional = isOptional;
+
         void IPrintableExpression.Print(ExpressionPrinter expressionPrinter)
         {
             expressionPrinter.Append($"{nameof(EntityReference)}: {EntityType.DisplayName()}");

@@ -1022,6 +1022,78 @@ ORDER BY [d].[GroupId]
 """);
     }
 
+    public override async Task Intersect_with_left_joined_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        await base.Intersect_with_left_joined_operand_then_required_navigation_with_query_filter(async);
+
+        AssertSql(
+            """
+SELECT [i].[GroupId], [p0].[Value]
+FROM (
+    SELECT [d].[Id], [d].[GroupId], [d].[OptionalPrincipalId], [d].[PrincipalId], [d].[UnfilteredId]
+    FROM [Dependents] AS [d]
+    INTERSECT
+    SELECT [d0].[Id], [d0].[GroupId], [d0].[OptionalPrincipalId], [d0].[PrincipalId], [d0].[UnfilteredId]
+    FROM [Unfiltered38965] AS [u]
+    LEFT JOIN [Dependents] AS [d0] ON [u].[Id] = [d0].[UnfilteredId]
+) AS [i]
+INNER JOIN (
+    SELECT [p].[Id], [p].[Value]
+    FROM [Principals] AS [p]
+    WHERE [p].[Filtered] = CAST(0 AS bit)
+) AS [p0] ON [i].[PrincipalId] = [p0].[Id]
+ORDER BY [i].[GroupId]
+""");
+    }
+
+    public override async Task Intersect_with_left_joined_first_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        await base.Intersect_with_left_joined_first_operand_then_required_navigation_with_query_filter(async);
+
+        AssertSql(
+            """
+SELECT [i].[GroupId], [p0].[Value]
+FROM (
+    SELECT [d].[Id], [d].[GroupId], [d].[OptionalPrincipalId], [d].[PrincipalId], [d].[UnfilteredId]
+    FROM [Unfiltered38965] AS [u]
+    LEFT JOIN [Dependents] AS [d] ON [u].[Id] = [d].[UnfilteredId]
+    INTERSECT
+    SELECT [d0].[Id], [d0].[GroupId], [d0].[OptionalPrincipalId], [d0].[PrincipalId], [d0].[UnfilteredId]
+    FROM [Dependents] AS [d0]
+) AS [i]
+INNER JOIN (
+    SELECT [p].[Id], [p].[Value]
+    FROM [Principals] AS [p]
+    WHERE [p].[Filtered] = CAST(0 AS bit)
+) AS [p0] ON [i].[PrincipalId] = [p0].[Id]
+ORDER BY [i].[GroupId]
+""");
+    }
+
+    public override async Task Except_with_left_joined_second_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        await base.Except_with_left_joined_second_operand_then_required_navigation_with_query_filter(async);
+
+        AssertSql(
+            """
+SELECT [e].[GroupId], [p0].[Value]
+FROM (
+    SELECT [d].[Id], [d].[GroupId], [d].[OptionalPrincipalId], [d].[PrincipalId], [d].[UnfilteredId]
+    FROM [Dependents] AS [d]
+    EXCEPT
+    SELECT [d0].[Id], [d0].[GroupId], [d0].[OptionalPrincipalId], [d0].[PrincipalId], [d0].[UnfilteredId]
+    FROM [Unfiltered38965] AS [u]
+    LEFT JOIN [Dependents] AS [d0] ON [u].[Value] = [d0].[UnfilteredId]
+) AS [e]
+INNER JOIN (
+    SELECT [p].[Id], [p].[Value]
+    FROM [Principals] AS [p]
+    WHERE [p].[Filtered] = CAST(0 AS bit)
+) AS [p0] ON [e].[PrincipalId] = [p0].[Id]
+ORDER BY [e].[GroupId]
+""");
+    }
+
     public override async Task Single_result_subquery_null_check_preserves_filtered_projection(bool async)
     {
         await base.Single_result_subquery_null_check_preserves_filtered_projection(async);

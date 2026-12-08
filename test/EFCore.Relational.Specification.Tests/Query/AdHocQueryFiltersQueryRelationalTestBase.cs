@@ -950,6 +950,70 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Intersect_with_left_joined_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        // Every row Intersect keeps comes from the first operand too, whose dependent is never null, so its required
+        // navigation expands as it does there and drops the dependent whose principal is filtered out.
+        var query = context.Dependents
+            .Intersect(
+                context.Set<Unfiltered38965>().LeftJoin(context.Dependents, u => u.Id, d => d.UnfilteredId, (u, d) => d!))
+            .Select(d => new { d.GroupId, Value = (int?)d.Principal.Value })
+            .OrderBy(r => r.GroupId);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([(1, 10)], results.Select(r => (r.GroupId, r.Value)));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Intersect_with_left_joined_first_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Set<Unfiltered38965>()
+            .LeftJoin(context.Dependents, u => u.Id, d => d.UnfilteredId, (u, d) => d!)
+            .Intersect(context.Dependents)
+            .Select(d => new { d.GroupId, Value = (int?)d.Principal.Value })
+            .OrderBy(r => r.GroupId);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([(1, 10)], results.Select(r => (r.GroupId, r.Value)));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Except_with_left_joined_second_operand_then_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        // Except keeps only rows of the first operand, whose dependent is never null, so a null dependent in the
+        // second operand doesn't make the required navigation optional.
+        var query = context.Dependents
+            .Except(
+                context.Set<Unfiltered38965>().LeftJoin(context.Dependents, u => u.Value, d => d.UnfilteredId, (u, d) => d!))
+            .Select(d => new { d.GroupId, Value = (int?)d.Principal.Value })
+            .OrderBy(r => r.GroupId);
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([(1, 10)], results.Select(r => (r.GroupId, r.Value)));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Single_result_subquery_null_check_preserves_filtered_projection(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<Context38965>(
