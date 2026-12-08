@@ -121,29 +121,26 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             var transparentIdentifierType = outer.ShaperExpression.Type;
             var transparentIdentifierParameter = Expression.Parameter(transparentIdentifierType);
 
-            var propertyReplacement = AccessField(transparentIdentifierType, transparentIdentifierParameter, "Outer");
-            var valueReplacement = AccessField(transparentIdentifierType, transparentIdentifierParameter, "Inner");
+            var outerEntity = AccessField(transparentIdentifierType, transparentIdentifierParameter, "Outer");
+            var innerSource = AccessField(transparentIdentifierType, transparentIdentifierParameter, "Inner");
+            var innerEntity = ReplacingExpressionVisitor.Replace(firstPropertyLambdaExpression.Parameters[0], innerSource, entitySource);
+
+            // Read the updated entity from the target row in both selectors. Reading it from the joined subquery
+            // can lose concurrent updates. Other projected values (e.g. aggregates) still come from the subquery.
+            var targetReplacer = new UpdateTargetReplacingExpressionVisitor(innerEntity, outerEntity);
             var rewrittenSetters = new ExecuteUpdateSetter[setters.Count];
             for (var i = 0; i < setters.Count; i++)
             {
                 var (propertyExpression, valueExpression) = setters[i];
-                propertyExpression = Expression.Lambda(
-                    ReplacingExpressionVisitor.Replace(
-                        ReplacingExpressionVisitor.Replace(
-                            firstPropertyLambdaExpression.Parameters[0],
-                            propertyExpression.Parameters[0],
-                            entitySource),
-                        propertyReplacement, propertyExpression.Body),
-                    transparentIdentifierParameter);
-
-                valueExpression = valueExpression is LambdaExpression lambdaExpression
-                    ? Expression.Lambda(
-                        ReplacingExpressionVisitor.Replace(lambdaExpression.Parameters[0], valueReplacement, lambdaExpression.Body),
-                        transparentIdentifierParameter)
-                    : valueExpression;
-
-                rewrittenSetters[i] = new ExecuteUpdateSetter(propertyExpression, valueExpression);
+                rewrittenSetters[i] = new ExecuteUpdateSetter(
+                    RewriteSelector(propertyExpression),
+                    valueExpression is LambdaExpression lambdaExpression ? RewriteSelector(lambdaExpression) : valueExpression);
             }
+
+            LambdaExpression RewriteSelector(LambdaExpression selector)
+                => Expression.Lambda(
+                    targetReplacer.Visit(ReplacingExpressionVisitor.Replace(selector.Parameters[0], innerSource, selector.Body)),
+                    transparentIdentifierParameter);
 
             tableExpression = (TableExpression)outerSelectExpression.Tables[0];
 
@@ -966,6 +963,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         var jsonString = jsonValueReaderWriter.ToJsonString(value);
         Check.DebugAssert(jsonString.StartsWith('"') && jsonString.EndsWith('"'));
         return jsonString[1..^1];
+    }
+
+    private sealed class UpdateTargetReplacingExpressionVisitor(Expression innerEntity, Expression outerEntity) : ExpressionVisitor
+    {
+        // Each selector constructs its own member accesses, so reference equality is insufficient.
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => ExpressionEqualityComparer.Instance.Equals(node, innerEntity) ? outerEntity : base.Visit(node);
     }
 
     private sealed class ParameterBasedComplexPropertyChainExpression(
