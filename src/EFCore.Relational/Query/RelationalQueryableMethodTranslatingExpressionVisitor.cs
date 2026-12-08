@@ -1092,6 +1092,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return null;
             }
 
+#pragma warning disable EF9001 // Window function support is experimental
+            translation = TranslateOrderingKey(translation);
+#pragma warning restore EF9001
             if (!orderings.Any(o => o.Expression.Equals(translation)))
             {
                 orderings.Add(new OrderingExpression(translation, ascending != analyzer.IsLast));
@@ -1198,6 +1201,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return null;
                 }
 
+#pragma warning disable EF9001 // Window function support is experimental
+                translation = TranslateOrderingKey(translation);
+#pragma warning restore EF9001
                 if (!orderings.Any(o => o.Expression.Equals(translation)))
                 {
                     orderings.Add(new OrderingExpression(translation, ascending));
@@ -1306,6 +1312,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     [Experimental(EFDiagnostics.ExperimentalApi)]
     protected virtual bool CanTranslateAggregateAsWindowFunction(SqlFunctionExpression function)
         => true;
+
+    /// <summary>
+    ///     Translates the key of an ordering which isn't translated through <see cref="TranslateOrderBy" /> or
+    ///     <see cref="TranslateThenBy" />, such as the ordering of each group's rows in the <c>OVER</c> clause of a <c>ROW_NUMBER()</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Providers whose <see cref="TranslateOrderBy" /> changes the key, e.g. by applying a collation, override this to change it in the
+    ///     same way.
+    /// </remarks>
+    /// <param name="translation">The translated key.</param>
+    /// <returns>The expression to order by.</returns>
+    [Experimental(EFDiagnostics.ExperimentalApi)]
+    protected virtual SqlExpression TranslateOrderingKey(SqlExpression translation)
+        => translation;
 
     /// <summary>
     ///     Builds the type of a grouping element which carries window function values alongside the element itself.
@@ -3836,16 +3856,19 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 var newExpression = (NewExpression)MatchShaperNullabilityForSetOperation(
                     memberInitExpression1.NewExpression, memberInitExpression2.NewExpression, makeNullable);
 
+                // The operands can initialize the members in different orders, so each member is paired with the other operand's
+                // assignment to the same member rather than the one in the same position.
                 var memberBindings = new MemberBinding[memberInitExpression1.Bindings.Count];
                 for (var i = 0; i < memberBindings.Length; i++)
                 {
                     var memberAssignment = memberInitExpression1.Bindings[i] as MemberAssignment;
                     Check.DebugAssert(memberAssignment != null, "Only member assignment bindings are supported");
 
-                    memberBindings[i] = memberAssignment.Update(
-                        MatchShaperNullabilityForSetOperation(
-                            memberAssignment.Expression, ((MemberAssignment)memberInitExpression2.Bindings[i]).Expression,
-                            makeNullable));
+                    memberBindings[i] = memberInitExpression2.Bindings.FirstOrDefault(b => b.Member.IsSameAs(memberAssignment.Member))
+                        is MemberAssignment memberAssignment2
+                            ? memberAssignment.Update(
+                                MatchShaperNullabilityForSetOperation(memberAssignment.Expression, memberAssignment2.Expression, makeNullable))
+                            : memberAssignment;
                 }
 
                 return memberInitExpression1.Update(newExpression, memberBindings);

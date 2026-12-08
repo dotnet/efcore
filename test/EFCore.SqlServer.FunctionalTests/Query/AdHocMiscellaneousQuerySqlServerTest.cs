@@ -3337,6 +3337,52 @@ ORDER BY [s].[PickupStatusId]
 """);
     }
 
+    public override async Task Struct_whole_object_LeftJoin_Distinct_Where_member()
+    {
+        await base.Struct_whole_object_LeftJoin_Distinct_Where_member();
+
+        AssertSql(
+            """
+SELECT [s0].[PickupStatusId]
+FROM (
+    SELECT DISTINCT [s].[PickupStatusId], [r0].[PickupStatusId] AS [PickupStatusId0], [r0].[Count], [r0].[marker]
+    FROM [Statuses] AS [s]
+    LEFT JOIN (
+        SELECT [r].[PickupStatusId], COUNT(*) AS [Count], 1 AS [marker]
+        FROM [Requests] AS [r]
+        GROUP BY [r].[PickupStatusId]
+    ) AS [r0] ON [s].[PickupStatusId] = [r0].[PickupStatusId]
+    WHERE CASE
+        WHEN [r0].[marker] IS NOT NULL THEN [r0].[Count]
+        ELSE 0
+    END = 0
+) AS [s0]
+""");
+    }
+
+    public override async Task Struct_whole_object_LeftJoin_Distinct_Select_member()
+    {
+        await base.Struct_whole_object_LeftJoin_Distinct_Select_member();
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN [s0].[marker] IS NOT NULL THEN [s0].[Count]
+    ELSE 0
+END
+FROM (
+    SELECT DISTINCT [s].[PickupStatusId], [r0].[PickupStatusId] AS [PickupStatusId0], [r0].[Count], [r0].[marker]
+    FROM [Statuses] AS [s]
+    LEFT JOIN (
+        SELECT [r].[PickupStatusId], COUNT(*) AS [Count], 1 AS [marker]
+        FROM [Requests] AS [r]
+        GROUP BY [r].[PickupStatusId]
+    ) AS [r0] ON [s].[PickupStatusId] = [r0].[PickupStatusId]
+) AS [s0]
+ORDER BY [s0].[PickupStatusId]
+""");
+    }
+
     public override async Task RecordStruct_whole_object_LeftJoin()
     {
         await base.RecordStruct_whole_object_LeftJoin();
@@ -4260,6 +4306,36 @@ FROM (
 SELECT COUNT(*)
 FROM [Items] AS [i]
 GROUP BY [i].[Tag]
+""");
+    }
+
+    public override async Task GroupBy_SelectMany_OrderBy_decimal_Take(bool async)
+    {
+        await base.GroupBy_SelectMany_OrderBy_decimal_Take(async);
+
+        AssertSql(
+            """
+SELECT [i0].[Id]
+FROM (
+    SELECT [i].[Id], ROW_NUMBER() OVER(PARTITION BY [i].[GroupId] ORDER BY [i].[Price]) AS [row]
+    FROM [Items] AS [i]
+) AS [i0]
+WHERE [i0].[row] <= 1
+""");
+    }
+
+    public override async Task GroupBy_Select_OrderByDescending_decimal_First(bool async)
+    {
+        await base.GroupBy_Select_OrderByDescending_decimal_First(async);
+
+        AssertSql(
+            """
+SELECT [i0].[Id], [i0].[GroupId], [i0].[Price]
+FROM (
+    SELECT [i].[Id], [i].[GroupId], [i].[Price], ROW_NUMBER() OVER(PARTITION BY [i].[GroupId] ORDER BY [i].[Price] DESC) AS [row]
+    FROM [Items] AS [i]
+) AS [i0]
+WHERE [i0].[row] <= 1
 """);
     }
 

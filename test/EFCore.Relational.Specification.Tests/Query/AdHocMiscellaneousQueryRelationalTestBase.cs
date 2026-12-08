@@ -765,6 +765,46 @@ namespace Microsoft.EntityFrameworkCore.Query
             Assert.Equal(1, result[2].countInfo.Count);
         }
 
+        // After a Distinct, the struct is read through the left join's marker column, and an unmatched row's member is the member of
+        // default(CountStruct30915), not null.
+        [Fact]
+        public virtual async Task Struct_whole_object_LeftJoin_Distinct_Where_member()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context30915>(seed: Seed30915);
+            using var context = contextFactory.CreateDbContext();
+
+            var categories = context.Requests
+                .GroupBy(r => r.PickupStatusId, (k, els) => new Context30915.CountStruct30915 { PickupStatusId = k, Count = els.Count() });
+
+            var result = await context.Statuses
+                .LeftJoin(categories, s => s.PickupStatusId, c => c.PickupStatusId, (s, countInfo) => new { s.PickupStatusId, countInfo })
+                .Distinct()
+                .Where(e => e.countInfo.Count == 0)
+                .Select(e => e.PickupStatusId)
+                .ToListAsync();
+
+            Assert.Equal([2], result);
+        }
+
+        [Fact]
+        public virtual async Task Struct_whole_object_LeftJoin_Distinct_Select_member()
+        {
+            var contextFactory = await InitializeNonSharedTest<Context30915>(seed: Seed30915);
+            using var context = contextFactory.CreateDbContext();
+
+            var categories = context.Requests
+                .GroupBy(r => r.PickupStatusId, (k, els) => new Context30915.CountStruct30915 { PickupStatusId = k, Count = els.Count() });
+
+            var result = await context.Statuses
+                .LeftJoin(categories, s => s.PickupStatusId, c => c.PickupStatusId, (s, countInfo) => new { s.PickupStatusId, countInfo })
+                .Distinct()
+                .OrderBy(e => e.PickupStatusId)
+                .Select(e => e.countInfo.Count)
+                .ToListAsync();
+
+            Assert.Equal([2, 0, 1], result);
+        }
+
         [Fact]
         public virtual async Task RecordStruct_whole_object_LeftJoin()
         {
@@ -3012,6 +3052,67 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
             var groupSizes = async ? await groupsQuery.ToListAsync() : groupsQuery.ToList();
 
             Assert.Equal(groupSizes.Order(), rows.GroupBy(r => Convert.ToHexString(r.Key)).Select(g => g.Count()).Order());
+        }
+
+        // The rows of each group are ordered as the database orders the values. SQLite stores a decimal as TEXT, where 10.0 sorts
+        // before 9.5, so it orders one through a collation of its own, as it does for any other OrderBy.
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task GroupBy_SelectMany_OrderBy_decimal_Take(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextDecimalOrdering>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = context.Items
+                .GroupBy(i => i.GroupId)
+                .SelectMany(g => g.OrderBy(i => i.Price).Take(1))
+                .Select(i => i.Id);
+            var ids = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal([2, 4], ids.Order());
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task GroupBy_Select_OrderByDescending_decimal_First(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextDecimalOrdering>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = context.Items
+                .GroupBy(i => i.GroupId)
+                .Select(g => g.OrderByDescending(i => i.Price).First());
+            var items = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal([1, 3], items.Select(i => i.Id).Order());
+        }
+
+        // Protected so that it can be used by inheriting tests, and so that things like unused setters are not removed.
+        protected class ContextDecimalOrdering(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Item> Items
+                => Set<Item>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+                modelBuilder.Entity<Item>().Property(i => i.Price).HasPrecision(18, 2);
+            }
+
+            public Task SeedAsync()
+            {
+                AddRange(
+                    new Item { Id = 1, GroupId = 1, Price = 10.0m },
+                    new Item { Id = 2, GroupId = 1, Price = 9.5m },
+                    new Item { Id = 3, GroupId = 2, Price = 100.0m },
+                    new Item { Id = 4, GroupId = 2, Price = 20.0m });
+                return SaveChangesAsync();
+            }
+
+            public class Item
+            {
+                public int Id { get; set; }
+                public int GroupId { get; set; }
+                public decimal Price { get; set; }
+            }
         }
 
         // The collation the code column compares with, which must ignore case, or null when the database's default does.

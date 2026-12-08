@@ -2084,6 +2084,27 @@ LEFT JOIN [Customers] AS [c] ON [u].[CustomerID] = [c].[CustomerID]
         AssertSql();
     }
 
+    public override async Task Concat_dto_with_members_in_different_order_left_joined_entity_in_second_operand(bool async)
+    {
+        await base.Concat_dto_with_members_in_different_order_left_joined_entity_in_second_operand(async);
+
+        AssertSql(
+            """
+SELECT [o].[OrderID], [o].[CustomerID], [o].[EmployeeID], [o].[OrderDate], [o].[CustomerID] AS [Key]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 10250
+UNION ALL
+SELECT [o1].[OrderID], [o1].[CustomerID], [o1].[EmployeeID], [o1].[OrderDate], [c].[CustomerID] AS [Key]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o0].[OrderID], [o0].[CustomerID], [o0].[EmployeeID], [o0].[OrderDate]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[OrderID] < 10300
+) AS [o1] ON [c].[CustomerID] = [o1].[CustomerID]
+WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
     public override async Task LeftJoin_Include_Distinct_dto_unmatched(bool async)
     {
         await base.LeftJoin_Include_Distinct_dto_unmatched(async);

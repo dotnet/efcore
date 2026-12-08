@@ -807,8 +807,8 @@ public partial class NavigationExpandingExpressionVisitor
 
         // The counterpart of ReconstructAnonymousType for a type initialized through its members, e.g. new Dto { Order = o }, which
         // re-initializes the members from the current root so that the includes of the entities among them are applied. Only done when
-        // there are includes, and only for a parameterless constructor, since constructor arguments can't be read back. The bindings are
-        // all assignments: the funcletizer rejects the other kinds.
+        // there are includes, only for a parameterless constructor, since constructor arguments can't be read back, and only when every
+        // binding is an assignment. The funcletizer rejects the other kinds today, but this doesn't rely on it.
         private bool ReconstructMemberInit(
             Expression currentRoot,
             MemberInitExpression memberInitExpression,
@@ -816,6 +816,7 @@ public partial class NavigationExpandingExpressionVisitor
         {
             replacement = null;
             if (memberInitExpression.NewExpression.Arguments.Count > 0
+                || memberInitExpression.Bindings.Any(b => b is not MemberAssignment)
                 || !ContainsIncludes(memberInitExpression))
             {
                 return false;

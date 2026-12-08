@@ -1049,6 +1049,24 @@ public abstract class NorthwindSetOperationsQueryTestBase<TFixture>(TFixture fix
         Assert.Equal(CoreStrings.SetOperationWithDifferentIncludesInOperands, message);
     }
 
+    // The operands initialize the members in different orders, and only the second's Order can be null: FISSA has no orders.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_dto_with_members_in_different_order_left_joined_entity_in_second_operand(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10250).Select(o => new OrderHolder { Order = o, Key = o.CustomerID })
+                .Concat(
+                    from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F"))
+                    join o in ss.Set<Order>().Where(o => o.OrderID < 10300) on c.CustomerID equals o.CustomerID into os
+                    from o in os.DefaultIfEmpty()
+                    select new OrderHolder { Key = c.CustomerID, Order = o! }),
+            elementSorter: e => (e.Key, e.Order?.OrderID),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+                Assert.Equal(e.Order?.OrderID, a.Order?.OrderID);
+            });
+
     protected class OrderHolder
     {
         public Order Order { get; set; } = null!;

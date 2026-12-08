@@ -1271,5 +1271,35 @@ LEFT JOIN (
 """);
     }
 
+    public override async Task GroupBy_SelectMany_OrderBy_decimal_Take(bool async)
+    {
+        await base.GroupBy_SelectMany_OrderBy_decimal_Take(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id"
+FROM (
+    SELECT "i"."Id", ROW_NUMBER() OVER(PARTITION BY "i"."GroupId" ORDER BY "i"."Price" COLLATE "EF_DECIMAL") AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+""");
+    }
+
+    public override async Task GroupBy_Select_OrderByDescending_decimal_First(bool async)
+    {
+        await base.GroupBy_Select_OrderByDescending_decimal_First(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id", "i0"."GroupId", "i0"."Price"
+FROM (
+    SELECT "i"."Id", "i"."GroupId", "i"."Price", ROW_NUMBER() OVER(PARTITION BY "i"."GroupId" ORDER BY "i"."Price" COLLATE "EF_DECIMAL" DESC) AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+""");
+    }
+
     #endregion
 }

@@ -579,7 +579,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     // #30915: once a query is pushed down, a non-entity object from the nullable side of an outer join is shaped as
     // marker == null ? default(T) : new T { ... }. A member of it, as a later join key or an include's key reads it, is that member
     // of the object where the marker isn't null. An entity's columns all come from the nullable side, so they're null already where
-    // the marker is.
+    // the marker is. Where the marker is null, the member is the member of default(T): null for a class, but the default value of the
+    // member's type for a struct, e.g. 0 for an int.
     private Expression? TryTranslateMemberOfNullabilityGate(ConditionalExpression conditional, MemberInfo member)
     {
         if (conditional is not
@@ -617,14 +618,21 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 return Visit(memberValue);
         }
 
-        // CASE WHEN marker IS NOT NULL THEN member END, built here rather than from the conditional, since a null constant of a value
-        // type can't be quoted for a precompiled query.
+        // CASE WHEN marker IS NOT NULL THEN member ELSE <default> END, built here rather than from the conditional, since a null
+        // constant of a value type can't be quoted for a precompiled query.
         var translatedMarker = Visit(marker);
         var translatedMember = Visit(memberValue);
-        return TranslationFailed(marker, translatedMarker, out var sqlMarker)
-            || TranslationFailed(memberValue, translatedMember, out var sqlMember)
-                ? QueryCompilationContext.NotTranslatedExpression
-                : _sqlExpressionFactory.Case([new CaseWhenClause(_sqlExpressionFactory.IsNotNull(sqlMarker!), sqlMember!)], elseResult: null);
+        if (TranslationFailed(marker, translatedMarker, out var sqlMarker)
+            || TranslationFailed(memberValue, translatedMember, out var sqlMember))
+        {
+            return QueryCompilationContext.NotTranslatedExpression;
+        }
+
+        var elseResult = conditional.Type.IsValueType && memberValue.Type.GetDefaultValue() is { } defaultValue
+            ? _sqlExpressionFactory.Constant(defaultValue, memberValue.Type, sqlMember!.TypeMapping)
+            : null;
+
+        return _sqlExpressionFactory.Case([new CaseWhenClause(_sqlExpressionFactory.IsNotNull(sqlMarker!), sqlMember!)], elseResult);
     }
 
     /// <inheritdoc />
