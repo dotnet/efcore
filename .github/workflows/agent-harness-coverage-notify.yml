@@ -36,8 +36,8 @@ jobs:
               });
             }
             candidates = candidates.filter(matchesRun);
-            if (candidates.length !== 1 || candidates[0].state !== 'open' || candidates[0].draft) {
-              core.info('No unique, current, ready-for-review PR matches this coverage run.');
+            if (candidates.length !== 1 || candidates[0].state !== 'open') {
+              core.info('No unique, current, open PR matches this coverage run.');
               return;
             }
             const pull = candidates[0];
@@ -53,7 +53,7 @@ jobs:
               if (error.status !== 404) throw error;
             }
 
-            let affected = false;
+            const affected = new Set();
             if (!['admin', 'maintain', 'write'].includes(permission)) {
               const root = 'eng/harness-evaluation';
               try {
@@ -68,6 +68,12 @@ jobs:
               });
               if (files.length >= 3000) throw new Error('The PR changed-file list may be truncated.');
               const changed = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
+              const infrastructure = [
+                '.github/workflows/agent-harness-evaluation.yml',
+                `${root}/src/`,
+                `${root}/package.json`,
+                `${root}/harness.experiment.yaml`
+              ].some(prefix => changed.some(path => path.startsWith(prefix)));
               const { data: commit } = await github.rest.repos.getCommit({ ...repo, ref: pull.head.sha });
               const { data: tree } = await github.rest.git.getTree({
                 ...repo, tree_sha: commit.commit.tree.sha, recursive: 'true'
@@ -82,36 +88,59 @@ jobs:
                 [/^\.github\/prompts\/(.+)\.prompt\.md$/, 'prompts']
               ];
               const matches = (source, category, id, skill) => {
-                const evalDirectory = `${root}/${category}/${id.replaceAll('/', '--')}`;
-                return paths.has(`${evalDirectory}/eval.yaml`) && changed.some(path =>
+                id = id.replaceAll('/', '--');
+                const evalDirectory = `${root}/${category}/${id}`;
+                if (paths.has(`${evalDirectory}/eval.yaml`) && (infrastructure || changed.some(path =>
                   path.startsWith(`${evalDirectory}/`) ||
-                  (skill ? path.startsWith(source.slice(0, source.lastIndexOf('/') + 1)) : path === source));
-              };
-              affected = [...paths].some(source => {
-                if (source === '.github/copilot-instructions.md') {
-                  return matches(source, 'instructions', 'copilot-instructions');
+                  (skill ? path.startsWith(source.slice(0, source.lastIndexOf('/') + 1)) : path === source)))) {
+                  affected.add(id);
                 }
-                return patterns.some(([pattern, category, skill]) => {
+              };
+              for (const source of paths) {
+                if (source === '.github/copilot-instructions.md') {
+                  matches(source, 'instructions', 'copilot-instructions');
+                  continue;
+                }
+                for (const [pattern, category, skill] of patterns) {
                   const match = source.match(pattern);
-                  return match && matches(source, category, match[1], skill);
-                });
-              });
+                  if (match) {
+                    matches(source, category, match[1], skill);
+                    break;
+                  }
+                }
+              }
             }
 
             const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
             const existing = comments.find(comment =>
               comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
-            if (!affected && !existing) return;
+            for (const comment of comments) {
+              if (comment.user?.login !== 'github-actions[bot]') continue;
+              const [header, , , status] = (comment.body ?? '').split(/\r?\n/, 4);
+              const id = header.match(/^<!-- agent-harness-eval:([^ ]+) -->$/)?.[1];
+              if (id && (status === `Status: **✅ passed** for \`${pull.head.sha}\`` ||
+                  status === `Status: **❌ failed** for \`${pull.head.sha}\``)) {
+                affected.delete(id);
+              }
+            }
+            if (affected.size === 0 && !existing) return;
             const current = await getPull(pull.number);
-            if (!matchesRun(current) || current.base.sha !== pull.base.sha || current.state !== 'open' || current.draft) return;
+            if (!matchesRun(current) || current.base.sha !== pull.base.sha || current.state !== 'open' ||
+                current.draft !== pull.draft) return;
 
-            if (!affected) {
-              await github.rest.issues.deleteComment({ ...repo, comment_id: existing.id });
+            if (affected.size === 0) {
+              try {
+                await github.rest.issues.deleteComment({ ...repo, comment_id: existing.id });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
               return;
             }
             const body = `${marker}\n### Agent harness evaluation required\n\n` +
               'This PR changes an evaluated customization or its evaluation, but its author does not have ' +
-              'write access to trigger automatic evaluation. A maintainer with write access can comment ' +
+              'write access to trigger automatic evaluation. ' +
+              (pull.draft ? 'Evaluations also do not run automatically while this PR is a draft. ' : '') +
+              'A maintainer with write access can comment ' +
               '`/eval` to run all affected evaluations or `/eval component-name` to run one.';
             if (!existing) {
               await github.rest.issues.createComment({ ...params, body });

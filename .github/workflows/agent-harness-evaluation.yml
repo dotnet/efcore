@@ -6,7 +6,7 @@ name: Agent Harness Evaluation
 
 on:
   pull_request_target:
-    types: [opened, reopened, ready_for_review, converted_to_draft, synchronize, closed]
+    types: [opened, reopened, ready_for_review, synchronize, closed]
   workflow_dispatch:
     inputs:
       pull_request:
@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: agent-harness-evaluation-${{ github.event.pull_request.number || inputs.pull_request }}${{ (github.event.action == 'synchronize' || github.event.pull_request.draft == true) && '-reminder' || '' }}
+  group: agent-harness-evaluation-${{ github.event.pull_request.number || inputs.pull_request }}
   cancel-in-progress: true
 
 jobs:
@@ -45,6 +45,7 @@ jobs:
       has_entries: ${{ steps.pr.outputs.has_entries }}
       run_evaluation: ${{ steps.pr.outputs.run_evaluation }}
       components: ${{ steps.pr.outputs.components }}
+      affected_components: ${{ steps.pr.outputs.affected_components }}
     steps:
       - name: Resolve pull request and affected evaluations
         id: pr
@@ -77,10 +78,6 @@ jobs:
             }
             if (closed && !pull.merged) {
               core.notice('The pull request closed without merging.');
-              return;
-            }
-            if (context.payload.action === 'converted_to_draft' && !pull.draft) {
-              core.notice('The pull request is no longer a draft.');
               return;
             }
             const componentFilter = manual ? process.env.MANUAL_COMPONENT.trim() : '';
@@ -230,7 +227,7 @@ jobs:
             const harnessInfrastructureChanged = changedFiles.some(path =>
               harnessInfrastructurePrefixes.some(prefix => path.startsWith(prefix)));
             const pathMatches = (path, candidate) => path === candidate || path.startsWith(`${candidate}/`);
-            // Candidate harness infrastructure is not executed during PR evaluation; validate it only after merge.
+            // Infrastructure changes affect every component.
             let selected = harnessInfrastructureChanged
               ? components.map(component => component.id)
               : components
@@ -241,7 +238,8 @@ jobs:
                        : component.source)))
                   .map(component => component.id);
             selected = [...new Set(selected)].sort((left, right) => left.localeCompare(right));
-            if (closed && selected.length > 0) {
+            // A current-head result does not establish which runner produced it.
+            if (closed && !harnessInfrastructureChanged && selected.length > 0) {
               const comments = await github.paginate(github.rest.issues.listComments, {
                 ...context.repo, issue_number: pullNumber, per_page: 100
               });
@@ -261,6 +259,7 @@ jobs:
                 core.info(`New evaluations not needed.`);
               }
             }
+            core.setOutput('affected_components', JSON.stringify(selected));
             const byId = new Map(components.map(component => [component.id, component]));
             if (componentFilter) {
               if (!byId.has(componentFilter)) {
@@ -828,7 +827,8 @@ jobs:
     needs: [discover, evaluate]
     if: always()
     runs-on: ubuntu-24.04
-    permissions: {}
+    permissions:
+      pull-requests: write
     steps:
       - name: Fail when discovery did not complete
         if: needs.discover.result != 'success'
@@ -839,6 +839,44 @@ jobs:
       - name: No affected components
         if: needs.discover.result == 'success' && needs.discover.outputs.has_entries != 'true'
         run: echo "No repository-owned harness evaluations need to run."
+
+      - name: Clear satisfied manual evaluation reminder
+        if: >-
+          !cancelled() && github.event.action != 'closed' &&
+          needs.discover.outputs.run_evaluation == 'true'
+        uses: actions/github-script@v9.0.0
+        env:
+          AFFECTED_COMPONENTS: ${{ needs.discover.outputs.affected_components }}
+          BASE_SHA: ${{ needs.discover.outputs.base_sha }}
+          HEAD_SHA: ${{ needs.discover.outputs.head_sha }}
+          PULL_REQUEST: ${{ needs.discover.outputs.pull_request }}
+        with:
+          script: |
+            const pullNumber = Number(process.env.PULL_REQUEST);
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: pullNumber, per_page: 100
+            });
+            const owned = comments.filter(comment => comment.user?.login === 'github-actions[bot]');
+            const reminder = owned.find(comment =>
+              comment.body?.startsWith('<!-- agent-harness-evaluation:manual-required -->'));
+            if (!reminder) return;
+            const pending = new Set(JSON.parse(process.env.AFFECTED_COMPONENTS));
+            for (const comment of owned) {
+              const [marker, , , status] = (comment.body ?? '').split(/\r?\n/, 4);
+              const id = marker.match(/^<!-- agent-harness-eval:([^ ]+) -->$/)?.[1];
+              if (id && (status === `Status: **✅ passed** for \`${process.env.HEAD_SHA}\`` ||
+                  status === `Status: **❌ failed** for \`${process.env.HEAD_SHA}\``)) {
+                pending.delete(id);
+              }
+            }
+            if (pending.size > 0) return;
+            const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: pullNumber });
+            if (pull.state !== 'open' || pull.base.sha !== process.env.BASE_SHA || pull.head.sha !== process.env.HEAD_SHA) return;
+            try {
+              await github.rest.issues.deleteComment({ ...context.repo, comment_id: reminder.id });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
 
       - name: Fail when a component comparison failed
         if: >-

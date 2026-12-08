@@ -335,17 +335,27 @@ test('coverage reminds only unauthorized authors of current PRs with affected ev
   const skill = '.agents/skills/example/SKILL.md';
   const headRepository = { id: 2, owner: { login: 'contributor' } };
   const marker = '<!-- agent-harness-evaluation:manual-required -->';
-  for (const { permission, filename, latest = 'head', existing, expected } of [
+  const result = (sha, login = 'github-actions[bot]') => ({
+    user: { login },
+    body: `<!-- agent-harness-eval:example -->\n### Agent evaluation: \`example\`\n\nStatus: **✅ passed** for \`${sha}\``,
+  });
+  for (const { permission, filename, latest = 'head', existing, results = [], draft = false, expected } of [
     { permission: 'read', filename: skill, expected: 'create' },
+    { permission: 'read', filename: skill, draft: true, expected: 'create' },
     { permission: 'read', filename: skill, existing: 'github-actions[bot]', expected: 'update' },
     { permission: 'read', filename: skill, existing: 'contributor', expected: 'create' },
+    { permission: 'read', filename: 'eng/harness-evaluation/src/cli.mjs', expected: 'create' },
+    { permission: 'read', filename: skill, results: [result('head')] },
+    { permission: 'read', filename: skill, existing: 'github-actions[bot]', results: [result('head')], expected: 'delete' },
+    { permission: 'read', filename: skill, results: [result('old'), result('head', 'contributor')], expected: 'create' },
     { permission: 'write', filename: skill },
+    { permission: 'write', filename: skill, draft: true },
     { permission: 'read', filename: 'src/EFCore/Anchor.cs' },
     { permission: 'read', filename: skill, latest: 'new-head' },
   ]) {
     const calls = [];
     const pull = {
-      number: 123, state: 'open', draft: false, user: { login: 'contributor' },
+      number: 123, state: 'open', draft, user: { login: 'contributor' },
       head: { repo: headRepository, ref: 'topic', sha: 'head' }, base: { sha: 'base' },
     };
     await runInNewContext(`(async () => {\n${script}\n})()`, {
@@ -377,19 +387,58 @@ test('coverage reminds only unauthorized authors of current PRs with affected ev
             skill, 'eng/harness-evaluation/skills/example/eval.yaml',
           ].map((path) => ({ path, type: 'blob' })) } }) },
           issues: {
-            listComments: async () => existing ? [{ id: 17, user: { login: existing }, body: marker }] : [],
+            listComments: async () => [...results, ...(existing ? [{ id: 17, user: { login: existing }, body: marker }] : [])],
             createComment: async (params) => calls.push({ operation: 'create', ...params }),
             updateComment: async (params) => calls.push({ operation: 'update', ...params }),
+            deleteComment: async (params) => calls.push({ operation: 'delete', ...params }),
           },
         },
       },
     });
     assert.deepEqual(calls.map((call) => call.operation), expected ? [expected] : []);
-    if (expected) {
+    if (expected && expected !== 'delete') {
       assert.match(calls[0].body, /does not have write access.*maintainer.*`\/eval`/);
+      assert.equal(calls[0].body.includes('while this PR is a draft'), draft);
+    }
+    if (expected) {
       assert.equal(expected === 'create' ? calls[0].issue_number : calls[0].comment_id,
         expected === 'create' ? 123 : 17);
     }
+  }
+});
+
+test('behavioral evaluation clears the manual reminder only after all current-head results are posted', async () => {
+  const { script } = workflow.jobs.evaluation.steps.find(step => step.name === 'Clear satisfied manual evaluation reminder').with;
+  const bot = { login: 'github-actions[bot]' };
+  const result = (id, status) => ({
+    user: bot,
+    body: `<!-- agent-harness-eval:${id} -->\n### Agent evaluation: \`${id}\`\n\nStatus: ${status}`,
+  });
+  for (const [second, head, expected] of [
+    ['**❌ failed** for `head`', 'head', [17]],
+    ['**running** for `head`', 'head', []],
+    ['**✅ passed** for `old`', 'head', []],
+    ['**❌ failed** for `head`', 'new-head', []],
+  ]) {
+    const deleted = [];
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: { repo: { owner: 'dotnet', repo: 'efcore' } },
+      process: { env: { AFFECTED_COMPONENTS: '["first","second"]', PULL_REQUEST: '123', BASE_SHA: 'base', HEAD_SHA: 'head' } },
+      github: {
+        paginate: method => method(),
+        rest: {
+          pulls: { get: async () => ({ data: { state: 'open', base: { sha: 'base' }, head: { sha: head } } }) },
+          issues: {
+            listComments: async () => [
+              { id: 17, user: bot, body: '<!-- agent-harness-evaluation:manual-required -->' },
+              result('first', '**✅ passed** for `head`'), result('second', second),
+            ],
+            deleteComment: async ({ comment_id }) => deleted.push(comment_id),
+          },
+        },
+      },
+    });
+    assert.deepEqual(deleted, expected);
   }
 });
 
@@ -417,7 +466,7 @@ test('behavioral evaluation selects the runner and skips components already eval
     ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, false,
       [result('example', 'fork-head', '❌ failed')], []],
     ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
-      [result('example', 'fork-head')], ['copilot-instructions'], true],
+      [result('example', 'fork-head')], ['copilot-instructions', 'example'], true],
   ]) {
     const outputs = new Map();
     const pull = {
