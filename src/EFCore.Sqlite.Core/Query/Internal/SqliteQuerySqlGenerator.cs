@@ -225,7 +225,7 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
 
             if (selectExpression.Limit is SqlConstantExpression { Value: int limitValue } constantLimit)
             {
-                Visit(new SqlConstantExpression(Math.Max(limitValue, 0), constantLimit.TypeMapping));
+                Visit(new SqlConstantExpression(Math.Max(limitValue, 0), constantLimit.IsSensitive, constantLimit.TypeMapping));
             }
             else if (selectExpression.Limit is { } limit)
             {
