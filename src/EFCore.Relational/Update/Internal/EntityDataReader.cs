@@ -167,6 +167,9 @@ public sealed class EntityDataReader<TEntity> : DbDataReader
     public IReadOnlyList<PropertyColumnMapping> ColumnMappings
         => _mappings;
 
+    internal TEntity CurrentEntity
+        => _current!;
+
     public override int FieldCount
         => _mappings.Length;
 
@@ -360,6 +363,7 @@ public sealed class EntityDataReader<TEntity> : DbDataReader
 
     public override async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         Array.Clear(_rowValuesComputed, 0, _rowValuesComputed.Length);
         if (_asyncEnumerator is not null)
         {

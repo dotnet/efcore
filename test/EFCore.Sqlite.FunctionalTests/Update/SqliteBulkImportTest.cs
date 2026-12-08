@@ -178,4 +178,127 @@ public class SqliteBulkImportTest : IDisposable
         var count = await context.OnlyIdentityItems.CountAsync();
         Assert.Equal(7, count);
     }
+
+    [Fact]
+    public async Task Import_does_not_change_tracked_entity_state()
+    {
+        var sp = CreateServiceProvider();
+        await using var context = new BulkImportContext(sp, _connection);
+        await context.Database.EnsureCreatedAsync();
+
+        var item = new Item { Name = "Tracked", Status = ItemStatus.Draft };
+        context.Items.Add(item);
+
+        await context.Items.ImportFromAsync(new[] { item });
+
+        Assert.Equal(EntityState.Added, context.Entry(item).State);
+        Assert.Equal(1, await context.Items.CountAsync());
+
+        await context.SaveChangesAsync();
+        Assert.Equal(2, await context.Items.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Import_enumerates_source_once(bool defaultValuesOnly, bool useAsync)
+    {
+        var sp = CreateServiceProvider();
+        await using var context = new BulkImportContext(sp, _connection);
+        await context.Database.EnsureCreatedAsync();
+
+        if (defaultValuesOnly)
+        {
+            var source = new SingleUseEnumerable<OnlyIdentityItem>([new(), new()]);
+            if (useAsync)
+            {
+                await context.OnlyIdentityItems.ImportFromAsync(source);
+            }
+            else
+            {
+                context.OnlyIdentityItems.ImportFrom(source);
+            }
+
+            Assert.Equal(1, source.EnumeratorCount);
+            Assert.Equal(2, await context.OnlyIdentityItems.CountAsync());
+        }
+        else
+        {
+            var source = new SingleUseEnumerable<Item>(
+                [new() { Name = "First" }, new() { Name = "Second" }]);
+            if (useAsync)
+            {
+                await context.Items.ImportFromAsync(source);
+            }
+            else
+            {
+                context.Items.ImportFrom(source);
+            }
+
+            Assert.Equal(1, source.EnumeratorCount);
+            Assert.Equal(new[] { "First", "Second" }, await context.Items.OrderBy(i => i.Id).Select(i => i.Name).ToArrayAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_async_enumerates_stream_once(bool defaultValuesOnly)
+    {
+        var sp = CreateServiceProvider();
+        await using var context = new BulkImportContext(sp, _connection);
+        await context.Database.EnsureCreatedAsync();
+
+        if (defaultValuesOnly)
+        {
+            var source = new SingleUseAsyncEnumerable<OnlyIdentityItem>([new(), new()]);
+            await context.OnlyIdentityItems.ImportFromAsync(source);
+            Assert.Equal(1, source.EnumeratorCount);
+            Assert.Equal(2, await context.OnlyIdentityItems.CountAsync());
+        }
+        else
+        {
+            var source = new SingleUseAsyncEnumerable<Item>(
+                [new() { Name = "First" }, new() { Name = "Second" }]);
+            await context.Items.ImportFromAsync(source);
+            Assert.Equal(1, source.EnumeratorCount);
+            Assert.Equal(new[] { "First", "Second" }, await context.Items.OrderBy(i => i.Id).Select(i => i.Name).ToArrayAsync());
+        }
+    }
+
+    private sealed class SingleUseEnumerable<T>(IEnumerable<T> items) : IEnumerable<T>
+    {
+        public int EnumeratorCount { get; private set; }
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            Assert.Equal(1, ++EnumeratorCount);
+            return items.GetEnumerator();
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
+    private sealed class SingleUseAsyncEnumerable<T>(IEnumerable<T> items) : IAsyncEnumerable<T>
+    {
+        public int EnumeratorCount { get; private set; }
+
+        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            Assert.Equal(1, ++EnumeratorCount);
+            return Enumerate().GetAsyncEnumerator(cancellationToken);
+        }
+
+        private async IAsyncEnumerable<T> Enumerate()
+        {
+            foreach (var item in items)
+            {
+                await Task.Yield();
+                yield return item;
+            }
+        }
+    }
 }

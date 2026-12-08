@@ -79,4 +79,16 @@ public class EntityDataReaderTest
         Assert.Equal("A", reader.GetValue(ordinal));
         Assert.Equal("A", reader[ordinal]);
     }
+
+    [Fact]
+    public async Task ReadAsync_honors_cancellation_with_synchronous_source()
+    {
+        var entityType = BuildModel().FindEntityType(typeof(Order))!;
+        await using var reader = new EntityDataReader<Order>(
+            entityType, [new Order()], StoreObjectIdentifier.Table("Orders"), keepIdentity: true);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync(cancellation.Token));
+    }
 }

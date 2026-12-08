@@ -722,6 +722,10 @@ public abstract class DbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyA
     /// <summary>
     ///     Imports the specified entities directly into the database table without using change tracking.
     /// </summary>
+    /// <remarks>
+    ///     Imported entities should be detached. Importing tracked entities does not change their state, so a subsequent
+    ///     <see cref="DbContext.SaveChanges()" /> may insert them again or persist other pending changes.
+    /// </remarks>
     /// <param name="entities">The entities to import.</param>
     /// <param name="options">Options to configure the bulk import operation.</param>
     public virtual void ImportFrom(
@@ -732,6 +736,10 @@ public abstract class DbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyA
     /// <summary>
     ///     Asynchronously imports the specified entities directly into the database table without using change tracking.
     /// </summary>
+    /// <remarks>
+    ///     Imported entities should be detached. Importing tracked entities does not change their state, so a subsequent
+    ///     <see cref="DbContext.SaveChanges()" /> may insert them again or persist other pending changes.
+    /// </remarks>
     /// <param name="entities">The entities to import.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
     /// <returns>A task that represents the asynchronous bulk import operation.</returns>
@@ -743,6 +751,10 @@ public abstract class DbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyA
     /// <summary>
     ///     Asynchronously imports the specified entities directly into the database table without using change tracking.
     /// </summary>
+    /// <remarks>
+    ///     Imported entities should be detached. Importing tracked entities does not change their state, so a subsequent
+    ///     <see cref="DbContext.SaveChanges()" /> may insert them again or persist other pending changes.
+    /// </remarks>
     /// <param name="entities">The entities to import.</param>
     /// <param name="options">Options to configure the bulk import operation.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
@@ -756,6 +768,10 @@ public abstract class DbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyA
     /// <summary>
     ///     Asynchronously imports the specified entities stream directly into the database table without using change tracking.
     /// </summary>
+    /// <remarks>
+    ///     Imported entities should be detached. Importing tracked entities does not change their state, so a subsequent
+    ///     <see cref="DbContext.SaveChanges()" /> may insert them again or persist other pending changes.
+    /// </remarks>
     /// <param name="entities">The stream of entities to import.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>
     /// <returns>A task that represents the asynchronous bulk import operation.</returns>
@@ -767,6 +783,10 @@ public abstract class DbSet<[DynamicallyAccessedMembers(IEntityType.DynamicallyA
     /// <summary>
     ///     Asynchronously imports the specified entities stream directly into the database table without using change tracking.
     /// </summary>
+    /// <remarks>
+    ///     Imported entities should be detached. Importing tracked entities does not change their state, so a subsequent
+    ///     <see cref="DbContext.SaveChanges()" /> may insert them again or persist other pending changes.
+    /// </remarks>
     /// <param name="entities">The stream of entities to import.</param>
     /// <param name="options">Options to configure the bulk import operation.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken" /> to observe while waiting for the task to complete.</param>

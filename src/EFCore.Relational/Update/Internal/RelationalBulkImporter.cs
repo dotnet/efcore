@@ -198,7 +198,7 @@ public class RelationalBulkImporter : IBulkImporter
         var columns = reader.ColumnMappings;
         if (columns.Count == 0)
         {
-            ExecuteDefaultValuesBatch(entities, delimitedTableName, options);
+            ExecuteDefaultValuesBatch(reader, delimitedTableName, options);
             return;
         }
 
@@ -228,9 +228,9 @@ public class RelationalBulkImporter : IBulkImporter
             }
 
             var batch = new List<TEntity>(maxRowsPerBatch);
-            foreach (var entity in entities)
+            while (reader.Read())
             {
-                batch.Add(entity);
+                batch.Add(reader.CurrentEntity);
                 if (batch.Count >= maxRowsPerBatch)
                 {
                     ExecuteSingleBatch(batch, delimitedTableName, columnList, columns);
@@ -277,7 +277,7 @@ public class RelationalBulkImporter : IBulkImporter
         var columns = reader.ColumnMappings;
         if (columns.Count == 0)
         {
-            await ExecuteDefaultValuesBatchAsync(entities, delimitedTableName, options, cancellationToken).ConfigureAwait(false);
+            await ExecuteDefaultValuesBatchAsync(reader, delimitedTableName, options, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -308,9 +308,9 @@ public class RelationalBulkImporter : IBulkImporter
 
             var batch = new List<TEntity>(maxRowsPerBatch);
 
-            await foreach (var entity in entities.WithCancellation(cancellationToken).ConfigureAwait(false))
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                batch.Add(entity);
+                batch.Add(reader.CurrentEntity);
                 if (batch.Count >= maxRowsPerBatch)
                 {
                     await ExecuteSingleBatchAsync(batch, delimitedTableName, columnList, columns, cancellationToken).ConfigureAwait(false);
@@ -354,7 +354,7 @@ public class RelationalBulkImporter : IBulkImporter
     }
 
     private void ExecuteDefaultValuesBatch<TEntity>(
-        IEnumerable<TEntity> entities,
+        EntityDataReader<TEntity> reader,
         string delimitedTableName,
         BulkImportOptions? options)
         where TEntity : class
@@ -383,7 +383,7 @@ public class RelationalBulkImporter : IBulkImporter
             var batchCount = 0;
             var commandBuilder = _commandBuilderFactory.Create();
 
-            foreach (var _ in entities)
+            while (reader.Read())
             {
                 commandBuilder.AppendLine($"INSERT INTO {delimitedTableName} DEFAULT VALUES;");
                 batchCount++;
@@ -434,7 +434,7 @@ public class RelationalBulkImporter : IBulkImporter
     }
 
     private async Task ExecuteDefaultValuesBatchAsync<TEntity>(
-        IAsyncEnumerable<TEntity> entities,
+        EntityDataReader<TEntity> reader,
         string delimitedTableName,
         BulkImportOptions? options,
         CancellationToken cancellationToken)
@@ -464,7 +464,7 @@ public class RelationalBulkImporter : IBulkImporter
             var batchCount = 0;
             var commandBuilder = _commandBuilderFactory.Create();
 
-            await foreach (var _ in entities.WithCancellation(cancellationToken).ConfigureAwait(false))
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 commandBuilder.AppendLine($"INSERT INTO {delimitedTableName} DEFAULT VALUES;");
                 batchCount++;
