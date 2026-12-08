@@ -2909,6 +2909,73 @@ ORDER BY [c0].[CustomerID]
 """);
     }
 
+    public override async Task Multiple_members_of_correlated_single_result_subquery_lift_to_single_join(bool async, string method)
+    {
+        await base.Multiple_members_of_correlated_single_result_subquery_lift_to_single_join(async, method);
+
+        AssertSql(
+            method switch
+            {
+                nameof(Queryable.First) or
+                    nameof(Queryable.FirstOrDefault) or
+                    nameof(Queryable.Single) or
+                    nameof(Queryable.SingleOrDefault) => """
+SELECT [o].[OrderID], (
+    SELECT TOP(1) [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]) AS [City], (
+    SELECT TOP(1) [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]) AS [Country], (
+    SELECT TOP(1) [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]) AS [ContactName]
+FROM [Orders] AS [o]
+WHERE [o].[CustomerID] IS NOT NULL
+""",
+                nameof(Queryable.Last) or
+                    nameof(Queryable.LastOrDefault) => """
+SELECT [o].[OrderID], (
+    SELECT TOP(1) [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c].[CustomerID] DESC) AS [City], (
+    SELECT TOP(1) [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c0].[CustomerID] DESC) AS [Country], (
+    SELECT TOP(1) [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c1].[CustomerID] DESC) AS [ContactName]
+FROM [Orders] AS [o]
+WHERE [o].[CustomerID] IS NOT NULL
+""",
+                nameof(Queryable.ElementAt) or
+                    nameof(Queryable.ElementAtOrDefault) => """
+SELECT [o].[OrderID], (
+    SELECT [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [City], (
+    SELECT [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c0].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [Country], (
+    SELECT [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c1].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [ContactName]
+FROM [Orders] AS [o]
+WHERE [o].[CustomerID] IS NOT NULL
+""",
+                _ => throw new InvalidOperationException(method)
+            });
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
