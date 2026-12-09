@@ -1904,6 +1904,19 @@ public sealed partial class SelectExpression : TableExpressionBase
         return visitor.Found;
     }
 
+    // Once distinct, the projected values identify a row, which the grouping sets themselves couldn't. Only columns can be
+    // identifiers, so the query is pushed down for them to be that.
+    internal void ApplyDistinctOverGroupingSets()
+    {
+        ApplyDistinct();
+        PushdownIntoSubquery();
+
+        if (_projectionMapping.Values.All(e => e is ColumnExpression))
+        {
+            _identifier.AddRange(_projectionMapping.Values.Cast<ColumnExpression>().Select(c => (c, c.TypeMapping!.KeyComparer)));
+        }
+    }
+
     private sealed class NullableColumnMakingExpressionVisitor(List<ColumnExpression> columns) : ExpressionVisitor
     {
         protected override Expression VisitExtension(Expression node)
