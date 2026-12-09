@@ -30,7 +30,7 @@ public class SqlServerObjectToStringTranslator : IMethodCallTranslator
             { typeof(float), $"varchar({DefaultLength})" },
             { typeof(double), $"varchar({DefaultLength})" },
             { typeof(decimal), $"varchar({DefaultLength})" },
-            { typeof(char), "varchar(1)" },
+            { typeof(char), "nvarchar(1)" },
             { typeof(DateTime), $"varchar({DefaultLength})" },
             { typeof(DateOnly), $"varchar({DefaultLength})" },
             { typeof(TimeOnly), $"varchar({DefaultLength})" },

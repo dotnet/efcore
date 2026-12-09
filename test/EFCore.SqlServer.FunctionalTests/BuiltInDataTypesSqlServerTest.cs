@@ -3827,9 +3827,39 @@ WHERE DATEDIFF(nanosecond, [m].[TimeSpanAsTime], @timeSpan) = 0
 
         AssertSql(
             """
-SELECT CONVERT(varchar(4), [b].[TestSignedByte]) AS [Sbyte], CONVERT(varchar(3), [b].[TestByte]) AS [Byte], CONVERT(varchar(6), [b].[TestInt16]) AS [Short], CONVERT(varchar(5), [b].[TestUnsignedInt16]) AS [Ushort], CONVERT(varchar(11), [b].[TestInt32]) AS [Int], CONVERT(varchar(10), [b].[TestUnsignedInt32]) AS [Uint], CONVERT(varchar(20), [b].[TestInt64]) AS [Long], CONVERT(varchar(20), [b].[TestUnsignedInt64]) AS [Ulong], CONVERT(varchar(100), [b].[TestSingle]) AS [Float], CONVERT(varchar(100), [b].[TestDouble]) AS [Double], CONVERT(varchar(100), [b].[TestDecimal]) AS [Decimal], CONVERT(varchar(1), [b].[TestCharacter]) AS [Char], CONVERT(varchar(100), [b].[TestDateTime]) AS [DateTime], CONVERT(varchar(100), [b].[TestDateTimeOffset]) AS [DateTimeOffset], CONVERT(varchar(100), [b].[TestTimeSpan]) AS [TimeSpan], CONVERT(varchar(100), [b].[TestDateOnly]) AS [DateOnly], CONVERT(varchar(100), [b].[TestTimeOnly]) AS [TimeOnly]
+SELECT CONVERT(varchar(4), [b].[TestSignedByte]) AS [Sbyte], CONVERT(varchar(3), [b].[TestByte]) AS [Byte], CONVERT(varchar(6), [b].[TestInt16]) AS [Short], CONVERT(varchar(5), [b].[TestUnsignedInt16]) AS [Ushort], CONVERT(varchar(11), [b].[TestInt32]) AS [Int], CONVERT(varchar(10), [b].[TestUnsignedInt32]) AS [Uint], CONVERT(varchar(20), [b].[TestInt64]) AS [Long], CONVERT(varchar(20), [b].[TestUnsignedInt64]) AS [Ulong], CONVERT(varchar(100), [b].[TestSingle]) AS [Float], CONVERT(varchar(100), [b].[TestDouble]) AS [Double], CONVERT(varchar(100), [b].[TestDecimal]) AS [Decimal], CONVERT(nvarchar(1), [b].[TestCharacter]) AS [Char], CONVERT(varchar(100), [b].[TestDateTime]) AS [DateTime], CONVERT(varchar(100), [b].[TestDateTimeOffset]) AS [DateTimeOffset], CONVERT(varchar(100), [b].[TestTimeSpan]) AS [TimeSpan], CONVERT(varchar(100), [b].[TestDateOnly]) AS [DateOnly], CONVERT(varchar(100), [b].[TestTimeOnly]) AS [TimeOnly]
 FROM [BuiltInDataTypes] AS [b]
 WHERE [b].[Id] = 13
+""");
+    }
+
+    [Fact]
+    public virtual async Task Char_to_string_conversion_preserves_non_ASCII_characters()
+    {
+        using (var context = CreateContext())
+        {
+            context.Set<MappedSizedDataTypes>().Add(new MappedSizedDataTypes { Id = 4242, CharAsNvarchar3 = 'あ' });
+
+            Assert.Equal(1, await context.SaveChangesAsync());
+        }
+
+        Fixture.TestSqlLoggerFactory.Clear();
+
+        using (var context = CreateContext())
+        {
+            var result = await context.Set<MappedSizedDataTypes>()
+                .Where(e => e.Id == 4242)
+                .Select(e => e.CharAsNvarchar3!.Value.ToString())
+                .SingleAsync();
+
+            Assert.Equal("あ", result);
+        }
+
+        AssertSql(
+            """
+SELECT TOP(2) COALESCE(CONVERT(nvarchar(1), [m].[CharAsNvarchar3]), N'')
+FROM [MappedSizedDataTypes] AS [m]
+WHERE [m].[Id] = 4242
 """);
     }
 
