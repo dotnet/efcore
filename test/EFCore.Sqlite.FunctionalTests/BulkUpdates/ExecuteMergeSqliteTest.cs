@@ -1004,6 +1004,36 @@ ORDER BY "b"."Id"
 """);
     }
 
+    public override async Task When_matched_equals_calls_compare_through_column_converter(bool async)
+    {
+        await base.When_matched_equals_calls_compare_through_column_converter(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='1'
+@p3='#1' (Nullable = false) (Size = 2)
+
+INSERT INTO "Measurements" ("Id", "Value", "ConvertedValue")
+VALUES (@p1, @p2, @p3)
+ON CONFLICT ("Id") DO UPDATE SET
+"Value" = CASE
+    WHEN "ConvertedValue" = excluded."ConvertedValue" THEN 10
+    ELSE 20
+END,
+"ConvertedValue" = CASE
+    WHEN "ConvertedValue" = excluded."ConvertedValue" THEN '#30'
+    ELSE '#40'
+END;
+""",
+            //
+            """
+SELECT "m"."Id", "m"."ConvertedValue", "m"."Value"
+FROM "Measurements" AS "m"
+LIMIT 2
+""");
+    }
+
     public override async Task When_matched_value_with_other_converter_throws(bool async)
     {
         await base.When_matched_value_with_other_converter_throws(async);
@@ -1344,6 +1374,33 @@ VALUES (@p1, @p2, NULL),
 (@p4, @p5, @p6)
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id", upper("Name"), "Id" + 1, "Note" IS NOT NULL, "Name";
+""");
+    }
+
+    public override async Task Returning_length_of_null_string_throws(bool async)
+    {
+        await base.Returning_length_of_null_string_throws(async);
+
+        AssertSql(
+            """
+@p1='3'
+@p2='Blog3' (Size = 5)
+@p3='Note3' (Size = 5)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, @p3)
+ON CONFLICT ("Id") DO NOTHING
+RETURNING length("Note");
+""",
+            //
+            """
+@p1='4'
+@p2='Blog4' (Size = 5)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+VALUES (@p1, @p2, NULL)
+ON CONFLICT ("Id") DO NOTHING
+RETURNING length("Note");
 """);
     }
 

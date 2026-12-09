@@ -243,6 +243,27 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_equals_calls_compare_through_column_converter(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                await Merge(
+                    async, context.Measurements,
+                    [new Measurement { Id = 1, Value = 1 }],
+                    merge => merge
+                        .WhenMatched(u => u
+                            .SetProperty(t => t.Value, (t, s) => t.ConvertedValue.Equals(s.Value) ? 10 : 20)
+                            .SetProperty(t => t.ConvertedValue, (t, s) => object.Equals(t.ConvertedValue, s.Value) ? 30 : 40))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Value, s => s.Value)
+                            .SetProperty(t => t.ConvertedValue, s => s.Value)));
+
+                var measurement = await context.Measurements.SingleAsync();
+                Assert.Equal((10, 30), (measurement.Value, measurement.ConvertedValue));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_value_with_other_converter_throws(bool async)
         => AssertMergeThrows(
             context => Merge(
@@ -765,6 +786,20 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
 
     private static string FormatBlog(int id, string name)
         => $"{id}: {name}";
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Returning_length_of_null_string_throws(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var lengths = await MergeReturning(
+                    async, context.Blogs, [new Blog { Id = 3, Name = "Blog3", Note = "Note3" }], merge => { }, t => t.Note!.Length);
+                Assert.Equal([5], lengths);
+
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => MergeReturning(
+                        async, context.Blogs, [new Blog { Id = 4, Name = "Blog4" }], merge => { }, t => t.Note!.Length));
+            });
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Returning_shadow_and_indexer_properties(bool async)

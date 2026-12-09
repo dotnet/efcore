@@ -496,6 +496,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                         NodeType: ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.LessThan
                         or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
                     }:
+                    case MethodCallExpression { Method.Name: nameof(Equals), Object: not null, Arguments.Count: 1 }:
+                    case MethodCallExpression { Method.Name: nameof(Equals), Object: null, Arguments.Count: 2 }:
                         _inferMapping = true;
                         return base.Visit(node);
 
@@ -812,7 +814,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     new ProjectionExpression(translation, translation is ColumnExpression column ? column.Name : $"c{ordinal}"));
             }
 
-            return visitor.CreateReturningColumnRead(readerParam, ordinal, translation.TypeMapping!, type);
+            // As in regular projections, NULL read into a non-nullable value type throws instead of becoming the default value.
+            var read = visitor.CreateReturningColumnRead(readerParam, ordinal, translation.TypeMapping!, type.MakeNullable());
+            return read.Type == type ? read : Expression.Convert(read, type);
         }
     }
 
