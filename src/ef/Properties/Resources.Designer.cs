@@ -52,6 +52,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 path);
 
         /// <summary>
+        ///     Could not determine the DbContext type for the bundle.
+        /// </summary>
+        public static string BundleContextDiscoveryFailed
+            => GetString("BundleContextDiscoveryFailed");
+
+        /// <summary>
         ///     The configuration to use.
         /// </summary>
         public static string ConfigurationDescription
@@ -154,10 +160,22 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("DatabaseUpdateAddDescription");
 
         /// <summary>
+        ///     An additional assembly probing path. (Used internally.)
+        /// </summary>
+        public static string AdditionalProbingPathDescription
+            => GetString("AdditionalProbingPathDescription");
+
+        /// <summary>
         ///     The data directory.
         /// </summary>
         public static string DataDirDescription
             => GetString("DataDirDescription");
+
+        /// <summary>
+        ///     The dependencies file of the startup project. (Used internally.)
+        /// </summary>
+        public static string DepsFileDescription
+            => GetString("DepsFileDescription");
 
         /// <summary>
         ///     Data source: {dataSource}
@@ -356,7 +374,7 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("MigrationsNamespaceDescription");
 
         /// <summary>
-        ///     The directory to put files in. Paths are relative to the project or file-based app directory. Defaults to "Migrations".
+        ///     The directory to put files in, including the model snapshot. Paths are relative to the project or file-based app directory. Defaults to "Migrations".
         /// </summary>
         public static string MigrationsOutputDirDescription
             => GetString("MigrationsOutputDirDescription");
@@ -432,6 +450,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
 
         /// <summary>
+        ///     The C# language version to use when generating code.
+        /// </summary>
+        public static string LanguageVersionDescription
+            => GetString("LanguageVersionDescription");
+
+        /// <summary>
         ///     Additionally generate all the code required for NativeAOT compilation and precompiled queries (experimental).
         /// </summary>
         public static string NativeAotDescription
@@ -500,7 +524,7 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 options);
 
         /// <summary>
-        ///     The file to write the result to.
+        ///     The file to write the result to. Relative paths are resolved from the current directory.
         /// </summary>
         public static string OutputDescription
             => GetString("OutputDescription");
@@ -578,6 +602,18 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => string.Format(
                 GetString("RemainingArguments", nameof(remainingArguments)),
                 remainingArguments);
+
+        /// <summary>
+        ///     The runtime config of the startup project. (Used internally.)
+        /// </summary>
+        public static string RuntimeConfigDescription
+            => GetString("RuntimeConfigDescription");
+
+        /// <summary>
+        ///     The shared-framework version of the startup project. (Used internally.)
+        /// </summary>
+        public static string RuntimeFrameworkVersionDescription
+            => GetString("RuntimeFrameworkVersionDescription");
 
         /// <summary>
         ///     The root namespace. Defaults to the target assembly name.

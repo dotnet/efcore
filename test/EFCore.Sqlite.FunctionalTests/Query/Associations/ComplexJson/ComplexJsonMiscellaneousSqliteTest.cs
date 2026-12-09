@@ -33,6 +33,8 @@ WHERE "m"."RequiredAssociate" ->> 'Int' = 8
 """);
     }
 
+    #region Left join
+
     public override async Task Where_on_associate_scalar_property_over_left_join()
     {
         await base.Where_on_associate_scalar_property_over_left_join();
@@ -78,4 +80,6 @@ LEFT JOIN (
 WHERE "r1"."c1" ->> 'Int' <> 8 OR "r1"."c1" ->> 'Int' IS NULL
 """);
     }
+
+    #endregion Left join
 }

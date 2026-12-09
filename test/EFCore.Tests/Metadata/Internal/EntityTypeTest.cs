@@ -2178,6 +2178,43 @@ public partial class EntityTypeTest
         Assert.Null(((IConventionEntityType)entityType).FindProperty(indexerPropertyInfo));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Complex_indexer_property_preserves_collection_and_configuration_source(bool collection, bool fromDataAnnotation)
+    {
+        var entityType = (IConventionTypeBase)CreateModel().AddEntityType(typeof(Customer));
+        var propertyType = collection ? typeof(List<Order>) : typeof(Order);
+
+        var property = entityType.AddComplexIndexerProperty(
+            "Details", propertyType, typeof(Order), "OrderType", collection, fromDataAnnotation)!;
+
+        Assert.Equal(collection, property.IsCollection);
+        Assert.Equal(
+            fromDataAnnotation ? ConfigurationSource.DataAnnotation : ConfigurationSource.Convention,
+            property.GetConfigurationSource());
+        Assert.True(property.IsIndexerProperty());
+        Assert.Equal("Details", property.Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Complex_property_from_member_uses_the_element_type_for_collections(bool collection)
+    {
+        var entityType = (IConventionTypeBase)CreateModel().AddEntityType(typeof(Customer));
+        var member = collection ? Customer.OrdersProperty : Customer.NotCollectionOrdersProperty;
+
+        var property = entityType.AddComplexProperty(member, collection: collection)!;
+
+        Assert.Same(member, property.PropertyInfo);
+        Assert.Equal(member.PropertyType, property.ClrType);
+        Assert.Equal(typeof(Order), property.ComplexType.ClrType);
+        Assert.Equal(collection, property.IsCollection);
+    }
+
     [Fact]
     public void AddIndexerProperty_throws_when_entitytype_does_not_have_indexer()
     {
@@ -3172,6 +3209,111 @@ public partial class EntityTypeTest
         Assert.Equal("EntityTypeTest", CreateModel().AddEntityType(typeof(EntityTypeTest)).DisplayName());
         Assert.Equal("Customer", CreateModel().AddEntityType(typeof(Customer)).DisplayName());
         Assert.Equal("List<Customer>", CreateModel().AddEntityType(typeof(List<Customer>)).DisplayName());
+    }
+
+    [Fact]
+    public void RuntimeEntityType_FindDiscriminatorProperty_returns_property_without_annotation()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<A>(b =>
+        {
+            b.Property<int>("Id");
+            b.HasKey("Id");
+        });
+        modelBuilder.Entity<B>();
+        modelBuilder.Entity<AnotherEntity>();
+
+        var contextServices = InMemoryTestHelpers.Instance.CreateContextServices();
+        var modelRuntimeInitializer = contextServices.GetRequiredService<IModelRuntimeInitializer>();
+        var runtimeModel = modelRuntimeInitializer.Initialize(
+            (IModel)modelBuilder.Model,
+            designTime: false,
+            new TestLogger<DbLoggerCategory.Model.Validation, TestLoggingDefinitions>());
+
+        var runtimeA = Assert.IsType<RuntimeEntityType>(runtimeModel.FindEntityType(typeof(A)));
+        var runtimeB = Assert.IsType<RuntimeEntityType>(runtimeModel.FindEntityType(typeof(B)));
+        var runtimeCustomer = Assert.IsType<RuntimeEntityType>(runtimeModel.FindEntityType(typeof(AnotherEntity)));
+
+        var iA = (IEntityType)runtimeA;
+        var iB = (IEntityType)runtimeB;
+        var iCustomer = (IEntityType)runtimeCustomer;
+
+        var discriminator = Assert.IsType<RuntimeProperty>(iA.FindDiscriminatorProperty());
+        Assert.Same(iA.FindProperty("Discriminator"), discriminator);
+        Assert.Same(discriminator, iB.FindDiscriminatorProperty());
+        Assert.Same(discriminator, ((IReadOnlyTypeBase)runtimeB).FindDiscriminatorProperty());
+        Assert.Equal("Discriminator", iA.GetDiscriminatorPropertyName());
+        Assert.Equal("Discriminator", iB.GetDiscriminatorPropertyName());
+        Assert.Null(iA[CoreAnnotationNames.DiscriminatorProperty]);
+        Assert.Null(iB[CoreAnnotationNames.DiscriminatorProperty]);
+
+        Assert.Null(iCustomer.FindDiscriminatorProperty());
+        Assert.Null(iCustomer.GetDiscriminatorPropertyName());
+    }
+
+    [Fact]
+    public void RuntimeTypeBase_FindDiscriminatorProperty_handles_direct_construction_and_fallbacks()
+    {
+        var runtimeModel = new RuntimeModel(skipDetectChanges: false, Guid.NewGuid(), entityTypeCount: 6);
+        ((IModel)runtimeModel).ModelDependencies =
+            InMemoryTestHelpers.Instance.CreateContextServices().GetRequiredService<RuntimeModelDependencies>();
+
+        var root = runtimeModel.AddEntityType(
+            "A",
+            typeof(A),
+            discriminatorProperty: "LateDiscriminator",
+            discriminatorValue: "A");
+        var iRoot = (ITypeBase)root;
+
+        Assert.Null(iRoot.FindDiscriminatorProperty());
+        Assert.Equal("LateDiscriminator", iRoot.GetDiscriminatorPropertyName());
+
+        var discriminator = root.AddProperty("LateDiscriminator", typeof(string));
+        Assert.Same(discriminator, iRoot.FindDiscriminatorProperty());
+
+        var convertedRoot = runtimeModel.AddEntityType(
+            "ConvertedRoot",
+            typeof(AnotherEntity),
+            discriminatorProperty: "ConvertedDisc");
+        var convertedProp = convertedRoot.AddProperty(
+            "ConvertedDisc",
+            typeof(int),
+            valueConverter: new ValueConverter<int, string>(v => v.ToString(), s => int.Parse(s)));
+        convertedRoot.SetDiscriminatorValueFromProviderValue("42");
+        Assert.Equal(42, ((IReadOnlyTypeBase)convertedRoot).GetDiscriminatorValue());
+
+        var derivedWithoutOwnName = runtimeModel.AddEntityType(
+            "B",
+            typeof(B),
+            baseType: root,
+            discriminatorProperty: null,
+            discriminatorValue: "B");
+        var iDerived = (ITypeBase)derivedWithoutOwnName;
+
+        Assert.Same(discriminator, iDerived.FindDiscriminatorProperty());
+        Assert.Same(discriminator, iDerived.FindDiscriminatorProperty());
+        Assert.Null(iDerived.GetDiscriminatorPropertyName());
+
+        var noDiscriminatorRoot = runtimeModel.AddEntityType("NoDiscRoot", typeof(Customer));
+        var noDiscriminatorDerived = runtimeModel.AddEntityType("NoDiscDerived", typeof(object), baseType: noDiscriminatorRoot);
+        Assert.Null(((IReadOnlyTypeBase)noDiscriminatorRoot).FindDiscriminatorProperty());
+        Assert.Null(((IReadOnlyTypeBase)noDiscriminatorDerived).FindDiscriminatorProperty());
+        Assert.Null(((IReadOnlyTypeBase)noDiscriminatorDerived).GetDiscriminatorPropertyName());
+
+        var complexProperty = root.AddComplexProperty(
+            "ComplexProp",
+            typeof(AnotherEntity),
+            "ComplexProp",
+            typeof(AnotherEntity),
+            discriminatorProperty: "ComplexDisc",
+            discriminatorValue: "Sub");
+        var runtimeComplexType = complexProperty.ComplexType;
+        var complexDiscriminator = runtimeComplexType.AddProperty("ComplexDisc", typeof(string));
+        var iComplexType = (ITypeBase)runtimeComplexType;
+
+        Assert.Same(complexDiscriminator, iComplexType.FindDiscriminatorProperty());
+        Assert.Equal("ComplexDisc", iComplexType.GetDiscriminatorPropertyName());
+        Assert.Null(iComplexType[CoreAnnotationNames.DiscriminatorProperty]);
     }
 
     private readonly IMutableModel _model = BuildModel();

@@ -199,12 +199,7 @@ public class JsonQueryExpression : Expression, IPrintableExpression
 
             case IComplexProperty complexProperty:
             {
-                if (StructuralType is not IComplexType complexType)
-                {
-                    throw new UnreachableException("Non-root complex property on entity type");
-                }
-
-                Check.DebugAssert(KeyPropertyMap is null);
+                Check.DebugAssert(StructuralType is IEntityType || KeyPropertyMap is null);
 
                 var targetComplexType = complexProperty.ComplexType;
                 var newPath = Path.ToList();
@@ -353,14 +348,7 @@ public class JsonQueryExpression : Expression, IPrintableExpression
     public virtual JsonQueryExpression Update(
         ColumnExpression jsonColumn,
         IReadOnlyDictionary<IProperty, ColumnExpression>? keyPropertyMap)
-        => (jsonColumn == JsonColumn
-            && ((keyPropertyMap is null && KeyPropertyMap is null)
-                || (keyPropertyMap is not null
-                    && KeyPropertyMap is not null
-                    && keyPropertyMap.Count == KeyPropertyMap.Count
-                    && KeyPropertyMapEquals(keyPropertyMap))))
-            ? this
-            : new JsonQueryExpression(StructuralType, jsonColumn, keyPropertyMap, Path, Type, IsCollection, IsNullable);
+        => (jsonColumn == JsonColumn && ((keyPropertyMap is null && KeyPropertyMap is null) || (keyPropertyMap is not null && KeyPropertyMap is not null && keyPropertyMap.Count == KeyPropertyMap.Count && KeyPropertyMapEquals(keyPropertyMap)))) ? this : new JsonQueryExpression(StructuralType, jsonColumn, keyPropertyMap, Path, Type, IsCollection, IsNullable);
 
     /// <inheritdoc />
     public override bool Equals(object? obj)

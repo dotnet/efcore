@@ -50,7 +50,8 @@ public class RelationalQueryTranslationPostprocessor : QueryTranslationPostproce
         var afterProjectionApplication = new SelectExpressionProjectionApplyingExpressionVisitor(
                 ((RelationalQueryCompilationContext)QueryCompilationContext).QuerySplittingBehavior)
             .Visit(afterTypeMappings);
-        var afterPruning = Prune(afterProjectionApplication);
+        var afterGroupingAggregateFolding = new GroupingAggregateFoldingExpressionVisitor().Visit(afterProjectionApplication);
+        var afterPruning = Prune(afterGroupingAggregateFolding);
 
         // TODO: This - and all the verifications below - should happen after all visitors have run, including provider-specific ones.
         var afterAliases = _sqlAliasManager.PostprocessAliases(afterPruning);
@@ -89,10 +90,10 @@ public class RelationalQueryTranslationPostprocessor : QueryTranslationPostproce
 #if DEBUG
     private sealed class SelectExpressionMutableVerifyingExpressionVisitor : ExpressionVisitor
     {
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            switch (expression)
+            switch (node)
             {
                 case SelectExpression { IsMutable: true } selectExpression:
                     throw new InvalidDataException(selectExpression.Print());
@@ -103,7 +104,7 @@ public class RelationalQueryTranslationPostprocessor : QueryTranslationPostproce
                     return shapedQueryExpression;
 
                 default:
-                    return base.Visit(expression);
+                    return base.Visit(node);
             }
         }
     }

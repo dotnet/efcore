@@ -62,6 +62,23 @@ WHERE (ABS(c["Float"]) = 9.5)
 """);
     }
 
+    public override async Task Abs_enum_subtraction()
+    {
+        await base.Abs_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE (ABS((c["Enum"] - 2)) = 1)
+""",
+            //
+            """
+SELECT VALUE ABS((c["Enum"] - 2))
+FROM root c
+""");
+    }
+
     public override async Task Ceiling()
     {
         await base.Ceiling();
@@ -486,6 +503,23 @@ WHERE (SIGN(c["Int"]) > 0)
             //
             """
 SELECT VALUE SIGN(c["Int"])
+FROM root c
+""");
+    }
+
+    public override async Task Sign_enum_subtraction()
+    {
+        await base.Sign_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE (SIGN((c["Enum"] - 1)) > 0)
+""",
+            //
+            """
+SELECT VALUE SIGN((c["Enum"] - 1))
 FROM root c
 """);
     }

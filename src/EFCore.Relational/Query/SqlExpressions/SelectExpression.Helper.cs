@@ -10,10 +10,10 @@ public sealed partial class SelectExpression
 {
     private sealed class EntityShaperNullableMarkingExpressionVisitor : ExpressionVisitor
     {
-        protected override Expression VisitExtension(Expression extensionExpression)
-            => extensionExpression is StructuralTypeShaperExpression shaper
+        protected override Expression VisitExtension(Expression node)
+            => node is StructuralTypeShaperExpression shaper
                 ? shaper.MakeNullable()
-                : base.VisitExtension(extensionExpression);
+                : base.VisitExtension(node);
     }
 
     private sealed class SelectExpressionCorrelationFindingExpressionVisitor(SelectExpression outerSelectExpression) : ExpressionVisitor
@@ -29,23 +29,23 @@ public sealed partial class SelectExpression
             return _containsOuterReference;
         }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
             if (_containsOuterReference)
             {
-                return expression;
+                return node;
             }
 
-            if (expression is ColumnExpression columnExpression
+            if (node is ColumnExpression columnExpression
                 && outerSelectExpression.ContainsReferencedTable(columnExpression))
             {
                 _containsOuterReference = true;
 
-                return expression;
+                return node;
             }
 
-            return base.Visit(expression);
+            return base.Visit(node);
         }
     }
 
@@ -86,9 +86,9 @@ public sealed partial class SelectExpression
         public IReadOnlyDictionary<Expression, Expression> RebuiltNodes
             => _tracker.Nodes;
 
-        protected override Expression VisitExtension(Expression expression)
+        protected override Expression VisitExtension(Expression node)
         {
-            if (expression is ProjectionBindingExpression projectionBindingExpression)
+            if (node is ProjectionBindingExpression projectionBindingExpression)
             {
                 Check.DebugAssert(
                     projectionBindingExpression.ProjectionMember is not null,
@@ -100,7 +100,7 @@ public sealed partial class SelectExpression
                     projectionBindingExpression.Type);
             }
 
-            return base.VisitExtension(expression);
+            return base.VisitExtension(node);
         }
 
         protected override Expression VisitNew(NewExpression node)
@@ -258,15 +258,15 @@ public sealed partial class SelectExpression
         }
     }
 
-    private void TryRecordNonEntityNullabilityMarker(Expression innerShaper, Expression? markerBinding)
+    private void TryRecordNonEntityNullabilityMarker(Expression nullableSideShaper, Expression? markerBinding)
     {
-        // #30915: record the finalized inner-shaper node (post remap and post entity-nullable marking) against its remapped
-        // marker binding, so the projection binder can later gate the whole inner object to null on no-match rows. Keyed on the
+        // #30915: record the finalized nullable-side shaper node (post remap and post entity-nullable marking) against its remapped
+        // marker binding, so the projection binder can later gate the whole nullable-side object to null on no-match rows. Keyed on the
         // node instance because the binder receives this exact New/MemberInit node (member-folds return arguments by reference;
-        // see ReplacingExpressionVisitor.VisitMember), and the inner shaper is left unwrapped so those folds keep working.
-        if (markerBinding is not null && innerShaper is NewExpression or MemberInitExpression)
+        // see ReplacingExpressionVisitor.VisitMember), and the shaper is left unwrapped so those folds keep working.
+        if (markerBinding is not null && nullableSideShaper is NewExpression or MemberInitExpression)
         {
-            (_nonEntityNullabilityMarkers ??= [with(ReferenceEqualityComparer.Instance)])[innerShaper] =
+            (_nonEntityNullabilityMarkers ??= [with(ReferenceEqualityComparer.Instance)])[nullableSideShaper] =
                 markerBinding;
         }
     }
@@ -280,8 +280,8 @@ public sealed partial class SelectExpression
     [EntityFrameworkInternal]
     public bool TryGetNonEntityNullabilityMarker(Expression shaper, [NotNullWhen(true)] out Expression? markerBinding)
     {
-        // #30915: looks up the nullability marker recorded for a non-entity inner shaper of an outer join (see
-        // _nonEntityNullabilityMarkers). The projection binder consults this when projecting the whole inner object, to gate it to
+        // #30915: looks up the nullability marker recorded for a non-entity nullable-side shaper of an outer join (see
+        // _nonEntityNullabilityMarkers). The projection binder consults this when projecting the whole nullable-side object, to gate it to
         // null on no-match rows.
         if (_nonEntityNullabilityMarkers is not null
             && _nonEntityNullabilityMarkers.TryGetValue(shaper, out markerBinding))
@@ -302,9 +302,9 @@ public sealed partial class SelectExpression
     [EntityFrameworkInternal]
     public void RemapNonEntityNullabilityMarker(Expression oldShaper, Expression newShaper, Expression newMarkerBinding)
     {
-        // #30915: the recorded non-entity inner-shaper node is keyed by reference, and its marker binding is a projection binding
-        // valid only against the projection representation that existed when it was recorded. The TransparentIdentifier-rooted
-        // projection-binding pass (RelationalProjectionBindingExpressionVisitor) rebuilds the inner node into the final projection
+        // #30915: the recorded non-entity nullable-side shaper node is keyed by reference, and its marker binding is a projection
+        // binding valid only against the projection representation that existed when it was recorded. The TransparentIdentifier-rooted
+        // projection-binding pass (RelationalProjectionBindingExpressionVisitor) rebuilds the node into the final projection
         // representation and rebinds its columns, leaving both the old node reference and the old marker binding stale. That pass
         // calls this to re-key the recorded entry onto the rebuilt node with a freshly-rebound marker, so the *final* whole-object
         // projection (a later pass over the same SelectExpression) still finds a valid node and marker binding to gate on.
@@ -330,10 +330,10 @@ public sealed partial class SelectExpression
         Dictionary<ProjectionMember, int> projectionMemberMappings)
         : ExpressionVisitor
     {
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            if (expression is ProjectionBindingExpression projectionBindingExpression)
+            if (node is ProjectionBindingExpression projectionBindingExpression)
             {
                 Check.DebugAssert(
                     projectionBindingExpression.ProjectionMember != null,
@@ -345,7 +345,7 @@ public sealed partial class SelectExpression
                     projectionBindingExpression.Type);
             }
 
-            return base.Visit(expression);
+            return base.Visit(node);
         }
     }
 
@@ -355,10 +355,10 @@ public sealed partial class SelectExpression
         int[] indexMap)
         : ExpressionVisitor
     {
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            if (expression is ProjectionBindingExpression projectionBindingExpression
+            if (node is ProjectionBindingExpression projectionBindingExpression
                 && ReferenceEquals(projectionBindingExpression.QueryExpression, oldSelectExpression))
             {
                 Check.DebugAssert(
@@ -371,7 +371,7 @@ public sealed partial class SelectExpression
                     projectionBindingExpression.Type);
             }
 
-            return base.Visit(expression);
+            return base.Visit(node);
         }
     }
 
@@ -403,10 +403,10 @@ public sealed partial class SelectExpression
             return result;
         }
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            switch (expression)
+            switch (node)
             {
                 case SqlExpression sqlExpression
                     when mappings.TryGetValue(sqlExpression, out var outer):
@@ -432,7 +432,7 @@ public sealed partial class SelectExpression
                     return outerColumn1;
 
                 default:
-                    return base.Visit(expression);
+                    return base.Visit(node);
             }
         }
 
@@ -440,10 +440,10 @@ public sealed partial class SelectExpression
         {
             private bool _doesNotContainLocalTerms = true;
 
-            [return: NotNullIfNotNull(nameof(expression))]
-            public override Expression? Visit(Expression? expression)
+            [return: NotNullIfNotNull(nameof(node))]
+            public override Expression? Visit(Expression? node)
             {
-                if (expression is SqlExpression sqlExpression and not SqlFragmentExpression)
+                if (node is SqlExpression sqlExpression and not SqlFragmentExpression)
                 {
                     if (correlatedTerms.Contains(sqlExpression)
                         || sqlExpression is SqlConstantExpression or SqlParameterExpression)
@@ -454,7 +454,7 @@ public sealed partial class SelectExpression
 
                     var parentDoesNotContainLocalTerms = _doesNotContainLocalTerms;
                     _doesNotContainLocalTerms = sqlExpression is not ColumnExpression;
-                    base.Visit(expression);
+                    base.Visit(node);
                     if (_doesNotContainLocalTerms)
                     {
                         correlatedTerms.Add(sqlExpression);
@@ -462,10 +462,10 @@ public sealed partial class SelectExpression
 
                     _doesNotContainLocalTerms = _doesNotContainLocalTerms && parentDoesNotContainLocalTerms;
 
-                    return expression;
+                    return node;
                 }
 
-                return base.Visit(expression);
+                return base.Visit(node);
             }
         }
     }
@@ -513,9 +513,9 @@ public sealed partial class SelectExpression
 
     private sealed class ClientProjectionRemappingExpressionVisitor(List<object> clientProjectionIndexMap) : ExpressionVisitor
     {
-        protected override Expression VisitExtension(Expression expression)
+        protected override Expression VisitExtension(Expression node)
         {
-            switch (expression)
+            switch (node)
             {
                 case ProjectionBindingExpression projectionBindingExpression:
                 {
@@ -574,10 +574,11 @@ public sealed partial class SelectExpression
                         relationalGroupByResultExpression.KeyIdentifier,
                         relationalGroupByResultExpression.KeyIdentifierValueComparers,
                         relationalGroupByResultExpression.KeyShaper,
-                        Visit(relationalGroupByResultExpression.ElementShaper));
+                        Visit(relationalGroupByResultExpression.ElementShaper),
+                        relationalGroupByResultExpression.ResultSelector);
 
                 default:
-                    return base.VisitExtension(expression);
+                    return base.VisitExtension(node);
             }
         }
     }
@@ -590,10 +591,10 @@ public sealed partial class SelectExpression
     {
         private readonly Dictionary<string, string> _tableAliasMap = [];
 
-        [return: NotNullIfNotNull(nameof(expression))]
-        public override Expression? Visit(Expression? expression)
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
         {
-            switch (expression)
+            switch (node)
             {
                 case ShapedQueryExpression shapedQuery:
                     return shapedQuery.UpdateQueryExpression(Visit(shapedQuery.QueryExpression));
@@ -617,18 +618,18 @@ public sealed partial class SelectExpression
                         column.Name, newTableAlias, column.Column, column.Type, column.TypeMapping, column.IsNullable);
 
                 default:
-                    return base.Visit(expression);
+                    return base.Visit(node);
             }
         }
     }
 
     private sealed class TpcTableExpressionRemovingExpressionVisitor(SqlAliasManager sqlAliasManager) : ExpressionVisitor
     {
-        protected override Expression VisitExtension(Expression expression)
+        protected override Expression VisitExtension(Expression node)
         {
-            if (expression is not SelectExpression selectExpression)
+            if (node is not SelectExpression selectExpression)
             {
-                return base.VisitExtension(expression);
+                return base.VisitExtension(node);
             }
 
             // If selectExpression doesn't have any other component and only TPC tables then we can lift it

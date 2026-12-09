@@ -65,6 +65,7 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
             null => sqlExpression,
 
             ScalarSubqueryExpression e => e.ApplyTypeMapping(typeMapping),
+            CaseExpression e => ApplyTypeMappingOnCase(e, typeMapping),
             SqlConditionalExpression sqlConditionalExpression => ApplyTypeMappingOnSqlConditional(sqlConditionalExpression, typeMapping),
             SqlBinaryExpression sqlBinaryExpression => ApplyTypeMappingOnSqlBinary(sqlBinaryExpression, typeMapping),
             SqlUnaryExpression sqlUnaryExpression => ApplyTypeMappingOnSqlUnary(sqlUnaryExpression, typeMapping),
@@ -125,6 +126,24 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
         }
 
         return new SqlUnaryExpression(sqlUnaryExpression.OperatorType, operand, resultType, resultTypeMapping);
+    }
+
+    private SqlExpression ApplyTypeMappingOnCase(
+        CaseExpression caseExpression,
+        CoreTypeMapping? typeMapping)
+    {
+        var whenClauses = new List<CaseWhenClause>();
+        foreach (var caseWhenClause in caseExpression.WhenClauses)
+        {
+            whenClauses.Add(
+                new CaseWhenClause(
+                    caseWhenClause.Test,
+                    ApplyTypeMapping(caseWhenClause.Result, typeMapping)));
+        }
+
+        var elseResult = ApplyTypeMapping(caseExpression.ElseResult, typeMapping);
+
+        return caseExpression.Update(caseExpression.Operand, whenClauses, elseResult);
     }
 
     private SqlExpression ApplyTypeMappingOnSqlBinary(
@@ -295,20 +314,20 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public (SqlExpression, SqlExpression) ApplyTypeMappingsOnItemAndArray(SqlExpression itemExpression, SqlExpression arrayExpression)
+    public (SqlExpression, SqlExpression) ApplyTypeMappingsOnItemAndArray(SqlExpression item, SqlExpression array)
     {
         // Attempt type inference either from the operand to the array or the other way around
-        var arrayMapping = arrayExpression.TypeMapping;
+        var arrayMapping = array.TypeMapping;
 
         var itemMapping =
-            itemExpression.TypeMapping
+            item.TypeMapping
             // Unwrap convert-to-object nodes - these get added for object[].Contains(x)
-            ?? (itemExpression is SqlUnaryExpression { OperatorType: ExpressionType.Convert } unary && unary.Type == typeof(object)
+            ?? (item is SqlUnaryExpression { OperatorType: ExpressionType.Convert } unary && unary.Type == typeof(object)
                 ? unary.Operand.TypeMapping
                 : null)
             // If we couldn't find a type mapping on the item, try inferring it from the array
             ?? arrayMapping?.ElementTypeMapping
-            ?? typeMappingSource.FindMapping(itemExpression.Type, model);
+            ?? typeMappingSource.FindMapping(item.Type, model);
 
         if (itemMapping is null)
         {
@@ -322,14 +341,14 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
             // If the array CLR type is anything but an object[], just use that CLR type.
             // For object[], where the type mapping wouldn't be fine, construct an array/List CLR type based on the
             // items' CLR type.
-            var arrayClrType = arrayExpression.Type switch
+            var arrayClrType = array.Type switch
             {
                 var t when t.TryGetSequenceType() != typeof(object) => t,
-                { IsArray: true } => typeof(IEnumerable<>).MakeGenericType(itemExpression.Type),
+                { IsArray: true } => typeof(IEnumerable<>).MakeGenericType(item.Type),
                 { IsConstructedGenericType: true, GenericTypeArguments.Length: 1 } t
-                    => t.GetGenericTypeDefinition().MakeGenericType(itemExpression.Type),
+                    => t.GetGenericTypeDefinition().MakeGenericType(item.Type),
                 _ => throw new InvalidOperationException(
-                    $"Can't construct generic primitive collection type for array type '{arrayExpression.Type}'")
+                    $"Can't construct generic primitive collection type for array type '{array.Type}'")
             };
 
             arrayMapping = typeMappingSource.FindMapping(arrayClrType, model, itemMapping.ElementTypeMapping);
@@ -340,7 +359,7 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
             }
         }
 
-        return (ApplyTypeMapping(itemExpression, itemMapping), ApplyTypeMapping(arrayExpression, arrayMapping));
+        return (ApplyTypeMapping(item, itemMapping), ApplyTypeMapping(array, arrayMapping));
     }
 
     /// <summary>
@@ -803,4 +822,150 @@ public class SqlExpressionFactory(ITypeMappingSource typeMappingSource, IModel m
     /// </summary>
     public virtual SqlExpression Constant(object? value, Type type, CoreTypeMapping? typeMapping = null)
         => new SqlConstantExpression(value, type, typeMapping);
+
+    /// <inheritdoc />
+    public virtual SqlExpression Case(
+        SqlExpression? operand,
+        IReadOnlyList<CaseWhenClause> whenClauses,
+        SqlExpression? elseResult,
+        SqlExpression? existingExpression = null)
+    {
+        CoreTypeMapping? testTypeMapping;
+        if (operand == null)
+        {
+            testTypeMapping = _boolTypeMapping;
+        }
+        else
+        {
+            testTypeMapping = operand.TypeMapping
+                ?? whenClauses.Select(wc => wc.Test.TypeMapping).FirstOrDefault(t => t != null)
+                // Since we never look at type of Operand/Test after this place,
+                // we need to find actual typeMapping based on non-object type.
+                ?? new[] { operand.Type }.Concat(whenClauses.Select(wc => wc.Test.Type))
+                    .Where(t => t != typeof(object)).Select(t => typeMappingSource.FindMapping(t, model))
+                    .FirstOrDefault();
+
+            operand = ApplyTypeMapping(operand, testTypeMapping);
+        }
+
+        var resultTypeMapping = elseResult?.TypeMapping
+            ?? whenClauses.Select(wc => wc.Result.TypeMapping).FirstOrDefault(t => t != null);
+
+        elseResult = ApplyTypeMapping(elseResult, resultTypeMapping);
+
+        var typeMappedWhenClauses = new List<CaseWhenClause>();
+        foreach (var caseWhenClause in whenClauses)
+        {
+            var test = caseWhenClause.Test;
+
+            if (operand == null && test is CaseExpression { Operand: null, WhenClauses: [var nestedSingleClause] } testExpr)
+            {
+                if (nestedSingleClause.Result is SqlConstantExpression { Value: true }
+                    && testExpr.ElseResult is null or SqlConstantExpression { Value: false or null })
+                {
+                    // WHEN CASE
+                    //   WHEN x THEN TRUE
+                    //   ELSE FALSE/NULL
+                    // END THEN y
+                    // simplifies to
+                    // WHEN x THEN y
+                    test = nestedSingleClause.Test;
+                }
+                else if (nestedSingleClause.Result is SqlConstantExpression { Value: false or null }
+                         && testExpr.ElseResult is SqlConstantExpression { Value: true })
+                {
+                    // same for the negated results
+                    test = Not(nestedSingleClause.Test);
+                }
+            }
+
+            typeMappedWhenClauses.Add(
+                new CaseWhenClause(
+                    ApplyTypeMapping(test, testTypeMapping),
+                    ApplyTypeMapping(caseWhenClause.Result, resultTypeMapping)));
+        }
+
+        if (operand is null && elseResult is CaseExpression { Operand: null } nestedCaseExpression)
+        {
+            typeMappedWhenClauses.AddRange(nestedCaseExpression.WhenClauses);
+            elseResult = nestedCaseExpression.ElseResult;
+        }
+
+        typeMappedWhenClauses = typeMappedWhenClauses
+            .Where(c => !IsSkipped(c))
+            .TakeUpTo(IsMatched)
+            .DistinctBy(c => c.Test)
+            .ToList();
+
+        // CASE
+        //   ...
+        //   WHEN TRUE THEN a
+        //   ELSE b
+        // END
+        // simplifies to
+        // CASE
+        //   ...
+        //   ELSE a
+        // END
+        if (typeMappedWhenClauses.Count > 0 && IsMatched(typeMappedWhenClauses[^1]))
+        {
+            elseResult = typeMappedWhenClauses[^1].Result;
+            typeMappedWhenClauses.RemoveAt(typeMappedWhenClauses.Count - 1);
+        }
+
+        var nullResult = Constant(null, elseResult?.Type ?? whenClauses[0].Result.Type, resultTypeMapping);
+
+        // if there are no whenClauses left (e.g. their tests evaluated to false):
+        // - if there is Else block, return it
+        // - if there is no Else block, return null
+        if (typeMappedWhenClauses.Count == 0)
+        {
+            return elseResult ?? nullResult;
+        }
+
+        // omit `ELSE NULL` (this makes it easier to compare/reuse expressions)
+        if (elseResult is SqlConstantExpression { Value: null })
+        {
+            elseResult = null;
+        }
+
+        // CASE
+        //   ...
+        //   WHEN x THEN CASE
+        //     WHEN y THEN a
+        //     ELSE b
+        //   END
+        //   ELSE b
+        // END
+        // simplifies to
+        // CASE
+        //   ...
+        //   WHEN x AND y THEN a
+        //   ELSE b
+        // END
+        if (operand == null
+            && typeMappedWhenClauses[^1].Result is CaseExpression { Operand: null, WhenClauses: [var lastClause] } lastCase
+            && Equals(elseResult, lastCase.ElseResult))
+        {
+            typeMappedWhenClauses[^1] = new CaseWhenClause(AndAlso(typeMappedWhenClauses[^1].Test, lastClause.Test), lastClause.Result);
+            elseResult = lastCase.ElseResult;
+        }
+
+        return existingExpression is CaseExpression expr
+            && operand == expr.Operand
+            && typeMappedWhenClauses.SequenceEqual(expr.WhenClauses)
+            && elseResult == expr.ElseResult
+                ? expr
+                : new CaseExpression(operand, typeMappedWhenClauses, elseResult);
+
+        bool IsSkipped(CaseWhenClause clause)
+            => operand is null && clause.Test is SqlConstantExpression { Value: false or null };
+
+        bool IsMatched(CaseWhenClause clause)
+            => operand is null && clause.Test is SqlConstantExpression { Value: true };
+    }
+
+    /// <inheritdoc />
+    public virtual SqlExpression Case(IReadOnlyList<CaseWhenClause> whenClauses, SqlExpression? elseResult)
+        => Case(operand: null, whenClauses, elseResult);
 }

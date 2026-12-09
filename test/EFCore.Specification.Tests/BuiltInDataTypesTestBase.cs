@@ -383,12 +383,7 @@ public abstract class BuiltInDataTypesTestBase<TFixture>(TFixture fixture) : ICl
     }
 
     private bool Equal(long left, long right)
-        => left >= 0
-            && right >= 0
-                ? Equal((ulong)left, (ulong)right)
-                : left < 0
-                && right < 0
-                && Equal((ulong)-left, (ulong)-right);
+        => left >= 0 && right >= 0 ? Equal((ulong)left, (ulong)right) : left < 0 && right < 0 && Equal((ulong)-left, (ulong)-right);
 
     private bool Equal(ulong left, ulong right)
     {
@@ -659,10 +654,12 @@ public abstract class BuiltInDataTypesTestBase<TFixture>(TFixture fixture) : ICl
             => string.Join("", Enumerable.Repeat(Environment.NewLine, 1001));
 
         public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-            => base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(
-                CoreEventId.MappedEntityTypeIgnoredWarning,
-                CoreEventId.MappedPropertyIgnoredWarning,
-                CoreEventId.MappedNavigationIgnoredWarning));
+            => base.AddOptions(builder).ConfigureWarnings(w => w
+                .Ignore(
+                    CoreEventId.MappedEntityTypeIgnoredWarning,
+                    CoreEventId.MappedPropertyIgnoredWarning,
+                    CoreEventId.MappedNavigationIgnoredWarning)
+                .Log(CoreEventId.FirstWithoutOrderByAndFilterWarning));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
         {

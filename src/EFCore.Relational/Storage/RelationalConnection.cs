@@ -33,9 +33,6 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 /// </remarks>
 public abstract class RelationalConnection : IRelationalConnection, ITransactionEnlistmentManager
 {
-    private static readonly bool UseOldBehavior39327 =
-        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39327", out var enabled) && enabled;
-
     private string? _connectionString;
     private bool _connectionOwned;
     private int _openedCount;
@@ -1048,11 +1045,8 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
             }
         }
 
-        if (!UseOldBehavior39327)
-        {
-            _openedCount = 0;
-            _openedInternally = false;
-        }
+        _openedCount = 0;
+        _openedInternally = false;
     }
 
     /// <summary>
@@ -1087,11 +1081,8 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
             }
         }
 
-        if (!UseOldBehavior39327)
-        {
-            _openedCount = 0;
-            _openedInternally = false;
-        }
+        _openedCount = 0;
+        _openedInternally = false;
     }
 
     /// <summary>

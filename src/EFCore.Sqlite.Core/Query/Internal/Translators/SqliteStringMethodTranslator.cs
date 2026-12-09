@@ -35,7 +35,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
                 {
                     nameof(string.IndexOf) when arguments is [var arg]
                         => TranslateIndexOf(instance, arg),
-                    nameof(string.IndexOf) when arguments is [var arg, var startIndex]
+                    nameof(string.IndexOf) when arguments is [var arg, var startIndex] && startIndex.Type == typeof(int)
                         => TranslateIndexOfWithStartingPosition(instance, arg, startIndex),
                     nameof(string.Replace) when arguments is [var oldValue, var newValue]
                         => TranslateReplace(instance, oldValue, newValue),
@@ -144,7 +144,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
         SqlExpression startIndex)
     {
         var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, argument);
-        instance = sqlExpressionFactory.Function(
+        var subString = sqlExpressionFactory.Function(
             "substr",
             [instance, sqlExpressionFactory.Add(startIndex, sqlExpressionFactory.Constant(1))],
             nullable: true,
@@ -152,20 +152,28 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
             typeof(string),
             instance.TypeMapping);
 
-        return sqlExpressionFactory.Add(
-            sqlExpressionFactory.Subtract(
-                sqlExpressionFactory.Function(
-                    "instr",
-                    [
-                        sqlExpressionFactory.ApplyTypeMapping(instance, stringTypeMapping),
-                        sqlExpressionFactory.ApplyTypeMapping(
-                            argument, argument.Type == typeof(char) ? CharTypeMapping.Default : stringTypeMapping)
-                    ],
-                    nullable: true,
-                    argumentsPropagateNullability: Statics.TrueArrays[2],
-                    typeof(int)),
-                sqlExpressionFactory.Constant(1)),
-            startIndex);
+        var indexInSubString = sqlExpressionFactory.Function(
+            "instr",
+            [
+                sqlExpressionFactory.ApplyTypeMapping(subString, stringTypeMapping),
+                sqlExpressionFactory.ApplyTypeMapping(
+                    argument, argument.Type == typeof(char) ? CharTypeMapping.Default : stringTypeMapping)
+            ],
+            nullable: true,
+            argumentsPropagateNullability: Statics.TrueArrays[2],
+            typeof(int));
+
+        // instr returns 0 when the value is not found, so guard against it to return -1 (as String.IndexOf does)
+        // rather than startIndex - 1.
+        return sqlExpressionFactory.Case(
+            [
+                new CaseWhenClause(
+                    sqlExpressionFactory.Equal(indexInSubString, sqlExpressionFactory.Constant(0)),
+                    sqlExpressionFactory.Constant(-1))
+            ],
+            sqlExpressionFactory.Add(
+                sqlExpressionFactory.Subtract(indexInSubString, sqlExpressionFactory.Constant(1)),
+                startIndex));
     }
 
     private SqlExpression TranslateReplace(SqlExpression instance, SqlExpression oldValue, SqlExpression newValue)

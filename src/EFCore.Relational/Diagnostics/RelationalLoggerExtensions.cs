@@ -1774,7 +1774,7 @@ public static class RelationalLoggerExtensions
     {
         var definition = RelationalResources.LogTransactionError(diagnostics);
 
-        LogTransactionError(diagnostics, definition);
+        LogTransactionError(diagnostics, exception, definition);
 
         if (diagnostics.NeedsEventData<IDbTransactionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1824,7 +1824,7 @@ public static class RelationalLoggerExtensions
     {
         var definition = RelationalResources.LogTransactionError(diagnostics);
 
-        LogTransactionError(diagnostics, definition);
+        LogTransactionError(diagnostics, exception, definition);
 
         if (diagnostics.NeedsEventData<IDbTransactionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1868,7 +1868,9 @@ public static class RelationalLoggerExtensions
     {
         var eventData = new TransactionErrorEventData(
             definition,
-            (d, _) => ((EventDefinition)d).GenerateMessage(),
+            diagnostics.Options.IsExceptionLoggingEnabled
+                ? GenerateMessageWithException
+                : (d, _) => ((EventDefinition)d).GenerateMessage(),
             transaction,
             connection.Context,
             transactionId,
@@ -1886,13 +1888,17 @@ public static class RelationalLoggerExtensions
 
     private static void LogTransactionError(
         IDiagnosticsLogger<DbLoggerCategory.Database.Transaction> diagnostics,
+        Exception exception,
         EventDefinition definition)
     {
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
     }
+
+    private static string GenerateMessageWithException(EventDefinitionBase definition, EventData payload)
+        => ((EventDefinition)definition).GenerateMessage() + Environment.NewLine + ((IErrorEventData)payload).Exception;
 
     /// <summary>
     ///     Logs for the <see cref="RelationalEventId.AmbientTransactionWarning" /> event.
@@ -3509,14 +3515,16 @@ public static class RelationalLoggerExtensions
 
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
         {
             var eventData = new DbContextTypeErrorEventData(
                 definition,
-                (d, _) => ((EventDefinition)d).GenerateMessage(),
+                diagnostics.Options.IsExceptionLoggingEnabled
+                    ? GenerateMessageWithException
+                    : (d, _) => ((EventDefinition)d).GenerateMessage(),
                 contextType,
                 exception);
 
@@ -3539,14 +3547,16 @@ public static class RelationalLoggerExtensions
 
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
         {
             var eventData = new DbContextTypeErrorEventData(
                 definition,
-                (d, _) => ((EventDefinition)d).GenerateMessage(),
+                diagnostics.Options.IsExceptionLoggingEnabled
+                    ? GenerateMessageWithException
+                    : (d, _) => ((EventDefinition)d).GenerateMessage(),
                 contextType,
                 exception);
 
@@ -3698,6 +3708,52 @@ public static class RelationalLoggerExtensions
         var d = (EventDefinition<string, string>)definition;
         var p = (MigrationColumnOperationEventData)payload;
         return d.GenerateMessage((p.ColumnOperation.Table, p.ColumnOperation.Schema).FormatTable(), p.ColumnOperation.Name);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static void EntitySplittingFragmentOptionalityChangedWarning(
+        this IDiagnosticsLogger<DbLoggerCategory.Migrations> diagnostics,
+        IEntityType entityType,
+        StoreObjectIdentifier storeObject,
+        bool optional)
+    {
+        var definition = RelationalResources.LogEntitySplittingFragmentOptionalityChangedWarning(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(
+                diagnostics,
+                storeObject.DisplayName(),
+                entityType.DisplayName(),
+                optional ? "optional" : "required");
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new EntityTypeMappingFragmentEventData(
+                definition,
+                EntitySplittingFragmentOptionalityChangedWarning,
+                entityType,
+                storeObject,
+                optional);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string EntitySplittingFragmentOptionalityChangedWarning(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string, string>)definition;
+        var p = (EntityTypeMappingFragmentEventData)payload;
+        return d.GenerateMessage(
+            p.StoreObject.DisplayName(),
+            p.EntityType.DisplayName(),
+            p.IsOptional ? "optional" : "required");
     }
 
     /// <summary>

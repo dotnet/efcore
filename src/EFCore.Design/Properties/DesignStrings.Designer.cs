@@ -104,6 +104,22 @@ namespace Microsoft.EntityFrameworkCore.Internal
             => GetString("CannotGenerateTypeQualifiedMethodCall");
 
         /// <summary>
+        ///     The provider '{provider}' does not support reverse engineering.
+        /// </summary>
+        public static string CannotScaffoldProvider(object? provider)
+            => string.Format(
+                GetString("CannotScaffoldProvider", nameof(provider)),
+                provider);
+
+        /// <summary>
+        ///     The C# language version '{languageVersion}' is not supported. Specify a valid C# language version, such as 'latest' or '15.0'.
+        /// </summary>
+        public static string InvalidCSharpLanguageVersion(object? languageVersion)
+            => string.Format(
+                GetString("InvalidCSharpLanguageVersion", nameof(languageVersion)),
+                languageVersion);
+
+        /// <summary>
         ///     You cannot add a migration with the name 'Migration'.
         /// </summary>
         public static string CircularBaseClassDependency
@@ -393,6 +409,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
             => string.Format(
                 GetString("ForeignKeyScaffoldErrorPropertyNotFound", nameof(foreignKeyName), nameof(columnNames)),
                 foreignKeyName, columnNames);
+
+        /// <summary>
+        ///     Could not scaffold the foreign key '{foreignKeyName}'. The types of the foreign key properties {dependentProperties} do not match the types of the principal key properties {principalProperties}. Consider changing the types of the columns so that they match.
+        /// </summary>
+        public static string ForeignKeyScaffoldErrorTypeMismatch(object? foreignKeyName, object? dependentProperties, object? principalProperties)
+            => string.Format(
+                GetString("ForeignKeyScaffoldErrorTypeMismatch", nameof(foreignKeyName), nameof(dependentProperties), nameof(principalProperties)),
+                foreignKeyName, dependentProperties, principalProperties);
 
         /// <summary>
         ///     Could not scaffold the foreign key '{foreignKeyName}'. Foreign key '{existingForeignKey}' is defined on same columns targeting same key on principal table.
@@ -814,6 +838,22 @@ namespace Microsoft.EntityFrameworkCore.Internal
         /// </summary>
         public static string SequencesRequireName
             => GetString("SequencesRequireName");
+
+        /// <summary>
+        ///     The exception '{rootException}' was thrown while searching the application's service provider for additional 'DbContext' types. Only the types found by other means will be used.
+        /// </summary>
+        public static string ServiceProviderContextDiscoveryFailed(object? rootException)
+            => string.Format(
+                GetString("ServiceProviderContextDiscoveryFailed", nameof(rootException)),
+                rootException);
+
+        /// <summary>
+        ///     The file '{file}' already exists and this DbContext has no model snapshot to replace, so '{snapshotName}' was not written to it. The file probably belongs to a different DbContext. Use a different output directory.
+        /// </summary>
+        public static string SnapshotFileBelongsToAnotherType(object? file, object? snapshotName)
+            => string.Format(
+                GetString("SnapshotFileBelongsToAnotherType", nameof(file), nameof(snapshotName)),
+                file, snapshotName);
 
         /// <summary>
         ///     Unable to generate entity type for table '{tableName}' since its primary key could not be scaffolded.

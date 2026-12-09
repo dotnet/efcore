@@ -15,9 +15,6 @@ namespace Microsoft.EntityFrameworkCore.Internal;
 /// </summary>
 public static class ExpressionExtensions
 {
-    private static readonly bool UseOldBehavior39722
-        = AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39722", out var enabled) && enabled;
-
     /// <summary>
     ///     Creates an expression accessing the complex property chain to the given declaring type.
     /// </summary>
@@ -26,7 +23,7 @@ public static class ExpressionExtensions
         IReadOnlyTypeBase declaringType,
         bool useComplexPropertyChain = false)
     {
-        if (UseOldBehavior39722 || declaringType is not IReadOnlyComplexType complexType)
+        if (declaringType is not IReadOnlyComplexType complexType)
         {
             return target;
         }

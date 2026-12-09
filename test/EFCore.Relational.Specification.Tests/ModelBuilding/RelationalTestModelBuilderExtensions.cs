@@ -315,8 +315,25 @@ public static class RelationalTestModelBuilderExtensions
     }
 
     public static ModelBuilderTest.TestComplexPropertyBuilder<TComplex> ToJson<TComplex>(
+        this ModelBuilderTest.TestComplexPropertyBuilder<TComplex> builder)
+        where TComplex : notnull
+    {
+        switch (builder)
+        {
+            case IInfrastructure<ComplexPropertyBuilder<TComplex>> genericBuilder:
+                genericBuilder.Instance.ToJson();
+                break;
+            case IInfrastructure<ComplexPropertyBuilder> nonGenericBuilder:
+                nonGenericBuilder.Instance.ToJson();
+                break;
+        }
+
+        return builder;
+    }
+
+    public static ModelBuilderTest.TestComplexPropertyBuilder<TComplex> ToJson<TComplex>(
         this ModelBuilderTest.TestComplexPropertyBuilder<TComplex> builder,
-        string? jsonColumnName = null)
+        string? jsonColumnName)
         where TComplex : notnull
     {
         switch (builder)
@@ -333,8 +350,25 @@ public static class RelationalTestModelBuilderExtensions
     }
 
     public static ModelBuilderTest.TestComplexCollectionBuilder<TComplex> ToJson<TComplex>(
+        this ModelBuilderTest.TestComplexCollectionBuilder<TComplex> builder)
+        where TComplex : notnull
+    {
+        switch (builder)
+        {
+            case IInfrastructure<ComplexCollectionBuilder<TComplex>> genericBuilder:
+                genericBuilder.Instance.ToJson();
+                break;
+            case IInfrastructure<ComplexCollectionBuilder> nonGenericBuilder:
+                nonGenericBuilder.Instance.ToJson();
+                break;
+        }
+
+        return builder;
+    }
+
+    public static ModelBuilderTest.TestComplexCollectionBuilder<TComplex> ToJson<TComplex>(
         this ModelBuilderTest.TestComplexCollectionBuilder<TComplex> builder,
-        string? jsonColumnName = null)
+        string? jsonColumnName)
         where TComplex : notnull
     {
         switch (builder)

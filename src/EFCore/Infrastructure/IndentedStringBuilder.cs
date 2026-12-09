@@ -157,7 +157,7 @@ public class IndentedStringBuilder
     {
         DoIndent();
 
-        _stringBuilder.Append(value);
+        _stringBuilder.Append(value).AppendLine();
 
         _indentPending = true;
 
@@ -247,6 +247,7 @@ public class IndentedStringBuilder
     {
         _stringBuilder.Clear();
         _indent = 0;
+        _indentPending = true;
 
         return this;
     }

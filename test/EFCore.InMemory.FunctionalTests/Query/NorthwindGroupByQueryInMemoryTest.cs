@@ -23,6 +23,11 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
             () => base.Final_GroupBy_property_entity_non_nullable(async),
             InMemoryStrings.NonComposedGroupByNotSupported);
 
+    public override Task Final_GroupBy_property_entity_by_identifier(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_property_entity_by_identifier(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
     public override Task Final_GroupBy_property_anonymous_type(bool async)
         => AssertTranslationFailedWithDetails(
             () => base.Final_GroupBy_property_anonymous_type(async),
@@ -71,6 +76,31 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     public override Task Final_GroupBy_TagWith(bool async)
         => AssertTranslationFailedWithDetails(
             () => base.Final_GroupBy_TagWith(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
+    public override Task Final_GroupBy_nullable_value_type_key(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_nullable_value_type_key(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
+    public override Task Final_GroupBy_nullable_cast_over_optional_navigation(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_nullable_cast_over_optional_navigation(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
+    public override Task Final_GroupBy_anonymous_key_with_nullable_value_type(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_anonymous_key_with_nullable_value_type(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
+    public override Task Final_GroupBy_composite_key_with_nullable_value_type(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_composite_key_with_nullable_value_type(async),
+            InMemoryStrings.NonComposedGroupByNotSupported);
+
+    public override Task Final_GroupBy_nullable_value_type_key_as_object(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.Final_GroupBy_nullable_value_type_key_as_object(async),
             InMemoryStrings.NonComposedGroupByNotSupported);
 
     // The in-memory provider doesn't implement joining on a client-evaluated GroupBy result
@@ -134,4 +164,15 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     [Theory(Skip = "Issue#31209")]
     public override Task GroupBy_Select_Entire_Entity_Join(bool async)
         => base.GroupBy_Select_Entire_Entity_Join(async);
+
+    [Theory(Skip = "Issue#31209")]
+    public override Task GroupBy_Select_First_ordered_composed(bool async)
+        => base.GroupBy_Select_First_ordered_composed(async);
+
+    // The in-memory provider doesn't support composing LINQ operators over an inline collection.
+    public override Task GroupBy_aggregate_as_element_of_inline_collection_composed_over(bool async)
+        => AssertTranslationFailed(() => base.GroupBy_aggregate_as_element_of_inline_collection_composed_over(async));
+
+    public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
+        => Assert.ThrowsAsync<NotImplementedException>(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 }

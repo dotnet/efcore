@@ -50,21 +50,21 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
     /// <summary>
     ///     Generates code for creating an <see cref="IModel" />.
     /// </summary>
-    /// <param name="modelBuilderName">The <see cref="ModelBuilder" /> variable name.</param>
+    /// <param name="builderName">The <see cref="ModelBuilder" /> variable name.</param>
     /// <param name="model">The model.</param>
     /// <param name="stringBuilder">The builder code is added to.</param>
-    public virtual void Generate(string modelBuilderName, IModel model, IndentedStringBuilder stringBuilder)
+    public virtual void Generate(string builderName, IModel model, IndentedStringBuilder stringBuilder)
     {
         var annotations = GetAnnotations(model);
 
-        GenerateAnnotations(modelBuilderName, model, stringBuilder, annotations, inChainedCall: false, leadingNewline: false);
+        GenerateAnnotations(builderName, model, stringBuilder, annotations, inChainedCall: false, leadingNewline: false);
 
         foreach (var sequence in model.GetSequences())
         {
-            GenerateSequence(modelBuilderName, sequence, stringBuilder);
+            GenerateSequence(builderName, sequence, stringBuilder);
         }
 
-        GenerateEntityTypes(modelBuilderName, model.GetEntityTypesInHierarchicalOrder(), stringBuilder);
+        GenerateEntityTypes(builderName, model.GetEntityTypesInHierarchicalOrder(), stringBuilder);
     }
 
     /// <summary>
@@ -479,6 +479,11 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         // SqlServerPropertyBuilderExtensions.UseIdentityColumn).
         var annotations = GetAnnotations(property);
 
+        if (isInComplexCollection)
+        {
+            annotations.Remove(RelationalAnnotationNames.Collation);
+        }
+
         GetAnnotationCalls(property, annotations, out var chainedCall, out var typeQualifiedCalls);
 
         var receiverName = AppendChainedBuilderHeader(
@@ -841,7 +846,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         stringBuilder
             .Append(entityTypeBuilderName)
             .Append(primary ? ".HasKey(" : ".HasAlternateKey(")
-            .Append(string.Join(", ", key.Properties.Select(p => Code.Literal(p.Name))))
+            .Append(string.Join(", ", key.Properties.Select(p => Code.Literal(BuildPropertyPath(p, collectionIndices: null)))))
             .Append(')');
 
         // Note that GenerateAnnotations below does the corresponding decrement
@@ -910,7 +915,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                 stringBuilder.Append(", ");
             }
 
-            stringBuilder.Append(Code.Literal(BuildIndexPropertyPath(index.Properties[i], collectionIndices?[i])));
+            stringBuilder.Append(Code.Literal(BuildPropertyPath(index.Properties[i], collectionIndices?[i])));
         }
 
         if (index.Name is not null)
@@ -945,7 +950,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
             indexBuilderName, stringBuilder, chainedCall, typeQualifiedCalls, inChainedCall: true);
     }
 
-    private static string BuildIndexPropertyPath(IPropertyBase property, IReadOnlyList<int?>? collectionIndices)
+    private static string BuildPropertyPath(IPropertyBase property, IReadOnlyList<int?>? collectionIndices)
     {
         // Fast path: a scalar declared directly on the entity has no brackets in any form.
         if (property.DeclaringType is IEntityType
@@ -1305,6 +1310,11 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
 
                 using (stringBuilder.Indent())
                 {
+                    if (fragment.IsOptional)
+                    {
+                        stringBuilder.AppendLine().Append("t.IsOptional();");
+                    }
+
                     GenerateTriggers("t", entityType, table.Name, table.Schema, stringBuilder);
                     GeneratePropertyOverrides("t", entityType, table, stringBuilder);
                     GenerateEntityTypeMappingFragmentAnnotations("t", fragment, stringBuilder);
@@ -1754,7 +1764,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                     .Append(".HasPrincipalKey(")
                     .Append(Code.Literal(GetFullName(foreignKey.PrincipalEntityType)))
                     .Append(", ")
-                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(p.Name))))
+                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, collectionIndices: null)))))
                     .Append(")");
             }
         }
@@ -1785,7 +1795,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
                 stringBuilder
                     .AppendLine()
                     .Append(".HasPrincipalKey(")
-                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(p.Name))))
+                    .Append(string.Join(", ", foreignKey.PrincipalKey.Properties.Select(p => Code.Literal(BuildPropertyPath(p, collectionIndices: null)))))
                     .Append(")");
             }
         }

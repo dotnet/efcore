@@ -1,8 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -14,7 +14,7 @@ public class NorthwindGroupByQuerySqliteTest : NorthwindGroupByQueryRelationalTe
         Fixture.TestSqlLoggerFactory.Clear();
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
-
+    
     public override async Task SelectMany_DefaultIfEmpty_over_GroupBy(bool async)
     {
         await base.SelectMany_DefaultIfEmpty_over_GroupBy(async);
@@ -47,6 +47,191 @@ LEFT JOIN (
 ) AS "o0" ON "p"."ProductID" = "o0"."ProductID"
 """);
     }
+    
+    // SQL Server rejects a GROUP BY made only of outer references (error 164); SQLite accepts it. The inner query's GROUP BY is then
+    // the outer one's, and g.Count() must still count the outer group's orders rather than the inner group's employees.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_aggregate_over_outer_grouping_in_inner_query_grouped_by_outer_key(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    A = ss.Set<Employee>().GroupBy(e => g.Key).Select(g2 => new[] { g.Count(), 0 }.Contains(2)).FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", COALESCE((
+    SELECT 2 IN (0) OR (2 = (
+        SELECT COUNT(*)
+        FROM "Orders" AS "o0"
+        WHERE "o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL)) AND (
+        SELECT COUNT(*)
+        FROM "Orders" AS "o0"
+        WHERE "o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL)) IS NOT NULL)
+    FROM "Employees" AS "e"
+    GROUP BY "o"."CustomerID"
+    LIMIT 1), 0) AS "A"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    // SQLite sums decimals with its own ef_sum aggregate, emitted as a plain function, so g.Count() inside its argument mustn't be
+    // folded into a nested aggregate.
+    public override async Task GroupBy_decimal_Sum_with_aggregate_over_grouping_in_inline_collection(bool async)
+    {
+        await base.GroupBy_decimal_Sum_with_aggregate_over_grouping_in_inline_collection(async);
+
+        AssertSql(
+            """
+SELECT "o"."OrderID" AS "Key", COALESCE(ef_sum(CASE
+    WHEN 2 IN ((
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"), 0) THEN "o"."UnitPrice"
+    ELSE '0.0'
+END), '0.0') AS "S"
+FROM "Order Details" AS "o"
+GROUP BY "o"."OrderID"
+""");
+    }
+
+    // SQLite translates Math.Max to its scalar max with several arguments, which g.Count() can be folded under.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_aggregate_under_Math_Max_as_element_of_inline_collection_Contains(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, A = new[] { Math.Max(g.Count(), 2), 0 }.Contains(2) }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", 2 IN (max(COUNT(*), 2), 0) AS "A"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    // GLOB is a provider expression rather than a function, and a string aggregate under it, which has no subquery to fall back to,
+    // must still be folded in.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_string_aggregate_under_Glob_as_element_of_inline_collection_Contains_in_predicate(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.City)
+                .Where(g => new[] { EF.Functions.Glob(string.Join("|", g.Select(c => c.CustomerID)), "ALF*"), false }.Contains(true))
+                .Select(g => g.Key),
+            ss => ss.Set<Customer>().GroupBy(c => c.City)
+                .Where(g => string.Join("|", g.Select(c => c.CustomerID)).StartsWith("ALF", StringComparison.Ordinal))
+                .Select(g => g.Key));
+
+        AssertSql(
+            """
+SELECT "c"."City"
+FROM "Customers" AS "c"
+GROUP BY "c"."City"
+HAVING 1 IN (COALESCE(group_concat("c"."CustomerID", '|'), '') GLOB 'ALF*', 0)
+""");
+    }
+
+    // SQLite compares decimals with its own ef_compare function, which a decimal Sum can be folded under.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_decimal_Sum_compared_as_element_of_inline_collection_Contains(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => od.OrderID)
+                .Select(g => new { g.Key, A = new[] { g.Sum(od => od.UnitPrice) > 100m, false }.Contains(true) }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."OrderID" AS "Key", 1 IN (ef_compare(COALESCE(ef_sum("o"."UnitPrice"), '0.0'), '100.0') > 0, 0) AS "A"
+FROM "Order Details" AS "o"
+GROUP BY "o"."OrderID"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_under_date_part_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_under_date_part_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", 1998 IN (0) OR (1998 = CAST(strftime('%Y', MAX("o"."OrderDate")) AS INTEGER) AND MAX("o"."OrderDate") IS NOT NULL) AS "A"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_under_date_add_as_element_of_inline_collection_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_under_date_add_as_element_of_inline_collection_Contains(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", '1998-05-07 00:00:00' IN ('0001-01-01 00:00:00') OR ('1998-05-07 00:00:00' = rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', MAX("o"."OrderDate"), CAST(1.0 AS TEXT) || ' days'), '0'), '.') AND MAX("o"."OrderDate") IS NOT NULL) AS "A"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    // With a single argument, SQLite's max is the aggregate, so g.Count() inside its argument mustn't be folded into it.
+    public override async Task GroupBy_Max_with_aggregate_over_grouping_in_inline_collection(bool async)
+    {
+        await base.GroupBy_Max_with_aggregate_over_grouping_in_inline_collection(async);
+
+        AssertSql(
+            """
+SELECT "o"."OrderID" AS "Key", MAX(CASE
+    WHEN 2 IN ((
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID"), 0) THEN "o"."Quantity"
+    ELSE 0
+END) AS "M"
+FROM "Order Details" AS "o"
+GROUP BY "o"."OrderID"
+""");
+    }
+
+    // SQLite evaluates random() per row, where SQL Server's RAND() is a runtime constant - so this is the provider that
+    // can catch the grouping element's filter being emitted more than once. Every order has OrderID > 0, so All holds for
+    // every group whichever rows the filter samples, which is what the expected query asserts directly; EF.Functions.Random
+    // has no client translation, so the two queries cannot be the same one.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_All_over_volatile_filtered_grouping_element(bool async)
+    {
+        await AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, All = g.Where(o => EF.Functions.Random() > 0.5).All(o => o.OrderID > 0) }),
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => new { g.Key, All = true }),
+            elementSorter: e => e.Key);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", COUNT(CASE
+    WHEN abs(random() / 9.2233720368547799E+18) > 0.5 THEN CASE
+        WHEN "o"."OrderID" > 0 THEN NULL
+        ELSE 1
+    END
+END) = 0 AS "All"
+FROM "Orders" AS "o"
+GROUP BY "o"."CustomerID"
+""");
+    }
 
     public override Task Select_uncorrelated_collection_with_groupby_multiple_collections_work(bool async)
         => AssertApplyNotSupported(() => base.Select_uncorrelated_collection_with_groupby_multiple_collections_work(async));
@@ -56,6 +241,12 @@ LEFT JOIN (
 
     public override Task Select_uncorrelated_collection_with_groupby_when_outer_is_distinct(bool async)
         => AssertApplyNotSupported(() => base.Select_uncorrelated_collection_with_groupby_works(async));
+
+    public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
+        => AssertApplyNotSupported(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
+
+    public override Task GroupBy_composite_key_member_in_projected_First_ordered(bool async)
+        => AssertApplyNotSupported(() => base.GroupBy_composite_key_member_in_projected_First_ordered(async));
 
     public override Task AsEnumerable_in_subquery_for_GroupBy(bool async)
         => AssertApplyNotSupported(() => base.AsEnumerable_in_subquery_for_GroupBy(async));
@@ -85,9 +276,6 @@ LEFT JOIN (
         => AssertApplyNotSupported(()
             => base.Select_correlated_collection_after_GroupBy_aggregate_when_identifier_changes_to_complex(async));
 
-    public override Task GroupBy_aggregate_from_multiple_query_in_same_projection_3(bool async)
-        => Assert.ThrowsAsync<SqliteException>(() => base.GroupBy_aggregate_from_multiple_query_in_same_projection_3(async));
-
     public override async Task Odata_groupby_empty_key(bool async)
     {
         await base.Odata_groupby_empty_key(async);
@@ -101,6 +289,17 @@ FROM (
 ) AS "o0"
 GROUP BY "o0"."Key"
 """);
+    }
+
+    public override async Task GroupBy_selecting_grouping_element_list_with_captured_instance(bool async)
+    {
+        Assert.Equal(
+            CoreStrings.ClientProjectionCapturingConstantInTree(
+                "Microsoft.EntityFrameworkCore.Query.NorthwindGroupByQuerySqliteTest"),
+            (await Assert.ThrowsAsync<InvalidOperationException>(
+                () => base.GroupBy_selecting_grouping_element_list_with_captured_instance(async))).Message);
+
+        AssertSql();
     }
 
     private void AssertSql(params string[] expected)

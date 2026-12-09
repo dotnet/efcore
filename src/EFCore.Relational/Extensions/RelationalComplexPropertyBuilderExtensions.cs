@@ -15,7 +15,18 @@ public static class RelationalComplexPropertyBuilderExtensions
     ///     Configures the complex property to be stored as a JSON column.
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex property name is used.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public static ComplexPropertyBuilder ToJson(this ComplexPropertyBuilder complexPropertyBuilder)
+    {
+        complexPropertyBuilder.Metadata.ComplexType.SetContainerColumnName(string.Empty);
+        return complexPropertyBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the complex property to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexPropertyBuilder ToJson(
         this ComplexPropertyBuilder complexPropertyBuilder,
@@ -25,7 +36,7 @@ public static class RelationalComplexPropertyBuilderExtensions
 
         var complexProperty = complexPropertyBuilder.Metadata;
 
-        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName ?? complexProperty.Name);
+        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName);
 
         return complexPropertyBuilder;
     }
@@ -34,7 +45,17 @@ public static class RelationalComplexPropertyBuilderExtensions
     ///     Configures the complex property to be stored as a JSON column.
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex property name is used.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public static ComplexPropertyBuilder<TComplex> ToJson<TComplex>(
+        this ComplexPropertyBuilder<TComplex> complexPropertyBuilder)
+        where TComplex : class
+        => (ComplexPropertyBuilder<TComplex>)((ComplexPropertyBuilder)complexPropertyBuilder).ToJson();
+
+    /// <summary>
+    ///     Configures the complex property to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexPropertyBuilder<TComplex> ToJson<TComplex>(
         this ComplexPropertyBuilder<TComplex> complexPropertyBuilder,

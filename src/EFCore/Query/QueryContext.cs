@@ -20,9 +20,6 @@ namespace Microsoft.EntityFrameworkCore.Query;
 /// </remarks>
 public abstract class QueryContext
 {
-    internal static readonly bool UseOldBehavior39717 =
-        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.Issue39717", out var enabled) && enabled;
-
     private IStateManager? _stateManager;
 
     /// <summary>
@@ -131,8 +128,7 @@ public abstract class QueryContext
         // causing a duplicate key. See #35762.
         if (entry is { EntityState: EntityState.Added, SharedIdentityEntry: not { EntityState: EntityState.Deleted } })
         {
-            if (!UseOldBehavior39717
-                && entry.EntityType.FindOwnership() is { IsUnique: true })
+            if (entry.EntityType.FindOwnership() is { IsUnique: true })
             {
                 // A shared row's key does not establish that an optional owned reference exists in the store.
                 return null;
@@ -159,8 +155,7 @@ public abstract class QueryContext
         // InitializeStateManager will populate the field before calling here
         var entry = _stateManager!.StartTrackingFromQuery(entityType, entity, snapshot);
 
-        return !UseOldBehavior39717
-            && entry.EntityState == EntityState.Deleted
+        return entry.EntityState == EntityState.Deleted
             && entry.EntityType.FindOwnership() is { IsUnique: true }
             && entry.SharedIdentityEntry is { EntityState: EntityState.Added } addedEntry
             ? addedEntry

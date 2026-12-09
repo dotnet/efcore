@@ -249,7 +249,7 @@ WHERE EXISTS (
     public override async Task Contains_with_operators_composed_on_the_collection()
     {
         CosmosTestEnvironment.SkipOnLinuxEmulator();
-        CosmosTestEnvironment.SkipOnWindowsEmulator("https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/395");
+        CosmosTestEnvironment.SkipOnWindowsEmulator("Windows emulator 2.14.29.0 returns no results for complex-type equality combined with other predicates");
 
         await base.Contains_with_operators_composed_on_the_collection();
 
@@ -271,7 +271,7 @@ WHERE EXISTS (
     public override async Task Contains_with_nested_and_composed_operators()
     {
         CosmosTestEnvironment.SkipOnLinuxEmulator();
-        CosmosTestEnvironment.SkipOnWindowsEmulator("https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/395");
+        CosmosTestEnvironment.SkipOnWindowsEmulator("Windows emulator 2.14.29.0 returns no results for complex-type equality combined with other predicates");
 
         await base.Contains_with_nested_and_composed_operators();
 

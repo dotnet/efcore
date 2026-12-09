@@ -24,8 +24,31 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : ExpressionVisitor
+public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 {
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator)
+        : this(syntaxGenerator, useUpdatedMemorySafetyRules: false)
+    {
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator, bool useUpdatedMemorySafetyRules)
+    {
+        _g = syntaxGenerator;
+        _useUpdatedMemorySafetyRules = useUpdatedMemorySafetyRules;
+    }
+
     private sealed record StackFrame(
         Dictionary<ParameterExpression, string> Variables,
         HashSet<string> VariableNames,
@@ -66,6 +89,8 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     private bool _onLastLambdaLine;
 
     private readonly HashSet<ParameterExpression> _capturedVariables = [];
+    private readonly HashSet<string> _capturedVariableNames = [];
+    private IReadOnlySet<string>? _declaredNames;
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
@@ -74,7 +99,8 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
     private readonly SideEffectDetectionSyntaxWalker _sideEffectDetector = new();
     private readonly ConstantDetectionSyntaxWalker _constantDetector = new();
-    private readonly SyntaxGenerator _g = syntaxGenerator;
+    private readonly SyntaxGenerator _g;
+    private readonly bool _useUpdatedMemorySafetyRules;
     private readonly StringBuilder _stringBuilder = new();
 
     /// <summary>
@@ -104,8 +130,9 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         Expression node,
         IReadOnlyDictionary<object, string>? constantReplacements,
         ISet<string> collectedNamespaces,
-        ISet<MethodDeclarationSyntax> unsafeAccessors)
-        => TranslateCore(node, constantReplacements, collectedNamespaces, unsafeAccessors, statementContext: true);
+        ISet<MethodDeclarationSyntax> unsafeAccessors,
+        IReadOnlySet<string>? declaredNames = null)
+        => TranslateCore(node, constantReplacements, declaredNames, collectedNamespaces, unsafeAccessors, statementContext: true);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -117,8 +144,9 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         Expression node,
         IReadOnlyDictionary<object, string>? constantReplacements,
         ISet<string> collectedNamespaces,
-        ISet<MethodDeclarationSyntax> unsafeAccessors)
-        => TranslateCore(node, constantReplacements, collectedNamespaces, unsafeAccessors, statementContext: false);
+        ISet<MethodDeclarationSyntax> unsafeAccessors,
+        IReadOnlySet<string>? declaredNames = null)
+        => TranslateCore(node, constantReplacements, declaredNames, collectedNamespaces, unsafeAccessors, statementContext: false);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -129,12 +157,20 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     protected virtual SyntaxNode TranslateCore(
         Expression node,
         IReadOnlyDictionary<object, string>? constantReplacements,
+        IReadOnlySet<string>? declaredNames,
         ISet<string> collectedNamespaces,
         ISet<MethodDeclarationSyntax> unsafeAccessors,
         bool statementContext)
     {
         _capturedVariables.Clear();
+        // Names the expression references without declaring belong to the caller and are emitted as-is, so nothing generated here
+        // may take one of them; collecting them up front means a name chosen later cannot rebind an earlier reference.
+        _capturedVariableNames.Clear();
+        FreeVariableNameCollector.Collect(node, _capturedVariableNames);
         _constantReplacements = constantReplacements;
+        // Other names the caller declares in the scope the result is emitted into, such as the fields for the runtime constants when
+        // one of their initializers is being translated; treated like the constant replacement names below.
+        _declaredNames = declaredNames;
         _collectedNamespaces = collectedNamespaces;
         _unnamedParameterCounter = 0;
         _context = statementContext ? ExpressionContext.Statement : ExpressionContext.Expression;
@@ -153,32 +189,61 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             }
         }
 
-        try
+        if (declaredNames != null)
         {
-            Visit(node);
-        }
-        finally
-        {
-            if (constantReplacements != null)
+            foreach (var name in declaredNames)
             {
-                foreach (var name in constantReplacements.Values)
-                {
-                    rootFrame.VariableNames.Remove(name);
-                }
+                rootFrame.VariableNames.Add(name);
             }
         }
 
-        if (_liftedState.Statements.Count > 0
-            && _context == ExpressionContext.Expression)
+        try
         {
-            throw new NotSupportedException("Lifted expressions remaining at top-level in expression context");
-        }
+            try
+            {
+                Visit(node);
+            }
+            finally
+            {
+                if (constantReplacements != null)
+                {
+                    foreach (var name in constantReplacements.Values)
+                    {
+                        rootFrame.VariableNames.Remove(name);
+                    }
+                }
 
-        Check.DebugAssert(_stack.Count == 1, "_parameterStack.Count == 1");
-        Check.DebugAssert(_stack.Peek().Variables.Count == 0, "_stack.Peek().Parameters.Count == 0");
-        Check.DebugAssert(_stack.Peek().VariableNames.Count == 0, "_stack.Peek().ParameterNames.Count == 0");
-        Check.DebugAssert(_stack.Peek().Labels.Count == 0);
-        Check.DebugAssert(_stack.Peek().UniqueLabelNames.Count == 0);
+                if (declaredNames != null)
+                {
+                    foreach (var name in declaredNames)
+                    {
+                        rootFrame.VariableNames.Remove(name);
+                    }
+                }
+            }
+
+            if (_liftedState.Statements.Count > 0
+                && _context == ExpressionContext.Expression)
+            {
+                throw new NotSupportedException("Lifted expressions remaining at top-level in expression context");
+            }
+
+            Check.DebugAssert(_stack.Count == 1, "_parameterStack.Count == 1");
+            Check.DebugAssert(_stack.Peek().Variables.Count == 0, "_stack.Peek().Parameters.Count == 0");
+            Check.DebugAssert(_stack.Peek().VariableNames.Count == 0, "_stack.Peek().ParameterNames.Count == 0");
+            Check.DebugAssert(_stack.Peek().Labels.Count == 0);
+            Check.DebugAssert(_stack.Peek().UniqueLabelNames.Count == 0);
+        }
+        catch
+        {
+            // The translator is reused for later translations (PrecompiledQueryCodeGenerator records a failed query and moves on to
+            // the next one), so the scopes and lifted statements a failed translation left behind must not leak into them
+            _stack.Clear();
+            _stack.Push(new StackFrame([], [], [], []));
+            _liftedState = new LiftedState();
+
+            throw;
+        }
 
         foreach (var unsafeAccessor in _fieldUnsafeAccessors.Values.Concat(_methodUnsafeAccessors.Values))
         {
@@ -284,54 +349,54 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitBinary(BinaryExpression binary)
+    protected override Expression VisitBinary(BinaryExpression node)
     {
         using var _ = ChangeContext(ExpressionContext.Expression);
 
         // Handle some special cases
-        switch (binary.NodeType)
+        switch (node.NodeType)
         {
             // TODO: Confirm what to do with the checked expression types
 
             case ExpressionType.Assign:
-                return VisitAssignment(binary, SyntaxKind.SimpleAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.SimpleAssignmentExpression);
 
             case ExpressionType.AddAssign:
-                return VisitAssignment(binary, SyntaxKind.AddAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.AddAssignmentExpression);
             case ExpressionType.AddAssignChecked:
-                return VisitAssignment(binary, SyntaxKind.AddAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.AddAssignmentExpression);
             case ExpressionType.MultiplyAssign:
-                return VisitAssignment(binary, SyntaxKind.MultiplyAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.MultiplyAssignmentExpression);
             case ExpressionType.MultiplyAssignChecked:
-                return VisitAssignment(binary, SyntaxKind.MultiplyAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.MultiplyAssignmentExpression);
             case ExpressionType.DivideAssign:
-                return VisitAssignment(binary, SyntaxKind.DivideAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.DivideAssignmentExpression);
             case ExpressionType.ModuloAssign:
-                return VisitAssignment(binary, SyntaxKind.ModuloAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.ModuloAssignmentExpression);
             case ExpressionType.SubtractAssign:
-                return VisitAssignment(binary, SyntaxKind.SubtractAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.SubtractAssignmentExpression);
             case ExpressionType.SubtractAssignChecked:
-                return VisitAssignment(binary, SyntaxKind.SubtractAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.SubtractAssignmentExpression);
 
             // Bitwise assignment operators
             case ExpressionType.AndAssign:
-                return VisitAssignment(binary, SyntaxKind.AndAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.AndAssignmentExpression);
             case ExpressionType.OrAssign:
-                return VisitAssignment(binary, SyntaxKind.OrAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.OrAssignmentExpression);
             case ExpressionType.LeftShiftAssign:
-                return VisitAssignment(binary, SyntaxKind.LeftShiftAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.LeftShiftAssignmentExpression);
             case ExpressionType.RightShiftAssign:
-                return VisitAssignment(binary, SyntaxKind.RightShiftAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.RightShiftAssignmentExpression);
             case ExpressionType.ExclusiveOrAssign:
-                return VisitAssignment(binary, SyntaxKind.ExclusiveOrAssignmentExpression);
+                return VisitAssignment(node, SyntaxKind.ExclusiveOrAssignmentExpression);
 
-            case ExpressionType.Power when binary.Left.Type == typeof(double) && binary.Right.Type == typeof(double):
+            case ExpressionType.Power when node.Left.Type == typeof(double) && node.Right.Type == typeof(double):
                 return Visit(
                     Expression.Call(
                         _mathPowMethod ??= typeof(Math).GetMethod(
                             nameof(Math.Pow), BindingFlags.Static | BindingFlags.Public, [typeof(double), typeof(double)])!,
-                        binary.Left,
-                        binary.Right));
+                        node.Left,
+                        node.Right));
 
             case ExpressionType.Power:
                 throw new NotImplementedException("Power over non-double operands");
@@ -339,16 +404,16 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             case ExpressionType.PowerAssign:
                 return Visit(
                     Expression.Assign(
-                        binary.Left,
+                        node.Left,
                         Expression.Power(
-                            binary.Left,
-                            binary.Right)));
+                            node.Left,
+                            node.Right)));
         }
 
         var liftedStatementOrigPosition = _liftedState.Statements.Count;
-        var left = Translate<ExpressionSyntax>(binary.Left);
+        var left = Translate<ExpressionSyntax>(node.Left);
         var liftedStatementLeftPosition = _liftedState.Statements.Count;
-        var right = Translate<ExpressionSyntax>(binary.Right);
+        var right = Translate<ExpressionSyntax>(node.Right);
 
         // If both sides were lifted, we don't need to do anything special. Same if the left side was lifted.
         // But if the right side was lifted and the left wasn't, then in order to preserve evaluation order we need to lift the left side
@@ -366,15 +431,15 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             left = IdentifierName(name);
         }
 
-        if (binary.NodeType == ExpressionType.ArrayIndex)
+        if (node.NodeType == ExpressionType.ArrayIndex)
         {
             Result = ElementAccessExpression(left, BracketedArgumentList(SingletonSeparatedList(Argument(right))));
-            return binary;
+            return node;
         }
 
         // TODO: Confirm what to do with the checked expression types
 
-        var syntaxKind = binary.NodeType switch
+        var syntaxKind = node.NodeType switch
         {
             ExpressionType.Equal => SyntaxKind.EqualsExpression,
             ExpressionType.NotEqual => SyntaxKind.NotEqualsExpression,
@@ -409,12 +474,12 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             ExpressionType.TypeAs => SyntaxKind.AsExpression,
             ExpressionType.Coalesce => SyntaxKind.CoalesceExpression,
 
-            _ => throw new ArgumentOutOfRangeException("BinaryExpression with " + binary.NodeType)
+            _ => throw new ArgumentOutOfRangeException("BinaryExpression with " + node.NodeType)
         };
 
         Result = BinaryExpression(syntaxKind, left, right);
 
-        return binary;
+        return node;
 
         Expression VisitAssignment(BinaryExpression assignment, SyntaxKind kind)
         {
@@ -472,7 +537,7 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitBlock(BlockExpression block)
+    protected override Expression VisitBlock(BlockExpression node)
     {
         var blockContext = _context;
 
@@ -494,7 +559,7 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
         // Go over the block's variables, assign names to any unnamed ones and uniquify. Then add them to our stack frame, unless
         // this is an expression block that will get lifted.
-        foreach (var parameter in block.Variables)
+        foreach (var parameter in node.Variables)
         {
             var (variables, variableNames) = (stackFrame.Variables, stackFrame.VariableNames);
 
@@ -521,16 +586,16 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             }
         }
 
-        var unassignedVariables = block.Variables.ToList();
+        var unassignedVariables = node.Variables.ToList();
 
         var statements = new List<StatementSyntax>();
         LabeledStatementSyntax? pendingLabeledStatement = null;
 
         // Now visit the block's expressions
-        for (var i = 0; i < block.Expressions.Count; i++)
+        for (var i = 0; i < node.Expressions.Count; i++)
         {
-            var expression = block.Expressions[i];
-            var onLastBlockLine = i == block.Expressions.Count - 1;
+            var expression = node.Expressions[i];
+            var onLastBlockLine = i == node.Expressions.Count - 1;
             _onLastLambdaLine = parentOnLastLambdaLine && onLastBlockLine;
 
             // Any lines before the last are evaluated in statement context (they aren't returned); the last line is evaluated in the
@@ -693,7 +758,7 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         _onLastLambdaLine = parentOnLastLambdaLine;
         _liftedState = parentLiftedState;
 
-        return block;
+        return node;
 
         // Returns true for expressions which have side-effects, and can therefore appear alone as a statement
         static bool IsExpressionValidAsStatement(ExpressionSyntax expression)
@@ -732,7 +797,7 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             // labels to their parent's stack frame (since they get lifted).
             var stackFrame = _stack.Peek();
 
-            foreach (var label in block.Expressions.OfType<LabelExpression>())
+            foreach (var label in node.Expressions.OfType<LabelExpression>())
             {
                 if (stackFrame.Labels.TryGetValue(label.Target, out var identifier))
                 {
@@ -741,8 +806,8 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
                 var (_, _, labels, uniqueLabelNames) = stackFrame;
 
-                // Generate names for unnamed label targets and uniquify (all label names)
-                identifier = label.Target.Name ?? "unnamedLabel";
+                // Generate names for unnamed label targets, sanitize named ones, and uniquify (all label names)
+                identifier = label.Target.Name is null ? "unnamedLabel" : SanitizeIdentifierName(label.Target.Name);
                 var identifierBase = identifier;
                 for (var i = 0; uniqueLabelNames.Contains(identifier); i++)
                 {
@@ -756,11 +821,11 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override CatchBlock VisitCatchBlock(CatchBlock catchBlock)
+    protected override CatchBlock VisitCatchBlock(CatchBlock node)
     {
-        Result = TranslateCatchBlock(catchBlock);
+        Result = TranslateCatchBlock(node);
 
-        return catchBlock;
+        return node;
     }
 
     /// <summary>
@@ -771,6 +836,33 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     /// </summary>
     protected virtual SyntaxNode TranslateCatchBlock(CatchBlock catchBlock, bool noType = false)
     {
+        if (catchBlock.Variable is { Name: null })
+        {
+            throw new NotSupportedException("TranslateCatchBlock: unnamed parameter as catch variable");
+        }
+
+        var catchDeclaration = noType
+            ? null
+            : CatchDeclaration(Generate(catchBlock.Test));
+
+        // The catch variable gets its own scope, so that its declaration and the references to it agree on the (sanitized) name
+        var stackFrame = PushNewStackFrame();
+
+        if (catchBlock.Variable is not null)
+        {
+            Check.DebugAssert(catchDeclaration is not null);
+
+            var name = UniquifyVariableName(catchBlock.Variable.Name!);
+            if (!stackFrame.Variables.TryAdd(catchBlock.Variable, name))
+            {
+                throw new InvalidOperationException(
+                    DesignStrings.SameParameterExpressionDeclaredAsVariableInNestedBlocks(catchBlock.Variable.Name));
+            }
+
+            stackFrame.VariableNames.Add(name);
+            catchDeclaration = catchDeclaration.WithIdentifier(Identifier(name));
+        }
+
         var translatedBody = Translate(catchBlock.Body) switch
         {
             BlockSyntax b => b,
@@ -779,34 +871,20 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             _ => throw new ArgumentOutOfRangeException()
         };
 
-        var catchDeclaration = noType
-            ? null
-            : CatchDeclaration(Generate(catchBlock.Test));
+        var filter = catchBlock.Filter is null ? null : CatchFilterClause(Translate<ExpressionSyntax>(catchBlock.Filter));
 
-        if (catchBlock.Variable is not null)
-        {
-            Check.DebugAssert(catchDeclaration is not null);
+        var popped = _stack.Pop();
+        Check.DebugAssert(popped.Equals(stackFrame));
 
-            if (catchBlock.Variable.Name is null)
-            {
-                throw new NotSupportedException("TranslateCatchBlock: unnamed parameter as catch variable");
-            }
-
-            catchDeclaration = catchDeclaration.WithIdentifier(Identifier(catchBlock.Variable.Name));
-        }
-
-        return CatchClause(
-            catchDeclaration,
-            catchBlock.Filter is null ? null : CatchFilterClause(Translate<ExpressionSyntax>(catchBlock.Filter)),
-            translatedBody);
+        return CatchClause(catchDeclaration, filter, translatedBody);
     }
 
     /// <inheritdoc />
-    protected override Expression VisitConditional(ConditionalExpression conditional)
+    protected override Expression VisitConditional(ConditionalExpression node)
     {
-        Result = TranslateConditional(conditional, lowerableAssignmentVariable: null);
+        Result = TranslateConditional(node, lowerableAssignmentVariable: null);
 
-        return conditional;
+        return node;
     }
 
     /// <summary>
@@ -977,11 +1055,11 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitConstant(ConstantExpression constant)
+    protected override Expression VisitConstant(ConstantExpression node)
     {
-        Result = GenerateValue(constant.Value);
+        Result = GenerateValue(node.Value);
 
-        return constant;
+        return node;
     }
 
     /// <summary>
@@ -1120,24 +1198,26 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             var enumType = e.GetType();
 
             var formatted = Enum.Format(enumType, e, "G");
-            if (char.IsDigit(formatted[0]))
-            {
-                // Unknown value, render as a cast of the underlying integral value
-                if (!Enum.IsDefined(e.GetType(), e))
-                {
-                    var underlyingType = enumType.GetEnumUnderlyingType();
 
-                    return CastExpression(
-                        Generate(enumType),
-                        LiteralExpression(
-                            SyntaxKind.NumericLiteralExpression,
-                            underlyingType == typeof(sbyte)
-                            || underlyingType == typeof(short)
-                            || underlyingType == typeof(int)
-                            || underlyingType == typeof(long)
-                                ? Literal(long.Parse(formatted))
-                                : Literal(ulong.Parse(formatted))));
-                }
+            // Unknown values are formatted as a (possibly negative) number rather than as member names
+            if (!char.IsLetter(formatted[0]) && formatted[0] != '_')
+            {
+                // Render as a cast of the underlying integral value
+                var underlyingType = enumType.GetEnumUnderlyingType();
+                var isSigned = underlyingType == typeof(sbyte)
+                    || underlyingType == typeof(short)
+                    || underlyingType == typeof(int)
+                    || underlyingType == typeof(long);
+                var signedValue = isSigned ? Convert.ToInt64(e, CultureInfo.InvariantCulture) : 0;
+
+                ExpressionSyntax literal = LiteralExpression(
+                    SyntaxKind.NumericLiteralExpression,
+                    isSigned
+                        ? Literal(signedValue)
+                        : Literal(Convert.ToUInt64(e, CultureInfo.InvariantCulture)));
+
+                // A negative value must be enclosed in parentheses, otherwise e.g. (MyEnum)-1 doesn't compile
+                return CastExpression(Generate(enumType), signedValue < 0 ? ParenthesizedExpression(literal) : literal);
             }
 
             var components = formatted.Split(", ");
@@ -1204,27 +1284,27 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitGoto(GotoExpression gotoNode)
+    protected override Expression VisitGoto(GotoExpression node)
     {
-        Result = GotoStatement(SyntaxKind.GotoStatement, TranslateLabelTarget(gotoNode.Target));
-        return gotoNode;
+        Result = GotoStatement(SyntaxKind.GotoStatement, TranslateLabelTarget(node.Target));
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitInvocation(InvocationExpression invocation)
+    protected override Expression VisitInvocation(InvocationExpression node)
     {
-        if (invocation.Expression is LambdaExpression lambda)
+        if (node.Expression is LambdaExpression lambda)
         {
             // We need to inline the lambda invocation into the tree, by replacing parameters in the lambda body with the invocation arguments.
             // However, if an argument to the invocation can have side effects (e.g. a method call), and it's referenced multiple times from
             // the body, then that would cause multiple evaluation, which is wrong (same if the arguments are evaluated only once but in reverse
             // order).
             // So we have to lift such arguments.
-            var arguments = new Expression[invocation.Arguments.Count];
+            var arguments = new Expression[node.Arguments.Count];
 
             for (var i = 0; i < arguments.Length; i++)
             {
-                var argument = invocation.Arguments[i];
+                var argument = node.Arguments[i];
 
                 if (argument is ConstantExpression)
                 {
@@ -1238,6 +1318,9 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                 var parameter = Expression.Parameter(argument.Type, name);
                 _liftedState.Statements.Add(GenerateVarDeclaration(name, Translate<ExpressionSyntax>(argument)));
                 _liftedState.VariableNames.Add(name);
+                // The body references this parameter in place of the lambda's; registering it means those references resolve to
+                // the lifted local by identity rather than by its name happening to match
+                _liftedState.Variables[parameter] = name;
                 arguments[i] = parameter;
             }
 
@@ -1247,39 +1330,39 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         else
         {
             // The invocation is over a non-inline lambda expression (i.e. field/property/method)
-            var expression = (ExpressionSyntax)Translate(invocation.Expression);
+            var expression = (ExpressionSyntax)Translate(node.Expression);
 
-            var translatedExpressions = TranslateList(invocation.Arguments);
+            var translatedExpressions = TranslateList(node.Arguments);
 
             Result = InvocationExpression(
                 expression,
                 ArgumentList(SeparatedList(translatedExpressions.Select(Argument))));
         }
 
-        return invocation;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitLabel(LabelExpression label)
+    protected override Expression VisitLabel(LabelExpression node)
     {
         // C# labels apply on a statement, but in LINQ they can appear anywhere (i.e. last thing in a block).
         // So we apply the label to a dummy null literal statement, which we'll filter out of the block in statement context anyway.
         Result = LabeledStatement(
-            TranslateLabelTarget(label.Target).Identifier.Text,
+            TranslateLabelTarget(node.Target).Identifier.Text,
             ExpressionStatement(LiteralExpression(SyntaxKind.NullLiteralExpression)));
-        return label;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override LabelTarget VisitLabelTarget(LabelTarget? labelTarget)
+    protected override LabelTarget VisitLabelTarget(LabelTarget? node)
     {
-        if (labelTarget is null)
+        if (node is null)
         {
             throw new NotImplementedException("Null argument in VisitLabelTarget");
         }
 
-        Result = TranslateLabelTarget(labelTarget);
-        return labelTarget;
+        Result = TranslateLabelTarget(node);
+        return node;
     }
 
     /// <summary>
@@ -1463,6 +1546,12 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             return true;
         }
 
+        if (IsNameInScope(type.Name))
+        {
+            result = GloballyQualified(type.Namespace, IdentifierName(type.Name));
+            return true;
+        }
+
         if (type.Namespace != null)
         {
             _collectedNamespaces.Add(type.Namespace);
@@ -1476,13 +1565,19 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             var offset = type.DeclaringType != null ? type.DeclaringType.GetGenericArguments().Length : 0;
 
             var genericPartIndex = type.Name.IndexOf('`');
+            var simpleName = genericPartIndex <= 0 ? type.Name : type.Name[..genericPartIndex];
             SimpleNameSyntax nameSyntax = genericPartIndex <= 0
                 ? IdentifierName(type.Name)
                 : GenericName(
-                    Identifier(type.Name[..genericPartIndex]),
+                    Identifier(simpleName),
                     TypeArgumentList(SeparatedList(genericArguments.Skip(offset).Take(length - offset))));
             if (type.DeclaringType == null)
             {
+                if (IsNameInScope(simpleName))
+                {
+                    return GloballyQualified(type.Namespace, nameSyntax);
+                }
+
                 AddNamespace(type);
 
                 return nameSyntax;
@@ -1495,36 +1590,50 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitLambda<T>(Expression<T> lambda)
+    protected override Expression VisitLambda<T>(Expression<T> node)
     {
         using var _ = ChangeContext(
-            lambda.ReturnType == typeof(void) ? ExpressionContext.Statement : ExpressionContext.ExpressionLambda);
+            node.ReturnType == typeof(void) ? ExpressionContext.Statement : ExpressionContext.ExpressionLambda);
         var parentOnLastLambdaLine = _onLastLambdaLine;
         _onLastLambdaLine = true;
 
         var stackFrame = PushNewStackFrame();
 
         var localUnnamedParameterCounter = 0;
-        foreach (var parameter in lambda.Parameters)
+        var lambdaParameterNames = new HashSet<string>();
+        foreach (var parameter in node.Parameters)
         {
-            var name = parameter.Name ?? ("unnamed" + (++localUnnamedParameterCounter));
+            var name = parameter.Name is null
+                ? "unnamed" + (++localUnnamedParameterCounter)
+                : SanitizeIdentifierName(parameter.Name);
 
-            if (_constantReplacements?.Values.Contains(name) == true)
+            // A parameter that already had the same name as a variable in scope keeps shadowing it, as before
+            // (Variable_with_same_name_in_lambda_does_not_get_renamed). What must not happen is a collision that sanitization
+            // itself creates, or one with a lifted variable, whose declaration is emitted inside the lambda body: either would
+            // rebind references to that variable. The same goes for the caller's own declarations and for captured variables,
+            // which the lambda body refers to by name.
+            if (IsCallerDeclaredName(name)
+                || !lambdaParameterNames.Add(name)
+                || _liftedState.VariableNames.Contains(name)
+                || _capturedVariableNames.Contains(name)
+                || (stackFrame.VariableNames.Contains(name)
+                    && !stackFrame.Variables.Any(v => v.Value == name && v.Key.Name == parameter.Name)))
             {
                 name = UniquifyVariableName(name);
+                lambdaParameterNames.Add(name);
             }
 
             stackFrame.Variables[parameter] = name;
             stackFrame.VariableNames.Add(name);
         }
 
-        var body = Translate(lambda.Body);
+        var body = Translate(node.Body);
         var expressionBody = body as ExpressionSyntax;
         var blockBody = body as BlockSyntax;
 
         if (_liftedState.Statements.Count > 0)
         {
-            Check.DebugAssert(lambda.ReturnType != typeof(void));
+            Check.DebugAssert(node.ReturnType != typeof(void));
 
             if (expressionBody != null)
             {
@@ -1549,10 +1658,10 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         Result = ParenthesizedLambdaExpression(
             attributeLists: List<AttributeListSyntax>(),
             modifiers: TokenList(),
-            returnType: lambda.ReturnType == typeof(void) || !TryGenerate(lambda.ReturnType, out var returnSyntax) ? null : returnSyntax,
+            returnType: node.ReturnType == typeof(void) || !TryGenerate(node.ReturnType, out var returnSyntax) ? null : returnSyntax,
             ParameterList(
                 SeparatedList(
-                    lambda.Parameters.Select(p => Parameter(Identifier(LookupVariableName(p)))
+                    node.Parameters.Select(p => Parameter(Identifier(LookupVariableName(p)))
                         .WithType(p.Type.IsAnonymousType() ? null : Generate(p.Type))))),
             blockBody,
             expressionBody);
@@ -1562,48 +1671,48 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
         _onLastLambdaLine = parentOnLastLambdaLine;
 
-        return lambda;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitLoop(LoopExpression loop)
+    protected override Expression VisitLoop(LoopExpression node)
     {
         if (_context == ExpressionContext.Expression)
         {
             throw new NotImplementedException();
         }
 
-        var rewrittenLoop1 = loop;
+        var rewrittenLoop1 = node;
 
-        if (loop.ContinueLabel is not null)
+        if (node.ContinueLabel is not null)
         {
-            var blockBody = loop.Body is BlockExpression b ? b : Expression.Block(loop.Body);
+            var blockBody = node.Body is BlockExpression b ? b : Expression.Block(node.Body);
             blockBody = blockBody.Update(
                 blockBody.Variables,
-                new[] { Expression.Label(loop.ContinueLabel) }.Concat(blockBody.Expressions));
+                new[] { Expression.Label(node.ContinueLabel) }.Concat(blockBody.Expressions));
 
-            rewrittenLoop1 = loop.Update(
-                loop.BreakLabel,
+            rewrittenLoop1 = node.Update(
+                node.BreakLabel,
                 continueLabel: null,
                 blockBody);
         }
 
         Expression rewrittenLoop2 = rewrittenLoop1;
 
-        if (loop.BreakLabel is not null)
+        if (node.BreakLabel is not null)
         {
             rewrittenLoop2 =
                 Expression.Block(
                     rewrittenLoop1.Update(breakLabel: null, rewrittenLoop1.ContinueLabel, rewrittenLoop1.Body),
-                    Expression.Label(loop.BreakLabel));
+                    Expression.Label(node.BreakLabel));
         }
 
-        if (rewrittenLoop2 != loop)
+        if (rewrittenLoop2 != node)
         {
             return Visit(rewrittenLoop2);
         }
 
-        var translatedBody = Translate(loop.Body) switch
+        var translatedBody = Translate(node.Body) switch
         {
             BlockSyntax b => b,
             StatementSyntax s => Block(s),
@@ -1617,48 +1726,48 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
         Result = translated;
 
-        return loop;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMember(MemberExpression member)
+    protected override Expression VisitMember(MemberExpression node)
     {
         using var _ = ChangeContext(ExpressionContext.Expression);
 
-        switch (member)
+        switch (node)
         {
             case { Member: FieldInfo { IsPublic: false } or PropertyInfo { GetMethod.IsPublic: false } }:
-                TranslateNonPublicMemberAccess(member);
+                TranslateNonPublicMemberAccess(node);
                 break;
 
             case { Member: FieldInfo closureField, Expression: ConstantExpression constantExpression }
                 when constantExpression.Type.Attributes.HasFlag(TypeAttributes.NestedPrivate)
                 && Attribute.IsDefined(constantExpression.Type, typeof(CompilerGeneratedAttribute), inherit: true):
                 // Unwrap closure
-                VisitConstant(Expression.Constant(closureField.GetValue(constantExpression.Value), member.Type));
+                VisitConstant(Expression.Constant(closureField.GetValue(constantExpression.Value), node.Type));
                 break;
 
             // TODO: private event
 
             default:
-                var expression = member switch
+                var expression = node switch
                 {
                     // Static member
-                    { Expression: null } => Generate(member.Member.DeclaringType!),
+                    { Expression: null } => Generate(node.Member.DeclaringType!),
 
                     // If the member is declared on an interface, add a cast up to it, to handle explicit interface implementation.
-                    _ when member.Member.DeclaringType is { IsInterface: true } && member.Expression.Type != member.Member.DeclaringType
+                    _ when node.Member.DeclaringType is { IsInterface: true } && node.Expression.Type != node.Member.DeclaringType
                         => ParenthesizedExpression(
-                            CastExpression(Generate(member.Member.DeclaringType), Translate<ExpressionSyntax>(member.Expression))),
+                            CastExpression(Generate(node.Member.DeclaringType), Translate<ExpressionSyntax>(node.Expression))),
 
-                    _ => Translate<ExpressionSyntax>(member.Expression)
+                    _ => Translate<ExpressionSyntax>(node.Expression)
                 };
 
-                Result = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, expression, IdentifierName(member.Member.Name));
+                Result = MemberAccessExpression(SyntaxKind.SimpleMemberAccessExpression, expression, IdentifierName(node.Member.Name));
                 break;
         }
 
-        return member;
+        return node;
     }
 
     /// <summary>
@@ -1886,6 +1995,15 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             .WithBody(null)
             .WithSemicolonToken(Token(SyntaxKind.SemicolonToken));
 
+        // DeclarationModifiers has no representation for the "safe" contextual keyword, so it's added here by
+        // hand. This is only emitted when the compilation uses C#'s updated memory safety rules and the "safe"
+        // keyword is actually recognized by the referenced Roslyn version (see MemorySafetyRules.SafeKeyword).
+        if (_useUpdatedMemorySafetyRules && MemorySafetyRules.SafeKeyword != SyntaxKind.None)
+        {
+            unsafeAccessorDeclaration = unsafeAccessorDeclaration.WithModifiers(
+                unsafeAccessorDeclaration.Modifiers.Add(Token(MemorySafetyRules.SafeKeyword)));
+        }
+
         switch (member)
         {
             case FieldInfo field:
@@ -1902,61 +2020,61 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitIndex(IndexExpression index)
+    protected override Expression VisitIndex(IndexExpression node)
     {
         using var _ = ChangeContext(ExpressionContext.Expression);
 
-        if (index.Arguments.Count > 1)
+        if (node.Arguments.Count > 1)
         {
             throw new NotImplementedException("IndexExpression with multiple arguments");
         }
 
         Result =
-            ElementAccessExpression(Translate<ExpressionSyntax>(index.Object!))
+            ElementAccessExpression(Translate<ExpressionSyntax>(node.Object!))
                 .WithArgumentList(
                     BracketedArgumentList(
                         SingletonSeparatedList(
                             Argument(
-                                Translate<ExpressionSyntax>(index.Arguments.Single())))));
+                                Translate<ExpressionSyntax>(node.Arguments.Single())))));
 
-        return index;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMethodCall(MethodCallExpression call)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        if (call.Method.DeclaringType is null)
+        if (node.Method.DeclaringType is null)
         {
-            throw new NotSupportedException($"Can't translate method '{call.Method.Name}' which has no declaring type");
+            throw new NotSupportedException($"Can't translate method '{node.Method.Name}' which has no declaring type");
         }
 
         using var _ = ChangeContext(ExpressionContext.Expression);
 
-        var arguments = TranslateMethodArguments(call.Method.GetParameters(), call.Arguments);
+        var arguments = TranslateMethodArguments(node.Method.GetParameters(), node.Arguments);
 
         // For generic methods, we check whether the generic type arguments are inferrable (e.g. they all appear in the parameters), and
         // only explicitly specify the arguments if not. Note that this isn't just for prettier code: anonymous types cannot be explicitly
         // named in code.
         SimpleNameSyntax methodIdentifier;
-        if (!call.Method.IsGenericMethod || GenericTypeParameterAreInferrable())
+        if (!node.Method.IsGenericMethod || GenericTypeParameterAreInferrable())
         {
-            methodIdentifier = IdentifierName(call.Method.Name);
+            methodIdentifier = IdentifierName(node.Method.Name);
         }
         else
         {
             Check.DebugAssert(
-                call.Method.GetGenericArguments().All(ga => !ga.IsAnonymousType()),
+                node.Method.GetGenericArguments().All(ga => !ga.IsAnonymousType()),
                 "Anonymous type as generic type argument for method whose type arguments aren't inferrable");
 
             methodIdentifier = GenericName(
-                Identifier(call.Method.Name),
+                Identifier(node.Method.Name),
                 TypeArgumentList(
                     SeparatedList(
-                        call.Method.GetGenericArguments().Select(Generate))));
+                        node.Method.GetGenericArguments().Select(Generate))));
         }
 
         // Extension syntax
-        if (call.Method.IsDefined(typeof(ExtensionAttribute), inherit: false)
+        if (node.Method.IsDefined(typeof(ExtensionAttribute), inherit: false)
             && !IsNull(arguments[0].Expression))
         {
             Result = InvocationExpression(
@@ -1966,30 +2084,30 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                     methodIdentifier),
                 ArgumentList(SeparatedList(arguments[1..])));
         }
-        else if (call.Method is { Name: "op_Equality", IsHideBySig: true, IsSpecialName: true })
+        else if (node.Method is { Name: "op_Equality", IsHideBySig: true, IsSpecialName: true })
         {
             Result = BinaryExpression(
                 SyntaxKind.EqualsExpression,
-                Translate<ExpressionSyntax>(call.Arguments[0]),
-                Translate<ExpressionSyntax>(call.Arguments[1]));
+                Translate<ExpressionSyntax>(node.Arguments[0]),
+                Translate<ExpressionSyntax>(node.Arguments[1]));
         }
         else
         {
-            var expression = call switch
+            var expression = node switch
             {
-                { Method.IsStatic: true } => Generate(call.Method.DeclaringType),
+                { Method.IsStatic: true } => Generate(node.Method.DeclaringType),
 
                 // If the member isn't declared on the same type as the expression, (e.g. explicit interface implementation), add
                 // a cast up to the declaring type.
                 { Method.DeclaringType: { } declaringType, Object.Type: var objectType, } when declaringType != objectType
-                    => ParenthesizedExpression(CastExpression(Generate(declaringType), Translate<ExpressionSyntax>(call.Object))),
+                    => ParenthesizedExpression(CastExpression(Generate(declaringType), Translate<ExpressionSyntax>(node.Object))),
 
-                _ => Translate<ExpressionSyntax>(call.Object)
+                _ => Translate<ExpressionSyntax>(node.Object)
             };
 
-            Result = call.Method.Name.StartsWith("get_", StringComparison.Ordinal)
-                && call.Method.GetParameters().Length == 1
-                && call.Method is { IsHideBySig: true, IsSpecialName: true }
+            Result = node.Method.Name.StartsWith("get_", StringComparison.Ordinal)
+                && node.Method.GetParameters().Length == 1
+                && node.Method is { IsHideBySig: true, IsSpecialName: true }
                     ? ElementAccessExpression(
                         expression,
                         BracketedArgumentList(SeparatedList(arguments)))
@@ -2001,13 +2119,13 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                         ArgumentList(SeparatedList(arguments)));
         }
 
-        AddNamespace(call.Method.DeclaringType);
+        AddNamespace(node.Method.DeclaringType);
 
-        return call;
+        return node;
 
         bool GenericTypeParameterAreInferrable()
         {
-            var originalDefinition = call.Method.GetGenericMethodDefinition();
+            var originalDefinition = node.Method.GetGenericMethodDefinition();
             var unseenTypeParameters = originalDefinition.GetGenericArguments().ToList();
 
             foreach (var parameter in originalDefinition.GetParameters())
@@ -2069,14 +2187,14 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitNewArray(NewArrayExpression newArray)
+    protected override Expression VisitNewArray(NewArrayExpression node)
     {
         using var _ = ChangeContext(ExpressionContext.Expression);
 
-        var elementType = Generate(newArray.Type.GetElementType()!);
-        var expressions = TranslateList(newArray.Expressions);
+        var elementType = Generate(node.Type.GetElementType()!);
+        var expressions = TranslateList(node.Expressions);
 
-        if (newArray.NodeType == ExpressionType.NewArrayBounds)
+        if (node.NodeType == ExpressionType.NewArrayBounds)
         {
             Result =
                 ArrayCreationExpression(
@@ -2084,18 +2202,25 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                         elementType,
                         SingletonList(ArrayRankSpecifier(SeparatedList(expressions)))));
 
-            return newArray;
+            return node;
         }
 
-        Check.DebugAssert(newArray.NodeType == ExpressionType.NewArrayInit);
+        Check.DebugAssert(node.NodeType == ExpressionType.NewArrayInit);
 
         Result = _g.ArrayCreationExpression(elementType, expressions);
 
-        return newArray;
+        return node;
     }
 
     /// <inheritdoc />
     protected override Expression VisitNew(NewExpression node)
+    {
+        Result = TranslateNew(node);
+
+        return node;
+    }
+
+    private ExpressionSyntax TranslateNew(NewExpression node, IReadOnlyList<MemberBinding>? memberBindings = null)
     {
         using var _ = ChangeContext(ExpressionContext.Expression);
 
@@ -2110,30 +2235,34 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                 throw new NotSupportedException("Anonymous type creation without members");
             }
 
-            Result = AnonymousObjectCreationExpression(
+            return AnonymousObjectCreationExpression(
                 SeparatedList(
                     arguments.Select((arg, i) =>
                             AnonymousObjectMemberDeclarator(NameEquals(node.Members[i].Name), arg.Expression))
                         .ToArray()));
-
-            return node;
         }
 
         // If the constructor isn't public, or it has required properties and the constructor doesn't have [SetsRequiredMembers], we can't
-        // just generate a regular instantiation expression (won't compile). Generate an unsafe accessor instead.
+        // just generate a regular instantiation expression unless the initializer assigns all required members (won't compile).
+        // Generate an unsafe accessor instead.
+        ExpressionSyntax result;
         if (node.Constructor is { } constructor
             && (!constructor.IsPublic
                 || (node.Type.GetCustomAttribute<RequiredMemberAttribute>() is not null
-                    && constructor.GetCustomAttribute<SetsRequiredMembersAttribute>() is null)))
+                    && constructor.GetCustomAttribute<SetsRequiredMembersAttribute>() is null
+                    && (memberBindings is null
+                        || !node.Type.GetMembers(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                            .Where(m => m.GetCustomAttribute<RequiredMemberAttribute>() is not null)
+                            .All(m => memberBindings.Any(b => b is MemberAssignment && b.Member.Name == m.Name))))))
         {
             var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(constructor);
 
-            Result = _g.InvocationExpression(_g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text), arguments);
+            result = (ExpressionSyntax)_g.InvocationExpression(_g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text), arguments);
         }
         else
         {
             // Normal case with plain old instantiation
-            Result = ObjectCreationExpression(
+            result = ObjectCreationExpression(
                 Generate(node.Type),
                 ArgumentList(SeparatedList(arguments)),
                 initializer: null);
@@ -2141,33 +2270,46 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
 
         AddNamespace(node.Type);
 
-        return node;
+        return result;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitParameter(ParameterExpression parameter)
+    protected override Expression VisitParameter(ParameterExpression node)
     {
         // Note that the parameter in the lambda declaration is handled separately in VisitLambda
-        if (_stack.Peek().Variables.TryGetValue(parameter, out var name)
-            || _liftedState.Variables.TryGetValue(parameter, out name))
+        if (_stack.Peek().Variables.TryGetValue(node, out var name)
+            || _liftedState.Variables.TryGetValue(node, out name))
         {
             Result = IdentifierName(name);
 
-            return parameter;
+            return node;
         }
 
         // This parameter is unknown to us - it's captured from outside the entire expression tree.
         // Simply return its name without worrying about uniquification, since the variable needs to correspond to the outside in any
         // case (it's the callers responsibility).
-        _capturedVariables.Add(parameter);
+        _capturedVariables.Add(node);
 
-        if (parameter.Name is null)
+        if (node.Name is null)
         {
             throw new NotSupportedException("Unnamed captured variable");
         }
 
-        Result = IdentifierName(parameter.Name);
-        return parameter;
+        // Since the name is emitted as-is, anything we generated under that same name would capture the reference instead. That
+        // includes generated locals, which exist in these scopes by name only. Constant replacement names are excluded: they are
+        // the caller's own declarations, and referencing them is exactly what a captured variable of that name means to do.
+        var comparableName = WithoutFormattingCharacters(node.Name);
+        if ((_stack.Peek().VariableNames.Contains(comparableName) || _liftedState.VariableNames.Contains(comparableName))
+            && !IsCallerDeclaredName(comparableName))
+        {
+            throw new NotSupportedException(
+                $"Captured variable '{node.Name}' is shadowed by a variable generated for the translated expression");
+        }
+
+        _capturedVariableNames.Add(comparableName);
+
+        Result = IdentifierName(node.Name);
+        return node;
     }
 
     /// <inheritdoc />
@@ -2179,11 +2321,11 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         => throw new NotSupportedException("Translation happens as part of VisitSwitch");
 
     /// <inheritdoc />
-    protected override Expression VisitSwitch(SwitchExpression switchNode)
+    protected override Expression VisitSwitch(SwitchExpression node)
     {
-        Result = TranslateSwitch(switchNode, lowerableAssignmentVariable: null);
+        Result = TranslateSwitch(node, lowerableAssignmentVariable: null);
 
-        return switchNode;
+        return node;
     }
 
     /// <summary>
@@ -2400,15 +2542,15 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitTry(TryExpression tryNode)
+    protected override Expression VisitTry(TryExpression node)
     {
-        var translatedBody = Translate(tryNode.Body) switch
+        var translatedBody = Translate(node.Body) switch
         {
             BlockSyntax b => (IEnumerable<SyntaxNode>)b.Statements,
             var n => [n]
         };
 
-        var translatedFinally = Translate(tryNode.Finally) switch
+        var translatedFinally = Translate(node.Finally) switch
         {
             BlockSyntax b => (IEnumerable<SyntaxNode>)b.Statements,
             null => null,
@@ -2418,30 +2560,30 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
         switch (_context)
         {
             case ExpressionContext.Statement:
-                if (tryNode.Fault is not null)
+                if (node.Fault is not null)
                 {
                     Check.DebugAssert(
-                        tryNode.Finally is null && tryNode.Handlers.Count == 0);
+                        node.Finally is null && node.Handlers.Count == 0);
 
                     Result = _g.TryCatchStatement(
                         translatedBody,
-                        catchClauses: [TranslateCatchBlock(Expression.Catch(typeof(Exception), tryNode.Fault), noType: true)]);
+                        catchClauses: [TranslateCatchBlock(Expression.Catch(typeof(Exception), node.Fault), noType: true)]);
 
-                    return tryNode;
+                    return node;
                 }
 
                 Result = _g.TryCatchStatement(
                     translatedBody,
-                    catchClauses: tryNode.Handlers.Select(h => TranslateCatchBlock(h)),
+                    catchClauses: node.Handlers.Select(h => TranslateCatchBlock(h)),
                     translatedFinally);
 
-                return tryNode;
+                return node;
 
             case ExpressionContext.Expression:
             case ExpressionContext.ExpressionLambda:
-                var liftedVariable = LiftTryExpression(tryNode);
+                var liftedVariable = LiftTryExpression(node);
                 Result = Translate(liftedVariable);
-                return tryNode;
+                return node;
             default:
                 throw new ArgumentOutOfRangeException();
         }
@@ -2467,65 +2609,83 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitUnary(UnaryExpression unary)
+    protected override Expression VisitUnary(UnaryExpression node)
     {
-        if (unary.Method is not null
-            && !unary.Method.IsHideBySig
-            && !unary.Method.IsSpecialName
-            && unary.Method.Name != "op_Implicit"
-            && unary.Method.Name != "op_Explicit")
+        if (node.Method is not null
+            && !node.Method.IsHideBySig
+            && !node.Method.IsSpecialName
+            && node.Method.Name != "op_Implicit"
+            && node.Method.Name != "op_Explicit")
         {
             throw new NotImplementedException("Unary node with non-null method");
         }
 
         using var _ = ChangeContext(ExpressionContext.Expression);
 
-        var operand = Translate<ExpressionSyntax>(unary.Operand);
+        var operand = Translate<ExpressionSyntax>(node.Operand);
 
         // TODO: Confirm what to do with the checked expression types
 
-        Result = unary.NodeType switch
+        Result = node.NodeType switch
         {
             ExpressionType.Negate => _g.NegateExpression(operand),
             ExpressionType.NegateChecked => _g.NegateExpression(operand),
-            ExpressionType.Not when unary.Type == typeof(bool) => _g.LogicalNotExpression(operand),
+            ExpressionType.Not when node.Type.UnwrapNullableType() == typeof(bool) => _g.LogicalNotExpression(operand),
             ExpressionType.Not => _g.BitwiseNotExpression(operand),
             ExpressionType.OnesComplement => _g.BitwiseNotExpression(operand),
             ExpressionType.IsFalse => _g.LogicalNotExpression(operand),
             ExpressionType.IsTrue => operand,
             ExpressionType.ArrayLength => _g.MemberAccessExpression(operand, "Length"),
-            ExpressionType.Convert => ParenthesizedExpression((ExpressionSyntax)_g.ConvertExpression(Generate(unary.Type), operand)),
+            ExpressionType.Convert => ParenthesizedExpression((ExpressionSyntax)_g.ConvertExpression(Generate(node.Type), operand)),
             ExpressionType.ConvertChecked =>
-                ParenthesizedExpression((ExpressionSyntax)_g.ConvertExpression(Generate(unary.Type), operand)),
-            ExpressionType.Throw when unary.Type == typeof(void) => _g.ThrowStatement(operand),
+                ParenthesizedExpression((ExpressionSyntax)_g.ConvertExpression(Generate(node.Type), operand)),
+            ExpressionType.Throw when node.Type == typeof(void) => _g.ThrowStatement(operand),
             ExpressionType.Throw => _g.ThrowExpression(operand),
-            ExpressionType.TypeAs => BinaryExpression(SyntaxKind.AsExpression, operand, Generate(unary.Type)),
+            ExpressionType.TypeAs => BinaryExpression(SyntaxKind.AsExpression, operand, Generate(node.Type)),
             ExpressionType.Quote => operand,
             ExpressionType.UnaryPlus => PrefixUnaryExpression(SyntaxKind.UnaryPlusExpression, operand),
             ExpressionType.Unbox => operand,
-            ExpressionType.Increment => Translate(Expression.Add(unary.Operand, Expression.Constant(1))),
-            ExpressionType.Decrement => Translate(Expression.Subtract(unary.Operand, Expression.Constant(1))),
+            ExpressionType.Increment => Translate(IncrementOrDecrement(ExpressionType.Add, node.Operand)),
+            ExpressionType.Decrement => Translate(IncrementOrDecrement(ExpressionType.Subtract, node.Operand)),
             ExpressionType.PostIncrementAssign => PostfixUnaryExpression(SyntaxKind.PostIncrementExpression, operand),
             ExpressionType.PostDecrementAssign => PostfixUnaryExpression(SyntaxKind.PostDecrementExpression, operand),
             ExpressionType.PreIncrementAssign => PrefixUnaryExpression(SyntaxKind.PreIncrementExpression, operand),
             ExpressionType.PreDecrementAssign => PrefixUnaryExpression(SyntaxKind.PreDecrementExpression, operand),
 
-            _ => throw new ArgumentOutOfRangeException("Unsupported LINQ unary node: " + unary.NodeType)
+            _ => throw new ArgumentOutOfRangeException("Unsupported LINQ unary node: " + node.NodeType)
         };
 
-        return unary;
+        return node;
+
+        // C# promotes short/ushort arithmetic to int, so compute in int and convert back to keep the expression's type
+        static Expression IncrementOrDecrement(ExpressionType binaryType, Expression operand)
+        {
+            var type = operand.Type;
+            if (type.UnwrapNullableType() is var underlyingType && (underlyingType == typeof(short) || underlyingType == typeof(ushort)))
+            {
+                var promotedType = type.IsNullableType() ? typeof(int?) : typeof(int);
+
+                return Expression.Convert(
+                    Expression.MakeBinary(binaryType, Expression.Convert(operand, promotedType), Expression.Constant(1, promotedType)),
+                    type);
+            }
+
+            return Expression.MakeBinary(
+                binaryType, operand, Expression.Constant(Convert.ChangeType(1, underlyingType, CultureInfo.InvariantCulture), type));
+        }
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMemberInit(MemberInitExpression memberInit)
+    protected override Expression VisitMemberInit(MemberInitExpression node)
     {
-        var objectCreation = Translate<ObjectCreationExpressionSyntax>(memberInit.NewExpression);
+        var objectCreation = TranslateNew(node.NewExpression, node.Bindings) as ObjectCreationExpressionSyntax
+            ?? throw new NotSupportedException("MemberInit: constructor requires an unsafe accessor");
 
         List<MemberListBinding>? incompatibleListBindings = null;
 
-        var initializerExpressions = new List<AssignmentExpressionSyntax>(memberInit.Bindings.Count);
+        var initializerExpressions = new List<AssignmentExpressionSyntax>(node.Bindings.Count);
 
-        foreach (var binding in memberInit.Bindings)
+        foreach (var binding in node.Bindings)
         {
             // C# collection initialization syntax only works when Add is called on an IEnumerable, but LINQ supports arbitrary add
             // methods. Skip these, we'll add them later outside the initializer
@@ -2562,24 +2722,24 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                 SyntaxKind.ObjectInitializerExpression,
                 SeparatedList<ExpressionSyntax>(initializerExpressions)));
 
-        return memberInit;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override Expression VisitListInit(ListInitExpression listInit)
+    protected override Expression VisitListInit(ListInitExpression node)
     {
-        var objectCreation = Translate<ObjectCreationExpressionSyntax>(listInit.NewExpression);
+        var objectCreation = Translate<ObjectCreationExpressionSyntax>(node.NewExpression);
 
         List<ElementInit>? incompatibleListBindings = null;
 
-        var initializerExpressions = new List<ExpressionSyntax>(listInit.Initializers.Count);
+        var initializerExpressions = new List<ExpressionSyntax>(node.Initializers.Count);
 
-        foreach (var initializer in listInit.Initializers)
+        foreach (var initializer in node.Initializers)
         {
             // C# collection initialization syntax only works when Add is called on an IEnumerable, but LINQ supports arbitrary add
             // methods. Skip these, we'll add them later outside the initializer
-            if (!listInit.NewExpression.Type.IsAssignableTo(typeof(IEnumerable))
-                || listInit.Initializers.Any(e => e.AddMethod.Name != "Add" || e.Arguments.Count != 1))
+            if (!node.NewExpression.Type.IsAssignableTo(typeof(IEnumerable))
+                || node.Initializers.Any(e => e.AddMethod.Name != "Add" || e.Arguments.Count != 1))
             {
                 incompatibleListBindings ??= [];
                 incompatibleListBindings.Add(initializer);
@@ -2611,64 +2771,64 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
                 SyntaxKind.CollectionInitializerExpression,
                 SeparatedList(initializerExpressions)));
 
-        return listInit;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override ElementInit VisitElementInit(ElementInit elementInit)
+    protected override ElementInit VisitElementInit(ElementInit node)
     {
-        Check.DebugAssert(elementInit.Arguments.Count == 1);
+        Check.DebugAssert(node.Arguments.Count == 1);
 
-        Visit(elementInit.Arguments.Single());
+        Visit(node.Arguments.Single());
 
-        return elementInit;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override MemberAssignment VisitMemberAssignment(MemberAssignment memberAssignment)
-    {
-        Result = AssignmentExpression(
-            SyntaxKind.SimpleAssignmentExpression,
-            IdentifierName(memberAssignment.Member.Name),
-            Translate<ExpressionSyntax>(memberAssignment.Expression));
-
-        return memberAssignment;
-    }
-
-    /// <inheritdoc />
-    protected override MemberMemberBinding VisitMemberMemberBinding(MemberMemberBinding memberMemberBinding)
+    protected override MemberAssignment VisitMemberAssignment(MemberAssignment node)
     {
         Result = AssignmentExpression(
             SyntaxKind.SimpleAssignmentExpression,
-            IdentifierName(memberMemberBinding.Member.Name),
+            IdentifierName(node.Member.Name),
+            Translate<ExpressionSyntax>(node.Expression));
+
+        return node;
+    }
+
+    /// <inheritdoc />
+    protected override MemberMemberBinding VisitMemberMemberBinding(MemberMemberBinding node)
+    {
+        Result = AssignmentExpression(
+            SyntaxKind.SimpleAssignmentExpression,
+            IdentifierName(node.Member.Name),
             InitializerExpression(
                 SyntaxKind.ObjectInitializerExpression,
                 SeparatedList(
-                    memberMemberBinding.Bindings.Select(b =>
+                    node.Bindings.Select(b =>
                     {
                         VisitMemberBinding(b);
                         return (ExpressionSyntax)Result!;
                     }))));
 
-        return memberMemberBinding;
+        return node;
     }
 
     /// <inheritdoc />
-    protected override MemberListBinding VisitMemberListBinding(MemberListBinding memberListBinding)
+    protected override MemberListBinding VisitMemberListBinding(MemberListBinding node)
     {
         Result = AssignmentExpression(
             SyntaxKind.SimpleAssignmentExpression,
-            IdentifierName(memberListBinding.Member.Name),
+            IdentifierName(node.Member.Name),
             InitializerExpression(
                 SyntaxKind.CollectionInitializerExpression,
                 SeparatedList(
-                    memberListBinding.Initializers.Select(i =>
+                    node.Initializers.Select(i =>
                     {
                         VisitElementInit(i);
                         return (ExpressionSyntax)Result!;
                     }))));
 
-        return memberListBinding;
+        return node;
     }
 
     /// <summary>
@@ -2789,27 +2949,185 @@ public class LinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator) : Exp
             ? name
             : _liftedState.Variables[parameter];
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [return: NotNullIfNotNull(nameof(name))]
+    public static string? SanitizeIdentifierName(string? name)
+    {
+        if (name == null)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "_";
+        }
+
+        // Formatting characters (Unicode category Cf, such as a zero-width joiner) are valid inside an identifier but ignored when
+        // identifiers are compared, so two names that differ only by one would declare the same identifier twice. They become
+        // underscores like any other unusable character, so comparing sanitized names as strings is exact.
+        var result = new string(
+            [.. name.Select(c => SyntaxFacts.IsIdentifierPartCharacter(c) && !IsFormattingCharacter(c) ? c : '_')]);
+
+        // Reserved keywords are lexically valid identifiers; prefix them so that generated identifiers never need to be verbatim
+        // (@class). Contextual keywords such as var or async are valid identifiers where generated names are used, so they are kept.
+        if (!SyntaxFacts.IsValidIdentifier(result) || SyntaxFacts.GetKeywordKind(result) != SyntaxKind.None)
+        {
+            result = "_" + result;
+        }
+
+        Check.DebugAssert(SyntaxFacts.IsValidIdentifier(result));
+
+        return result;
+    }
+
+    // A type is referred to by its simple name unless that name is in use in the scope the code is emitted into, as a name the
+    // caller declares or as a variable, where the simple name would resolve to that declaration instead of the type. The type is
+    // then written out fully qualified. Any identifier can name a type, so no naming convention on the caller's side can rule
+    // this out; qualifying the reference can.
+    private bool IsNameInScope(string name)
+        => IsCallerDeclaredName(name)
+            || _capturedVariableNames.Contains(name)
+            || _liftedState.VariableNames.Contains(name)
+            || _stack.Any(frame => frame.VariableNames.Contains(name));
+
+    private static NameSyntax GloballyQualified(string? @namespace, SimpleNameSyntax name)
+    {
+        var globalAlias = IdentifierName(Token(SyntaxKind.GlobalKeyword));
+        if (string.IsNullOrEmpty(@namespace))
+        {
+            return AliasQualifiedName(globalAlias, name);
+        }
+
+        var parts = @namespace.Split('.');
+        NameSyntax qualified = AliasQualifiedName(globalAlias, IdentifierName(parts[0]));
+        for (var i = 1; i < parts.Length; i++)
+        {
+            qualified = QualifiedName(qualified, IdentifierName(parts[i]));
+        }
+
+        return QualifiedName(qualified, name);
+    }
+
+    private static bool IsFormattingCharacter(char c)
+        => CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format;
+
+    // A captured variable's name is emitted as the caller wrote it, formatting characters included, since the reference has to match
+    // the caller's declaration. For comparing it against names generated here, which never contain one, it is recorded without them.
+    private static string WithoutFormattingCharacters(string name)
+        => name.Any(IsFormattingCharacter) ? new string([.. name.Where(c => !IsFormattingCharacter(c))]) : name;
+
+    // The names the caller declares in the scope the translation is emitted into: the constant replacements and whatever else it
+    // says is declared there. References to them are the caller's business; nothing generated here may take one of them.
+    private bool IsCallerDeclaredName(string name)
+        => ConstantReplacementsContain(name) || _declaredNames?.Contains(name) == true;
+
+    private bool ConstantReplacementsContain(string name)
+        => _constantReplacements is BidirectionalDictionary<object, string> bidirectionalDictionary
+            ? bidirectionalDictionary.ContainsValue(name)
+            : _constantReplacements?.Values.Contains(name) == true;
+
     private string UniquifyVariableName(string? name)
     {
         var isUnnamed = name is null;
-        name ??= "unnamed";
+        // Expression tree variable names are arbitrary strings (e.g. derived from JSON property names) and must become valid identifiers.
+        name = name is null ? "unnamed" : SanitizeIdentifierName(name);
 
         var parameterNames = _stack.Peek().VariableNames;
 
-        Func<string, bool> constantReplacementsContainsName =
-            _constantReplacements is BidirectionalDictionary<object, string> bidirectionalDictionary
-                ? bidirectionalDictionary.ContainsValue
-                : n => _constantReplacements?.Values.Contains(n) == true;
-
         var baseName = name;
         for (var j = isUnnamed ? _unnamedParameterCounter++ : 0;
-             parameterNames.Contains(name) || _liftedState.VariableNames.Contains(name) || constantReplacementsContainsName(name);
+             parameterNames.Contains(name)
+             || _liftedState.VariableNames.Contains(name)
+             || IsCallerDeclaredName(name)
+             // A captured variable already emitted under this name would be rebound by a local we declare now
+             || _capturedVariableNames.Contains(name);
              j++)
         {
             name = baseName + j;
         }
 
         return name;
+    }
+
+    /// <summary>
+    ///     Collects the names of the variables an expression references without declaring, which belong to the code the translation
+    ///     is emitted into.
+    /// </summary>
+    private sealed class FreeVariableNameCollector(HashSet<string> names) : ExpressionVisitor
+    {
+        private readonly Dictionary<ParameterExpression, int> _declared = new(ReferenceEqualityComparer.Instance);
+
+        public static void Collect(Expression node, HashSet<string> names)
+            => new FreeVariableNameCollector(names).Visit(node);
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            if (node.Name is not null && !_declared.ContainsKey(node))
+            {
+                names.Add(WithoutFormattingCharacters(node.Name));
+            }
+
+            return node;
+        }
+
+        protected override Expression VisitBlock(BlockExpression node)
+        {
+            Declare(node.Variables);
+            base.VisitBlock(node);
+            Undeclare(node.Variables);
+
+            return node;
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            Declare(node.Parameters);
+            base.VisitLambda(node);
+            Undeclare(node.Parameters);
+
+            return node;
+        }
+
+        protected override CatchBlock VisitCatchBlock(CatchBlock node)
+        {
+            ParameterExpression[] variable = node.Variable is null ? [] : [node.Variable];
+
+            Declare(variable);
+            base.VisitCatchBlock(node);
+            Undeclare(variable);
+
+            return node;
+        }
+
+        private void Declare(IReadOnlyList<ParameterExpression> variables)
+        {
+            foreach (var variable in variables)
+            {
+                _declared[variable] = _declared.TryGetValue(variable, out var count) ? count + 1 : 1;
+            }
+        }
+
+        private void Undeclare(IReadOnlyList<ParameterExpression> variables)
+        {
+            foreach (var variable in variables)
+            {
+                var count = _declared[variable];
+                if (count == 1)
+                {
+                    _declared.Remove(variable);
+                }
+                else
+                {
+                    _declared[variable] = count - 1;
+                }
+            }
+        }
     }
 
     private static LocalDeclarationStatementSyntax GenerateVarDeclaration(string variableIdentifier, ExpressionSyntax initializer)

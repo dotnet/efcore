@@ -207,21 +207,6 @@ public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonShar
         }
     }
 
-    protected class Context39595(DbContextOptions options) : DbContext(options)
-    {
-        public class Owner
-        {
-            public int Id { get; set; }
-            public Patch Patch { get; set; } = null!;
-        }
-
-        public class Patch
-        {
-            public string? Title { get; set; }
-            public int? Start { get; set; }
-        }
-    }
-
     public override async Task Principal_and_dependent_roundtrips_with_cycle_breaking(bool async)
     {
         await base.Principal_and_dependent_roundtrips_with_cycle_breaking(async);

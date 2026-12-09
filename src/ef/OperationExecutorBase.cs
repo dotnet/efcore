@@ -178,7 +178,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         string? suffix,
         bool scaffoldModel,
         bool precompileQueries,
-        bool nativeAot)
+        bool nativeAot,
+        string? langVersion)
         => InvokeOperation<IEnumerable<string>>(
             "OptimizeContext",
             new Dictionary<string, object?>
@@ -189,7 +190,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["suffix"] = suffix,
                 ["scaffoldModel"] = scaffoldModel,
                 ["precompileQueries"] = precompileQueries,
-                ["nativeAot"] = nativeAot
+                ["nativeAot"] = nativeAot,
+                ["langVersion"] = langVersion
             });
 
     public IDictionary ScaffoldContext(
@@ -203,8 +205,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         bool useDataAnnotations,
         bool overwriteFiles,
         bool useDatabaseNames,
-        string? modelNamespace,
-        string? contextNamespace,
+        string? entityNamespace,
+        string? dbContextNamespace,
         bool suppressOnConfiguring,
         bool noPluralize)
         => InvokeOperation<IDictionary>(
@@ -221,8 +223,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["useDataAnnotations"] = useDataAnnotations,
                 ["overwriteFiles"] = overwriteFiles,
                 ["useDatabaseNames"] = useDatabaseNames,
-                ["modelNamespace"] = modelNamespace,
-                ["contextNamespace"] = contextNamespace,
+                ["modelNamespace"] = entityNamespace,
+                ["contextNamespace"] = dbContextNamespace,
                 ["suppressOnConfiguring"] = suppressOnConfiguring,
                 ["noPluralize"] = noPluralize
             });

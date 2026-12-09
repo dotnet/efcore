@@ -48,6 +48,61 @@ WHERE [Id] = @p3;
 """);
     }
 
+    public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
+    {
+        await base.Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":"First","PhoneNumbers":["555-0001"]},null]' (Nullable = false) (Size = 51)
+@p1=NULL (Nullable = false)
+@p2=NULL (Nullable = false)
+@p3='100'
+@p4='Null element' (Nullable = false) (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [Companies] ([Contacts], [Department], [Employees], [Id], [Name])
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""");
+    }
+
+    public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property()
+    {
+        await base.Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property();
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false)
+@p1=NULL (Nullable = false)
+@p2='[null,{"Name":"Second","PhoneNumbers":["555-0002"],"Address":{"City":"Springfield","Country":"USA","PostalCode":"12345","Street":"1 Main St"}}]' (Nullable = false) (Size = 143)
+@p3='101'
+@p4='Null element' (Nullable = false) (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [Companies] ([Contacts], [Department], [Employees], [Id], [Name])
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""");
+    }
+
+    public override async Task Add_null_element_to_complex_collection_mapped_to_json()
+    {
+        await base.Add_null_element_to_complex_collection_mapped_to_json();
+
+        AssertSql(
+            """
+@p0='[{"Name":"First Contact","PhoneNumbers":["555-1234","555-5678"]},{"Name":"Second Contact","PhoneNumbers":["555-9876","555-5432"]},null]' (Nullable = false) (Size = 135)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [Companies] SET [Contacts] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
     public override async Task Add_element_to_complex_collection_mapped_to_json()
     {
         await base.Add_element_to_complex_collection_mapped_to_json();
@@ -394,6 +449,74 @@ WHERE [Id] = @p1;
 SET IMPLICIT_TRANSACTIONS OFF;
 SET NOCOUNT ON;
 UPDATE [EntitiesWithNullableMeta] SET [Items] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
+    public override async Task Modify_elements_in_nested_complex_collection_mapped_to_json()
+    {
+        await base.Modify_elements_in_nested_complex_collection_mapped_to_json();
+
+        AssertSql(
+            """
+@p0='[{"Title":"Item1","Inner":[{"Value":"inner-new"},{"Value":"inner-0"},{"Value":"inner-1-modified"}],"Others":[]},{"Title":"Item2","Inner":[],"Others":[]},{"Title":"Item3","Inner":[{"Value":"inner-3"}],"Others":[]}]' (Nullable = false) (Size = 213)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [EntitiesWithNestedCollections] SET [Items] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
+    public override async Task Remove_element_with_nested_complex_collection_mapped_to_json()
+    {
+        await base.Remove_element_with_nested_complex_collection_mapped_to_json();
+
+        AssertSql(
+            """
+@p0='[{"Title":"Item2","Inner":[{"Value":"inner-2"},{"Value":"inner-3"}],"Others":[]}]' (Nullable = false) (Size = 81)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [EntitiesWithNestedCollections] SET [Items] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
+    public override async Task Save_changes_after_loading_row_with_complex_collection_absent_from_json()
+    {
+        await base.Save_changes_after_loading_row_with_complex_collection_absent_from_json();
+
+        AssertSql(
+            """
+@p0='{"Mid":{"Items":[{"Title":"Item1-updated","Inner":[{"Value":"inner-0"}],"Others":[]}]}}' (Nullable = false) (Size = 87)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [Widgets] SET [Deep] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+""");
+    }
+
+    public override async Task Save_changes_after_loading_row_with_primitive_collection_absent_from_json()
+    {
+        await base.Save_changes_after_loading_row_with_primitive_collection_absent_from_json();
+
+        AssertSql(
+            """
+@p0='{"Items":[{"ArrayCodes":[],"Codes":[],"CustomCodes":[9],"InterfaceCodes":[],"Label":"C1-updated","OptionalCodes":null,"ReadOnlyCodes":[],"TextCodes":[]}]}' (Nullable = false) (Size = 154)
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [CodeWidgets] SET [Data] = @p0
 OUTPUT 1
 WHERE [Id] = @p1;
 """);
