@@ -490,6 +490,47 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public virtual bool TryApplyDefaultIfEmpty(IReadOnlyDictionary<ProjectionMember, Expression> defaultValues)
+    {
+        if (_clientProjections.Count != 0)
+        {
+            return false;
+        }
+
+        var values = new Expression?[_projectionMapping.Count];
+        foreach (var (projectionMember, projection) in _projectionMapping)
+        {
+            if (projection is not MethodCallExpression { Method.IsGenericMethod: true } readValue
+                || readValue.Method.GetGenericMethodDefinition() != ExpressionExtensions.ValueBufferTryReadValueMethod
+                || readValue.Arguments[1] is not ConstantExpression { Value: int index }
+                || index >= values.Length
+                || !defaultValues.TryGetValue(projectionMember, out var value))
+            {
+                return false;
+            }
+
+            values[index] = value.Type.IsValueType ? Convert(value, typeof(object)) : value;
+        }
+
+        if (values.Any(v => v is null))
+        {
+            return false;
+        }
+
+        ServerQueryExpression = Call(
+            EnumerableMethods.DefaultIfEmptyWithArgument.MakeGenericMethod(typeof(ValueBuffer)),
+            ServerQueryExpression,
+            New(ValueBufferConstructor, NewArrayInit(typeof(object), values!)));
+
+        return true;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual void ApplyDistinct()
     {
         Check.DebugAssert(!_scalarServerQuery && _singleResultMethodInfo == null, "Cannot apply distinct on single result query");

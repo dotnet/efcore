@@ -1300,7 +1300,34 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return source.UpdateShaperExpression(MarkShaperNullable(source.ShaperExpression));
         }
 
-        return null;
+        var selectExpression = (SelectExpression)source.QueryExpression;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (selectExpression.HasClientProjections
+            || DefaultIfEmptyValueSplitter.TrySplit(source.ShaperExpression, defaultValue, _queryCompilationContext) is not { } values)
+        {
+            return null;
+        }
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
+        var translatedValues = new Dictionary<ProjectionMember, SqlExpression>();
+        foreach (var (projectionMember, value) in values)
+        {
+            if (selectExpression.GetProjection(new ProjectionBindingExpression(selectExpression, projectionMember, value.Type))
+                    is not SqlExpression projection
+                || TranslateExpression(value, applyDefaultTypeMapping: false) is not { } translation)
+            {
+                return null;
+            }
+
+            // The default is returned in place of the column, so it has to be sent the way the column is stored.
+            translatedValues[projectionMember] = projection.TypeMapping is null
+                ? _sqlExpressionFactory.ApplyDefaultTypeMapping(translation)
+                : _sqlExpressionFactory.ApplyTypeMapping(translation, projection.TypeMapping);
+        }
+
+        selectExpression.ApplyDefaultIfEmpty(_sqlExpressionFactory, translatedValues);
+
+        return source;
     }
 
     /// <inheritdoc />
