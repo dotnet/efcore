@@ -2281,6 +2281,18 @@ public abstract class NullSemanticsQueryTestBase<TFixture>(TFixture fixture) : Q
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Is_null_on_binary_with_is_not_null_operand(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Where(e => ((e.NullableStringA != null) ^ e.NullableBoolB) == null));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Is_not_null_on_binary_with_is_null_operand(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<NullSemanticsEntity1>().Where(e => ((e.NullableStringA == null) ^ e.NullableBoolB) != null));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(bool async)
         => AssertQuery(
             async,

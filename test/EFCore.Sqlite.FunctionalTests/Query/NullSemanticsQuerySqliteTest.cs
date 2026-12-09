@@ -2335,6 +2335,12 @@ WHERE ("e"."IntA" <> "e"."IntB") = ("e"."NullableBoolA" IS NOT NULL)
 """);
     }
 
+    public override Task Is_null_on_binary_with_is_not_null_operand(bool async)
+        => AssertTranslationFailed(() => base.Is_null_on_binary_with_is_not_null_operand(async));
+
+    public override Task Is_not_null_on_binary_with_is_null_operand(bool async)
+        => AssertTranslationFailed(() => base.Is_not_null_on_binary_with_is_null_operand(async));
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
