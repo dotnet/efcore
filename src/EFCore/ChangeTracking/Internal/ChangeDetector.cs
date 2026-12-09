@@ -17,6 +17,7 @@ public class ChangeDetector : IChangeDetector
     private readonly IDiagnosticsLogger<DbLoggerCategory.ChangeTracking> _logger;
     private readonly ILoggingOptions _loggingOptions;
     private bool _inCascadeDelete;
+    private HashSet<object>? _changedComplexValues;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -59,6 +60,29 @@ public class ChangeDetector : IChangeDetector
                 }
 
                 DetectKeyChange(entry, property);
+                if (_inCascadeDelete
+                    && setModified
+                    && property.DeclaringType is IComplexType
+                    && property.IsForeignKey()
+                    && !property.IsShadowProperty())
+                {
+                    var declaringType = property.DeclaringType;
+                    while (declaringType is IComplexType complexType)
+                    {
+                        if (!complexType.ClrType.IsValueType)
+                        {
+                            if (entry[complexType.ComplexProperty] is { } complexValue)
+                            {
+                                (_changedComplexValues ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(complexValue);
+                            }
+
+                            break;
+                        }
+
+                        declaringType = complexType.ComplexProperty.DeclaringType;
+                    }
+                }
+
                 break;
 
             case IComplexProperty { IsCollection: false } complexProperty:
@@ -185,6 +209,8 @@ public class ChangeDetector : IChangeDetector
                 }
             }
 
+            changesFound |= DetectSharedComplexValueChanges(stateManager);
+
             _logger.DetectChangesCompleted(stateManager.Context);
 
             OnDetectedAllChanges(stateManager, changesFound);
@@ -192,6 +218,7 @@ public class ChangeDetector : IChangeDetector
         finally
         {
             _inCascadeDelete = false;
+            _changedComplexValues = null;
         }
     }
 
@@ -212,11 +239,38 @@ public class ChangeDetector : IChangeDetector
         {
             _inCascadeDelete = true;
             DetectChanges(entry, [entry]);
+            DetectSharedComplexValueChanges(entry.StateManager);
         }
         finally
         {
             _inCascadeDelete = false;
+            _changedComplexValues = null;
         }
+    }
+
+    private bool DetectSharedComplexValueChanges(IStateManager stateManager)
+    {
+        var changesFound = false;
+        while (_changedComplexValues is { Count: > 0 } changedValues)
+        {
+            _changedComplexValues = null;
+            foreach (var entry in stateManager.ToList())
+            {
+                if (entry.EntityState == EntityState.Detached
+                    || (entry.EntityState == EntityState.Deleted && entry.SharedIdentityEntry != null))
+                {
+                    continue;
+                }
+
+                if (entry.EntityType.GetFlattenedComplexProperties().Any(
+                        p => !p.ClrType.IsValueType && entry[p] is { } value && changedValues.Contains(value)))
+                {
+                    changesFound |= LocalDetectChanges(entry);
+                }
+            }
+        }
+
+        return changesFound;
     }
 
     /// <summary>

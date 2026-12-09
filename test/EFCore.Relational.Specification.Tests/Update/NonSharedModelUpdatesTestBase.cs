@@ -347,6 +347,98 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         Assert.Same(dependent, Assert.Single(principals[1].Dependents));
     }
 
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public virtual async Task Changing_navigation_with_shared_complex_foreign_key_updates_all_dependents(
+        bool changedEntryTrackedFirst,
+        bool shareOuter,
+        bool localDetection)
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var oldPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 1 };
+            var newPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 2 };
+            var sharedLink = new NestedComplexForeignKeyContext.OuterKey
+            {
+                Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+            };
+            var changed = new NestedComplexForeignKeyContext.Dependent { Id = 3, Link = sharedLink };
+            var other = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 4,
+                Link = shareOuter ? sharedLink : new NestedComplexForeignKeyContext.OuterKey { Inner = sharedLink.Inner }
+            };
+            var unrelated = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 5,
+                Link = new NestedComplexForeignKeyContext.OuterKey
+                {
+                    Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+                }
+            };
+            context.AddRange(
+                oldPrincipal, newPrincipal,
+                changedEntryTrackedFirst ? changed : other,
+                changedEntryTrackedFirst ? other : changed,
+                unrelated);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+            changed.Principal = newPrincipal;
+            if (localDetection)
+            {
+                context.Entry(changed).DetectChanges();
+            }
+            else
+            {
+                context.ChangeTracker.DetectChanges();
+            }
+
+            foreach (var dependent in new[] { changed, other })
+            {
+                Assert.Equal(2, dependent.Link.Inner.Value);
+                Assert.Same(newPrincipal, dependent.Principal);
+                Assert.Equal(EntityState.Modified, context.Entry(dependent).State);
+                Assert.True(
+                    context.Entry(dependent).ComplexProperty(d => d.Link).ComplexProperty(l => l.Inner).Property(k => k.Value).IsModified);
+            }
+
+            Assert.Same(unrelated, Assert.Single(oldPrincipal.Dependents));
+            Assert.Same(oldPrincipal, unrelated.Principal);
+            Assert.Equal(EntityState.Unchanged, context.Entry(unrelated).State);
+            Assert.Equal(new[] { 3, 4 }, newPrincipal.Dependents.Select(d => d.Id).Order());
+            Assert.Equal(2, await context.SaveChangesAsync());
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependents = await context.Set<NestedComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).OrderBy(d => d.Id).ToListAsync();
+            Assert.Equal(
+                new[] { (3, 2, 2), (4, 2, 2), (5, 1, 1) },
+                dependents.Select(d => (d.Id, d.Link.Inner.Value, d.Principal!.Id)));
+        }
+    }
+
     [Fact]
     public virtual async Task Composite_foreign_key_on_complex_and_entity_properties_supports_navigation_queries()
     {
