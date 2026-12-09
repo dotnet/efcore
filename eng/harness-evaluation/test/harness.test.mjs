@@ -294,7 +294,9 @@ test('workflow publishes failed only for verified comparisons and error for inco
     const validationFile = join(root, 'validation.json');
     const comparisonFile = join(root, 'comparison.jsonl');
     const output = join(root, 'github-output');
-    for (const [name, expected, diagnostic, status, valid, compared, treatmentTrial] of [
+    const passingValidation = { ...validation, quality: { passed: true } };
+    for (const [name, expected, diagnostic, status, valid, compared, treatmentTrial, currentPull,
+      eventName = currentPull ? 'pull_request' : 'push'] of [
       ['partial', 'error', /comparison\.jsonl/, '1', null, null, trial],
       ['missing validation', 'error', /validation\.json/, '1', null, comparison, trial],
       ['execution error', 'error', /execution or grader errors/, '1', validation, comparison, { ...trial, status: 'error' }],
@@ -303,7 +305,13 @@ test('workflow publishes failed only for verified comparisons and error for inco
       ['comparison error', 'error', /complete comparison/, '1', validation,
         { ...comparison, summary: { ...comparison.summary, erroredCount: 1 } }, trial],
       ['completed threshold failure', '❌ failed', null, '1', validation, comparison, trial],
-      ['completed pass', '✅ passed', null, '0', { ...validation, quality: { passed: true } }, comparison, trial],
+      ['completed pass after merge', '✅ passed', null, '0', passingValidation, comparison, trial],
+      ['pre-merge result for an updated PR', 'stale', null, '0', passingValidation, comparison, trial,
+        { state: 'open', head: { sha: 'new-head' } }],
+      ['pre-merge result after closure', null, null, '0', passingValidation, comparison, trial,
+        { state: 'closed', head: { sha: 'head' } }],
+      ['manual pre-merge result after closure', null, null, '0', passingValidation, comparison, trial,
+        { state: 'closed', head: { sha: 'head' } }, 'workflow_dispatch'],
       ['unexpected execution failure', 'error', /exit code does not match/, '1',
         { ...validation, quality: { passed: true } }, comparison, trial],
     ]) {
@@ -312,7 +320,8 @@ test('workflow publishes failed only for verified comparisons and error for inco
       if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
       await writeFile(output, '');
       const env = { ...process.env, RESULT_ROOT: root, TRUSTED_ROOT: defaultRepoRoot,
-        EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123' };
+        EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123',
+        PRE_MERGE: String(currentPull !== undefined) };
       const checked = spawnSync(process.execPath, ['--input-type=module', '-e', verify], { encoding: 'utf8', env });
       if (diagnostic) {
         assert.notEqual(checked.status, 0, name);
@@ -324,14 +333,16 @@ test('workflow publishes failed only for verified comparisons and error for inco
       const comments = [];
       await new AsyncFunction('require', 'process', 'context', 'github', 'core', report)(
         createRequire(import.meta.url), { env },
-        { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
+        { eventName, repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
         { paginate: async () => [], rest: {
           issues: { listComments() {}, createComment: async ({ body }) => comments.push(body) },
+          pulls: currentPull && { get: async () => ({ data: currentPull }) },
           repos: { getContent: async () => ({}) },
           search: { issuesAndPullRequests: async () => ({ data: { items: [] } }) },
         } }, { info() {}, warning() {} },
       );
-      assert.equal(comments[0]?.split('\n')[3], `Status: **${expected}** for \`head\``, name);
+      assert.deepEqual(comments.map(body => body.split('\n')[3]),
+        expected ? [`Status: **${expected}** for \`head\``] : [], name);
     }
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -363,17 +374,20 @@ async function writeSkillInvocationTrial(root, invokedSkill = 'example', eventTy
   return join(variantRoot, 'results.jsonl');
 }
 
-async function updateMetadata({ comments = [], action = 'opened', selected = ['query-pipeline'], draft = false } = {}) {
+async function updateMetadata({
+  comments = [], eventName = 'pull_request', action = 'opened', selected = ['query-pipeline'], draft = false,
+  pull = { state: 'open', head: { sha: 'head' } },
+} = {}) {
   const calls = [];
   const issues = Object.fromEntries(['listComments', 'getLabel', 'addLabels', 'createComment', 'updateComment', 'deleteComment']
     .map((method) => [method, async (parameters) => { calls.push({ method, ...parameters }); }]));
   await runInNewContext(`(async () => {\n${metadataStep.with.script}\n})()`, {
-    context: { payload: { action }, repo: { owner: 'dotnet', repo: 'efcore' } },
+    context: { eventName, payload: { action }, repo: { owner: 'dotnet', repo: 'efcore' } },
     process: { env: {
       PULL_REQUEST: '123', SELECTED_COMPONENTS: JSON.stringify(selected), COMPONENT_FILTER: '', HEAD_SHA: 'head',
-      PR_DRAFT: String(draft),
+      PR_DRAFT: String(draft), PRE_MERGE: String(eventName === 'pull_request'),
     } },
-    github: { rest: { issues }, paginate: async () => comments },
+    github: { rest: { issues, pulls: { get: async () => ({ data: pull }) } }, paginate: async () => comments },
     core: { info() {} },
   });
   return calls;
@@ -382,7 +396,7 @@ async function updateMetadata({ comments = [], action = 'opened', selected = ['q
 test('new PR commits post or update a reminder without starting behavioral evaluation', async () => {
   assert.ok(coverageWorkflow.on.pull_request.types.includes('synchronize'));
   assert.deepEqual(coverageWorkflow.permissions, { contents: 'read' });
-  assert.ok(workflow.on.pull_request_target.types.includes('synchronize'));
+  assert.ok(workflow.on.pull_request.types.includes('synchronize'));
   assert.match(workflow.jobs.evaluate.if, /needs\.discover\.outputs\.run_evaluation == 'true'/);
 
   const marker = '<!-- agent-harness-evaluation:rerun-required -->';
@@ -529,8 +543,11 @@ test('behavioral evaluation clears the manual reminder only after all current-he
   }
 });
 
-test('behavioral evaluation selects the runner and skips components already evaluated at merge', async () => {
+test('behavioral evaluation routes PR, merge, and manual requests and keeps explicit SHAs candidate-only', async () => {
   const step = workflow.jobs.discover.steps.find((step) => step.id === 'pr');
+  assert.ok(!workflow.on.pull_request_target);
+  assert.deepEqual(workflow.on.pull_request.types, ['opened', 'reopened', 'ready_for_review', 'synchronize']);
+  assert.deepEqual(workflow.on.push.branches, ['main', 'release/**']);
   const harnessRoot = 'eng/harness-evaluation';
   const skill = '.agents/skills/example/SKILL.md';
   const pinnedSha = 'a'.repeat(40);
@@ -540,51 +557,72 @@ test('behavioral evaluation selects the runner and skips components already eval
   });
   for (const [eventName, action, runner, candidate, draft, shouldRun, results = [],
     expected = ['example'], infrastructure = false, requestedSha = '', headRepoId = 2] of [
-    ['pull_request_target', 'opened', 'release-base', 'fork-head', false, true],
-    ['pull_request_target', 'opened', 'release-base', 'fork-head', true, false],
-    ['pull_request_target', 'synchronize', 'release-base', 'fork-head', false, false],
-    ['pull_request_target', 'ready_for_review', 'release-base', 'fork-head', false, true],
+    ['pull_request', 'opened', 'release-base', 'fork-head', false, true],
+    ['pull_request', 'opened', 'release-base', 'fork-head', true, false],
+    ['pull_request', 'synchronize', 'release-base', 'fork-head', false, false],
+    ['pull_request', 'ready_for_review', 'release-base', 'fork-head', false, true],
     ['workflow_dispatch', undefined, 'release-base', 'fork-head', true, true],
-    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
-    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
-    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
-      [result('example', 'older-head'), result('example', 'fork-head', 'running'),
+    ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
+    ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
+    ['push', undefined, 'release-merge', 'release-merge', false, true,
+      [result('example', 'older-head'), result('example', 'fork-head', 'running'), result('example', 'fork-head', 'error'),
         result('example', 'fork-head', '✅ passed', 'contributor')]],
-    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, false,
+    ['push', undefined, 'release-merge', 'release-merge', false, false,
       [result('example', 'fork-head', '❌ failed')], []],
-    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
+    ['push', undefined, 'release-merge', 'release-merge', false, true,
       [result('example', 'fork-head')], ['copilot-instructions', 'example'], true],
   ]) {
+    const postMerge = eventName === 'push';
     const outputs = new Map();
     const pull = {
+      number: 123,
       base: { ref: 'release/test', sha: 'release-base', repo: { id: 1 } },
       head: { sha: 'fork-head', repo: { id: headRepoId } },
       draft,
-      merged: action === 'closed',
+      state: postMerge ? 'closed' : 'open',
+      merged_at: postMerge ? '2026-01-01T00:00:00Z' : null,
       merge_commit_sha: 'release-merge',
     };
     await runInNewContext(`(async () => {\n${step.with.script}\n})()`, {
       context: {
-        eventName, ref: eventName === 'workflow_dispatch' ? 'refs/heads/main' : 'refs/heads/release/test',
+        eventName, ref: postMerge ? 'refs/heads/release/test' :
+          eventName === 'workflow_dispatch' ? 'refs/heads/main' : 'refs/pull/123/merge',
+        sha: postMerge ? 'release-merge' : 'workflow-sha',
         repo: { owner: 'dotnet', repo: 'efcore' },
-        payload: { action, repository: { default_branch: 'main' }, pull_request: { number: 123, draft, head: pull.head } },
+        payload: { action, repository: { id: 1, default_branch: 'main' }, ...(postMerge
+          ? { before: 'pre-push-base' } : { pull_request: { number: 123, draft, head: pull.head } }) },
       },
-      process: { env: { MANUAL_PULL_REQUEST: '123', MANUAL_COMPONENT: '', MANUAL_COMMIT_SHA: requestedSha } },
+      process: { env: { GITHUB_REF_PROTECTED: 'true', MANUAL_PULL_REQUEST: '123', MANUAL_COMPONENT: '', MANUAL_COMMIT_SHA: requestedSha } },
       core: {
         info() {},
         setOutput: (name, value) => outputs.set(name, value),
         summary: { addHeading() { return this; }, addRaw() { return this; }, async write() {} },
       },
       github: {
-        paginate: async (method) => method(),
+        paginate: async (method, params) => method(params),
         rest: {
           pulls: {
-            get: async () => ({ data: pull }),
+            get: async ({ pull_number }) => {
+              assert.ok(!postMerge);
+              assert.equal(pull_number, 123);
+              return { data: pull };
+            },
             listCommits: () => [{ sha: pinnedSha }],
             listFiles: () => [{ filename: skill }, ...(infrastructure ? [{ filename: `${harnessRoot}/src/cli.mjs` }] : [])],
           },
           issues: { listComments: () => results },
           repos: {
+            listPullRequestsAssociatedWithCommit: ({ commit_sha }) => {
+              assert.ok(postMerge);
+              assert.equal(commit_sha, 'release-merge');
+              return [
+                { ...pull, number: 124, merged_at: null, state: 'open' },
+                { ...pull, number: 125, merge_commit_sha: 'another-merge' },
+                { ...pull, number: 126, base: { ...pull.base, ref: 'main' } },
+                { ...pull, number: 127, base: { ...pull.base, repo: { id: 2 } } },
+                pull,
+              ];
+            },
             compareCommitsWithBasehead: async ({ basehead }) => {
               assert.equal(basehead, `release-base...${pinnedSha}`);
               return { data: { files: [{ filename: skill }] } };
@@ -604,9 +642,51 @@ test('behavioral evaluation selects the runner and skips components already eval
     });
     assert.equal(outputs.get('runner_sha'), runner);
     assert.equal(outputs.get('target_sha'), candidate);
+    assert.equal(outputs.get('base_sha'), postMerge ? 'pre-push-base' : 'release-base');
+    assert.equal(outputs.get('pull_request'), '123');
+    assert.equal(outputs.get('pre_merge'), String(!postMerge));
     assert.equal(outputs.get('run_evaluation'), String(shouldRun));
     assert.deepEqual(JSON.parse(outputs.get('components')), expected);
   }
+});
+
+test('post-merge discovery skips non-merge pushes and unprotected branch updates', async () => {
+  const { script } = workflow.jobs.discover.steps.find(step => step.id === 'pr').with;
+  for (const [protectedRef, flags, lookups] of [
+    ['true', {}, ['pushed-tip']],
+    ['false', {}, []],
+    ['true', { created: true }, []],
+    ['true', { deleted: true }, []],
+    ['true', { forced: true }, []],
+  ]) {
+    const requested = [];
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: {
+        eventName: 'push', ref: 'refs/heads/main', sha: 'pushed-tip', repo: { owner: 'dotnet', repo: 'efcore' },
+        payload: { ...flags, repository: { id: 1 } },
+      },
+      process: { env: { GITHUB_REF_PROTECTED: protectedRef } },
+      core: { notice() {}, setOutput: () => assert.fail('No evaluation should be selected.') },
+      github: { paginate: (method, params) => method(params), rest: { repos: {
+        listPullRequestsAssociatedWithCommit: ({ commit_sha }) => {
+          requested.push(commit_sha);
+          return [];
+        },
+      } } },
+    });
+    assert.deepEqual(requested, lookups);
+  }
+});
+
+test('post-merge metadata labels the PR without letting pre-merge runs replace results', async () => {
+  const user = { login: 'github-actions[bot]' };
+  const comments = [
+    { id: 17, user, body: '<!-- agent-harness-eval:old-skill -->' },
+    { id: 18, user, body: '<!-- agent-harness-evaluation:rerun-required -->' },
+  ];
+  const calls = await updateMetadata({ eventName: 'push', comments });
+  assert.deepEqual(calls.map(call => call.method), ['getLabel', 'addLabels']);
+  assert.deepEqual(await updateMetadata({ comments, pull: { state: 'closed', head: { sha: 'head' } } }), []);
 });
 
 test('behavioral evaluation metadata supersedes only workflow-owned results for unaffected components', async () => {
