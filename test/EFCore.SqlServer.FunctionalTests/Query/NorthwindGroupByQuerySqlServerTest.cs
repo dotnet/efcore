@@ -7300,6 +7300,77 @@ END < 2 OR COUNT(*) > 1
 """);
     }
 
+    public override async Task Rollup_over_inline_levels(bool async)
+    {
+        await base.Rollup_over_inline_levels(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(DISTINCT ([c].[CustomerID])) AS [Customers]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS ((), ([c].[Country]), ([c].[Country], [c].[City]))
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_projecting_level(bool async)
+    {
+        await base.Rollup_over_inline_levels_projecting_level(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 3 THEN 0
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 1 THEN 1
+    ELSE 2
+END AS [Depth], [o].[CustomerID], [o].[OrderDate], COUNT(*) AS [Count], MAX([o].[OrderID]) AS [LastOrder]
+FROM [Orders] AS [o]
+GROUP BY GROUPING SETS ((), ([o].[CustomerID]), ([o].[CustomerID], [o].[OrderDate]))
+HAVING CASE
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 3 THEN 0
+    WHEN GROUPING_ID([o].[CustomerID], [o].[OrderDate]) = 1 THEN 1
+    ELSE 2
+END < 2 OR COUNT(*) > 1
+""");
+    }
+
+    public override async Task Grouping_sets_over_inline_masks(bool async)
+    {
+        await base.Grouping_sets_over_inline_masks(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[Region]) = 0 THEN 3
+    WHEN GROUPING_ID([c].[Country], [c].[Region]) = 2 THEN 2
+    ELSE 0
+END AS [Mask], [c].[Country], [c].[Region], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region]), ([c].[Region]), ())
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_reading_level_of_elements(bool async)
+    {
+        await base.Rollup_over_inline_levels_reading_level_of_elements(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Country0] AS [Country], COUNT(*) AS [Count], ISNULL(SUM(0), 0) AS [Depths]
+FROM (
+    SELECT 0 AS [Depth], NULL AS [Country0]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Depth], [c0].[Country0]
+UNION ALL
+SELECT [c2].[Country], COUNT(*) AS [Count], ISNULL(SUM(1), 0) AS [Depths]
+FROM (
+    SELECT [c1].[Country], 1 AS [Depth]
+    FROM [Customers] AS [c1]
+) AS [c2]
+GROUP BY [c2].[Depth], [c2].[Country]
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

@@ -5190,6 +5190,8 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                     ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => 1)
                         .Select(g => new { CustomerID = (string?)null, Count = g.Count() })),
             assertEmpty: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Concat_of_projected_groupings_with_labels(bool async)
         => AssertQuery(
             async,
@@ -5261,6 +5263,87 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                     Count = g.Count()
                 }),
             elementSorter: e => (e.Depth, e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1, 2 }, (c, depth) => new { Customer = c, Depth = depth })
+                .GroupBy(x => new
+                {
+                    x.Depth,
+                    Country = x.Depth >= 1 ? x.Customer.Country : null,
+                    City = x.Depth >= 2 ? x.Customer.City : null
+                })
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    g.Key.City,
+                    Customers = g.Select(x => x.Customer.CustomerID).Distinct().Count()
+                }),
+            elementSorter: e => (e.Country, e.City, e.Customers));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_projecting_level(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  from depth in new[] { 0, 1, 2 }
+                  group o by new
+                  {
+                      Depth = depth,
+                      CustomerID = depth >= 1 ? o.CustomerID : null,
+                      OrderDate = depth >= 2 ? o.OrderDate : null
+                  }
+                  into g
+                  where g.Key.Depth < 2 || g.Count() > 1
+                  select new
+                  {
+                      g.Key.Depth,
+                      g.Key.CustomerID,
+                      g.Key.OrderDate,
+                      Count = g.Count(),
+                      LastOrder = g.Max(o => o.OrderID)
+                  },
+            elementSorter: e => (e.Depth, e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_over_inline_masks(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  from mask in new[] { 0b11, 0b10, 0b00 }
+                  group c by new
+                  {
+                      Mask = mask,
+                      Country = (mask & 0b01) != 0 ? c.Country : null,
+                      Region = (mask & 0b10) != 0 ? c.Region : null
+                  }
+                  into g
+                  select new
+                  {
+                      g.Key.Mask,
+                      g.Key.Country,
+                      g.Key.Region,
+                      Count = g.Count()
+                  },
+            elementSorter: e => (e.Mask, e.Country, e.Region));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_reading_level_of_elements(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                .GroupBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null })
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    Count = g.Count(),
+                    Depths = g.Sum(x => x.Depth)
+                }),
+            elementSorter: e => (e.Country, e.Count));
 
     protected static int? ClientIdentity(int? value)
         => value;

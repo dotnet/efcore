@@ -313,13 +313,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     private ShapedQueryExpression? TryTranslateGroupingSets(MethodCallExpression setOperation)
     {
         var setOperationMethod = setOperation.Method.GetGenericMethodDefinition();
-        var branches = new List<(Expression Source, LambdaExpression KeySelector, List<LambdaExpression> Predicates, LambdaExpression Selector)>();
+        var branches =
+            new List<(Expression Source, LambdaExpression KeySelector, LambdaExpression? ElementSelector,
+                List<LambdaExpression> Predicates, LambdaExpression Selector)>();
         if (!TryCollect(setOperation))
         {
             return null;
         }
 
-        var (firstSource, firstKeySelector, firstPredicates, _) = branches[0];
+        var (firstSource, firstKeySelector, _, firstPredicates, _) = branches[0];
         var element = firstKeySelector.Parameters[0];
 
         // Every distinct key expression of the branches is a dimension, standing in for the grouping column until that is known.
@@ -328,7 +330,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         var keys = new Expression[branches.Count];
         for (var i = 0; i < branches.Count; i++)
         {
-            var (source, keySelector, predicates, _) = branches[i];
+            var (source, keySelector, _, predicates, _) = branches[i];
             if (predicates.Count != firstPredicates.Count
                 || !AreEqual(source, firstSource))
             {
@@ -346,8 +348,40 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return null;
         }
 
+        // The elements of the branches may differ in constants, as long as nothing reads those.
+        var elements = branches
+            .Select(b => b.ElementSelector is { } selector
+                ? ReplacingExpressionVisitor.Replace(selector.Parameters[0], element, selector.Body)
+                : element)
+            .ToList();
+        var differingMembers = new List<MemberInfo>();
+        if (!elements.All(e => AreEqual(e, elements[0])))
+        {
+            if (elements[0] is not NewExpression { Members: { } members } firstElement
+                || elements.Any(e => e is not NewExpression other || other.Constructor != firstElement.Constructor))
+            {
+                return null;
+            }
+
+            for (var i = 0; i < members.Count; i++)
+            {
+                var arguments = elements.Select(e => ((NewExpression)e).Arguments[i]).ToList();
+                if (arguments.All(a => AreEqual(a, arguments[0])))
+                {
+                    continue;
+                }
+
+                if (!arguments.All(a => a is ConstantExpression))
+                {
+                    return null;
+                }
+
+                differingMembers.Add(members[i]);
+            }
+        }
+
         var keyType = TupleTypes[dimensions.Count - 1].MakeGenericType(dimensions.Select(d => d.Expression.Type).ToArray());
-        var grouping = Expression.Parameter(typeof(IGrouping<,>).MakeGenericType(keyType, element.Type), "g");
+        var grouping = Expression.Parameter(typeof(IGrouping<,>).MakeGenericType(keyType, elements[0].Type), "g");
         var groupingId = Expression.Parameter(typeof(int), "groupingId");
         var groupingKey = Expression.Property(grouping, nameof(IGrouping<,>.Key));
 
@@ -380,6 +414,22 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return null;
         }
 
+        if (differingMembers.Count > 0)
+        {
+            // Only the first branch's elements are kept, which is the same for the others as long as these aren't read.
+            var finder = new ExpressionFindingExpressionVisitor(
+                e => e is MemberExpression member && differingMembers.Contains(member.Member));
+            foreach (var lambda in lambdas)
+            {
+                finder.Visit(lambda.Body);
+            }
+
+            if (finder.Found)
+            {
+                return null;
+            }
+        }
+
         // Translated directly rather than through Visit, so that a failure isn't reported against this synthesized grouping.
         if (Visit(firstSource) is not ShapedQueryExpression translatedSource
             || TranslateGroupBy(
@@ -390,7 +440,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                         dimensions.Select(d => d.Expression),
                         dimensions.Select(MemberInfo (_, n) => keyType.GetProperty("Item" + (n + 1))!)),
                     element),
-                elementSelector: null,
+                elements[0] == element ? null : Expression.Lambda(elements[0], element),
                 resultSelector: null)
             is not
             {
@@ -648,10 +698,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     }
 
                     if (inner is MethodCallExpression { Method.IsGenericMethod: true } groupBy
-                        && groupBy.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeySelector)
+                        && groupBy.Method.GetGenericMethodDefinition() is var groupByMethod
+                        && (groupByMethod == QueryableMethods.GroupByWithKeySelector
+                            || groupByMethod == QueryableMethods.GroupByWithKeyElementSelector))
                     {
                         branches.Add(
-                            (groupBy.Arguments[0], groupBy.Arguments[1].UnwrapLambdaFromQuote(), predicates,
+                            (groupBy.Arguments[0], groupBy.Arguments[1].UnwrapLambdaFromQuote(),
+                                groupBy.Arguments.Count == 3 ? groupBy.Arguments[2].UnwrapLambdaFromQuote() : null, predicates,
                                 selector.UnwrapLambdaFromQuote()));
                         return true;
                     }
