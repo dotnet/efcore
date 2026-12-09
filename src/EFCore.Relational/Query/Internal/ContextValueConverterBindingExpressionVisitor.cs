@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
-using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -17,6 +16,11 @@ public sealed class ContextValueConverterBindingExpressionVisitor(DbContext? con
     /// <inheritdoc />
     protected override Expression VisitExtension(Expression node)
     {
+        if (context is null)
+        {
+            return node;
+        }
+
         if (node is FromSqlExpression { Arguments: ConstantExpression { Value: object?[] values } } fromSql)
         {
             object?[]? newValues = null;
@@ -36,10 +40,12 @@ public sealed class ContextValueConverterBindingExpressionVisitor(DbContext? con
             return newValues is null ? fromSql : fromSql.Update(Expression.Constant(newValues, typeof(object[])));
         }
 
-        if (node is SqlConstantExpression { TypeMapping.Converter: { } converter } constant
-            && (constant.Value is not null || converter.ConvertsNulls))
+        if (node is SqlConstantExpression { TypeMapping: { } mapping } constant
+            && (mapping.UsesJsonSerialization
+                ? constant.Value is not null || mapping.JsonValueReaderWriter!.HandlesNullWrites
+                : mapping.Converter is { } converter && (constant.Value is not null || converter.ConvertsNulls)))
         {
-            return constant.ApplyTypeMapping(constant.TypeMapping.Clone(converter: new BoundContextValueConverter(converter, context)));
+            return constant.ApplyTypeMapping(mapping.BindContext(context));
         }
 
         return base.VisitExtension(node);

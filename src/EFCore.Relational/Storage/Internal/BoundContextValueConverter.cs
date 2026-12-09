@@ -23,9 +23,6 @@ public sealed class BoundContextValueConverter : ValueConverter
         _context = context;
     }
 
-    internal DbContext? Context
-        => _context;
-
     /// <inheritdoc />
     public override Func<object?, DbContext?, object?> ConvertToProvider
         => (value, _) => _converter.ConvertToProvider(value, _context);

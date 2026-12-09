@@ -2,10 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -497,6 +499,35 @@ public class ContextValueConverterSqliteTest
         }
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Json_predicates_use_the_current_context_without_a_value_converter(bool constant)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        var options = new DbContextOptionsBuilder<JsonWriterContext>().UseSqlite(connection).Options;
+        using var first = new JsonWriterContext(options, uppercase: true);
+        using var second = new JsonWriterContext(options, uppercase: constant);
+        first.Database.EnsureCreated();
+        var value = Guid.Parse("00000000-0000-0000-0000-00000000000a");
+        first.Add(new JsonWriterEntity { Id = 1, Document = new() { Value = value } });
+        first.SaveChanges();
+        if (!constant)
+        {
+            second.Add(new JsonWriterEntity { Id = 2, Document = new() { Value = value } });
+            second.SaveChanges();
+        }
+
+        foreach (var context in new[] { first, second, first })
+        {
+            var entities = context.Set<JsonWriterEntity>();
+            var query = constant
+                ? entities.Where(e => e.Document.Value == EF.Constant(value))
+                : entities.Where(e => e.Document.Value == value);
+
+            Assert.Equal(context.Uppercase ? 1 : 2, query.Select(e => e.Id).Single());
+        }
+    }
+
     [Fact]
     public void Partial_json_update_uses_current_context()
     {
@@ -654,6 +685,38 @@ public class ContextValueConverterSqliteTest
                                     : "00000000-0000-0000-0000-00000000000b"),
                         (value, context) => context == null ? "null" : ((JsonContext)context).Marker));
                 });
+    }
+
+    private sealed class JsonWriterContext(DbContextOptions<JsonWriterContext> options, bool uppercase) : DbContext(options)
+    {
+        public bool Uppercase { get; } = uppercase;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonWriterEntity>().ComplexProperty(e => e.Document).ToJson()
+                .Property(e => e.Value).HasJsonValueReaderWriter<ContextGuidReaderWriter>();
+    }
+
+    public sealed class ContextGuidReaderWriter : JsonValueReaderWriter<Guid>
+    {
+        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => manager.CurrentReader.GetGuid();
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value, DbContext? context = null)
+            => writer.WriteStringValue(context is JsonWriterContext { Uppercase: true } ? value.ToString().ToUpperInvariant() : value.ToString());
+
+        public override Expression ConstructorExpression
+            => Expression.New(typeof(ContextGuidReaderWriter));
+    }
+
+    private sealed class JsonWriterEntity
+    {
+        public int Id { get; set; }
+        public JsonWriterDocument Document { get; set; } = null!;
+    }
+
+    private sealed class JsonWriterDocument
+    {
+        public Guid Value { get; set; }
     }
 
     private sealed class NullableJsonContext(DbContextOptions<NullableJsonContext> options, string marker) : DbContext(options)

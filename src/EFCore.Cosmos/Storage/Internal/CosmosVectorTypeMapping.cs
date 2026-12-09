@@ -138,7 +138,7 @@ public class CosmosVectorTypeMapping : CosmosTypeMapping
                 _ => value
             };
 
-            return base.CreateParameter(name, value);
+            return base.CreateParameter(name, value, context);
         }
 
         // This is a hack to write vector types of bytes as byte arrays in queries, instead of strings

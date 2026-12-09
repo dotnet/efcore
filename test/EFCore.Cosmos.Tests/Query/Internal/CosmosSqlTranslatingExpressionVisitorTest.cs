@@ -1,7 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos;
 
@@ -75,6 +78,23 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         }
     }
 
+    [Fact]
+    public void Vector_distance_parameters_use_the_executing_context()
+    {
+        var options = CreateOptions();
+        using var first = new Context(options, "A");
+        using var second = new Context(options, "B");
+        var vector = new float[] { 1, 2, 3 };
+
+        static string GetSql(Context context, float[] vector)
+            => context.Set<Entity>().Select(e => EF.Functions.VectorDistance(e.Vector, vector)).ToQueryString();
+
+        var firstSql = GetSql(first, vector);
+        Assert.Contains("[10,20,30]", firstSql);
+        Assert.Contains("VectorDistance(c[\"Vector\"], @", firstSql);
+        Assert.Contains("[100,200,300]", GetSql(second, vector));
+    }
+
     private static DbContextOptions<Context> CreateOptions()
         => new DbContextOptionsBuilder<Context>()
             .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "ContextConverters")
@@ -89,6 +109,9 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         {
             var entity = modelBuilder.Entity<Entity>();
             entity.HasPartitionKey(e => e.Id);
+            entity.Property(e => e.Vector)
+                .IsVectorProperty(DistanceFunction.Euclidean, 3)
+                .HasJsonValueReaderWriter<ContextVectorReaderWriter>();
             entity.ComplexProperty(e => e.Details).Property(e => e.Value)
                 .HasConversion(new ValueConverter<string, string>(
                     (value, context) => value + ":" + (value == "constant"
@@ -109,10 +132,28 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         public string Id { get; set; } = "";
         public Detail Details { get; set; } = new();
         public List<Detail> DetailsCollection { get; set; } = [];
+        public float[] Vector { get; set; } = [];
     }
 
     private sealed class Detail
     {
         public string Value { get; set; } = "";
+    }
+
+    public sealed class ContextVectorReaderWriter : JsonValueReaderWriter<float[]>
+    {
+        private static readonly JsonCollectionOfStructsReaderWriter<float[], float> ReaderWriter = new(JsonFloatReaderWriter.Instance);
+
+        public override float[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => ((float[])ReaderWriter.FromJsonTyped(ref manager, context, existingObject)).Select(v => v / Scale(context)).ToArray();
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, float[] value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value.Select(v => v * Scale(context)).ToArray(), context);
+
+        private static float Scale(DbContext? context)
+            => context is Context c ? c.Marker == "A" ? 10 : 100 : 1;
+
+        public override Expression ConstructorExpression
+            => Expression.New(typeof(ContextVectorReaderWriter));
     }
 }

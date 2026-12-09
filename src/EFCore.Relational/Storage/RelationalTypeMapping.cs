@@ -145,6 +145,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// </summary>
         public bool Json { get; }
 
+        internal DbContext? JsonContext { get; init; }
+
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
         ///     core parameters.
@@ -162,7 +164,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale)
+            { JsonContext = JsonContext };
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -443,6 +446,25 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     public virtual bool IsJson
         => Parameters.Json;
 
+    internal bool UsesJsonSerialization
+        => IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+
+    internal RelationalTypeMapping BindContext(DbContext context)
+    {
+        var converter = Converter;
+        if (!UsesJsonSerialization)
+        {
+            return converter is null ? this : Clone(converter: new BoundContextValueConverter(converter, context));
+        }
+
+        // Only execution-local clones carry the context; model and command-template mappings remain unbound.
+        var parameters = Parameters with { JsonContext = context };
+        return Clone(
+            converter is null
+                ? parameters
+                : parameters.WithCoreParameters(parameters.CoreParameters with { Converter = new BoundContextValueConverter(converter, context) }));
+    }
+
     /// <summary>
     ///     Gets the string format to be used to generate SQL literals of this type.
     /// </summary>
@@ -615,7 +637,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         bool? nullable = null,
         ParameterDirection direction = ParameterDirection.Input)
     {
-        var json = IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+        var json = UsesJsonSerialization;
         if (json)
         {
             value = SerializeJson(value);
@@ -703,7 +725,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     /// </returns>
     public virtual string GenerateSqlLiteral(object? value)
     {
-        if (IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]))
+        if (UsesJsonSerialization)
         {
             var scalar = SerializeJson(value);
             return scalar switch
@@ -750,7 +772,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 : Convert.ChangeType(value, ClrType.UnwrapNullableType(), CultureInfo.InvariantCulture);
         }
 
-        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, (Converter as BoundContextValueConverter)?.Context));
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, Parameters.JsonContext));
         var element = document.RootElement;
         return element.ValueKind switch
         {
