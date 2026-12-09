@@ -20,6 +20,39 @@ public abstract class FromSqlQueryTestBase<TFixture> : QueryTestBase<TFixture>
         : base(fixture)
         => Fixture.TestSqlLoggerFactory.Clear();
 
+    #region 39804
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task FromSql_on_keyed_entity_not_mapped_to_table_or_view(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39804>();
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Entities.FromSqlRaw("SELECT 1 AS Id, 'example' AS Name").AsNoTracking();
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        var entity = Assert.Single(result);
+        Assert.Equal(1, entity.Id);
+        Assert.Equal("example", entity.Name);
+    }
+
+    protected class Context39804(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<MyEntity> Entities => Set<MyEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<MyEntity>().ToView(null);
+
+        public class MyEntity
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = "";
+        }
+    }
+
+    #endregion
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Bad_data_error_handling_invalid_cast_key(bool async)
     {

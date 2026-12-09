@@ -119,7 +119,8 @@ public static class RelationalTypeBaseExtensions
     ///         mapping for FromSql / table-valued-function queries (whose <paramref name="tableMap" /> contains the
     ///         default table) and its real table/view mapping for ordinary queries, without re-applying the
     ///         storage-priority logic used by <see cref="GetQueryMappings" />. When <paramref name="tableMap" /> is
-    ///         <see langword="null" /> (the projection is unknown) it falls back to all of the entity's query mappings.
+    ///         <see langword="null" /> (the projection is unknown), it falls back to all of the entity's query mappings,
+    ///         or to its default mappings if it has no query mappings.
     ///     </para>
     ///     <para>
     ///         This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -136,9 +137,9 @@ public static class RelationalTypeBaseExtensions
     {
         if (tableMap is null)
         {
-            // The projection isn't known (no table map), so we can't scope to the projected tables; fall back to all of the
-            // entity's query mappings.
-            return [.. entityType.GetQueryMappings()];
+            // The projection isn't known (no table map), so we can't scope to the projected tables.
+            var mappings = entityType.GetQueryMappings().ToList();
+            return mappings.Count != 0 ? mappings : [.. entityType.GetDefaultMappings()];
         }
 
         var projected = new List<ITableMappingBase>();
