@@ -1150,6 +1150,9 @@
   <data name="MigrationDownMissing" xml:space="preserve">
     <value>The 'Down' method for this migration has not been implemented. Both the 'Up' and 'Down' methods must be implemented to support reverting migrations.</value>
   </data>
+  <data name="MigrationFailedWithPartialChanges" xml:space="preserve">
+    <value>Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.</value>
+  </data>
   <data name="MigrationNotFound" xml:space="preserve">
     <value>The migration '{migrationName}' was not found.</value>
   </data>
@@ -1476,6 +1479,9 @@
   </data>
   <data name="TransactionSuppressedMigrationInUserTransaction" xml:space="preserve">
     <value>User transaction is not supported with a TransactionSuppressed migrations or a retrying execution strategy.</value>
+  </data>
+  <data name="TransactionSuppressedMigrationLockConnectionUnavailable" xml:space="preserve">
+    <value>A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.</value>
   </data>
   <data name="TriggerWithMismatchedTable" xml:space="preserve">
     <value>Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.</value>

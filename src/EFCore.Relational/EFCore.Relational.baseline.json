@@ -7626,6 +7626,9 @@
       ],
       "Properties": [
         {
+          "Member": "virtual bool AffectsHistory { get; set; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Diagnostics.IRelationalCommandDiagnosticsLogger CommandLogger { get; }"
         },
         {
@@ -7724,6 +7727,9 @@
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Migrations.IMigrationsDatabaseLock? DatabaseLock { get; set; }"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Storage.IRelationalConnection? HistoryConnection { get; set; }"
         },
         {
           "Member": "int LastCommittedCommandIndex { get; set; }"
@@ -15892,6 +15898,9 @@
           "Member": "static string MethodOnNonTphRootNotSupported(object? methodName, object? entityType);"
         },
         {
+          "Member": "static string MigrationFailedWithPartialChanges(object? migration);"
+        },
+        {
           "Member": "static string MigrationNotFound(object? migrationName);"
         },
         {
@@ -16385,6 +16394,9 @@
         },
         {
           "Member": "static string TransactionSuppressedMigrationInUserTransaction { get; }"
+        },
+        {
+          "Member": "static string TransactionSuppressedMigrationLockConnectionUnavailable { get; }"
         },
         {
           "Member": "static string UpdateStoreException { get; }"
