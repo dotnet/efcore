@@ -6629,6 +6629,300 @@ GROUP BY [c].[City]
 """);
     }
 
+    public override async Task Concat_of_groupings_Select_aggregate(bool async)
+    {
+        await base.Concat_of_groupings_Select_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_total_Select_multiple_aggregates(bool async)
+    {
+        await base.Concat_of_groupings_with_total_Select_multiple_aggregates(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], ISNULL(SUM([o0].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o0].[CustomerID])) AS [Customers]
+FROM (
+    SELECT [o].[OrderID], [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+    WHERE [o].[OrderID] < 10300
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], ISNULL(SUM([o2].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o2].[CustomerID])) AS [Customers]
+FROM (
+    SELECT [o1].[OrderID], [o1].[CustomerID], [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+    WHERE [o1].[OrderID] < 10300
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+UNION ALL
+SELECT [o4].[CustomerID0] AS [CustomerID], [o4].[OrderDate0] AS [OrderDate], ISNULL(SUM([o4].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o4].[CustomerID])) AS [Customers]
+FROM (
+    SELECT [o3].[OrderID], [o3].[CustomerID], NULL AS [CustomerID0], NULL AS [OrderDate0]
+    FROM [Orders] AS [o3]
+    WHERE [o3].[OrderID] < 10300
+) AS [o4]
+GROUP BY [o4].[CustomerID0], [o4].[OrderDate0]
+""");
+    }
+
+    public override async Task Concat_of_groupings_over_empty_source(bool async)
+    {
+        await base.Concat_of_groupings_over_empty_source(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+    WHERE [o].[OrderID] < 0
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT NULL AS [CustomerID0], NULL AS [OrderDate0]
+    FROM [Orders] AS [o1]
+    WHERE [o1].[OrderID] < 0
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate0]
+""");
+    }
+
+    public override async Task Concat_of_groupings_Where_aggregate_Select(bool async)
+    {
+        await base.Concat_of_groupings_Where_aggregate_Select(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+HAVING COUNT(*) > 20
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(*) AS [Count]
+FROM (
+    SELECT [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+HAVING COUNT(*) > 20
+""");
+    }
+
+    public override async Task Concat_of_groupings_Select_composed(bool async)
+    {
+        await base.Concat_of_groupings_Select_composed(async);
+
+        AssertSql(
+            """
+@p='1'
+@p1='5'
+
+SELECT [u].[CustomerID], [u].[OrderDate], [u].[Count]
+FROM (
+    SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(*) AS [Count]
+    FROM (
+        SELECT [o].[CustomerID], NULL AS [OrderDate0]
+        FROM [Orders] AS [o]
+    ) AS [o0]
+    GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+    UNION ALL
+    SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(*) AS [Count]
+    FROM (
+        SELECT [o1].[OrderDate], NULL AS [CustomerID0]
+        FROM [Orders] AS [o1]
+    ) AS [o2]
+    GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+) AS [u]
+WHERE [u].[CustomerID] IS NULL
+ORDER BY [u].[Count], [u].[OrderDate]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Concat_of_groupings_by_scalar_key(bool async)
+    {
+        await base.Concat_of_groupings_by_scalar_key(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID] AS [Key], MAX([o].[OrderID]) AS [Max]
+FROM [Orders] AS [o]
+GROUP BY [o].[CustomerID]
+UNION ALL
+SELECT [o1].[Key], MAX([o1].[OrderID]) AS [Max]
+FROM (
+    SELECT [o0].[OrderID], NULL AS [Key]
+    FROM [Orders] AS [o0]
+) AS [o1]
+GROUP BY [o1].[Key]
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_null_key_values(bool async)
+    {
+        await base.Concat_of_groupings_with_null_key_values(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Region], [c0].[Country0] AS [Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c].[Region], NULL AS [Country0]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Region], [c0].[Country0]
+UNION ALL
+SELECT [c2].[Region0] AS [Region], [c2].[Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c1].[Country], NULL AS [Region0]
+    FROM [Customers] AS [c1]
+) AS [c2]
+GROUP BY [c2].[Region0], [c2].[Country]
+""");
+    }
+
+    public override async Task Concat_of_groupings_query_syntax(bool async)
+    {
+        await base.Concat_of_groupings_query_syntax(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Region], [c0].[Country0] AS [Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c].[Region], NULL AS [Country0]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Region], [c0].[Country0]
+HAVING COUNT(*) > 2
+UNION ALL
+SELECT [c2].[Region0] AS [Region], [c2].[Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c1].[Country], NULL AS [Region0]
+    FROM [Customers] AS [c1]
+) AS [c2]
+GROUP BY [c2].[Region0], [c2].[Country]
+HAVING COUNT(*) > 2
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_element_selector(bool async)
+    {
+        await base.Concat_of_groupings_with_element_selector(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], ISNULL(SUM([o0].[OrderID]), 0) AS [Sum]
+FROM (
+    SELECT [o].[OrderID], [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], ISNULL(SUM([o2].[OrderID]), 0) AS [Sum]
+FROM (
+    SELECT [o1].[OrderID], [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_right_nested(bool async)
+    {
+        await base.Concat_of_groupings_right_nested(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Region], [c0].[Country0] AS [Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c].[Region], NULL AS [Country0]
+    FROM [Customers] AS [c]
+) AS [c0]
+GROUP BY [c0].[Region], [c0].[Country0]
+UNION ALL
+SELECT [c2].[Region0] AS [Region], [c2].[Country], COUNT(*) AS [Count]
+FROM (
+    SELECT [c1].[Country], NULL AS [Region0]
+    FROM [Customers] AS [c1]
+) AS [c2]
+GROUP BY [c2].[Region0], [c2].[Country]
+UNION ALL
+SELECT [c4].[Region0] AS [Region], NULL AS [Country], COUNT(*) AS [Count]
+FROM (
+    SELECT NULL AS [Region0]
+    FROM [Customers] AS [c3]
+) AS [c4]
+GROUP BY [c4].[Region0]
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_parameter(bool async)
+    {
+        await base.Concat_of_groupings_with_parameter(async);
+
+        AssertSql(
+            """
+@p='10299'
+@orderId='10300'
+
+SELECT [o0].[CustomerID], [o0].[OrderDate0] AS [OrderDate], COUNT(CASE
+    WHEN [o0].[OrderID] <> @p THEN 1
+END) AS [Count]
+FROM (
+    SELECT [o].[OrderID], [o].[CustomerID], NULL AS [OrderDate0]
+    FROM [Orders] AS [o]
+    WHERE [o].[OrderID] < @orderId
+) AS [o0]
+GROUP BY [o0].[CustomerID], [o0].[OrderDate0]
+UNION ALL
+SELECT [o2].[CustomerID0] AS [CustomerID], [o2].[OrderDate], COUNT(CASE
+    WHEN [o2].[OrderID] <> @p THEN 1
+END) AS [Count]
+FROM (
+    SELECT [o1].[OrderID], [o1].[OrderDate], NULL AS [CustomerID0]
+    FROM [Orders] AS [o1]
+    WHERE [o1].[OrderID] < @orderId
+) AS [o2]
+GROUP BY [o2].[CustomerID0], [o2].[OrderDate]
+""");
+    }
+
+    public override async Task Concat_of_groupings_OrderBy_is_not_translated(bool async)
+    {
+        await base.Concat_of_groupings_OrderBy_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Union_of_groupings_is_not_translated(bool async)
+    {
+        await base.Union_of_groupings_is_not_translated(async);
+
+        AssertSql();
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
