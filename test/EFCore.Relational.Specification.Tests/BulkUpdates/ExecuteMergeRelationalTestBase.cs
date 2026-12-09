@@ -294,6 +294,17 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                 "t.Id == 1 ? s.Value + 1 : t.ConvertedValue", nameof(Measurement.ConvertedValue)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? (int)(byte)s.Value : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch(
+                "t.Id == 1 ? (int)(byte)s.Value : t.ConvertedValue", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Source_values_in_functions_requiring_type_mapping(bool async)
         => AssertMerge(
             async context =>

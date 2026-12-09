@@ -357,7 +357,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         // A CASE or COALESCE only carries one branch's mapping, so each branch is checked.
         foreach (var branch in GetResultBranches(translation))
         {
-            if (branch.TypeMapping?.Converter != column.StoreTypeMapping.Converter)
+            // A cast is computed in SQL, so a converter inherited from another branch would never be applied to its result.
+            if (branch.TypeMapping?.Converter != column.StoreTypeMapping.Converter
+                || branch is SqlUnaryExpression { OperatorType: ExpressionType.Convert, TypeMapping.Converter: not null })
             {
                 throw new InvalidOperationException(
                     branch is ColumnExpression targetColumn

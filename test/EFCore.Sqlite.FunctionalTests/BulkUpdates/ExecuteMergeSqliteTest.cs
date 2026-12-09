@@ -1055,6 +1055,13 @@ LIMIT 2
         AssertSql();
     }
 
+    public override async Task When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(bool async)
+    {
+        await base.When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(async);
+
+        AssertSql();
+    }
+
     public override async Task Source_values_in_functions_requiring_type_mapping(bool async)
     {
         await base.Source_values_in_functions_requiring_type_mapping(async);
