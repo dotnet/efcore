@@ -9,7 +9,11 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 using Microsoft.EntityFrameworkCore.ValueGeneration.Internal;
 
@@ -76,6 +80,45 @@ namespace TestNamespace
             });
 
     [Fact]
+    public virtual void Model_id_is_derived_from_generated_code()
+    {
+        using var context = CreateContextFactory<DbContext>(
+                modelBuilder =>
+                {
+                    modelBuilder.HasAnnotation("<ModelId>", "<ModelId>");
+                    modelBuilder.Ignore<DependentBase<int>>();
+                    modelBuilder.Entity<DependentDerived<int>>(b =>
+                    {
+                        b.Ignore(e => e.Principal);
+                        b.Property<string>("Data");
+                    });
+                },
+                skipValidation: true)
+            .CreateDbContext();
+        var model = (Model)context.GetService<IDesignTimeModel>().Model;
+
+        var firstId = GenerateModelId();
+        model.ModelId = Guid.NewGuid();
+        var secondId = GenerateModelId();
+
+        Assert.NotEqual(Guid.Empty, firstId);
+        Assert.Equal(firstId, secondId);
+
+        Guid GenerateModelId()
+        {
+            var options = new CompiledModelCodeGenerationOptions { ModelNamespace = "TestNamespace", ContextType = context.GetType() };
+            var files = TestHelpers.CreateDesignServiceProvider(context.GetService<IDatabaseProvider>().Name)
+                .GetRequiredService<ICompiledModelCodeGeneratorSelector>()
+                .Select(options)
+                .GenerateModel(model, options);
+            var modelBuilderCode = files.Single(f => f.Path == "DbContextModelBuilder.cs").Code;
+            var modelId = Regex.Match(modelBuilderCode, """modelId: new Guid\("([^"]+)"\)""").Groups[1].Value;
+            Assert.Single(Regex.Matches(modelBuilderCode, modelId));
+            return Guid.Parse(modelId);
+        }
+    }
+
+    [Fact]
     public virtual Task No_NativeAOT()
         => TestBigModel(false);
 
@@ -106,11 +149,6 @@ namespace TestNamespace
 
             eb.Property(e => e.Id).ValueGeneratedNever();
             eb.HasAlternateKey(e => e.Id);
-
-            eb.Property(e => e.AlternateId).Metadata.SetJsonValueReaderWriterType(
-                jsonColumns
-                    ? typeof(MyJsonGuidReaderWriter)
-                    : typeof(JsonGuidReaderWriter));
 
             eb.OwnsOne(
                 e => e.Owned, ob =>
@@ -310,7 +348,7 @@ namespace TestNamespace
             Assert.NotNull(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter);
             Assert.NotNull(ipAddressElementType.GetValueComparer());
             Assert.Null(ipAddressElementType.GetValueConverter());
-            Assert.Null(ipAddressElementType.GetJsonValueReaderWriter());
+            Assert.Same(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter, ipAddressElementType.GetJsonValueReaderWriter());
         }
 
         Assert.Null(model.FindEntityType(typeof(AbstractBase)));
@@ -2092,7 +2130,7 @@ namespace TestNamespace
             skipValidation,
             testName);
 
-    protected virtual async Task<(TContext?, IModel?)> Test<TContext>(
+    protected virtual async Task<(TContext? Context, IModel? Model)> Test<TContext>(
         Action<ModelBuilder>? onModelCreating = null,
         Action<IModel>? assertModel = null,
         Func<TContext, Task>? useContext = null,
@@ -2130,6 +2168,7 @@ namespace TestNamespace
                 context.GetService<IDatabaseProvider>().Name,
                 addDesignTimeServices: services =>
                 {
+                    services.AddSingleton<ICompiledModelCodeGenerator, EmptyModelIdCodeGenerator>();
                     AddDesignTimeServices(services);
                     addDesignTimeServices?.Invoke(services);
                 })
@@ -2268,5 +2307,15 @@ namespace TestNamespace
         {
             throw new AggregateException($"Differences found in {exceptions.Count} files", exceptions);
         }
+    }
+
+    // The generated ID changes with any change to the generated code, which would touch every baseline.
+    private class EmptyModelIdCodeGenerator(
+        ICSharpRuntimeAnnotationCodeGenerator annotationCodeGenerator,
+        ICSharpHelper cSharpHelper)
+        : CSharpRuntimeModelCodeGenerator(annotationCodeGenerator, cSharpHelper)
+    {
+        protected override Guid CreateModelId(IReadOnlyCollection<ScaffoldedFile> files)
+            => Guid.Empty;
     }
 }

@@ -1585,10 +1585,10 @@ public class MigrationsSqlGenerator : IMigrationsSqlGenerator
             case ConstraintDeferrability.NotDeferrable:
                 builder.Append("NOT DEFERRABLE");
                 break;
-            case ConstraintDeferrability.DeferrableInitiallyImmediate:
+            case ConstraintDeferrability.InitiallyImmediate:
                 builder.Append("DEFERRABLE INITIALLY IMMEDIATE");
                 break;
-            case ConstraintDeferrability.DeferrableInitiallyDeferred:
+            case ConstraintDeferrability.InitiallyDeferred:
                 builder.Append("DEFERRABLE INITIALLY DEFERRED");
                 break;
             default:

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Scaffolding;
+using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage;
 
 #pragma warning disable 219, 612, 618
@@ -24,7 +25,7 @@ public partial class OwnerWithComplexEntityType
             "Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelRelationalTestBase+OwnerWithComplex",
             typeof(CompiledModelRelationalTestBase.OwnerWithComplex),
             baseEntityType,
-            propertyCount: 1,
+            propertyCount: 2,
             navigationCount: 2,
             keyCount: 1);
 
@@ -67,6 +68,24 @@ public partial class OwnerWithComplexEntityType
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
 
+        var collision = runtimeEntityType.AddProperty(
+            "Collision",
+            typeof(string),
+            nullable: true);
+        collision.SetAccessors(
+            string (IInternalEntry entry) => entry.ReadShadowValue<string>(0),
+            string (IInternalEntry entry) => entry.ReadShadowValue<string>(0),
+            string (IInternalEntry entry) => entry.ReadOriginalValue<string>(collision, 1),
+            string (IInternalEntry entry) => entry.GetCurrentValue<string>(collision));
+        collision.SetPropertyIndexes(
+            index: 1,
+            originalValueIndex: 1,
+            shadowIndex: 0,
+            relationshipIndex: -1,
+            storeGenerationIndex: -1);
+        collision.TypeMapping = SqliteStringTypeMapping.Default;
+        collision.AddAnnotation("Relational:ColumnName", "JsonOwned");
+
         var key = runtimeEntityType.AddKey(
             new[] { id });
         runtimeEntityType.SetPrimaryKey(key);
@@ -77,6 +96,7 @@ public partial class OwnerWithComplexEntityType
     public static void CreateAnnotations(RuntimeEntityType runtimeEntityType)
     {
         var id = runtimeEntityType.FindProperty("Id");
+        var collision = runtimeEntityType.FindProperty("Collision");
         var key = runtimeEntityType.FindKey(new[] { id });
         key.SetPrincipalKeyValueFactory(KeyValueFactoryFactory.CreateSimpleNonNullableFactory<int>(key));
         key.SetIdentityMapFactory(IdentityMapFactoryFactory.CreateFactory<int>(key));
@@ -86,16 +106,16 @@ public partial class OwnerWithComplexEntityType
             ISnapshot (IInternalEntry source) =>
             {
                 var structuralType = ((CompiledModelRelationalTestBase.OwnerWithComplex)(source.Entity));
-                return ((ISnapshot)(new Snapshot<int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)))));
+                return ((ISnapshot)(new Snapshot<int, string>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), (source.GetCurrentValue<string>(collision) == null ? null : ((ValueComparer<string>)(((IProperty)collision).GetValueComparer())).Snapshot(source.GetCurrentValue<string>(collision))))));
             });
         runtimeEntityType.SetStoreGeneratedValuesFactory(
             ISnapshot () => ((ISnapshot)(new Snapshot<int>(((ValueComparer<int>)(((IProperty)id).GetValueComparer())).Snapshot(default(int))))));
         runtimeEntityType.SetTemporaryValuesFactory(
             ISnapshot (IInternalEntry source) => ((ISnapshot)(new Snapshot<int>(default(int)))));
         runtimeEntityType.SetShadowValuesFactory(
-            ISnapshot (IDictionary<string, object> source) => Snapshot.Empty);
+            ISnapshot (IDictionary<string, object> source) => ((ISnapshot)(new Snapshot<string>((source.ContainsKey("Collision") ? ((string)(source["Collision"])) : null)))));
         runtimeEntityType.SetEmptyShadowValuesFactory(
-            ISnapshot () => Snapshot.Empty);
+            ISnapshot () => ((ISnapshot)(new Snapshot<string>(default(string)))));
         runtimeEntityType.SetRelationshipSnapshotFactory(
             ISnapshot (IInternalEntry source) =>
             {
@@ -103,12 +123,12 @@ public partial class OwnerWithComplexEntityType
                 return ((ISnapshot)(new Snapshot<int, object, object>(((ValueComparer<int>)(((IProperty)id).GetKeyValueComparer())).Snapshot(source.GetCurrentValue<int>(id)), source.GetCurrentValue<CompiledModelRelationalTestBase.OwnedWithComplex>(jsonOwned), source.GetCurrentValue<CompiledModelRelationalTestBase.OwnedWithComplex>(owned))));
             });
         runtimeEntityType.SetCounts(new PropertyCounts(
-            propertyCount: 1,
+            propertyCount: 2,
             navigationCount: 2,
             complexPropertyCount: 0,
             complexCollectionCount: 0,
-            originalValueCount: 1,
-            shadowCount: 0,
+            originalValueCount: 2,
+            shadowCount: 1,
             relationshipCount: 3,
             storeGeneratedCount: 1));
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);

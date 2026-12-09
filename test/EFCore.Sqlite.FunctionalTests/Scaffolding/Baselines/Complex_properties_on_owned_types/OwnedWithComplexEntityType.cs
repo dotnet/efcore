@@ -51,7 +51,8 @@ public partial class OwnedWithComplexEntityType
             storeGenerationIndex: 0);
         ownerWithComplexId.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "INTEGER"));
+                storeTypeName: "INTEGER",
+                json: true));
         ownerWithComplexId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(ownerWithComplexId));
 
         LocationComplexProperty.Create(runtimeEntityType);
@@ -146,7 +147,9 @@ public partial class OwnedWithComplexEntityType
                 shadowIndex: -1,
                 relationshipIndex: -1,
                 storeGenerationIndex: -1);
-            city.TypeMapping = SqliteStringTypeMapping.Default;
+            city.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true));
 
             CoordinatesComplexProperty.Create(complexType);
             complexType.AddAnnotation("Relational:FunctionName", null);
@@ -255,7 +258,9 @@ public partial class OwnedWithComplexEntityType
                     shadowIndex: -1,
                     relationshipIndex: -1,
                     storeGenerationIndex: -1);
-                latitude.TypeMapping = SqliteDecimalTypeMapping.Default;
+                latitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
+                    mappingInfo: new RelationalTypeMappingInfo(
+                        json: true));
 
                 var longitude = complexType.AddProperty(
                     "Longitude",
@@ -303,7 +308,9 @@ public partial class OwnedWithComplexEntityType
                     shadowIndex: -1,
                     relationshipIndex: -1,
                     storeGenerationIndex: -1);
-                longitude.TypeMapping = SqliteDecimalTypeMapping.Default;
+                longitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
+                    mappingInfo: new RelationalTypeMappingInfo(
+                        json: true));
 
                 complexType.AddAnnotation("Relational:FunctionName", null);
                 complexType.AddAnnotation("Relational:Schema", null);
@@ -414,7 +421,9 @@ public partial class OwnedWithComplexEntityType
                 shadowIndex: -1,
                 relationshipIndex: -1,
                 storeGenerationIndex: -1);
-            text.TypeMapping = SqliteStringTypeMapping.Default;
+            text.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true));
 
             complexType.SetOriginalValuesFactory(
                 ISnapshot (IInternalEntry source) =>
@@ -549,7 +558,7 @@ public partial class OwnedWithComplexEntityType
             shadowCount: 1,
             relationshipCount: 1,
             storeGeneratedCount: 1));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "JsonOwned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "JsonOwned1");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

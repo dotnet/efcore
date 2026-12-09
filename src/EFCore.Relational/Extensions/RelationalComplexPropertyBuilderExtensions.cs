@@ -15,14 +15,19 @@ public static class RelationalComplexPropertyBuilderExtensions
     ///     Configures the complex property to be stored as a JSON column.
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex property name is used.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
-    /// <remarks>
-    ///     If the complex property is declared on an owned type that shares a table or view with its owner and the column name
-    ///     is not specified, the name is prefixed in that table or view with the names of the ownership navigations.
-    ///     For example, a complex property <c>Location</c> on the owned <c>Order.ShippingAddress</c> is mapped to the
-    ///     <c>ShippingAddress_Location</c> column.
-    /// </remarks>
+    public static ComplexPropertyBuilder ToJson(this ComplexPropertyBuilder complexPropertyBuilder)
+    {
+        complexPropertyBuilder.Metadata.ComplexType.SetContainerColumnName(string.Empty);
+        return complexPropertyBuilder;
+    }
+
+    /// <summary>
+    ///     Configures the complex property to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexPropertyBuilder ToJson(
         this ComplexPropertyBuilder complexPropertyBuilder,
         string? jsonColumnName = null)
@@ -31,8 +36,7 @@ public static class RelationalComplexPropertyBuilderExtensions
 
         var complexProperty = complexPropertyBuilder.Metadata;
 
-        // An empty name stands for the default one, see GetContainerColumnName
-        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName ?? string.Empty);
+        complexProperty.ComplexType.SetContainerColumnName(jsonColumnName);
 
         return complexPropertyBuilder;
     }
@@ -41,14 +45,18 @@ public static class RelationalComplexPropertyBuilderExtensions
     ///     Configures the complex property to be stored as a JSON column.
     /// </summary>
     /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
-    /// <param name="jsonColumnName">The name of the JSON column. If not specified, the complex property name is used.</param>
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
-    /// <remarks>
-    ///     If the complex property is declared on an owned type that shares a table or view with its owner and the column name
-    ///     is not specified, the name is prefixed in that table or view with the names of the ownership navigations.
-    ///     For example, a complex property <c>Location</c> on the owned <c>Order.ShippingAddress</c> is mapped to the
-    ///     <c>ShippingAddress_Location</c> column.
-    /// </remarks>
+    public static ComplexPropertyBuilder<TComplex> ToJson<TComplex>(
+        this ComplexPropertyBuilder<TComplex> complexPropertyBuilder)
+        where TComplex : class
+        => (ComplexPropertyBuilder<TComplex>)((ComplexPropertyBuilder)complexPropertyBuilder).ToJson();
+
+    /// <summary>
+    ///     Configures the complex property to be stored as a JSON column.
+    /// </summary>
+    /// <param name="complexPropertyBuilder">The builder for the complex property being configured.</param>
+    /// <param name="jsonColumnName">The name of the JSON column, or <see langword="null" /> to remove the mapping.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public static ComplexPropertyBuilder<TComplex> ToJson<TComplex>(
         this ComplexPropertyBuilder<TComplex> complexPropertyBuilder,
         string? jsonColumnName = null)

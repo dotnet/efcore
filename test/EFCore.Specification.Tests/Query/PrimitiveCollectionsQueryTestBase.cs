@@ -1336,6 +1336,14 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
     public virtual Task Column_collection_Any()
         => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Ints.Any()));
 
+    [Fact] // #39351
+    public virtual Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Ints.Any(i => i == c.Int - i)));
+
+    [Fact] // #39351
+    public virtual Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Ints.All(i => i != c.Int - i)));
+
     [Fact]
     public virtual Task Column_collection_Array_Exists()
         => AssertQuery(ss => ss.Set<PrimitiveCollectionsEntity>().Where(c => Array.Exists(c.Ints, i => i > 10)));

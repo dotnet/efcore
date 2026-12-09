@@ -18,6 +18,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     private readonly CosmosQueryCompilationContext _queryCompilationContext;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
     private readonly ITypeMappingSource _typeMappingSource;
+    private readonly CoreTypeMapping _intTypeMapping;
     private readonly IMemberTranslatorProvider _memberTranslatorProvider;
     private readonly IMethodCallTranslatorProvider _methodCallTranslatorProvider;
     private readonly ICosmosStructuralTypeSerializerProvider _structuralTypeSerializerProvider;
@@ -45,6 +46,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         _queryCompilationContext = queryCompilationContext;
         _sqlExpressionFactory = sqlExpressionFactory;
         _typeMappingSource = typeMappingSource;
+        _intTypeMapping = typeMappingSource.FindMapping(typeof(int))!;
         _memberTranslatorProvider = memberTranslatorProvider;
         _methodCallTranslatorProvider = methodCallTranslatorProvider;
         _structuralTypeSerializerProvider = structuralTypeSerializerProvider;
@@ -75,6 +77,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         _queryCompilationContext = parentVisitor._queryCompilationContext;
         _sqlExpressionFactory = parentVisitor._sqlExpressionFactory;
         _typeMappingSource = parentVisitor._typeMappingSource;
+        _intTypeMapping = parentVisitor._intTypeMapping;
         _memberTranslatorProvider = parentVisitor._memberTranslatorProvider;
         _methodCallTranslatorProvider = parentVisitor._methodCallTranslatorProvider;
         _structuralTypeSerializerProvider = parentVisitor._structuralTypeSerializerProvider;
@@ -158,28 +161,28 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        var method = methodCallExpression.Method;
+        var method = node.Method;
 
-        if (methodCallExpression.Method.DeclaringType == typeof(CosmosQueryableExtensions)
-            && methodCallExpression.Method.Name == nameof(CosmosQueryableExtensions.WithPartitionKey))
+        if (node.Method.DeclaringType == typeof(CosmosQueryableExtensions)
+            && node.Method.Name == nameof(CosmosQueryableExtensions.WithPartitionKey))
         {
             if (_queryCompilationContext.PartitionKeyPropertyValues.Count > 0)
             {
                 throw new InvalidOperationException(CosmosStrings.WithPartitionKeyAlreadyCalled);
             }
 
-            if (methodCallExpression.Arguments[0] is not EntityQueryRootExpression)
+            if (node.Arguments[0] is not EntityQueryRootExpression)
             {
                 throw new InvalidOperationException(CosmosStrings.WithPartitionKeyBadNode);
             }
 
-            var innerQueryable = Visit(methodCallExpression.Arguments[0]);
+            var innerQueryable = Visit(node.Arguments[0]);
 
-            for (var i = 1; i < methodCallExpression.Arguments.Count; i++)
+            for (var i = 1; i < node.Arguments.Count; i++)
             {
-                var value = _sqlTranslator.Translate(methodCallExpression.Arguments[i], applyDefaultTypeMapping: false);
+                var value = _sqlTranslator.Translate(node.Arguments[i], applyDefaultTypeMapping: false);
                 if (value is not SqlConstantExpression and not SqlParameterExpression)
                 {
                     throw new InvalidOperationException(CosmosStrings.WithPartitionKeyNotConstantOrParameter);
@@ -193,7 +196,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
 
         if (method.DeclaringType == typeof(Queryable) && method.IsGenericMethod)
         {
-            switch (methodCallExpression.Method.Name)
+            switch (node.Method.Name)
             {
                 // The following is a bad hack to account for https://github.com/dotnet/efcore/issues/32957#issuecomment-2165864086.
                 // Basically for the query form Where(b => b.Posts.GetElementAt(0).Id == 1), nav expansion moves the property access
@@ -201,7 +204,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
                 // over a bare array in Cosmos doesn't get translated to a simple indexer as it should (b["Posts"][0].Id), since the
                 // reordering messes things up.
                 case nameof(Queryable.ElementAt) or nameof(Queryable.ElementAtOrDefault)
-                    when methodCallExpression.Arguments[0] is MethodCallExpression
+                    when node.Arguments[0] is MethodCallExpression
                     {
                         Method: { Name: "Select", IsGenericMethod: true }
                     } innerMethodCall
@@ -215,7 +218,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
                         && boundMember is IAccessExpression { PropertyName: { } boundPropertyName }
                         && Visit(innerMethodCall.Arguments[0]) is ShapedQueryExpression innerSource
                         && TranslateElementAtOrDefault(
-                            innerSource, methodCallExpression.Arguments[1], returnDefault) is { } elementAtTranslation)
+                            innerSource, node.Arguments[1], returnDefault) is { } elementAtTranslation)
                     {
 #pragma warning disable EF1001 // Internal EF Core API usage.
                         var translation = _sqlTranslator.Translate(
@@ -240,13 +243,13 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
             }
         }
 
-        return base.VisitMethodCall(methodCallExpression);
+        return base.VisitMethodCall(node);
     }
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (extensionExpression)
+        switch (node)
         {
             case EntityQueryRootExpression when _subquery:
                 AddTranslationErrorDetails(CosmosStrings.NonCorrelatedSubqueriesNotSupported);
@@ -262,7 +265,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
                 return CreateShapedQueryExpression(entityType, selectExpression) ?? QueryCompilationContext.NotTranslatedExpression;
 
             default:
-                return base.VisitExtension(extensionExpression);
+                return base.VisitExtension(node);
         }
     }
 
@@ -465,7 +468,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         var projectionMapping = new Dictionary<ProjectionMember, Expression> { { new ProjectionMember(), topLevelTranslation } };
         subquery.ReplaceProjectionMapping(projectionMapping);
 
-        return !TryApplyLimit(subquery, TranslateExpression(Expression.Constant(1))!)
+        return !TryApplyLimit(subquery, _sqlExpressionFactory.Constant(1, _intTypeMapping))
             ? null
             : source
                 .UpdateShaperExpression(
@@ -490,10 +493,10 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override ShapedQueryExpression TranslateCast(ShapedQueryExpression source, Type resultType)
-        => source.ShaperExpression.Type == resultType
+    protected override ShapedQueryExpression TranslateCast(ShapedQueryExpression source, Type castType)
+        => source.ShaperExpression.Type == castType
             ? source
-            : source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, resultType));
+            : source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, castType));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -523,7 +526,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         // Simplify x.Array.Contains[1] => ARRAY_CONTAINS(x.Array, 1) insert of IN+subquery
         if (source.TryExtractArray(out var array, ignoreOrderings: true)
             && array is SqlExpression scalarArray // TODO: Contains over arrays of structural types, #34027
-            && TranslateExpression(item) is { } translatedItem)
+            && TranslateExpression(item, scalarArray.TypeMapping?.ElementTypeMapping) is { } translatedItem)
         {
             if (array is ArrayConstantExpression arrayConstant)
             {
@@ -595,7 +598,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         Expression index,
         bool returnDefault)
     {
-        if (TranslateExpression(index) is not { } translatedIndex)
+        if (TranslateExpression(index, _intTypeMapping) is not { } translatedIndex)
         {
             return null;
         }
@@ -681,7 +684,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         }
 
         if (!TryApplyOffset(select, translatedIndex)
-            || !TryApplyLimit(select, TranslateExpression(Expression.Constant(1))!))
+            || !TryApplyLimit(select, _sqlExpressionFactory.Constant(1, _intTypeMapping)))
         {
             return null;
         }
@@ -734,7 +737,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
 
         var select = (SelectExpression)source.QueryExpression;
 
-        if (!TryApplyLimit(select, TranslateExpression(Expression.Constant(1))!))
+        if (!TryApplyLimit(select, _sqlExpressionFactory.Constant(1, _intTypeMapping)))
         {
             return null;
         }
@@ -827,7 +830,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         var select = (SelectExpression)source.QueryExpression;
         select.ReverseOrderings();
 
-        return !TryApplyLimit(select, TranslateExpression(Expression.Constant(1))!)
+        return !TryApplyLimit(select, _sqlExpressionFactory.Constant(1, _intTypeMapping))
             ? null
             : source.ShaperExpression.Type != returnType
                 ? source.UpdateShaperExpression(Expression.Convert(source.ShaperExpression, returnType))
@@ -1137,7 +1140,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
         }
 
         var select = (SelectExpression)source.QueryExpression;
-        return !TryApplyLimit(select, TranslateExpression(Expression.Constant(2))!)
+        return !TryApplyLimit(select, _sqlExpressionFactory.Constant(2, _intTypeMapping))
             ? null
             : source.ShaperExpression.Type == returnType
                 ? source
@@ -1152,7 +1155,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     /// </summary>
     protected override ShapedQueryExpression? TranslateSkip(ShapedQueryExpression source, Expression count)
     {
-        if (TranslateExpression(count) is not { } translatedCount)
+        if (TranslateExpression(count, _intTypeMapping) is not { } translatedCount)
         {
             return null;
         }
@@ -1258,7 +1261,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     /// </summary>
     protected override ShapedQueryExpression? TranslateTake(ShapedQueryExpression source, Expression count)
     {
-        if (TranslateExpression(count) is not { } translatedCount)
+        if (TranslateExpression(count, _intTypeMapping) is not { } translatedCount)
         {
             return null;
         }
@@ -1287,7 +1290,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
                 } previousSlice
                     ? previousSlice.Update([nestedArray, skipCount, translatedCount])
                     : _sqlExpressionFactory.Function(
-                        "ARRAY_SLICE", [scalarArray, TranslateExpression(Expression.Constant(0))!, translatedCount], scalarArray.Type,
+                        "ARRAY_SLICE", [scalarArray, _sqlExpressionFactory.Constant(0, _intTypeMapping), translatedCount], scalarArray.Type,
                         scalarArray.TypeMapping);
 
                 var alias = _aliasManager.GenerateSourceAlias(slice);
@@ -1308,7 +1311,7 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
                 } previousSlice
                     ? previousSlice.Update([nestedArray, skipCount, translatedCount])
                     : new ObjectFunctionExpression(
-                        "ARRAY_SLICE", [array, TranslateExpression(Expression.Constant(0))!, translatedCount],
+                        "ARRAY_SLICE", [array, _sqlExpressionFactory.Constant(0, _intTypeMapping), translatedCount],
                         projectedStructuralTypeShaper.Type);
 
                 var alias = _aliasManager.GenerateSourceAlias(slice);
@@ -1479,11 +1482,12 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
             translatedItems[i] = translatedItem;
         }
 
-        // TODO: Temporary hack - need to perform proper derivation of the array type mapping from the element (e.g. for
-        // value conversion). #34026.
+        // TODO: Infer a common element mapping when inline items use different conversions. #34026.
         var elementClrType = inlineQueryRootExpression.ElementType;
-        var elementTypeMapping = _typeMappingSource.FindMapping(elementClrType)!;
-        var arrayTypeMapping = _typeMappingSource.FindMapping(typeof(IEnumerable<>).MakeGenericType(elementClrType));
+        var elementTypeMapping = translatedItems.FirstOrDefault()?.TypeMapping
+            ?? _typeMappingSource.FindMapping(elementClrType, _queryCompilationContext.Model)!;
+        var arrayTypeMapping = _typeMappingSource.FindMapping(
+            typeof(IEnumerable<>).MakeGenericType(elementClrType), _queryCompilationContext.Model, elementTypeMapping);
         var inlineArray = new ArrayConstantExpression(elementClrType, translatedItems, arrayTypeMapping);
 
         var sourceAlias = _aliasManager.GenerateSourceAlias(inlineArray);
@@ -1504,11 +1508,10 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
     {
         var queryParameter = parameterQueryRootExpression.QueryParameterExpression;
 
-        // TODO: Temporary hack - need to perform proper derivation of the array type mapping from the element (e.g. for
-        // value conversion). #34026.
         var elementClrType = parameterQueryRootExpression.ElementType;
-        var arrayTypeMapping = _typeMappingSource.FindMapping(typeof(IEnumerable<>).MakeGenericType(elementClrType));
-        var elementTypeMapping = _typeMappingSource.FindMapping(elementClrType)!;
+        var elementTypeMapping = _typeMappingSource.FindMapping(elementClrType, _queryCompilationContext.Model)!;
+        var arrayTypeMapping = _typeMappingSource.FindMapping(
+            typeof(IEnumerable<>).MakeGenericType(elementClrType), _queryCompilationContext.Model, elementTypeMapping);
         var sqlParameterExpression = new SqlParameterExpression(queryParameter.Name, queryParameter.Type, arrayTypeMapping);
 
         var sourceAlias = _aliasManager.GenerateSourceAlias(sqlParameterExpression.Name.TrimStart('_'));
@@ -1685,8 +1688,8 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
             source = translatedSource;
         }
 
-        var translation = _sqlExpressionFactory.ApplyDefaultTypeMapping(
-            _sqlExpressionFactory.Function("COUNT", [_sqlExpressionFactory.Constant(1)], typeof(int)));
+        var translation = _sqlExpressionFactory.Function(
+            "COUNT", [_sqlExpressionFactory.Constant(1, _intTypeMapping)], typeof(int), _intTypeMapping);
 
         var projectionMapping = new Dictionary<ProjectionMember, Expression> { { new ProjectionMember(), translation } };
 
@@ -1758,9 +1761,11 @@ public class CosmosQueryableMethodTranslatingExpressionVisitor : QueryableMethod
             => source.QueryExpression is SelectExpression { Sources: [{ WithIn: false }, ..] };
     }
 
-    private SqlExpression? TranslateExpression(Expression expression)
+    private SqlExpression? TranslateExpression(Expression expression, CoreTypeMapping? typeMapping = null)
     {
-        var translation = _sqlTranslator.Translate(expression);
+        var translation = typeMapping is null
+            ? _sqlTranslator.Translate(expression)
+            : _sqlTranslator.Translate(expression, typeMapping);
         if (translation == null && _sqlTranslator.TranslationErrorDetails != null)
         {
             AddTranslationErrorDetails(_sqlTranslator.TranslationErrorDetails);

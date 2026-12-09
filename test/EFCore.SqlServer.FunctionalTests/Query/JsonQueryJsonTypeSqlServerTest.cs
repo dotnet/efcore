@@ -1138,24 +1138,27 @@ FROM [JsonEntitiesBasic] AS [j]
         using var context = Fixture.CreateContext();
 
         AssertSql(
-            context.GetService<ISqlServerSingletonOptions>() is
+            (context.GetService<ISqlServerSingletonOptions>() is
                 { EngineType: SqlServerEngineType.SqlServer, SqlServerCompatibilityLevel: >= 170 }
-                ? """
+                ) switch
+            {
+                true => """
 SELECT [j].[Id], [j].[EntityBasicId], [j].[Name], [j].[OwnedCollectionRoot], [j].[OwnedReferenceRoot]
 FROM [JsonEntitiesBasic] AS [j]
 WHERE EXISTS (
     SELECT 1
     FROM OPENJSON([j].[OwnedReferenceRoot], '$.OwnedCollectionBranch') WITH ([OwnedReferenceLeaf] json '$.OwnedReferenceLeaf' AS JSON) AS [o]
     WHERE JSON_VALUE([o].[OwnedReferenceLeaf], '$.SomethingSomething' RETURNING nvarchar(max)) = N'e1_r_c1_r')
-"""
-                : """
+""",
+                false => """
 SELECT [j].[Id], [j].[EntityBasicId], [j].[Name], [j].[OwnedCollectionRoot], [j].[OwnedReferenceRoot]
 FROM [JsonEntitiesBasic] AS [j]
 WHERE EXISTS (
     SELECT 1
     FROM OPENJSON([j].[OwnedReferenceRoot], '$.OwnedCollectionBranch') WITH ([OwnedReferenceLeaf] nvarchar(max) '$.OwnedReferenceLeaf' AS JSON) AS [o]
     WHERE JSON_VALUE(CAST([o].[OwnedReferenceLeaf] AS json), '$.SomethingSomething' RETURNING nvarchar(max)) = N'e1_r_c1_r')
-""");
+"""
+            });
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -1847,6 +1850,90 @@ ORDER BY JSON_VALUE([j].[OwnedReferenceRoot], '$.Numbers[0]' RETURNING int)
 """);
     }
 
+    public override async Task Json_collection_of_primitives_in_json_collection_contains(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains(async);
+
+        if (SqlServerTestEnvironment.IsAzureSql)
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o]
+        WHERE JSON_CONTAINS(CAST([o].[Names] AS json), N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] json '$.Names' AS JSON) AS [o]
+        WHERE JSON_CONTAINS([o].[Names], N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+    }
+
+    public override async Task Json_collection_of_primitives_in_json_collection_contains_after_concat(bool async)
+    {
+        await base.Json_collection_of_primitives_in_json_collection_contains_after_concat(async);
+
+        if (SqlServerTestEnvironment.IsAzureSql)
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT [o].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o]
+            UNION ALL
+            SELECT [o0].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] nvarchar(max) '$.Names' AS JSON) AS [o0]
+        ) AS [u]
+        WHERE JSON_CONTAINS(CAST([u].[Names] AS json), N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM (
+            SELECT [o].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] json '$.Names' AS JSON) AS [o]
+            UNION ALL
+            SELECT [o0].[Names]
+            FROM OPENJSON([j].[OwnedCollectionRoot], '$') WITH ([Names] json '$.Names' AS JSON) AS [o0]
+        ) AS [u]
+        WHERE JSON_CONTAINS([u].[Names], N'e1_c11') = 1) THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+        }
+    }
+
     public override async Task Json_collection_of_primitives_contains_in_predicate(bool async)
     {
         await base.Json_collection_of_primitives_contains_in_predicate(async);
@@ -1858,6 +1945,119 @@ FROM [JsonEntitiesBasic] AS [j]
 WHERE JSON_CONTAINS(JSON_QUERY([j].[OwnedReferenceRoot], '$.Names'), N'e1_r1') = 1
 """);
     }
+
+#pragma warning disable EF9106 // JsonContains is experimental
+    [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsAzureSql))]
+    public async Task Json_contains_with_collated_nested_document()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var collated = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r => EF.Functions.JsonContains(
+                EF.Functions.Collate(r.Names!, "Latin1_General_100_BIN2"), "e1_c11") == 1))
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], collated);
+    }
+
+    [Fact]
+    public async Task Json_contains_inside_json_equality_comparison()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var result = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r =>
+                (EF.Functions.JsonContains(r.Names!, "e1_c11") == 1
+                    ? r.Names
+                    : e.OwnedReferenceRoot.Names) == r.Names))
+            .Select(e => e.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], result);
+    }
+
+    [Fact]
+    public async Task Json_contains_inside_json_inequality_comparison()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var result = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Any(r =>
+                (EF.Functions.JsonContains(r.Names!, "e1_c11") == 1
+                    ? r.Names
+                    : e.OwnedReferenceRoot.Names) != r.Names))
+            .Select(e => e.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], result);
+    }
+
+    [Fact]
+    public async Task Json_contains_over_subquery_conditional_and_coalesced_documents()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var subquery = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedCollectionRoot.OrderBy(r => r.Name).Select(r => r.Names).First()!,
+                "e1_c11") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], subquery);
+
+        var conditional = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.Id > 0 ? e.OwnedCollectionRoot.First().Names! : e.OwnedReferenceRoot.Names!,
+                "e1_c11") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], conditional);
+
+        var coalesced = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedReferenceRoot.Names ?? e.OwnedCollectionRoot.First().Names!,
+                "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], coalesced);
+
+        var nativeSubquery = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                context.Set<JsonEntityBasic>().OrderBy(e2 => e2.Id)
+                    .Select(e2 => e2.OwnedReferenceRoot.Names!).First(),
+                "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], nativeSubquery);
+    }
+
+    [Fact]
+    public async Task Json_contains_over_native_nested_and_ordered_json_documents()
+    {
+        await using var context = Fixture.CreateContext();
+
+        var native = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(e.OwnedReferenceRoot.Names!, "e1_r1") == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], native);
+
+        var nestedReference = await context.Set<JsonEntityBasic>()
+            .Where(e => EF.Functions.JsonContains(
+                e.OwnedCollectionRoot.First().OwnedReferenceBranch!.Enums!,
+                JsonEnum.One) == 1)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], nestedReference);
+
+        var orderedCollection = await context.Set<JsonEntityBasic>()
+            .Where(e => e.OwnedCollectionRoot.Skip(1).Any(r =>
+                EF.Functions.JsonContains(r.Names!, "e1_c21") == 1))
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1], orderedCollection);
+    }
+#pragma warning restore EF9106 // JsonContains is experimental
 
     public override async Task Json_collection_index_with_parameter_Select_ElementAt(bool async)
     {
@@ -4673,7 +4873,7 @@ WHERE [c].[Vin] = '1FA6P8TH8J5123456' AND [c].[DealerId] = 'DEALER-001' AND [o].
 
         AssertSql(
             """
-@entity_equality_complexType='{"IntToString":"\u003Cnull\u003E"}' (Size = 34)
+@entity_equality_complexType='{"IntToString":"\u003Cnull\u003E"}' (Size = 4000)
 
 SELECT COUNT(*)
 FROM [Entities] AS [e]

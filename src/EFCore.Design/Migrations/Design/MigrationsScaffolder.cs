@@ -92,12 +92,7 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         var (key, typeInfo) = Dependencies.MigrationsAssembly.Migrations.LastOrDefault();
 
         var migrationNamespace =
-            (!string.IsNullOrEmpty(rootNamespace)
-                && !string.IsNullOrEmpty(subNamespace))
-                ? rootNamespace + "." + subNamespace
-                : !string.IsNullOrEmpty(rootNamespace)
-                    ? rootNamespace
-                    : subNamespace;
+            (!string.IsNullOrEmpty(rootNamespace) && !string.IsNullOrEmpty(subNamespace)) ? rootNamespace + "." + subNamespace : !string.IsNullOrEmpty(rootNamespace) ? rootNamespace : subNamespace;
 
         if (subNamespaceDefaulted)
         {
@@ -411,13 +406,25 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     /// <returns>The saved migrations files.</returns>
     public virtual MigrationFiles Save(string projectDir, ScaffoldedMigration migration, string? outputDir, bool dryRun)
     {
+        if (outputDir != null)
+        {
+            outputDir = Path.GetFullPath(Path.Combine(projectDir, outputDir));
+        }
+
         var lastMigrationFileName = migration.PreviousMigrationId + migration.FileExtension;
         var migrationDirectory = outputDir ?? GetDirectory(projectDir, lastMigrationFileName, migration.MigrationSubNamespace);
         var migrationFile = Path.Combine(migrationDirectory, migration.MigrationId + migration.FileExtension);
         var migrationMetadataFile = Path.Combine(migrationDirectory, migration.MigrationId + ".Designer" + migration.FileExtension);
         var modelSnapshotFileName = migration.SnapshotName + migration.FileExtension;
-        var modelSnapshotDirectory = GetDirectory(projectDir, modelSnapshotFileName, migration.SnapshotSubnamespace);
+        var modelSnapshotDirectory = outputDir ?? GetDirectory(projectDir, modelSnapshotFileName, migration.SnapshotSubnamespace);
         var modelSnapshotFile = Path.Combine(modelSnapshotDirectory, modelSnapshotFileName);
+
+        // Snapshot file names are not unique across contexts, so don't overwrite a file that can't be this context's snapshot.
+        if (File.Exists(modelSnapshotFile)
+            && Dependencies.MigrationsAssembly.ModelSnapshot == null)
+        {
+            throw new OperationException(DesignStrings.SnapshotFileBelongsToAnotherType(modelSnapshotFile, migration.SnapshotName));
+        }
 
         Dependencies.OperationReporter.WriteVerbose(DesignStrings.WritingMigration(migrationFile));
 

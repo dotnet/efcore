@@ -266,6 +266,112 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    {
+        if (StructuralType.NullableCollectionCount > 0)
+        {
+            if (newState == EntityState.Modified
+                && modifyProperties)
+            {
+                // Like all properties, the null-ness of nullable collection navigations is saved when the state is set to Modified.
+                FlagNullableCollections(isModified: true);
+            }
+            else if (oldState != newState)
+            {
+                switch (newState)
+                {
+                    case EntityState.Added:
+                        // All values are written for an Added entity, so there is nothing to track.
+                        FlagNullableCollections(isModified: false);
+                        break;
+                    case EntityState.Unchanged when oldState == EntityState.Added:
+                        // Like for properties, the current values become the ones that are saved.
+                        AcceptNullableCollections();
+                        break;
+                    case EntityState.Unchanged when oldState == EntityState.Modified && !acceptChanges:
+                        // Like for properties, the changes are rejected by restoring the original values.
+                        RejectNullableCollections();
+                        break;
+                }
+            }
+        }
+
+        base.SetEntityState(oldState, newState, acceptChanges, modifyProperties);
+    }
+
+    private void FlagNullableCollections(bool isModified)
+    {
+        foreach (var navigation in EntityType.GetNavigations())
+        {
+            if (navigation.IsNullable)
+            {
+                PropertyStateData.FlagProperty(navigation.GetIndex(), PropertyFlag.NavigationModified, isModified);
+            }
+        }
+    }
+
+    private void AcceptNullableCollections()
+    {
+        foreach (var navigation in EntityType.GetNavigations())
+        {
+            if (navigation.IsNullable
+                && navigation.GetOriginalValueIndex() >= 0)
+            {
+                SetOriginalValue(navigation, this[navigation], skipChangeDetection: true);
+            }
+        }
+    }
+
+    private void RejectNullableCollections()
+    {
+        foreach (var navigation in EntityType.GetNavigations())
+        {
+            if (navigation.IsNullable
+                && navigation.GetOriginalValueIndex() >= 0)
+            {
+                RevertCollectionNullness(navigation);
+            }
+        }
+    }
+
+    // Replacing a collection with another one is not a change that is tracked, so only a change between null and a non-null
+    // collection is reverted. Any change to the elements of the collection is found by change detection as usual.
+    private void RevertCollectionNullness(INavigation navigation)
+    {
+        var originalValue = GetOriginalValue(navigation);
+        var currentValue = this[navigation];
+        if ((originalValue == null) == (currentValue == null))
+        {
+            return;
+        }
+
+        // The collection is set directly rather than through the entity, so the entity doesn't raise notifications that would
+        // make the subscriptions to the collections follow the change.
+        var subscriber = EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot
+            ? StateManager.Dependencies.InternalEntityEntrySubscriber
+            : null;
+        if (currentValue != null)
+        {
+            subscriber?.UnsubscribeCollectionChanged(this, navigation);
+        }
+
+        SetProperty(navigation, originalValue, isMaterialization: false, setModified: false);
+
+        if (originalValue != null
+            && subscriber != null)
+        {
+            // Unsubscribing first avoids subscribing twice to a collection that was never unsubscribed from
+            subscriber.UnsubscribeCollectionChanged(this, navigation);
+            subscriber.SubscribeCollectionChanged(this, navigation);
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override void OnStateChanging(EntityState newState)
     {
         base.OnStateChanging(newState);
@@ -274,7 +380,17 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
 
         if (EntityState == EntityState.Detached)
         {
-            StateManager.StartTracking(this);
+            try
+            {
+                StateManager.StartTracking(this);
+            }
+            catch
+            {
+                // Tracking failed, for example because of a key conflict, so the entry stays detached.
+                StateManager.CancelChangingState(this, newState);
+
+                throw;
+            }
         }
     }
 
@@ -547,6 +663,12 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     {
         var currentState = EntityState;
 
+        // This must happen while the entry is still tracked, since a deleted entry is detached
+        if (currentState is EntityState.Added or EntityState.Deleted)
+        {
+            AcceptOwnerCollectionReference();
+        }
+
         base.AcceptChanges();
 
         switch (currentState)
@@ -554,6 +676,27 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             case EntityState.Modified:
                 SharedIdentityEntry?.AcceptChanges();
                 break;
+        }
+    }
+
+    // Replacing a nullable collection with another one doesn't modify the owner, so accepting the changes of the elements is when
+    // the new collection becomes the original one. Otherwise, reverting a later change to null would restore the old collection.
+    private void AcceptOwnerCollectionReference()
+    {
+        var ownership = EntityType.FindOwnership();
+        if (ownership?.PrincipalToDependent is not { IsCollection: true, IsNullable: true } navigation
+            || navigation.GetOriginalValueIndex() < 0
+            || StateManager.FindPrincipal(this, ownership) is not { EntityState: EntityState.Unchanged } owner)
+        {
+            return;
+        }
+
+        // A change between null and a collection is not accepted here, since it modifies the owner
+        var currentValue = owner[navigation];
+        if (currentValue != null
+            && owner.GetOriginalValue(navigation) != null)
+        {
+            owner.SetOriginalValue(navigation, currentValue, skipChangeDetection: true);
         }
     }
 
@@ -709,7 +852,47 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         var collectionAccessor = navigationBase.GetCollectionAccessor()!;
         if (!navigationBase.IsShadowProperty())
         {
-            return collectionAccessor.Add(EntityEntry.Entity, value, forMaterialization);
+            // A null nullable collection is not subscribed to, and creating it here doesn't raise a notification
+            var createsNullableCollection = navigationBase is INavigation { IsNullable: true } && this[navigationBase] == null;
+            var notifies = EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot;
+
+            // Creating the collection is a change from null that the entity doesn't notify about, and that isn't found by change
+            // detection for entities with notifications. It isn't one if the collection is being materialized by a query.
+            var changesNullness = createsNullableCollection
+                && notifies
+                && !forMaterialization
+                && EntityState is EntityState.Unchanged or EntityState.Modified;
+            var nullableCollection = createsNullableCollection ? (INavigation)navigationBase : null;
+            var hasOriginalValue = nullableCollection?.GetOriginalValueIndex() >= 0;
+            if (changesNullness
+                && hasOriginalValue)
+            {
+                // The original null-ness has to be captured before the collection is created
+                EnsureOriginalValues();
+            }
+
+            var added = collectionAccessor.Add(EntityEntry.Entity, value, forMaterialization);
+
+            if (createsNullableCollection
+                && notifies)
+            {
+                StateManager.Dependencies.InternalEntityEntrySubscriber.SubscribeCollectionChanged(this, navigationBase);
+            }
+
+            if (changesNullness)
+            {
+                if (hasOriginalValue)
+                {
+                    (StateManager as StateManager)?.ChangeDetector.DetectCollectionNullnessChange(this, nullableCollection!);
+                }
+                else
+                {
+                    // No original value is kept, so, like for properties, any change marks the collection as modified
+                    SetNavigationModified(nullableCollection!);
+                }
+            }
+
+            return added;
         }
 
         var collection = GetOrCreateShadowCollection(navigationBase);
@@ -1058,6 +1241,60 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                     // Note: ignoring Move since index not important
             }
         }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public bool IsModified(INavigation navigation)
+    {
+        EntityType.CheckContains(navigation);
+
+        // Like for properties, only an entity in the Modified state can have a modified navigation
+        return EntityState == EntityState.Modified
+            && PropertyStateData.IsPropertyFlagged(navigation.GetIndex(), PropertyFlag.NavigationModified);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public void SetNavigationModified(INavigation navigation, bool isModified = true, bool acceptChanges = false)
+    {
+        EntityType.CheckContains(navigation);
+
+        var index = navigation.GetIndex();
+
+        if (!isModified
+            && navigation.GetOriginalValueIndex() >= 0
+            && EntityState != EntityState.Detached)
+        {
+            if (acceptChanges
+                || EntityState is not (EntityState.Unchanged or EntityState.Modified))
+            {
+                // The current null-ness is taken as the one that is already saved. Otherwise, it would be detected as a change again.
+                SetOriginalValue(navigation, this[navigation], skipChangeDetection: true);
+            }
+            else
+            {
+                // Like for properties, the change is reverted by restoring the original value
+                RevertCollectionNullness(navigation);
+            }
+        }
+
+        if (PropertyStateData.IsPropertyFlagged(index, PropertyFlag.NavigationModified) == isModified)
+        {
+            return;
+        }
+
+        PropertyStateData.FlagProperty(index, PropertyFlag.NavigationModified, isModified);
+
+        OnModifiedFlagChanged(isModified);
     }
 
     /// <summary>

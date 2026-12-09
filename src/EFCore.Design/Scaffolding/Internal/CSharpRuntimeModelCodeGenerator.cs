@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Design.Internal;
@@ -29,6 +31,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     private const string ModelBuilderSuffix = "ModelBuilder";
     private const string EntityTypeSuffix = "EntityType";
     private const string UnsafeAccessorsSuffix = "UnsafeAccessors";
+    private const string ModelIdPlaceholder = "<ModelId>";
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -119,7 +122,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         var modelBuilderCode = CreateModelBuilder(
             model, options.ModelNamespace, options.ContextType, configurationClassNames, nullable, options.ForNativeAot);
         var modelBuilderFileName = UniquifyFileName(options.ContextType.ShortDisplayName() + ModelBuilderSuffix, options);
-        scaffoldedFiles.Add(new ScaffoldedFile(modelBuilderFileName, modelBuilderCode));
+        var modelBuilderFile = new ScaffoldedFile(modelBuilderFileName, modelBuilderCode);
+        scaffoldedFiles.Add(modelBuilderFile);
 
         foreach (var entityType in model.GetEntityTypesInHierarchicalOrder())
         {
@@ -130,7 +134,32 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             scaffoldedFiles.Add(new ScaffoldedFile(entityTypeFileName, generatedCode));
         }
 
+        var modelBuilder = modelBuilderFile.Code;
+        var modelIdIndex = modelBuilder.IndexOf(ModelIdPlaceholder, StringComparison.Ordinal);
+        modelBuilderFile.Code = modelBuilder[..modelIdIndex]
+            + _code.Literal(CreateModelId(scaffoldedFiles))
+            + modelBuilder[(modelIdIndex + ModelIdPlaceholder.Length)..];
+
         return scaffoldedFiles;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual Guid CreateModelId(IReadOnlyCollection<ScaffoldedFile> files)
+    {
+        // The model ID only needs to differ between models, so derive it from the generated code to keep the output stable.
+        // Line endings are normalized so the ID is the same on every OS.
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var file in files)
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(file.Path + "\0" + file.Code.ReplaceLineEndings("\n") + "\0"));
+        }
+
+        return new Guid(hash.GetHashAndReset().AsSpan(0, 16));
     }
 
     private string UniquifyFileName(string name, CompiledModelCodeGenerationOptions options)
@@ -466,7 +495,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append(": base(skipDetectChanges: ")
                 .Append(_code.Literal(((IRuntimeModel)model).SkipDetectChanges))
                 .Append(", modelId: ")
-                .Append(_code.Literal(model.ModelId))
+                .Append(ModelIdPlaceholder)
                 .Append(", entityTypeCount: ")
                 .Append(_code.Literal(model.GetEntityTypes().Count()));
 
@@ -484,6 +513,20 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine("{")
                 .AppendLine("}")
                 .AppendLine();
+
+            foreach (var readerWriterType in model.GetTypeMappingConfigurations()
+                         .Select(c => c.GetJsonValueReaderWriterType())
+                         .OfType<Type>()
+                         .Distinct())
+            {
+                AddNamespace(typeof(DynamicDependencyAttribute), namespaces);
+                AddNamespace(readerWriterType, namespaces);
+                mainBuilder
+                    .Append("[DynamicDependency(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | ")
+                    .Append("DynamicallyAccessedMemberTypes.PublicProperties, ")
+                    .Append(_code.Literal(readerWriterType))
+                    .AppendLine(")]");
+            }
 
             mainBuilder
                 .AppendLine("partial void Initialize()")
@@ -696,6 +739,14 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append("valueConverter: new ")
                 .Append(_code.Reference(valueConverterType))
                 .Append("()");
+        }
+
+        if (typeConfiguration.GetJsonValueReaderWriterType() is { } jsonValueReaderWriterType)
+        {
+            AddNamespace(jsonValueReaderWriterType, parameters.Namespaces);
+            mainBuilder.AppendLine(",")
+                .Append("jsonValueReaderWriterType: ")
+                .Append(_code.Literal(jsonValueReaderWriterType));
         }
 
         mainBuilder
@@ -1943,10 +1994,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
     private static Type? GetValueConverterType(IProperty property)
     {
         var annotation = property.FindAnnotation(CoreAnnotationNames.ValueConverterType);
-        return annotation != null
-            ? (Type?)annotation.Value
-            : ((Property)property).GetConversion(throwOnProviderClrTypeConflict: false, throwOnValueConverterConflict: false)
-            .ValueConverterType;
+        return annotation != null ? (Type?)annotation.Value : ((Property)property).GetConversion(throwOnProviderClrTypeConflict: false, throwOnValueConverterConflict: false) .ValueConverterType;
     }
 
     private void GeneratePropertyBaseParameters(
@@ -2692,6 +2740,12 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append("lazyLoadingEnabled: ").Append(_code.Literal(false));
         }
 
+        if (navigation.IsNullable)
+        {
+            mainBuilder.AppendLine(",")
+                .Append("nullable: ").Append(_code.Literal(true));
+        }
+
         mainBuilder
             .AppendLine(");")
             .AppendLine()
@@ -3210,7 +3264,17 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             .Append("originalValueCount: ").Append(_code.Literal(counts.OriginalValueCount)).AppendLine(",")
             .Append("shadowCount: ").Append(_code.Literal(counts.ShadowCount)).AppendLine(",")
             .Append("relationshipCount: ").Append(_code.Literal(counts.RelationshipCount)).AppendLine(",")
-            .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount)).AppendLine("));")
+            .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount));
+
+        if (counts.NullableCollectionCount != 0)
+        {
+            mainBuilder
+                .AppendLine(",")
+                .Append("nullableCollectionCount: ").Append(_code.Literal(counts.NullableCollectionCount));
+        }
+
+        mainBuilder
+            .AppendLine("));")
             .DecrementIndent();
 
         Check.DebugAssert(

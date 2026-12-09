@@ -78,11 +78,35 @@ public class EventDefinition<TParam1, TParam2, TParam3, TParam4, TParam5, TParam
         TParam5 arg5,
         TParam6 arg6)
         where TLoggerCategory : LoggerCategory<TLoggerCategory>, new()
+        => Log(logger, arg1, arg2, arg3, arg4, arg5, arg6, null);
+
+    /// <summary>
+    ///     Logs the event, or throws if the event has been configured to be treated as an error.
+    /// </summary>
+    /// <typeparam name="TLoggerCategory">The <see cref="DbLoggerCategory" />.</typeparam>
+    /// <param name="logger">The logger to which the event should be logged.</param>
+    /// <param name="arg1">The first message argument.</param>
+    /// <param name="arg2">The second message argument.</param>
+    /// <param name="arg3">The third message argument.</param>
+    /// <param name="arg4">The fourth message argument.</param>
+    /// <param name="arg5">The fifth message argument.</param>
+    /// <param name="arg6">The sixth message argument.</param>
+    /// <param name="exception">The exception associated with the event, or <see langword="null" />.</param>
+    public virtual void Log<TLoggerCategory>(
+        IDiagnosticsLogger<TLoggerCategory> logger,
+        TParam1 arg1,
+        TParam2 arg2,
+        TParam3 arg3,
+        TParam4 arg4,
+        TParam5 arg5,
+        TParam6 arg6,
+        Exception? exception)
+        where TLoggerCategory : LoggerCategory<TLoggerCategory>, new()
     {
         switch (WarningBehavior)
         {
             case WarningBehavior.Log:
-                _logAction(logger.Logger, arg1, arg2, arg3, arg4, arg5, arg6, null);
+                _logAction(logger.Logger, arg1, arg2, arg3, arg4, arg5, arg6, exception);
                 break;
             case WarningBehavior.Throw:
                 throw WarningAsError(GenerateMessage(arg1, arg2, arg3, arg4, arg5, arg6));
