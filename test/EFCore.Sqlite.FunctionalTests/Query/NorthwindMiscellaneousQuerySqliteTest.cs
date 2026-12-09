@@ -405,6 +405,19 @@ FROM "Orders" AS "o"
             (await Assert.ThrowsAsync<InvalidOperationException>(()
                 => base.DefaultIfEmpty_in_subquery_nested_filter_order_comparison(async))).Message);
 
+    public override async Task DefaultIfEmpty_arg_in_correlated_SelectMany(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.DefaultIfEmpty_arg_in_correlated_SelectMany(async))).Message);
+
+    public override Task DefaultIfEmpty_top_level_arg_over_client_projection(bool async)
+        => AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_client_projection(async));
+
+    public override async Task DefaultIfEmpty_arg_in_projected_collection(bool async)
+        => Assert.Equal(
+            RelationalStrings.InsufficientInformationToIdentifyElementOfCollectionJoin,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.DefaultIfEmpty_arg_in_projected_collection(async))).Message);
+
     public override async Task Select_subquery_recursive_trivial(bool async)
         => Assert.Equal(
             SqliteStrings.ApplyNotSupported,

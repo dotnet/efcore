@@ -2827,14 +2827,7 @@ public sealed partial class SelectExpression : TableExpressionBase
     [EntityFrameworkInternal]
     public void ApplyDefaultIfEmpty(ISqlExpressionFactory sqlExpressionFactory, bool shaperNullable)
     {
-        var nullSqlExpression = sqlExpressionFactory.ApplyDefaultTypeMapping(
-            new SqlConstantExpression(null, typeof(string), null));
-
-        var dummySelectExpression = CreateImmutable(
-            _sqlAliasManager.GenerateTableAlias("empty"),
-            tables: [],
-            [new ProjectionExpression(nullSqlExpression, "empty")],
-            _sqlAliasManager);
+        var dummySelectExpression = CreateDefaultIfEmptyRow(sqlExpressionFactory);
 
         if (Orderings.Any()
             || Limit != null
@@ -2847,13 +2840,61 @@ public sealed partial class SelectExpression : TableExpressionBase
             PushdownIntoSubquery();
         }
 
+        LeftJoinToDefaultIfEmptyRow(sqlExpressionFactory, dummySelectExpression);
+
+        MakeProjectionNullable(sqlExpressionFactory, shaperNullable);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public void ApplyDefaultIfEmpty(
+        ISqlExpressionFactory sqlExpressionFactory,
+        IReadOnlyDictionary<ProjectionMember, SqlExpression> defaultValues)
+    {
+        PushdownIntoSubquery();
+
+        // A row can be all nulls without being the default one, so a constant projected next to it tells the two apart.
+        var subquery = (SelectExpression)_tables[0];
+        var marker = subquery.GenerateOuterColumn(
+            subquery.Alias!, sqlExpressionFactory.ApplyDefaultTypeMapping(sqlExpressionFactory.Constant(1))).MakeNullable();
+
+        LeftJoinToDefaultIfEmptyRow(sqlExpressionFactory, CreateDefaultIfEmptyRow(sqlExpressionFactory));
+
+        MakeProjectionNullable(sqlExpressionFactory, shaperNullable: true);
+
+        foreach (var (projectionMember, projection) in _projectionMapping.ToList())
+        {
+            _projectionMapping[projectionMember] = sqlExpressionFactory.Case(
+                [new CaseWhenClause(sqlExpressionFactory.IsNull(marker), defaultValues[projectionMember])],
+                (SqlExpression)projection);
+        }
+
+        // The columns identifying a row are all null for the default one, which would then be left out of a collection.
+        _identifier.Clear();
+    }
+
+    private SelectExpression CreateDefaultIfEmptyRow(ISqlExpressionFactory sqlExpressionFactory)
+        => CreateImmutable(
+            _sqlAliasManager.GenerateTableAlias("empty"),
+            tables: [],
+            [
+                new ProjectionExpression(
+                    sqlExpressionFactory.ApplyDefaultTypeMapping(new SqlConstantExpression(null, typeof(string), null)), "empty")
+            ],
+            _sqlAliasManager);
+
+    private void LeftJoinToDefaultIfEmptyRow(ISqlExpressionFactory sqlExpressionFactory, SelectExpression row)
+    {
         var joinPredicate = sqlExpressionFactory.Equal(sqlExpressionFactory.Constant(1), sqlExpressionFactory.Constant(1));
         var joinTable = new LeftJoinExpression(Tables.Single(), joinPredicate);
         _tables.Clear();
-        _tables.Add(dummySelectExpression);
+        _tables.Add(row);
         _tables.Add(joinTable);
-
-        MakeProjectionNullable(sqlExpressionFactory, shaperNullable);
     }
 
     /// <summary>

@@ -7427,6 +7427,412 @@ WHERE EXISTS (
 """);
     }
 
+    public override async Task DefaultIfEmpty_top_level_arg_over_projection(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_projection(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_projection_positive(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_projection_positive(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] > 0
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_scalar(async);
+
+        AssertSql(
+            """
+@p='42'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @p
+    ELSE [e0].[EmployeeID]
+END
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_null_rows(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_null_rows(async);
+
+        AssertSql(
+            """
+@p='None' (Size = 15)
+
+SELECT CASE
+    WHEN [c0].[c] IS NULL THEN @p
+    ELSE [c0].[Region]
+END
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT [c].[Region], 1 AS [c]
+    FROM [Customers] AS [c]
+    WHERE [c].[Region] IS NULL
+) AS [c0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_unfiltered_projection(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_unfiltered_projection(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_with_captured_default(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_with_captured_default(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+@p_City='None' (Size = 15)
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[City] = @p_City
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_followed_by_filter(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_followed_by_filter(async);
+
+        AssertSql(
+            """
+@default_p_City='None' (Size = 15)
+@default_p_EmployeeID='0'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+WHERE CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_City
+    ELSE [e0].[City]
+END = N'None'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_client_projection(bool async)
+    {
+        // The marker of the default row can't be told apart from the values evaluated on the client.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_client_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_subquery(bool async)
+    {
+        await base.DefaultIfEmpty_arg_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT MAX(CASE
+        WHEN [o0].[c] IS NULL THEN -1
+        ELSE [o0].[OrderID]
+    END)
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [o].[OrderID], 1 AS [c]
+        FROM [Orders] AS [o]
+        WHERE [o].[CustomerID] = [c].[CustomerID]
+    ) AS [o0] ON 1 = 1) AS [Max]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_uncorrelated_SelectMany(bool async)
+    {
+        await base.DefaultIfEmpty_arg_in_uncorrelated_SelectMany(async);
+
+        AssertSql(
+            """
+SELECT [e].[EmployeeID], [s].[City]
+FROM [Employees] AS [e]
+CROSS JOIN (
+    SELECT CASE
+        WHEN [c0].[c] IS NULL THEN N'None'
+        ELSE [c0].[City]
+    END AS [City]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e0]
+    LEFT JOIN (
+        SELECT [c].[City], 1 AS [c]
+        FROM [Customers] AS [c]
+        WHERE [c].[CustomerID] = N'NONE'
+    ) AS [c0] ON 1 = 1
+) AS [s]
+WHERE [e].[EmployeeID] < 3
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_correlated_SelectMany(bool async)
+    {
+        await base.DefaultIfEmpty_arg_in_correlated_SelectMany(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [s].[c] AS [id]
+FROM [Customers] AS [c]
+CROSS APPLY (
+    SELECT CASE
+        WHEN [o0].[c] IS NULL THEN -1
+        ELSE [o0].[OrderID]
+    END AS [c]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [o].[OrderID], 1 AS [c]
+        FROM [Orders] AS [o]
+        WHERE [o].[CustomerID] = [c].[CustomerID]
+    ) AS [o0] ON 1 = 1
+) AS [s]
+WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_with_captured_nested_default(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_with_captured_nested_default(async);
+
+        AssertSql(
+            """
+@default_p_A_B='2'
+@default_p_A_B0='1'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_A_B
+    ELSE [e0].[B]
+END AS [B], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_A_B0
+    ELSE [e0].[B]
+END AS [A_B]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[EmployeeID] AS [B], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_over_ordered_source(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_over_ordered_source(async);
+
+        AssertSql(
+            """
+@default_p1_City='None' (Size = 15)
+@default_p1_EmployeeID='0'
+@p='2'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p1_City
+    ELSE [e0].[City]
+END AS [City], CASE
+    WHEN [e0].[c] IS NULL THEN @default_p1_EmployeeID
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT TOP(@p) [e].[City], [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID]
+) AS [e0] ON 1 = 1
+ORDER BY [e0].[EmployeeID]
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_null_over_rows(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_null_over_rows(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN NULL
+    ELSE [e0].[ReportsTo]
+END
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[ReportsTo], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] < 3
+) AS [e0] ON 1 = 1
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_ordered_subquery(bool async)
+    {
+        await base.DefaultIfEmpty_arg_in_ordered_subquery(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT TOP(1) CASE
+        WHEN [o0].[c] IS NULL THEN -1
+        ELSE [o0].[OrderID]
+    END
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [o].[OrderID], 1 AS [c]
+        FROM [Orders] AS [o]
+        WHERE [o].[CustomerID] = [c].[CustomerID]
+    ) AS [o0] ON 1 = 1
+    ORDER BY [o0].[OrderID]) AS [First]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_in_projected_collection(bool async)
+    {
+        // The default row has no value identifying it among the elements of the collection.
+        Assert.Equal(
+            RelationalStrings.InsufficientInformationToIdentifyElementOfCollectionJoin,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.DefaultIfEmpty_arg_in_projected_collection(async))).Message);
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

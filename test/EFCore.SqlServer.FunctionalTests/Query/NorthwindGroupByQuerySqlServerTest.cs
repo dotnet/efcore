@@ -7545,6 +7545,86 @@ GROUP BY GROUPING SETS ((), ([c].[Country]))
 """);
     }
 
+    public override async Task Grouping_sets_DefaultIfEmpty_with_argument_over_empty_source(bool async)
+    {
+        await base.Grouping_sets_DefaultIfEmpty_with_argument_over_empty_source(async);
+
+        AssertSql(
+            """
+@default_p_Count='0'
+
+SELECT CASE
+    WHEN [c0].[c] IS NULL THEN NULL
+    ELSE [c0].[Country]
+END AS [Country], CASE
+    WHEN [c0].[c] IS NULL THEN @default_p_Count
+    ELSE [c0].[Count]
+END AS [Count]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT [c].[Country], COUNT(*) AS [Count], 1 AS [c]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = N'NONE'
+    GROUP BY GROUPING SETS (([c].[Country]), ())
+) AS [c0] ON 1 = 1
+""");
+    }
+
+    public override async Task Grouping_sets_DefaultIfEmpty_with_argument(bool async)
+    {
+        await base.Grouping_sets_DefaultIfEmpty_with_argument(async);
+
+        AssertSql(
+            """
+@default_p_Count='0'
+
+SELECT CASE
+    WHEN [c0].[c] IS NULL THEN NULL
+    ELSE [c0].[Country]
+END AS [Country], CASE
+    WHEN [c0].[c] IS NULL THEN @default_p_Count
+    ELSE [c0].[Count]
+END AS [Count]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT [c].[Country], COUNT(*) AS [Count], 1 AS [c]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Country]), ())
+) AS [c0] ON 1 = 1
+""");
+    }
+
+    public override async Task Grouping_sets_DefaultIfEmpty_with_argument_after_filter_removing_all_groups(bool async)
+    {
+        await base.Grouping_sets_DefaultIfEmpty_with_argument_after_filter_removing_all_groups(async);
+
+        AssertSql(
+            """
+@default_p_Count='0'
+
+SELECT CASE
+    WHEN [c0].[c] IS NULL THEN NULL
+    ELSE [c0].[Country]
+END AS [Country], CASE
+    WHEN [c0].[c] IS NULL THEN @default_p_Count
+    ELSE [c0].[Count]
+END AS [Count]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT [c].[Country], COUNT(*) AS [Count], 1 AS [c]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Country]), ())
+    HAVING COUNT(*) > 1000
+) AS [c0] ON 1 = 1
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

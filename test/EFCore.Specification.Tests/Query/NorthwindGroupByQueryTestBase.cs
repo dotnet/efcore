@@ -5545,6 +5545,45 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
             elementSorter: e => (e.Key.Depth, e.Key.Country),
             elementAsserter: AssertCountBy);
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument_over_empty_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "NONE")
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>()
+                        .Where(c => c.CustomerID == "NONE")
+                        .GroupBy(c => 1)
+                        .Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(ss.Set<Customer>().GroupBy(c => 1).Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument_after_filter_removing_all_groups(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(ss.Set<Customer>().GroupBy(c => 1).Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .Where(r => r.Count > 1000)
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
     protected static int? ClientIdentity(int? value)
         => value;
 
