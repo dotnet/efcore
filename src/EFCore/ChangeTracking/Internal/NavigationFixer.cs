@@ -828,7 +828,7 @@ public class NavigationFixer : INavigationFixer
             {
                 if (dependentEntry.EntityState != EntityState.Detached)
                 {
-                    changeDetector?.DetectChanges(dependentEntry);
+                    changeDetector?.DetectRelationshipChanges(dependentEntry, foreignKey);
                 }
 
                 if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction
