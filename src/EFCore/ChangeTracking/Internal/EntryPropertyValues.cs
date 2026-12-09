@@ -210,15 +210,8 @@ public abstract class EntryPropertyValues : PropertyValues
         }
     }
 
-    [return: NotNullIfNotNull(nameof(dto))]
-    private object? CreateComplexObjectFromDto(IRuntimeComplexType complexType, object? dto)
+    private static void PopulateValuesFromDto(IRuntimeComplexType complexType, object dto, object?[] values)
     {
-        if (dto == null)
-        {
-            return null;
-        }
-
-        var values = new object?[complexType.PropertyCount];
         foreach (var property in complexType.GetProperties())
         {
             if (!property.IsShadowProperty())
@@ -230,6 +223,38 @@ public abstract class EntryPropertyValues : PropertyValues
                 }
             }
         }
+
+        // The materializer also creates the nested non-collection complex objects, reading their properties from the same value space.
+        foreach (var nestedComplexProperty in complexType.GetComplexProperties())
+        {
+            if (nestedComplexProperty.IsCollection
+                || nestedComplexProperty.IsShadowProperty())
+            {
+                continue;
+            }
+
+            var nestedDto = dto.GetType().GetAnyProperty(nestedComplexProperty.Name)?.FindGetterProperty()?.GetValue(dto);
+            if (nestedDto != null)
+            {
+                PopulateValuesFromDto((IRuntimeComplexType)nestedComplexProperty.ComplexType, nestedDto, values);
+            }
+        }
+    }
+
+    [return: NotNullIfNotNull(nameof(dto))]
+    private object? CreateComplexObjectFromDto(IRuntimeComplexType complexType, object? dto)
+    {
+        if (dto == null)
+        {
+            return null;
+        }
+
+        // For non-collection complex types property indices are in the containing type's value space.
+        var valueCount = complexType.ComplexProperty.IsCollection
+            ? complexType.PropertyCount
+            : complexType.ContainingEntryType.PropertyCount;
+        var values = new object?[valueCount];
+        PopulateValuesFromDto(complexType, dto, values);
 
         var complexObject = complexType.GetOrCreateMaterializer(MaterializerSource)(
             new MaterializationContext(new ValueBuffer(values), InternalEntry.Context));
@@ -642,6 +667,33 @@ public abstract class EntryPropertyValues : PropertyValues
     [EntityFrameworkInternal]
     protected abstract object? GetValueInternal(IInternalEntry entry, IPropertyBase property);
 
+    private static void PopulateValuesFromDictionary<TProperty>(
+        IRuntimeComplexType complexType,
+        IDictionary<string, TProperty> dictionary,
+        object?[] values)
+    {
+        foreach (var property in complexType.GetProperties())
+        {
+            if (dictionary.TryGetValue(property.Name, out var value)
+                && !property.IsShadowProperty())
+            {
+                values[property.GetIndex()] = value;
+            }
+        }
+
+        // The materializer also creates the nested non-collection complex objects, reading their properties from the same value space.
+        foreach (var nestedComplexProperty in complexType.GetComplexProperties())
+        {
+            if (!nestedComplexProperty.IsCollection
+                && !nestedComplexProperty.IsShadowProperty()
+                && dictionary.TryGetValue(nestedComplexProperty.Name, out var nestedValue)
+                && nestedValue is IDictionary<string, TProperty> nestedDictionary)
+            {
+                PopulateValuesFromDictionary((IRuntimeComplexType)nestedComplexProperty.ComplexType, nestedDictionary, values);
+            }
+        }
+    }
+
     /// <summary>
     ///     Creates a complex object from a dictionary of property values using EF's property accessors.
     /// </summary>
@@ -659,14 +711,7 @@ public abstract class EntryPropertyValues : PropertyValues
             ? complexType.PropertyCount
             : complexType.ContainingEntryType.PropertyCount;
         var values = new object?[valueCount];
-        foreach (var property in complexType.GetProperties())
-        {
-            if (dictionary.TryGetValue(property.Name, out var value)
-                && !property.IsShadowProperty())
-            {
-                values[property.GetIndex()] = value;
-            }
-        }
+        PopulateValuesFromDictionary(complexType, dictionary, values);
 
         var complexObject = complexType.GetOrCreateMaterializer(MaterializerSource)(
             new MaterializationContext(new ValueBuffer(values), InternalEntry.Context));
