@@ -15,7 +15,6 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 - Partition key configuration required for performance
 - `ETag` for optimistic concurrency
 - No cross-container joins
-- `EF.Constant` is unsupported; shared-test overrides should assert `CoreStrings.EFConstantNotSupported` (issue #34327).
 
 ## Azure Cosmos DB Emulator for Tests
 
