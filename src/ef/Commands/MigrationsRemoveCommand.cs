@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Tools.Properties;
 
 namespace Microsoft.EntityFrameworkCore.Tools.Commands;
@@ -22,6 +23,12 @@ internal partial class MigrationsRemoveCommand
     protected override int Execute(string[] args)
     {
         using var executor = CreateExecutor(args);
+        if (_outputDir!.HasValue()
+            && new SemanticVersionComparer().Compare(executor.EFCoreVersion, "12.0.0") < 0)
+        {
+            throw new CommandException(Resources.VersionRequired("12.0.0"));
+        }
+
         var result = executor.RemoveMigration(
             Context!.Value(), _force!.HasValue(), _offline!.HasValue(), _connection!.Value(), _outputDir!.Value());
 

@@ -569,12 +569,44 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     }
 
     private static bool IsSameFile(string file1, string file2)
-        => Path.GetFullPath(file1).Equals(
-            Path.GetFullPath(file2),
+        => ResolveLinks(file1).Equals(
+            ResolveLinks(file2),
             OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    // The output directory can reach the project's files through a symbolic link, so the full path doesn't identify a file.
+    // Resolves each path segment that is a link (symbolic link or junction), so that all paths to a file give the same result.
+    private static string ResolveLinks(string path, int depth = 0)
+    {
+        path = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(path)!;
+        var resolved = root;
+        foreach (var segment in path[root.Length..].Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
+        {
+            resolved = Path.Combine(resolved, segment);
+
+            try
+            {
+                FileSystemInfo info = Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+                if (info.LinkTarget != null
+                    && depth < 16
+                    && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+                {
+                    resolved = ResolveLinks(target.FullName, depth + 1);
+                }
+            }
+            catch (IOException)
+            {
+                // A link that can't be resolved, such as a cycle, is compared by its own path.
+            }
+        }
+
+        return resolved;
+    }
 
     // C# files are parsed, so that comments are ignored, a class is only matched with the namespace blocks that enclose it,
     // nested namespace blocks are combined, and escaped identifiers (@event) are compared by their value.
+    // The project's preprocessor symbols aren't known here, so conditional directives are ignored and every branch is searched.
     // Snapshots in other languages are found by file name only; when there are several, removal fails as ambiguous.
     private static bool DeclaresSnapshot(string file, string? snapshotNamespace, string snapshotClassName)
     {
@@ -585,7 +617,25 @@ public class MigrationsScaffolder : IMigrationsScaffolder
 
         snapshotNamespace ??= string.Empty;
 
-        return CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot()
+        var text = File.ReadAllText(file);
+        var root = CSharpSyntaxTree.ParseText(text).GetRoot();
+        if (root.ContainsDirectives)
+        {
+            // Blank out the conditional directives (keeping the layout), so that the code in all branches is parsed.
+            var builder = new StringBuilder(text);
+            foreach (var directive in root.DescendantTrivia()
+                         .Where(t => t.GetStructure() is IfDirectiveTriviaSyntax or ElifDirectiveTriviaSyntax or ElseDirectiveTriviaSyntax or EndIfDirectiveTriviaSyntax))
+            {
+                for (var i = directive.Span.Start; i < directive.Span.End; i++)
+                {
+                    builder[i] = ' ';
+                }
+            }
+
+            root = CSharpSyntaxTree.ParseText(builder.ToString()).GetRoot();
+        }
+
+        return root
             .DescendantNodes()
             .OfType<ClassDeclarationSyntax>()
             .Any(c => c.Identifier.ValueText == snapshotClassName && GetNamespace(c) == snapshotNamespace);

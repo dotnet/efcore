@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
@@ -221,6 +222,37 @@ public class MigrationsScaffolderTest
     }
 
     [Fact]
+    public void RemoveMigration_does_not_count_a_snapshot_reached_through_a_symbolic_link_twice()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        var snapshotFile = CreateSnapshotFile(project, "Migrations");
+        var link = Path.Combine(root, "link");
+
+        var target = Path.Combine(project, "Migrations");
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+        {
+            // Creating symbolic links needs a privilege on Windows, but junctions don't.
+            if (!OperatingSystem.IsWindows()
+                || !CreateJunction(link, target))
+            {
+                Assert.Skip("Symbolic links can't be created: " + e.Message);
+            }
+        }
+
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>();
+
+        scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: false, outputDir: "../link");
+
+        Assert.False(File.Exists(snapshotFile));
+    }
+
+    [Fact]
     public void RemoveMigration_throws_and_removes_nothing_when_no_files_are_found()
     {
         using var root = new TempDirectory();
@@ -296,6 +328,13 @@ public class MigrationsScaffolderTest
     [InlineData( // Commented-out declarations of another namespace
         "// namespace Other.Migrations;\n/* namespace Other.Migrations { */\n"
         + "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\nclass ContextWithSnapshotModelSnapshot { }")]
+    [InlineData( // Declared in a conditionally compiled branch that is disabled without symbols
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\n\n#if DEBUG\nclass ContextWithSnapshotModelSnapshot { }\n#endif")]
+    [InlineData( // Declared in the #else branch
+        "namespace Microsoft.EntityFrameworkCore.Migrations.Design;\n#if DEBUG\nclass Other { }\n#else\n"
+        + "class ContextWithSnapshotModelSnapshot { }\n#endif")]
+    [InlineData( // Namespace and class are inside the guarded block
+        "#if !DEBUG\nnamespace Microsoft.EntityFrameworkCore.Migrations.Design { class ContextWithSnapshotModelSnapshot { } }\n#endif")]
     public void RemoveMigration_finds_snapshot_declared_in_its_namespace(string code)
     {
         using var project = new TempDirectory();
@@ -480,6 +519,15 @@ public class MigrationsScaffolderTest
         Assert.DoesNotContain("// existing snapshot", File.ReadAllText(snapshotFile));
         Assert.DoesNotContain("Blogs", File.ReadAllText(snapshotFile));
         Assert.Empty(Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories));
+    }
+
+    private static bool CreateJunction(string link, string target)
+    {
+        using var process = Process.Start(
+            new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return process.ExitCode == 0;
     }
 
     private const string SecondMigrationFileName = "20200102000000_Second.cs";
