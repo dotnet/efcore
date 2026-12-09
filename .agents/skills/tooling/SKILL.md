@@ -26,6 +26,7 @@ Trace an option to the code that consumes it before changing command or operatio
 
 - Keep presentation-only behavior in the inner command. For example, suppressing the completion message from `MigrationsAddCommand.Execute()` should guard its `Reporter.WriteInformation()` call and must not change `IOperationExecutor.AddMigration()`.
 - Forward a value through `OperationExecutorBase` only when the design-time operation in `Microsoft.EntityFrameworkCore.Design` needs it.
+- Before invoking a new design-time operation or passing a new parameter, compare the loaded `Microsoft.EntityFrameworkCore.Design` version (`executor.EFCoreVersion`) against the release that introduced it. Use `SemanticVersionComparer` and throw `CommandException(Resources.VersionRequired(...))` if the version is lower. For a new optional parameter, apply the check only when it is used.
 - Treat PMC and `EFCore.Tasks` as separate entry points. Change them only when the requested behavior applies to those surfaces too.
 
 ## Testing

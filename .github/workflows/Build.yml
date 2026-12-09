@@ -47,7 +47,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Build
         if: runner.os != 'Windows'
@@ -73,14 +73,14 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-main-${{ matrix.os }}
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: ignore
 
       - name: Publish Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-results-main-${{ matrix.os }}
@@ -105,7 +105,7 @@ jobs:
           Start-CosmosDbEmulator -Timeout 540 -NoUI -NoTelemetry -NoFirewall -EnablePreview
 
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Restore
         if: runner.os != 'Windows'
@@ -127,14 +127,14 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-cosmos-${{ matrix.os }}
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: ignore
 
       - name: Publish Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-results-cosmos-${{ matrix.os }}
@@ -168,7 +168,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Restore
         run: ./restore.sh
@@ -187,14 +187,14 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-sqlserver-${{ matrix.sqlserver_version }}
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: ignore
 
       - name: Publish Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-results-sqlserver-${{ matrix.sqlserver_version }}
@@ -212,7 +212,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Restore
         if: runner.os != 'Windows'
@@ -236,14 +236,14 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-sqlite-${{ matrix.os }}
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: ignore
 
       - name: Publish Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-results-sqlite-${{ matrix.os }}
@@ -262,7 +262,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Restore
         if: runner.os != 'Windows'
@@ -297,14 +297,14 @@ jobs:
 
       - name: Upload coverage artifacts
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-microsoft-data-sqlite-${{ matrix.os }}
           path: artifacts/coverage/*.cobertura.xml
           if-no-files-found: ignore
 
       - name: Publish Test Results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: test-results-microsoft-data-sqlite-${{ matrix.os }}
@@ -316,7 +316,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
 
       - name: Restore
         run: ./restore.sh
@@ -336,18 +336,18 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
           sparse-checkout: eng/
 
       - name: Install .NET SDK
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: latest
           dotnet-quality: ga
 
       - name: Download coverage artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@v8.0.2
         with:
           pattern: coverage-*
           path: artifacts/coverage
@@ -359,7 +359,7 @@ jobs:
 
       - name: Upload coverage report
         if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('artifacts/coverage/coverage.cobertura.xml') != ''
-        uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52
+        uses: actions/upload-code-coverage@v1.4.4
         with:
           file: artifacts/coverage/coverage.cobertura.xml
           language: C#

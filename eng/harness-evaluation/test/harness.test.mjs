@@ -28,7 +28,45 @@ import {
 } from '../src/harness.mjs';
 
 const workflow = parse(await readFile(new URL('../../../.github/workflows/agent-harness-evaluation.yml', import.meta.url), 'utf8'));
+const coverageWorkflow = parse(await readFile(new URL('../../../.github/workflows/agent-harness-coverage.yml', import.meta.url), 'utf8'));
 const metadataStep = workflow.jobs.discover.steps.find((step) => step.name === 'Update pull request metadata');
+
+test('eval comments dispatch an optional full SHA after the command or component', async () => {
+  const commandWorkflow = parse(await readFile(new URL('../../../.github/workflows/pr-comment-command.yml', import.meta.url), 'utf8'));
+  const { script } = commandWorkflow.jobs.dispatch.steps[0].with;
+  const sha = 'A'.repeat(40);
+  const longSha = 'B'.repeat(64);
+  for (const [body, commitSha, component, permission = 'write'] of [
+    ['/eval', '', ''],
+    ['/eval example', '', 'example'],
+    [`/eval ${sha}`, sha.toLowerCase(), ''],
+    [`/eval example ${longSha}`, longSha.toLowerCase(), 'example'],
+    ['/eval example abc123'],
+    [`/eval example ${sha} extra`],
+    [`/eval ${sha}`, undefined, undefined, 'read'],
+  ]) {
+    const dispatches = [];
+    const run = runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: {
+        repo: { owner: 'dotnet', repo: 'efcore' },
+        issue: { number: 123 },
+        payload: { comment: { body, user: { login: 'commenter' } }, repository: { default_branch: 'main' } },
+      },
+      github: { rest: {
+        repos: { getCollaboratorPermissionLevel: async () => ({ data: { permission } }) },
+        actions: { createWorkflowDispatch: async ({ ref, inputs }) => dispatches.push({ ref, ...inputs }) },
+      } },
+    });
+    if (permission === 'read') {
+      await assert.rejects(run, /does not have permission/);
+    } else {
+      await run;
+    }
+    assert.deepEqual(dispatches, commitSha === undefined
+      ? []
+      : [{ ref: 'main', pull_request: '123', commit_sha: commitSha, component }], body);
+  }
+});
 
 test('workflow leaves judge model selection to the eval defaults', () => {
   const evaluationStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Run treatment, unskilled control, and comparison');
@@ -136,8 +174,7 @@ variants:
       judgeTimeout: '10m',
       env: { NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}` },
     });
-    assert.equal(comparisonResult.status, 0,
-      comparisonResult.stderr + comparisonResult.stdout + await readFile(comparisonPath, 'utf8'));
+    assert.equal(comparisonResult.status, 0, comparisonResult.stderr + comparisonResult.stdout);
     const comparisons = (await readFile(comparisonPath, 'utf8')).split(/\r?\n/).filter(Boolean).map(JSON.parse);
     assert.equal(comparisons.length, 1);
     const comparison = comparisons[0];
@@ -160,15 +197,26 @@ variants:
     }
     const verifyStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Verify Vally reports');
     const verifyScript = verifyStep.run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
-    const verify = () => spawnSync(process.execPath, ['--input-type=module', '-e', verifyScript], {
+    const validationPath = join(outputRoot, 'validation.json');
+    const validation = { type: 'harness-validation', quality: { passed: true }, activation: { required: false, passed: true } };
+    await writeFile(validationPath, JSON.stringify(validation));
+    const githubOutput = join(root, 'github-output');
+    const verify = (exitCode = '0') => spawnSync(process.execPath, ['--input-type=module', '-e', verifyScript], {
       encoding: 'utf8',
-      env: { ...process.env, RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot },
+      env: { ...process.env, RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot,
+        EVAL_EXIT_CODE: exitCode, GITHUB_OUTPUT: githubOutput },
     });
     const verification = verify();
     assert.equal(verification.status, 0, verification.stderr);
+    assert.equal(await readFile(githubOutput, 'utf8'), 'status=passed\n');
+    assert.match(verify('1').stderr, /exit code does not match/);
+    await writeFile(validationPath, JSON.stringify({ ...validation, quality: { passed: false } }));
+    const failedVerification = verify('1');
+    assert.equal(failedVerification.status, 0, failedVerification.stderr);
+    assert.match(await readFile(githubOutput, 'utf8'), /status=failed\n$/);
 
     const reportStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Report component result');
-    const report = async () => {
+    const report = async (status = 'passed') => {
       const comments = [];
       const warnings = [];
       const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -176,7 +224,7 @@ variants:
         createRequire(import.meta.url),
         { env: {
           RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot, PULL_REQUEST: '123',
-          COMPONENT: 'example', EVAL_OUTCOME: 'success', HEAD_SHA: 'head',
+          COMPONENT: 'example', EVAL_STATUS: status, HEAD_SHA: 'head',
         } },
         { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
         {
@@ -198,6 +246,7 @@ variants:
     assert.match(reported.body, /Model: \*\*`mock`\*\*/);
     assert.match(reported.body, /\| inspect-anchor \| 1\/1 \|/);
     assert.doesNotMatch(reported.body, /An error occurred/);
+    assert.match((await report('failed')).body, /Status: \*\*❌ failed\*\*/);
 
     const duplicateDirectory = join(outputRoot, 'second-experiment');
     await mkdir(duplicateDirectory);
@@ -213,6 +262,77 @@ variants:
     const missingReport = await report();
     assert.match(missingReport.body, /Status: \*\*error\*\*/);
     assert.match(missingReport.warnings.join('\n'), /Could not parse treatment grades:.*ENOENT/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('workflow publishes failed only for verified comparisons and error for incomplete evaluations', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'efcore-eval-status-'));
+  try {
+    const plan = join(root, 'run', 'plan-snapshot.json');
+    const control = join(root, 'run', 'control', 'results.jsonl');
+    const treatment = join(root, 'run', 'treatment', 'results.jsonl');
+    await mkdir(dirname(control), { recursive: true });
+    await mkdir(dirname(treatment), { recursive: true });
+    await writeFile(plan, JSON.stringify({
+      type: 'experiment-plan-snapshot',
+      evals: ['control', 'treatment'].map(variant => ({
+        variant, evalName: 'example', model: 'mock', runs: 1, plannedStimulusNames: ['anchor'],
+      })),
+    }));
+    const trial = { type: 'trial-result', evalName: 'example', model: 'mock', stimulus: 'anchor',
+      status: 'success', gradeResult: { score: 0 } };
+    await writeFile(control, JSON.stringify(trial));
+    const steps = workflow.jobs.evaluate.steps;
+    const verify = steps.find(step => step.id === 'verify').run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
+    const report = steps.find(step => step.name === 'Report component result').with.script;
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    const validation = { type: 'harness-validation', quality: { passed: false }, activation: { required: false, passed: true } };
+    const comparison = { type: 'comparison', summary: { erroredCount: 0, trialCount: 1, meanScore: 0, ciHigh: 0,
+      wins: 0, ties: 1, losses: 0, metricDeltas: [{ metric: 'totalTokens', mean: 0 }] } };
+    const validationFile = join(root, 'validation.json');
+    const comparisonFile = join(root, 'comparison.jsonl');
+    const output = join(root, 'github-output');
+    for (const [name, expected, diagnostic, status, valid, compared, treatmentTrial] of [
+      ['partial', 'error', /comparison\.jsonl/, '1', null, null, trial],
+      ['missing validation', 'error', /validation\.json/, '1', null, comparison, trial],
+      ['execution error', 'error', /execution or grader errors/, '1', validation, comparison, { ...trial, status: 'error' }],
+      ['grader error', 'error', /execution or grader errors/, '1', validation, comparison,
+        { ...trial, gradeResult: { score: 0, details: [{ status: 'error' }] } }],
+      ['comparison error', 'error', /complete comparison/, '1', validation,
+        { ...comparison, summary: { ...comparison.summary, erroredCount: 1 } }, trial],
+      ['completed threshold failure', '❌ failed', null, '1', validation, comparison, trial],
+      ['completed pass', '✅ passed', null, '0', { ...validation, quality: { passed: true } }, comparison, trial],
+      ['unexpected execution failure', 'error', /exit code does not match/, '1',
+        { ...validation, quality: { passed: true } }, comparison, trial],
+    ]) {
+      await writeFile(treatment, JSON.stringify(treatmentTrial));
+      if (valid) await writeFile(validationFile, JSON.stringify(valid));
+      if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
+      await writeFile(output, '');
+      const env = { ...process.env, RESULT_ROOT: root, TRUSTED_ROOT: defaultRepoRoot,
+        EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123' };
+      const checked = spawnSync(process.execPath, ['--input-type=module', '-e', verify], { encoding: 'utf8', env });
+      if (diagnostic) {
+        assert.notEqual(checked.status, 0, name);
+        assert.match(checked.stderr, diagnostic, name);
+      } else {
+        assert.equal(checked.status, 0, checked.stderr);
+      }
+      env.EVAL_STATUS = (await readFile(output, 'utf8')).trim().replace(/^status=/, '');
+      const comments = [];
+      await new AsyncFunction('require', 'process', 'context', 'github', 'core', report)(
+        createRequire(import.meta.url), { env },
+        { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
+        { paginate: async () => [], rest: {
+          issues: { listComments() {}, createComment: async ({ body }) => comments.push(body) },
+          repos: { getContent: async () => ({}) },
+          search: { issuesAndPullRequests: async () => ({ data: { items: [] } }) },
+        } }, { info() {}, warning() {} },
+      );
+      assert.equal(comments[0]?.split('\n')[3], `Status: **${expected}** for \`head\``, name);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -243,15 +363,15 @@ async function writeSkillInvocationTrial(root, invokedSkill = 'example', eventTy
   return join(variantRoot, 'results.jsonl');
 }
 
-async function updateMetadata({ draft = false, authorized = false, action = 'opened', comments = [] } = {}) {
+async function updateMetadata({ comments = [], action = 'opened', selected = ['query-pipeline'], draft = false } = {}) {
   const calls = [];
   const issues = Object.fromEntries(['listComments', 'getLabel', 'addLabels', 'createComment', 'updateComment', 'deleteComment']
     .map((method) => [method, async (parameters) => { calls.push({ method, ...parameters }); }]));
   await runInNewContext(`(async () => {\n${metadataStep.with.script}\n})()`, {
-    context: { payload: { action }, repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com' },
+    context: { payload: { action }, repo: { owner: 'dotnet', repo: 'efcore' } },
     process: { env: {
-      PULL_REQUEST: '123', SELECTED_COMPONENTS: '["query-pipeline"]', COMPONENT_FILTER: '', HEAD_SHA: 'head',
-      CAN_USE_SECRETS: String(authorized), PR_DRAFT: String(draft),
+      PULL_REQUEST: '123', SELECTED_COMPONENTS: JSON.stringify(selected), COMPONENT_FILTER: '', HEAD_SHA: 'head',
+      PR_DRAFT: String(draft),
     } },
     github: { rest: { issues }, paginate: async () => comments },
     core: { info() {} },
@@ -259,59 +379,245 @@ async function updateMetadata({ draft = false, authorized = false, action = 'ope
   return calls;
 }
 
-test('harness metadata receives the resolved draft flag', () => {
-  const resolutionStep = workflow.jobs.discover.steps.find((step) => step.id === 'pr');
-  assert.match(resolutionStep.with.script, /core\.setOutput\('draft', String\(pull\.draft\)\)/);
-  assert.equal(metadataStep.env.PR_DRAFT, '${{ steps.pr.outputs.draft }}');
+test('new PR commits post or update a reminder without starting behavioral evaluation', async () => {
+  assert.ok(coverageWorkflow.on.pull_request.types.includes('synchronize'));
+  assert.deepEqual(coverageWorkflow.permissions, { contents: 'read' });
+  assert.ok(workflow.on.pull_request_target.types.includes('synchronize'));
+  assert.match(workflow.jobs.evaluate.if, /needs\.discover\.outputs\.run_evaluation == 'true'/);
+
+  const marker = '<!-- agent-harness-evaluation:rerun-required -->';
+  const contributorComment = { id: 17, user: { login: 'contributor' }, body: marker };
+  const botComment = { id: 18, user: { login: 'github-actions[bot]' }, body: `${marker}\nOld reminder` };
+  const created = (await updateMetadata({ action: 'synchronize', comments: [contributorComment] }))
+    .filter((call) => /^(create|update)Comment$/.test(call.method));
+  assert.deepEqual(created.map((call) => call.method), ['createComment']);
+  assert.match(created[0].body, /Evaluation will not rerun automatically\. A maintainer can comment `\/eval`/);
+  const updated = (await updateMetadata({ action: 'synchronize', comments: [contributorComment, botComment] }))
+    .filter((call) => /^(create|update)Comment$/.test(call.method));
+  assert.deepEqual(updated.map((call) => [call.method, call.comment_id, call.body]),
+    [['updateComment', botComment.id, created[0].body]]);
+  assert.deepEqual(await updateMetadata({ action: 'synchronize', selected: [] }), []);
 });
 
-for (const action of ['opened', 'reopened', 'synchronize']) {
-  test(`draft PR ${action} comments explain deferral without blaming author authorization`, async () => {
-    const calls = await updateMetadata({ draft: true, action });
-    const comment = calls.find((call) => call.method === 'createComment');
-    assert.ok(comment);
-    assert.match(comment.body, /evaluation deferred/);
-    assert.match(comment.body, /currently marked as draft/);
-    assert.match(comment.body, /usual author authorization rules apply/);
-    assert.match(comment.body, /\/eval component-name/);
-    assert.doesNotMatch(comment.body, /author cannot use repository secrets|evaluation is stale/);
-    assert.equal(calls.filter((call) => call.method === 'createComment').length, 1);
+test('affected drafts receive one manual evaluation reminder until ready for review', async () => {
+  const calls = await updateMetadata({ draft: true });
+  assert.deepEqual(calls.map(call => call.method), ['createComment']);
+  assert.match(calls[0].body, /do not run automatically while this PR is a draft.*`\/eval`/);
+  const reminder = { id: 17, user: { login: 'github-actions[bot]' }, body: calls[0].body };
+  assert.deepEqual(await updateMetadata({ draft: true, action: 'synchronize', comments: [reminder] }), []);
+  assert.deepEqual(await updateMetadata({ draft: true, selected: [] }), []);
+  const ready = await updateMetadata({ action: 'ready_for_review', comments: [reminder] });
+  assert.deepEqual(ready.filter(call => call.method === 'deleteComment').map(call => call.comment_id), [17]);
+});
+
+test('coverage reminds only unauthorized authors of current PRs with affected evals', async () => {
+  const notification = parse(await readFile(new URL(
+    '../../../.github/workflows/agent-harness-coverage-notify.yml', import.meta.url), 'utf8'));
+  const script = notification.jobs.notify.steps[0].with.script;
+  const skill = '.agents/skills/example/SKILL.md';
+  const headRepository = { id: 2, owner: { login: 'contributor' } };
+  const headSha = 'a'.repeat(40);
+  const marker = '<!-- agent-harness-evaluation:manual-required -->';
+  const result = (sha, login = 'github-actions[bot]') => ({
+    user: { login },
+    body: `<!-- agent-harness-eval:example -->\n### Agent evaluation: \`example\`\n\nStatus: **✅ passed** for \`${sha}\``,
   });
-}
-
-test('non-draft unauthorized PR keeps the authorization explanation', async () => {
-  const calls = await updateMetadata();
-  const comment = calls.find((call) => call.method === 'createComment');
-  assert.match(comment.body, /evaluation required/);
-  assert.match(comment.body, /author cannot use repository secrets/);
-  assert.doesNotMatch(comment.body, /marked as draft|evaluation deferred/);
-});
-
-test('draft deferral updates the existing workflow-owned comment', async () => {
-  const calls = await updateMetadata({ draft: true, comments: [
-    { id: 17, user: { login: 'github-actions[bot]' }, body: '<!-- agent-harness-evaluation:manual-required -->\nOld authorization message' },
-  ] });
-  const comment = calls.find((call) => call.method === 'updateComment');
-  assert.equal(comment.comment_id, 17);
-  assert.match(comment.body, /currently marked as draft/);
-  assert.ok(!calls.some((call) => call.method === 'createComment'));
-});
-
-test('ready-for-review and authorized manual draft runs remove the deferral comment', async () => {
-  for (const scenario of [{ draft: false, action: 'ready_for_review' }, { draft: true, action: undefined }]) {
-    const calls = await updateMetadata({ ...scenario, authorized: true, comments: [
-      { id: 17, user: { login: 'github-actions[bot]' }, body: '<!-- agent-harness-evaluation:manual-required -->\nDraft deferral' },
-    ] });
-    assert.equal(calls.find((call) => call.method === 'deleteComment').comment_id, 17);
-    assert.ok(!calls.some((call) => call.method === 'createComment'));
+  for (const { permission, filename, latest = headSha, existing, results = [], draft = false, fork = true, expected } of [
+    { permission: 'read', filename: skill, expected: 'create' },
+    { permission: 'read', filename: skill, fork: false, expected: 'create' },
+    { permission: 'read', filename: skill, draft: true, expected: 'create' },
+    { permission: 'read', filename: skill, existing: 'github-actions[bot]', expected: 'update' },
+    { permission: 'read', filename: skill, existing: 'contributor', expected: 'create' },
+    { permission: 'read', filename: 'eng/harness-evaluation/src/cli.mjs', expected: 'create' },
+    { permission: 'read', filename: skill, results: [result(headSha)] },
+    { permission: 'read', filename: skill, existing: 'github-actions[bot]', results: [result(headSha)], expected: 'delete' },
+    { permission: 'read', filename: skill, results: [result('old'), result(headSha, 'contributor')], expected: 'create' },
+    { permission: 'write', filename: skill },
+    { permission: 'write', filename: skill, draft: true },
+    { permission: 'read', filename: 'src/EFCore/Anchor.cs' },
+    { permission: 'read', filename: skill, latest: 'new-head' },
+  ]) {
+    const calls = [];
+    const pull = {
+      number: 123, state: 'open', draft, user: { login: 'contributor' },
+      head: { repo: headRepository, ref: 'topic', sha: headSha }, base: { sha: 'base', repo: { id: fork ? 1 : 2 } },
+    };
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: {
+        repo: { owner: 'dotnet', repo: 'efcore' },
+        payload: { workflow_run: {
+          path: '.github/workflows/agent-harness-coverage.yml', head_repository: headRepository,
+          head_branch: 'topic', head_sha: headSha, pull_requests: [],
+        } },
+      },
+      core: { info() {} },
+      github: {
+        paginate: (method, params) => method(params),
+        rest: {
+          pulls: {
+            list: async ({ head }) => {
+              assert.equal(head, 'contributor:topic');
+              return [pull];
+            },
+            listFiles: async () => [{ filename }],
+            get: async () => ({ data: { ...pull, head: { ...pull.head, sha: latest } } }),
+          },
+          repos: {
+            getCollaboratorPermissionLevel: async () => ({ data: { permission } }),
+            getContent: async () => ({}),
+            getCommit: async () => ({ data: { commit: { tree: { sha: 'tree' } } } }),
+          },
+          git: { getTree: async () => ({ data: { tree: [
+            skill, 'eng/harness-evaluation/skills/example/eval.yaml',
+          ].map((path) => ({ path, type: 'blob' })) } }) },
+          issues: {
+            listComments: async () => [...results, ...(existing ? [{ id: 17, user: { login: existing }, body: marker }] : [])],
+            createComment: async (params) => calls.push({ operation: 'create', ...params }),
+            updateComment: async (params) => calls.push({ operation: 'update', ...params }),
+            deleteComment: async (params) => calls.push({ operation: 'delete', ...params }),
+          },
+        },
+      },
+    });
+    assert.deepEqual(calls.map((call) => call.operation), expected ? [expected] : []);
+    if (expected && expected !== 'delete') {
+      const { body } = calls[0];
+      assert.match(body, /does not have write access.*maintainer/);
+      assert.deepEqual(Array.from(body.matchAll(/`(\/eval[^`]*)`/g), match => match[1]),
+        fork ? [`/eval ${headSha}`, `/eval component-name ${headSha}`] : ['/eval', '/eval component-name']);
+      assert.equal(body.includes('while this PR is a draft'), draft);
+    }
+    if (expected) {
+      assert.equal(expected === 'create' ? calls[0].issue_number : calls[0].comment_id,
+        expected === 'create' ? 123 : 17);
+    }
   }
 });
 
-test('non-draft synchronize keeps the existing stale-evaluation comment', async () => {
-  const calls = await updateMetadata({ action: 'synchronize' });
-  const comment = calls.find((call) => call.method === 'createComment');
-  assert.match(comment.body, /evaluation is stale/);
-  assert.doesNotMatch(comment.body, /marked as draft|author cannot use repository secrets/);
+test('behavioral evaluation clears the manual reminder only after all current-head results are posted', async () => {
+  const { script } = workflow.jobs.evaluation.steps.find(step => step.name === 'Clear satisfied manual evaluation reminder').with;
+  const bot = { login: 'github-actions[bot]' };
+  const result = (id, status) => ({
+    user: bot,
+    body: `<!-- agent-harness-eval:${id} -->\n### Agent evaluation: \`${id}\`\n\nStatus: ${status}`,
+  });
+  for (const [second, head, expected] of [
+    ['**❌ failed** for `head`', 'head', [17]],
+    ['**running** for `head`', 'head', []],
+    ['**✅ passed** for `old`', 'head', []],
+    ['**❌ failed** for `head`', 'new-head', []],
+  ]) {
+    const deleted = [];
+    await runInNewContext(`(async () => {\n${script}\n})()`, {
+      context: { repo: { owner: 'dotnet', repo: 'efcore' } },
+      process: { env: { AFFECTED_COMPONENTS: '["first","second"]', PULL_REQUEST: '123', BASE_SHA: 'base', HEAD_SHA: 'head' } },
+      github: {
+        paginate: method => method(),
+        rest: {
+          pulls: { get: async () => ({ data: { state: 'open', base: { sha: 'base' }, head: { sha: head } } }) },
+          issues: {
+            listComments: async () => [
+              { id: 17, user: bot, body: '<!-- agent-harness-evaluation:manual-required -->' },
+              result('first', '**✅ passed** for `head`'), result('second', second),
+            ],
+            deleteComment: async ({ comment_id }) => deleted.push(comment_id),
+          },
+        },
+      },
+    });
+    assert.deepEqual(deleted, expected);
+  }
+});
+
+test('behavioral evaluation selects the runner and skips components already evaluated at merge', async () => {
+  const step = workflow.jobs.discover.steps.find((step) => step.id === 'pr');
+  const harnessRoot = 'eng/harness-evaluation';
+  const skill = '.agents/skills/example/SKILL.md';
+  const pinnedSha = 'a'.repeat(40);
+  const result = (id, sha, status = '✅ passed', login = 'github-actions[bot]') => ({
+    user: { login },
+    body: `<!-- agent-harness-eval:${id} -->\n### Agent evaluation: \`${id}\`\n\nStatus: **${status}** for \`${sha}\``,
+  });
+  for (const [eventName, action, runner, candidate, draft, shouldRun, results = [],
+    expected = ['example'], infrastructure = false, requestedSha = '', headRepoId = 2] of [
+    ['pull_request_target', 'opened', 'release-base', 'fork-head', false, true],
+    ['pull_request_target', 'opened', 'release-base', 'fork-head', true, false],
+    ['pull_request_target', 'synchronize', 'release-base', 'fork-head', false, false],
+    ['pull_request_target', 'ready_for_review', 'release-base', 'fork-head', false, true],
+    ['workflow_dispatch', undefined, 'release-base', 'fork-head', true, true],
+    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
+    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
+    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
+      [result('example', 'older-head'), result('example', 'fork-head', 'running'),
+        result('example', 'fork-head', '✅ passed', 'contributor')]],
+    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, false,
+      [result('example', 'fork-head', '❌ failed')], []],
+    ['pull_request_target', 'closed', 'release-merge', 'release-merge', false, true,
+      [result('example', 'fork-head')], ['copilot-instructions', 'example'], true],
+  ]) {
+    const outputs = new Map();
+    const pull = {
+      base: { ref: 'release/test', sha: 'release-base', repo: { id: 1 } },
+      head: { sha: 'fork-head', repo: { id: headRepoId } },
+      draft,
+      merged: action === 'closed',
+      merge_commit_sha: 'release-merge',
+    };
+    await runInNewContext(`(async () => {\n${step.with.script}\n})()`, {
+      context: {
+        eventName, ref: eventName === 'workflow_dispatch' ? 'refs/heads/main' : 'refs/heads/release/test',
+        repo: { owner: 'dotnet', repo: 'efcore' },
+        payload: { action, repository: { default_branch: 'main' }, pull_request: { number: 123, draft, head: pull.head } },
+      },
+      process: { env: { MANUAL_PULL_REQUEST: '123', MANUAL_COMPONENT: '', MANUAL_COMMIT_SHA: requestedSha } },
+      core: {
+        info() {},
+        setOutput: (name, value) => outputs.set(name, value),
+        summary: { addHeading() { return this; }, addRaw() { return this; }, async write() {} },
+      },
+      github: {
+        paginate: async (method) => method(),
+        rest: {
+          pulls: {
+            get: async () => ({ data: pull }),
+            listCommits: () => [{ sha: pinnedSha }],
+            listFiles: () => [{ filename: skill }, ...(infrastructure ? [{ filename: `${harnessRoot}/src/cli.mjs` }] : [])],
+          },
+          issues: { listComments: () => results },
+          repos: {
+            compareCommitsWithBasehead: async ({ basehead }) => {
+              assert.equal(basehead, `release-base...${pinnedSha}`);
+              return { data: { files: [{ filename: skill }] } };
+            },
+            getContent: async ({ ref }) => assert.equal(ref, runner),
+            getCommit: async ({ ref }) => {
+              assert.equal(ref, candidate);
+              return { data: { commit: { tree: { sha: 'candidate-tree' } } } };
+            },
+          },
+          git: { getTree: async () => ({ data: { tree: [
+            skill, `${harnessRoot}/skills/example/eval.yaml`,
+            '.github/copilot-instructions.md', `${harnessRoot}/instructions/copilot-instructions/eval.yaml`,
+          ].map((path) => ({ path, type: 'blob' })) } }) },
+        },
+      },
+    });
+    assert.equal(outputs.get('runner_sha'), runner);
+    assert.equal(outputs.get('target_sha'), candidate);
+    assert.equal(outputs.get('run_evaluation'), String(shouldRun));
+    assert.deepEqual(JSON.parse(outputs.get('components')), expected);
+  }
+});
+
+test('behavioral evaluation metadata supersedes only workflow-owned results for unaffected components', async () => {
+  const calls = await updateMetadata({ comments: [
+    { id: 17, user: { login: 'github-actions[bot]' }, body: '<!-- agent-harness-eval:old-skill -->' },
+    { id: 18, user: { login: 'contributor' }, body: '<!-- agent-harness-eval:old-skill -->' },
+    { id: 19, user: { login: 'github-actions[bot]' }, body: '<!-- agent-harness-eval:query-pipeline -->' },
+  ] });
+  assert.deepEqual(calls.filter((call) => call.method === 'updateComment').map((call) => call.comment_id), [17]);
+  assert.match(calls.find((call) => call.comment_id === 17).body, /superseded.*no longer affected/);
+  assert.ok(!calls.some((call) => call.method === 'createComment'));
 });
 
 test('inventory accepts complete repository customization coverage', async () => {
@@ -857,7 +1163,7 @@ test('eval rejects invalid timeouts and unsupported execution overrides before d
     const invalidJudgeDefault = spawnSync(process.execPath, [cliPath, 'eval', 'example', '--repo-root', root,
       '--output', output], { encoding: 'utf8' });
     assert.notEqual(invalidJudgeDefault.status, 0);
-    assert.match(invalidJudgeDefault.stderr, /defaults.judge_timeout must be a duration string with a unit suffix/);
+    assert.match(invalidJudgeDefault.stderr, /defaults\.judge_timeout must be a duration string with a unit suffix.*got "forever"/);
     assert.equal(await readFile(sentinel, 'utf8'), 'keep');
     await writeFile(evalPath, evalYaml('example'));
     const overflow = spawnSync(process.execPath, [cliPath, 'eval', 'example', '--repo-root', root,
