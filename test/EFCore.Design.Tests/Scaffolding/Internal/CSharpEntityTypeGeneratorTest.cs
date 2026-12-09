@@ -954,7 +954,7 @@ public partial class Entity
             {
                 var dependent = code.AdditionalFiles.Single(f => f.Path == "Dependent.cs").Code;
                 Assert.Contains("public int PrincipalId { get; set; }", dependent);
-                AssertContains("public virtual Principal? Principal { get; set; }\n", dependent);
+                Assert.Contains("public virtual Principal? Principal { get; set; }", dependent);
                 Assert.DoesNotContain(" = null!;", dependent);
             },
             model =>
