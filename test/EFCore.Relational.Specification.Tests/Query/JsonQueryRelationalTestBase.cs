@@ -2001,35 +2001,63 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
                 {
                     b.ToTable("Calendars");
                     b.Property(x => x.Id).ValueGeneratedNever();
-                    b.ComplexCollection(x => x.Holidays, c => c.ToJson());
+                    b.ComplexCollection(
+                        x => x.Holidays, c =>
+                        {
+                            c.ToJson();
+                            if (JsonColumnType != null)
+                            {
+                                c.HasColumnType(JsonColumnType);
+                            }
+                        });
                 });
                 m.Entity<Context39781.Planner>(b =>
                 {
                     b.ToTable("Planners");
                     b.Property(x => x.Id).ValueGeneratedNever();
-                    b.ComplexProperty(x => x.Details, c => c.ToJson());
+                    b.ComplexProperty(
+                        x => x.Details, c =>
+                        {
+                            c.ToJson();
+                            if (JsonColumnType != null)
+                            {
+                                c.HasColumnType(JsonColumnType);
+                            }
+                        });
                 });
             },
-            seed: async context =>
+            seed: context =>
             {
-                var sqlGenerationHelper = context.GetService<ISqlGenerationHelper>();
+                context.Set<Context39781.Calendar>().AddRange(
+                    new Context39781.Calendar
+                    {
+                        Id = 1,
+                        Holidays =
+                        [
+                            new Context39781.Holiday { Name = "New Year" },
+                            null,
+                            new Context39781.Holiday { Name = "Christmas" }
+                        ]
+                    },
+                    new Context39781.Calendar
+                    {
+                        Id = 2,
+                        Holidays = [null, null, new Context39781.Holiday { Name = "Easter" }]
+                    },
+                    new Context39781.Calendar { Id = 3, Holidays = [null] });
 
-                await context.Database.ExecuteSqlRawAsync(
-                    $$$"""
-                       INSERT INTO {{{Q("Calendars")}}} ({{{Q("Id")}}}, {{{Q("Holidays")}}}) VALUES
-                       (1, '[{{"Name":"New Year"}},null,{{"Name":"Christmas"}}]'),
-                       (2, '[null,null,{{"Name":"Easter"}}]'),
-                       (3, '[null]')
-                       """);
+                context.Set<Context39781.Planner>().Add(
+                    new Context39781.Planner
+                    {
+                        Id = 1,
+                        Details = new Context39781.PlannerDetails
+                        {
+                            Owner = "me",
+                            Holidays = [new Context39781.Holiday { Name = "New Year" }, null]
+                        }
+                    });
 
-                await context.Database.ExecuteSqlRawAsync(
-                    $$$"""
-                       INSERT INTO {{{Q("Planners")}}} ({{{Q("Id")}}}, {{{Q("Details")}}}) VALUES
-                       (1, '{{"Owner":"me","Holidays":[{{"Name":"New Year"}},null]}}')
-                       """);
-
-                string Q(string name)
-                    => sqlGenerationHelper.DelimitIdentifier(name);
+                return context.SaveChangesAsync();
             });
 
     protected class Context39781(DbContextOptions options) : DbContext(options)
