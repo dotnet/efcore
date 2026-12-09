@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage;
 
@@ -142,12 +143,16 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                 var (mappingInfo, providerClrType, customConverter, elementMapping) = k;
 
                 var sourceType = mappingInfo.ClrType;
+                var lookupInfo = mappingInfo.IsJson == true
+                    && (sourceType != typeof(string) || customConverter is not null || mappingInfo.JsonValueReaderWriter is not null)
+                        ? mappingInfo with { IsJson = false }
+                        : mappingInfo;
                 RelationalTypeMapping? mapping = null;
 
                 if (providerClrType == null
                     || providerClrType == mappingInfo.ClrType)
                 {
-                    mapping = self.FindMapping(mappingInfo);
+                    mapping = self.FindMapping(lookupInfo);
                 }
 
                 if (mapping == null
@@ -158,7 +163,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                         mapping = WithConverter();
                     }
 
-                    mapping ??= self.FindCollectionMapping(mappingInfo, sourceType, providerClrType, elementMapping)
+                    mapping ??= self.FindCollectionMapping(lookupInfo, sourceType, providerClrType, elementMapping)
                         ?? WithConverter();
                 }
 
@@ -168,7 +173,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                                  .ValueConverterSelector
                                  .Select(sourceType, providerClrType))
                     {
-                        var mappingInfoUsed = mappingInfo.WithConverter(converterInfo);
+                        var mappingInfoUsed = lookupInfo.WithConverter(converterInfo);
                         mapping = self.FindMapping(mappingInfoUsed);
 
                         if (mapping == null
@@ -182,9 +187,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
                                 if (mapping != null)
                                 {
-                                    mapping = (RelationalTypeMapping)mapping.WithComposedConverter(
-                                        secondConverterInfo.Create(),
-                                        jsonValueReaderWriter: mappingInfoUsed.JsonValueReaderWriter);
+                                    mapping = (RelationalTypeMapping)mapping.WithComposedConverter(secondConverterInfo.Create());
                                     break;
                                 }
                             }
@@ -192,9 +195,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
                         if (mapping != null)
                         {
-                            mapping = (RelationalTypeMapping)mapping.WithComposedConverter(
-                                converterInfo.Create(),
-                                jsonValueReaderWriter: mappingInfo.JsonValueReaderWriter);
+                            mapping = (RelationalTypeMapping)mapping.WithComposedConverter(converterInfo.Create());
                             break;
                         }
                     }
@@ -205,12 +206,24 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
                 if (mapping != null
                     && customConverter != null)
                 {
-                    mapping = (RelationalTypeMapping)mapping.WithComposedConverter(
-                        customConverter,
-                        jsonValueReaderWriter: mappingInfo.JsonValueReaderWriter);
+                    mapping = (RelationalTypeMapping)mapping.WithComposedConverter(customConverter);
                 }
 
-                return mapping;
+                if (mapping != null
+                    && mappingInfo.JsonValueReaderWriter != null)
+                {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    var readerWriter = mappingInfo.JsonValueReaderWriter;
+                    mapping = (RelationalTypeMapping)(mapping.Converter is { } converter
+                        && !readerWriter.ValueType.UnwrapNullableType().IsAssignableFrom(converter.ProviderClrType.UnwrapNullableType())
+                            ? mapping.Clone(jsonValueReaderWriter: readerWriter)
+                            : mapping.WithJsonValueReaderWriter(readerWriter));
+#pragma warning restore EF1001
+                }
+
+                return mappingInfo.IsJson is { } json
+                    ? mapping?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: json))
+                    : mapping;
             },
             this);
 
@@ -368,12 +381,24 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             var mappingInfo = new RelationalTypeMappingInfo(
                 type, typeConfiguration, (RelationalTypeMapping?)elementMapping,
                 storeTypeName, storeTypeNameBase, unicode, size, precision, scale);
+            mappingInfo = mappingInfo with
+            {
+                // An inferred element mapping defines collection parameter transport, not document formatting.
+                JsonValueReaderWriter = elementMapping == null ? mappingInfo.JsonValueReaderWriter : null,
+                ElementTypeMapping = (RelationalTypeMapping?)elementMapping
+                    ?? (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model)
+            };
             var providerClrType = typeConfiguration.GetProviderClrType()?.UnwrapNullableType();
             return FindMappingWithConversion(mappingInfo, providerClrType, customConverter: typeConfiguration.GetValueConverter());
         }
 
+        var defaultMappingInfo = new RelationalTypeMappingInfo(type, (RelationalTypeMapping?)elementMapping);
         return FindMappingWithConversion(
-            new RelationalTypeMappingInfo(type, (RelationalTypeMapping?)elementMapping),
+            defaultMappingInfo with
+            {
+                ElementTypeMapping = (RelationalTypeMapping?)elementMapping
+                    ?? (RelationalTypeMapping?)FindElementMapping(defaultMappingInfo.CoreTypeMappingInfo, model)
+            },
             providerClrType: null,
             customConverter: null);
     }
@@ -488,6 +513,96 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
             new RelationalTypeMappingInfo(
                 type, null, storeTypeName, storeTypeBaseName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale), null);
     }
+
+    /// <inheritdoc />
+    public virtual RelationalTypeMapping? FindMapping(
+        Type type,
+        IModel model,
+        CoreTypeMapping? elementMapping,
+        string? storeTypeName,
+        bool keyOrIndex = false,
+        bool? unicode = null,
+        int? size = null,
+        bool? rowVersion = null,
+        bool? fixedLength = null,
+        int? precision = null,
+        int? scale = null,
+        bool json = false)
+    {
+        type = type.UnwrapNullableType();
+        var typeConfiguration = json && type == typeof(string) ? null : model.FindTypeMappingConfiguration(type);
+        storeTypeName ??= (string?)typeConfiguration?[RelationalAnnotationNames.ColumnType];
+        string? storeTypeNameBase = null;
+        if (storeTypeName != null)
+        {
+            storeTypeNameBase = ParseStoreTypeName(storeTypeName, ref unicode, ref size, ref precision, ref scale);
+        }
+
+        var mappingInfo = typeConfiguration is null
+            ? new RelationalTypeMappingInfo(
+                type, (RelationalTypeMapping?)elementMapping, storeTypeName, storeTypeNameBase, keyOrIndex, unicode, size, rowVersion,
+                fixedLength, precision, scale, json: json)
+            : new RelationalTypeMappingInfo(
+                type, typeConfiguration, (RelationalTypeMapping?)elementMapping, storeTypeName: storeTypeName,
+                storeTypeNameBase: storeTypeNameBase,
+                unicode: unicode, size: size, precision: precision, scale: scale) with
+            {
+                IsKeyOrIndex = keyOrIndex,
+                IsRowVersion = rowVersion ?? false,
+                IsFixedLength = fixedLength ?? (bool?)typeConfiguration[RelationalAnnotationNames.IsFixedLength],
+                IsJson = json
+            };
+
+        return FindMappingWithConversion(
+            mappingInfo with
+            {
+                JsonValueReaderWriter = elementMapping is null ? mappingInfo.JsonValueReaderWriter : null,
+                ElementTypeMapping = (RelationalTypeMapping?)elementMapping
+                    ?? (RelationalTypeMapping?)FindElementMapping(mappingInfo.CoreTypeMappingInfo, model)
+            },
+            typeConfiguration?.GetProviderClrType()?.UnwrapNullableType(),
+            customConverter: typeConfiguration?.GetValueConverter());
+    }
+
+    /// <inheritdoc />
+    public virtual RelationalTypeMapping? FindMapping(RelationalTypeMapping typeMapping, IModel model)
+    {
+        var jsonValue = typeMapping.IsJson
+            && typeMapping.ClrType == typeof(string)
+            && typeMapping is not StructuralJsonTypeMapping;
+        var mapping = FindMapping(
+            typeMapping.ClrType, model, null,
+            typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size,
+            fixedLength: typeMapping.IsFixedLength, precision: typeMapping.Precision, scale: typeMapping.Scale,
+            json: typeMapping.IsJson && !jsonValue);
+        if (!jsonValue || mapping is null)
+        {
+            return mapping;
+        }
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        var readerWriter = mapping.JsonValueReaderWriter is IJsonConvertedValueReaderWriter convertedReaderWriter
+            ? convertedReaderWriter.InnerReaderWriter
+            : mapping.JsonValueReaderWriter;
+#pragma warning restore EF1001
+        return FindMappingWithConversion(
+            new RelationalTypeMappingInfo(
+                mapping.Converter?.ProviderClrType ?? mapping.ClrType,
+                storeTypeName: mapping.StoreType, storeTypeNameBase: mapping.StoreTypeNameBase,
+                unicode: mapping.IsUnicode, size: mapping.Size, fixedLength: mapping.IsFixedLength,
+                precision: mapping.Precision, scale: mapping.Scale, dbType: mapping.DbType, json: true) with
+            {
+                JsonValueReaderWriter = readerWriter
+            },
+            providerClrType: null,
+            customConverter: mapping.Converter);
+    }
+
+    /// <inheritdoc />
+    public override RelationalTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model)
+        => typeMapping is RelationalTypeMapping relationalTypeMapping
+            ? FindMapping(relationalTypeMapping, model)
+            : FindMapping(typeMapping.ClrType, model);
 
     /// <inheritdoc />
     RelationalTypeMapping? IRelationalTypeMappingSource.FindMapping(IProperty property)

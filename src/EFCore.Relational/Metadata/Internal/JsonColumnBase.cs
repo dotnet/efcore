@@ -35,5 +35,5 @@ public class JsonColumnBase : ColumnBase<ColumnMappingBase>
     /// </summary>
     protected override RelationalTypeMapping GetDefaultStoreTypeMapping()
         => ((IRelationalTypeMappingSource)Table.Model.Model.GetModelDependencies().TypeMappingSource)
-            .FindMapping(typeof(JsonTypePlaceholder), StoreType)!;
+            .FindMapping(typeof(string), Table.Model.Model, null, StoreType, json: true)!;
 }

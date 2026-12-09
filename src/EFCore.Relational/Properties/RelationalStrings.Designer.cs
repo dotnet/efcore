@@ -2000,6 +2000,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("NoneRelationalTypeMappingOnARelationalTypeMappingSource");
 
         /// <summary>
+        ///     The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.
+        /// </summary>
+        public static string NonDefaultTypeMappingInPrecompiledQuery(object? typeMappingType)
+            => string.Format(
+                GetString("NonDefaultTypeMappingInPrecompiledQuery", nameof(typeMappingType)),
+                typeMappingType);
+
+        /// <summary>
         ///     'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.
         /// </summary>
         public static string NonScalarFunctionCannotBeNullable(object? functionName)

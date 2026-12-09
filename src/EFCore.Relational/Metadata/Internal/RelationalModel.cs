@@ -619,7 +619,7 @@ public class RelationalModel : Annotatable, IRelationalModel
         if (jsonColumn == null)
         {
             var jsonColumnTypeMapping = relationalTypeMappingSource.FindMapping(
-                typeof(JsonTypePlaceholder), storeTypeName: containerColumnType);
+                typeof(string), mappedType.Model, null, containerColumnType, json: true);
             if (jsonColumnTypeMapping == null)
             {
                 throw new InvalidOperationException(
