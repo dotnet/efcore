@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
@@ -218,9 +219,9 @@ public class ChangeDetectorTest
         baxter.Demands![2] = 33;
 
         var entityEntry = context.Entry(baxter);
-    #pragma warning disable CS8620
+#pragma warning disable CS8620
         AssertDetected(entityEntry, entityEntry.Property(e => e.Demands));
-    #pragma warning restore CS8620
+#pragma warning restore CS8620
 
         context.SaveChanges();
 
@@ -682,8 +683,8 @@ public class ChangeDetectorTest
         Assert.Null(testListener.CollectionChange);
     }
 
-    [Fact]
-    public void Reacts_to_foreign_key_change_in_sidecar()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Reacts_to_foreign_key_change_in_sidecar(bool relationshipOnly)
     {
         var contextServices = CreateContextServices();
 
@@ -698,7 +699,14 @@ public class ChangeDetectorTest
         var property = entry.EntityType.FindProperty("DependentId")!;
         entry[property] = 78;
 
-        changeDetector.DetectChanges(entry);
+        if (relationshipOnly)
+        {
+            changeDetector.DetectRelationshipChanges(entry, property.GetContainingForeignKeys().Single());
+        }
+        else
+        {
+            changeDetector.DetectChanges(entry);
+        }
 
         var testListener = contextServices.GetRequiredService<TestRelationshipListener>();
 
@@ -711,6 +719,615 @@ public class ChangeDetectorTest
 
         Assert.Null(testListener.ReferenceChange);
         Assert.Null(testListener.CollectionChange);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DetectRelationshipChanges_reconciles_moves_to_tracked_and_untracked_principals(
+        bool navigationOnly, bool trackedPrincipal)
+    {
+        var services = CreateContextServices();
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new Category { Id = 1, PrincipalId = 11, TagId = 1 };
+        var replacement = new Category { Id = 2, PrincipalId = 22, TagId = 2 };
+        stateManager.GetOrCreateEntry(original).SetEntityState(EntityState.Unchanged);
+        if (trackedPrincipal)
+        {
+            stateManager.GetOrCreateEntry(replacement).SetEntityState(EntityState.Unchanged);
+        }
+
+        var product = new Product { Id = Guid.NewGuid(), Category = original, DependentId = 11 };
+        var entry = stateManager.GetOrCreateEntry(product);
+        entry.SetEntityState(EntityState.Unchanged);
+        var navigation = entry.EntityType.FindNavigation(nameof(Product.Category))!;
+        if (navigationOnly)
+        {
+            product.Category = replacement;
+        }
+        else
+        {
+            product.DependentId = 22;
+        }
+
+        services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(entry, navigation.ForeignKey);
+
+        Assert.Equal(22, product.DependentId);
+        Assert.Equal(22, entry.GetRelationshipSnapshotValue(navigation.ForeignKey.Properties.Single()));
+        Assert.True(entry.IsModified(navigation.ForeignKey.Properties.Single()));
+        Assert.Equal(EntityState.Modified, entry.EntityState);
+        Assert.Empty(original.Products);
+        if (navigationOnly || trackedPrincipal)
+        {
+            Assert.Same(replacement, product.Category);
+            Assert.Same(replacement, entry.GetRelationshipSnapshotValue(navigation));
+            Assert.Same(product, Assert.Single(replacement.Products));
+            Assert.Equal(
+                trackedPrincipal ? EntityState.Unchanged : EntityState.Modified,
+                stateManager.TryGetEntry(replacement)!.EntityState);
+        }
+        else
+        {
+            Assert.Null(product.Category);
+            Assert.Null(entry.GetRelationshipSnapshotValue(navigation));
+            Assert.Empty(replacement.Products);
+            Assert.Null(stateManager.TryGetEntry(replacement));
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void DetectRelationshipChanges_severs_an_optional_relationship(bool navigationOnly)
+    {
+        var services = CreateContextServices();
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var category = new Category { Id = 1, PrincipalId = 11, TagId = 1 };
+        stateManager.GetOrCreateEntry(category).SetEntityState(EntityState.Unchanged);
+        var product = new Product { Id = Guid.NewGuid(), Category = category, DependentId = 11 };
+        var entry = stateManager.GetOrCreateEntry(product);
+        entry.SetEntityState(EntityState.Unchanged);
+        var navigation = entry.EntityType.FindNavigation(nameof(Product.Category))!;
+        if (navigationOnly)
+        {
+            product.Category = null!;
+        }
+        else
+        {
+            product.DependentId = null;
+        }
+
+        services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(entry, navigation.ForeignKey);
+
+        Assert.Null(product.DependentId);
+        Assert.Null(product.Category);
+        Assert.Empty(category.Products);
+        Assert.Null(entry.GetRelationshipSnapshotValue(navigation));
+        Assert.Null(entry.GetRelationshipSnapshotValue(navigation.ForeignKey.Properties.Single()));
+        Assert.True(entry.IsModified(navigation.ForeignKey.Properties.Single()));
+        Assert.Equal(EntityState.Modified, entry.EntityState);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DetectRelationshipChanges_preserves_precedence_of_simultaneous_foreign_key_and_reference_edits(
+        bool trackedForeignKeyPrincipal, bool nullReference)
+    {
+        var services = CreateContextServices();
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new Category { Id = 1, PrincipalId = 11, TagId = 1 };
+        var foreignKeyPrincipal = new Category { Id = 2, PrincipalId = 22, TagId = 2 };
+        var navigationPrincipal = new Category { Id = 3, PrincipalId = 33, TagId = 3 };
+        stateManager.GetOrCreateEntry(original).SetEntityState(EntityState.Unchanged);
+        stateManager.GetOrCreateEntry(navigationPrincipal).SetEntityState(EntityState.Unchanged);
+        if (trackedForeignKeyPrincipal)
+        {
+            stateManager.GetOrCreateEntry(foreignKeyPrincipal).SetEntityState(EntityState.Unchanged);
+        }
+
+        var product = new Product { Id = Guid.NewGuid(), Category = original, DependentId = 11 };
+        var entry = stateManager.GetOrCreateEntry(product);
+        entry.SetEntityState(EntityState.Unchanged);
+        var navigation = entry.EntityType.FindNavigation(nameof(Product.Category))!;
+        product.DependentId = 22;
+        product.Category = nullReference ? null! : navigationPrincipal;
+
+        services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(entry, navigation.ForeignKey);
+
+        var expectedPrincipal = trackedForeignKeyPrincipal ? foreignKeyPrincipal : nullReference ? null : navigationPrincipal;
+        Assert.Equal(trackedForeignKeyPrincipal || nullReference ? 22 : 33, product.DependentId);
+        Assert.Same(expectedPrincipal, product.Category);
+        Assert.Same(expectedPrincipal, entry.GetRelationshipSnapshotValue(navigation));
+        Assert.Empty(original.Products);
+        Assert.Equal(trackedForeignKeyPrincipal ? 1 : 0, foreignKeyPrincipal.Products.Count);
+        Assert.Equal(!trackedForeignKeyPrincipal && !nullReference ? 1 : 0, navigationPrincipal.Products.Count);
+        Assert.True(entry.IsModified(navigation.ForeignKey.Properties.Single()));
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_leaves_unrelated_changes_pending_and_processes_the_relevant_principal_first()
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new RelationshipNode { Id = 1 };
+        var unrelated = new RelationshipNode { Id = 2, Name = "Unrelated" };
+        var otherReplacement = new RelationshipNode { Id = 3 };
+        var root = new RelationshipNode { Id = 4, ParentId = 1, OtherId = 2, Name = "Root" };
+        var child = new RelationshipNode { Id = 5 };
+        var replacement = new RelationshipNode { Id = 6, Name = "Principal" };
+        foreach (var node in new[] { original, unrelated, otherReplacement, root, child, replacement })
+        {
+            stateManager.GetOrCreateEntry(node).SetEntityState(EntityState.Unchanged);
+        }
+
+        var entry = stateManager.GetOrCreateEntry(root);
+        var unrelatedEntry = stateManager.GetOrCreateEntry(unrelated);
+        var replacementEntry = stateManager.GetOrCreateEntry(replacement);
+        var childEntry = stateManager.GetOrCreateEntry(child);
+        var foreignKey = entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey;
+        var nameProperty = entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!;
+        var otherProperty = entry.EntityType.FindProperty(nameof(RelationshipNode.OtherId))!;
+        root.ParentId = 6;
+        root.Name = "Changed root";
+        root.Other = otherReplacement;
+        root.Children.Add(child);
+        replacement.Name = "Changed principal";
+        unrelated.Name = "Changed unrelated";
+        var changed = new List<object>();
+        services.GetRequiredService<ICurrentDbContext>().Context.ChangeTracker.StateChanged += (_, args) =>
+            changed.Add(args.Entry.Entity);
+        var detector = services.GetRequiredService<IChangeDetector>();
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.Collection(changed, entity => Assert.Same(replacement, entity), entity => Assert.Same(root, entity));
+        Assert.Same(replacement, root.Parent);
+        Assert.Equal(6, root.ParentId);
+        Assert.Empty(original.Children);
+        Assert.Same(root, Assert.Single(replacement.Children));
+        Assert.True(replacementEntry.IsModified(nameProperty));
+        Assert.False(entry.IsModified(nameProperty));
+        Assert.False(unrelatedEntry.IsModified(nameProperty));
+        Assert.False(entry.IsModified(otherProperty));
+        Assert.Equal(2, root.OtherId);
+        Assert.Same(unrelated, entry.GetRelationshipSnapshotValue(entry.EntityType.FindNavigation(nameof(RelationshipNode.Other))!));
+        Assert.Null(child.Parent);
+        Assert.Null(child.ParentId);
+        Assert.Equal(EntityState.Unchanged, childEntry.EntityState);
+
+        detector.DetectChanges(entry);
+
+        Assert.True(entry.IsModified(nameProperty));
+        Assert.True(unrelatedEntry.IsModified(nameProperty));
+        Assert.True(entry.IsModified(otherProperty));
+        Assert.Equal(3, root.OtherId);
+        Assert.Same(otherReplacement, root.Other);
+        Assert.Equal(4, child.ParentId);
+        Assert.Same(root, child.Parent);
+        Assert.True(childEntry.IsModified(foreignKey.Properties.Single()));
+        Assert.Equal(EntityState.Modified, childEntry.EntityState);
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_does_not_read_an_unrelated_throwing_accessor()
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var node = new RelationshipNode { Id = 1, ParentId = 11, Name = "Original" };
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var foreignKey = entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey;
+        var nameProperty = entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!;
+        node.ParentId = 22;
+        node.Name = "Changed";
+        node.ThrowOnNameRead = true;
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.Equal(22, entry.GetRelationshipSnapshotValue(foreignKey.Properties.Single()));
+        Assert.True(entry.IsModified(foreignKey.Properties.Single()));
+        Assert.False(entry.IsModified(nameProperty));
+        Assert.Equal(
+            "Unrelated accessor was read.",
+            Assert.Throws<InvalidOperationException>(() => detector.DetectChanges(entry)).Message);
+
+        node.ThrowOnNameRead = false;
+        detector.DetectChanges(entry);
+
+        Assert.True(entry.IsModified(nameProperty));
+        Assert.Equal("Changed", node.Name);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void DetectRelationshipChanges_preserves_entity_detection_callbacks(bool detecting)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var node = new RelationshipNode { Id = 1, Name = "Original" };
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var callbacks = 0;
+        if (detecting)
+        {
+            detector.DetectingEntityChanges += (_, args) =>
+            {
+                Assert.Same(node, args.Entry.Entity);
+                callbacks++;
+                node.Name = "Changed by callback";
+            };
+        }
+        else
+        {
+            detector.DetectedEntityChanges += (_, args) =>
+            {
+                Assert.Same(node, args.Entry.Entity);
+                Assert.True(args.ChangesFound);
+                Assert.True(entry.IsModified(entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!));
+                callbacks++;
+            };
+        }
+
+        node.Name = "Changed before detection";
+        node.ParentId = 22;
+
+        detector.DetectRelationshipChanges(entry, entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey);
+
+        Assert.Equal(1, callbacks);
+        Assert.Equal(detecting ? "Changed by callback" : "Changed before detection", node.Name);
+        Assert.True(entry.IsModified(entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!));
+        Assert.True(entry.IsModified(entry.EntityType.FindProperty(nameof(RelationshipNode.ParentId))!));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void DetectRelationshipChanges_preserves_observers_subscribed_during_principal_detection(bool detecting)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var changeTracker = services.GetRequiredService<ICurrentDbContext>().Context.ChangeTracker;
+        changeTracker.AutoDetectChangesEnabled = false;
+        var principal = new RelationshipNode { Id = 1, Name = "Original principal" };
+        var principalEntry = stateManager.GetOrCreateEntry(principal);
+        principalEntry.SetEntityState(EntityState.Unchanged);
+        var unrelated = new RelationshipNode { Id = 3, Name = "Original unrelated principal" };
+        var unrelatedEntry = stateManager.GetOrCreateEntry(unrelated);
+        unrelatedEntry.SetEntityState(EntityState.Unchanged);
+        var root = new RelationshipNode { Id = 2, ParentId = 1, OtherId = 3, Name = "Original root" };
+        var entry = stateManager.GetOrCreateEntry(root);
+        entry.SetEntityState(EntityState.Unchanged);
+        var nameProperty = entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!;
+        var foreignKey = entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey;
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var subscriptions = 0;
+        var rootCallbacks = 0;
+        var notifications = new List<object>();
+        changeTracker.StateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Entry.Entity, principal) && args.NewState == EntityState.Modified)
+            {
+                subscriptions++;
+                Assert.Equal(EntityState.Unchanged, entry.EntityState);
+                Assert.False(entry.IsModified(nameProperty));
+                Assert.Equal(EntityState.Unchanged, unrelatedEntry.EntityState);
+                Assert.False(unrelatedEntry.IsModified(nameProperty));
+                if (detecting)
+                {
+                    detector.DetectingEntityChanges += (_, detectionArgs) =>
+                    {
+                        notifications.Add(detectionArgs.Entry.Entity);
+                        if (ReferenceEquals(detectionArgs.Entry.Entity, root))
+                        {
+                            rootCallbacks++;
+                            root.Name = "Changed by late observer";
+                        }
+                    };
+                }
+                else
+                {
+                    detector.DetectedEntityChanges += (_, detectionArgs) =>
+                    {
+                        notifications.Add(detectionArgs.Entry.Entity);
+                        if (ReferenceEquals(detectionArgs.Entry.Entity, root))
+                        {
+                            rootCallbacks++;
+                            Assert.True(detectionArgs.ChangesFound);
+                            Assert.True(entry.IsModified(nameProperty));
+                            Assert.Equal("Changed before detection", root.Name);
+                        }
+                    };
+                }
+            }
+        };
+        principal.Name = "Changed principal";
+        unrelated.Name = "Changed unrelated principal";
+        if (!detecting)
+        {
+            root.Name = "Changed before detection";
+        }
+
+        Assert.Null(detector.CaptureEvents().DetectingEntityChanges);
+        Assert.Null(detector.CaptureEvents().DetectedEntityChanges);
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.False(changeTracker.AutoDetectChangesEnabled);
+        Assert.Equal(1, subscriptions);
+        Assert.Equal(1, rootCallbacks);
+        Assert.Equal(EntityState.Modified, principalEntry.EntityState);
+        Assert.True(principalEntry.IsModified(nameProperty));
+        Assert.Equal(EntityState.Modified, unrelatedEntry.EntityState);
+        Assert.True(unrelatedEntry.IsModified(nameProperty));
+        Assert.Equal("Changed unrelated principal", unrelated.Name);
+        Assert.Equal("Original unrelated principal", unrelatedEntry.GetOriginalValue(nameProperty));
+        if (detecting)
+        {
+            // The relevant principal's detecting hook ran before the observer was installed.
+            Assert.Collection(
+                notifications,
+                entity => Assert.Same(unrelated, entity),
+                entity => Assert.Same(root, entity));
+        }
+        else
+        {
+            Assert.Collection(
+                notifications,
+                entity => Assert.Same(principal, entity),
+                entity => Assert.Same(unrelated, entity),
+                entity => Assert.Same(root, entity));
+        }
+
+        Assert.Equal(EntityState.Modified, entry.EntityState);
+        Assert.True(entry.IsModified(nameProperty));
+        Assert.Equal(detecting ? "Changed by late observer" : "Changed before detection", root.Name);
+        Assert.Equal("Original root", entry.GetOriginalValue(nameProperty));
+        Assert.False(entry.IsModified(foreignKey.Properties.Single()));
+        Assert.Equal(1, root.ParentId);
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_preserves_a_derived_detectors_full_detection_override()
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var node = new RelationshipNode { Id = 1, Name = "Original" };
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var detector = new RecordingChangeDetector(
+            services.GetRequiredService<IDiagnosticsLogger<DbLoggerCategory.ChangeTracking>>(),
+            services.GetRequiredService<ILoggingOptions>());
+        node.Name = "Changed";
+        node.ParentId = 22;
+
+        detector.DetectRelationshipChanges(entry, entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey);
+
+        Assert.Same(entry, detector.DetectedEntry);
+        Assert.True(entry.IsModified(entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!));
+        Assert.Equal(22, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(RelationshipNode.ParentId))!));
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_defaults_to_full_detection_for_a_legacy_service()
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var node = new RelationshipNode { Id = 1, Name = "Original" };
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var legacyDetector = new LegacyChangeDetector(services.GetRequiredService<IChangeDetector>());
+        IChangeDetector detector = legacyDetector;
+        node.Name = "Changed";
+        node.ParentId = 22;
+
+        detector.DetectRelationshipChanges(entry, entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey);
+
+        Assert.Same(entry, legacyDetector.DetectedEntry);
+        Assert.True(entry.IsModified(entry.EntityType.FindProperty(nameof(RelationshipNode.Name))!));
+        Assert.Equal(22, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(RelationshipNode.ParentId))!));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void DetectRelationshipChanges_reconciles_composite_overlapping_identifying_keys_in_property_order(
+        bool changeNumber, bool changeCode)
+    {
+        var services = CreateContextServices(BuildCompositeRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new CompositeRelationshipPrincipal { Number = 1, Code = "Alpha" };
+        var originalOther = new CompositeRelationshipOtherPrincipal { Number = 1, Code = "Alpha" };
+        stateManager.GetOrCreateEntry(original).SetEntityState(EntityState.Unchanged);
+        stateManager.GetOrCreateEntry(originalOther).SetEntityState(EntityState.Unchanged);
+        var changed = changeNumber || changeCode;
+        var number = changeNumber ? 2 : 1;
+        var code = changeCode ? "Beta" : changeNumber ? "Alpha" : "alpha";
+        var replacement = changed ? new CompositeRelationshipPrincipal { Number = number, Code = code } : original;
+        var replacementOther = changed
+            ? new CompositeRelationshipOtherPrincipal { Number = number, Code = code }
+            : originalOther;
+        if (changed)
+        {
+            stateManager.GetOrCreateEntry(replacement).SetEntityState(EntityState.Unchanged);
+            stateManager.GetOrCreateEntry(replacementOther).SetEntityState(EntityState.Unchanged);
+        }
+
+        var dependent = new CompositeRelationshipDependent { Id = 7, PrincipalNumber = 1, PrincipalCode = "Alpha" };
+        var entry = stateManager.GetOrCreateEntry(dependent);
+        entry.SetEntityState(EntityState.Added);
+        var leaf = new CompositeRelationshipLeaf { Id = 8, DependentId = 7, PrincipalNumber = 1, PrincipalCode = "Alpha" };
+        var leafEntry = stateManager.GetOrCreateEntry(leaf);
+        leafEntry.SetEntityState(EntityState.Unchanged);
+        var listener = services.GetRequiredService<TestRelationshipListener>();
+        listener.KeyChanges.Clear();
+        dependent.PrincipalNumber = number;
+        dependent.PrincipalCode = code;
+        var foreignKey = entry.EntityType.FindNavigation(nameof(CompositeRelationshipDependent.Principal))!.ForeignKey;
+        Assert.Equal(
+            [nameof(CompositeRelationshipDependent.PrincipalNumber), nameof(CompositeRelationshipDependent.PrincipalCode)],
+            foreignKey.Properties.Select(property => property.Name));
+
+        services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.Equal(number, dependent.PrincipalNumber);
+        Assert.Equal(code, dependent.PrincipalCode);
+        Assert.Same(replacement, dependent.Principal);
+        Assert.Same(replacementOther, dependent.OtherPrincipal);
+        Assert.Same(dependent, Assert.Single(replacement.Dependents));
+        if (changed)
+        {
+            Assert.Empty(original.Dependents);
+        }
+
+        Assert.Equal(number, leaf.PrincipalNumber);
+        Assert.Equal(changed ? code : "Alpha", leaf.PrincipalCode);
+        Assert.Same(dependent, leaf.Dependent);
+        Assert.Equal(changed ? EntityState.Modified : EntityState.Unchanged, leafEntry.EntityState);
+        Assert.Equal(EntityState.Added, entry.EntityState);
+        Assert.Equal(number, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(dependent.PrincipalNumber))!));
+        Assert.Equal(
+            changed ? code : "Alpha",
+            entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(dependent.PrincipalCode))!));
+        Assert.Same(entry, stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, [code, number, 7]));
+        if (changed)
+        {
+            Assert.Null(stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 1, 7]));
+        }
+
+        var expectedProperties = new List<string>();
+        if (changeCode)
+        {
+            expectedProperties.Add(nameof(CompositeRelationshipDependent.PrincipalCode));
+        }
+
+        if (changeNumber)
+        {
+            expectedProperties.Add(nameof(CompositeRelationshipDependent.PrincipalNumber));
+        }
+
+        Assert.Equal(
+            expectedProperties,
+            listener.KeyChanges.Where(change => change.Entry == entry).Select(change => change.Property.Name));
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_rejects_an_existing_identifying_key_change_and_can_be_retried()
+    {
+        var services = CreateContextServices(BuildCompositeRelationshipModel());
+        var dependent = new CompositeRelationshipDependent { Id = 7, PrincipalNumber = 1, PrincipalCode = "Alpha" };
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var entry = stateManager.GetOrCreateEntry(dependent);
+        entry.SetEntityState(EntityState.Unchanged);
+        dependent.PrincipalNumber = 2;
+
+        Assert.Equal(
+            CoreStrings.KeyReadOnly(nameof(CompositeRelationshipDependent.PrincipalNumber), nameof(CompositeRelationshipDependent)),
+            Assert.Throws<InvalidOperationException>(
+                () => services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(
+                    entry, entry.EntityType.FindNavigation(nameof(CompositeRelationshipDependent.Principal))!.ForeignKey)).Message);
+
+        Assert.Same(entry, stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 1, 7]));
+        Assert.Null(stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 2, 7]));
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+
+        dependent.PrincipalNumber = 1;
+        entry.SetEntityState(EntityState.Added);
+        dependent.PrincipalNumber = 2;
+
+        services.GetRequiredService<IChangeDetector>().DetectRelationshipChanges(
+            entry, entry.EntityType.FindNavigation(nameof(CompositeRelationshipDependent.Principal))!.ForeignKey);
+
+        Assert.Equal(2, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(dependent.PrincipalNumber))!));
+        Assert.Same(entry, stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 2, 7]));
+        Assert.Null(stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 1, 7]));
+    }
+
+    [Fact]
+    public void DetectRelationshipChanges_uses_distinct_value_and_key_comparers_and_rechecks_modified_foreign_keys()
+    {
+        var services = CreateContextServices(BuildCompositeRelationshipModel(identifying: false));
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new CompositeRelationshipPrincipal { Number = 1, Code = "Alpha" };
+        var replacement = new CompositeRelationshipPrincipal { Number = 1, Code = "Beta" };
+        var originalOther = new CompositeRelationshipOtherPrincipal { Number = 1, Code = "Alpha" };
+        var replacementOther = new CompositeRelationshipOtherPrincipal { Number = 1, Code = "Beta" };
+        foreach (var principal in new object[] { original, replacement, originalOther, replacementOther })
+        {
+            stateManager.GetOrCreateEntry(principal).SetEntityState(EntityState.Unchanged);
+        }
+
+        var dependent = new CompositeRelationshipDependent { Id = 7, PrincipalNumber = 1, PrincipalCode = "Alpha" };
+        var entry = stateManager.GetOrCreateEntry(dependent);
+        entry.SetEntityState(EntityState.Unchanged);
+        var foreignKey = entry.EntityType.FindNavigation(nameof(CompositeRelationshipDependent.Principal))!.ForeignKey;
+        var codeProperty = entry.EntityType.FindProperty(nameof(CompositeRelationshipDependent.PrincipalCode))!;
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var listener = services.GetRequiredService<TestRelationshipListener>();
+        listener.KeyChanges.Clear();
+        dependent.PrincipalCode = "alpha";
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.True(entry.IsModified(codeProperty));
+        Assert.Equal(EntityState.Modified, entry.EntityState);
+        Assert.Equal("Alpha", entry.GetRelationshipSnapshotValue(codeProperty));
+        Assert.Same(original, dependent.Principal);
+        Assert.Same(originalOther, dependent.OtherPrincipal);
+        Assert.Empty(listener.KeyChanges);
+        dependent.PrincipalCode = "Beta";
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.Equal("Beta", entry.GetRelationshipSnapshotValue(codeProperty));
+        Assert.Same(replacement, dependent.Principal);
+        Assert.Same(replacementOther, dependent.OtherPrincipal);
+        Assert.Empty(original.Dependents);
+        Assert.Same(dependent, Assert.Single(replacement.Dependents));
+        dependent.PrincipalCode = "Alpha";
+
+        detector.DetectRelationshipChanges(entry, foreignKey);
+
+        Assert.Equal("Alpha", entry.GetRelationshipSnapshotValue(codeProperty));
+        Assert.Equal("Alpha", entry.GetOriginalValue(codeProperty));
+        Assert.Same(original, dependent.Principal);
+        Assert.Same(originalOther, dependent.OtherPrincipal);
+        Assert.Empty(replacement.Dependents);
+        Assert.Same(dependent, Assert.Single(original.Dependents));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Full_detection_visits_a_shared_principal_once_in_a_cycle_and_blocks_reentrant_detection(bool selfReference)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var root = new RelationshipNode { Id = 3, ParentId = selfReference ? 3 : 1, OtherId = selfReference ? 3 : 1 };
+        var principal = selfReference ? root : new RelationshipNode { Id = 1, ParentId = 3 };
+        if (!selfReference)
+        {
+            stateManager.GetOrCreateEntry(principal).SetEntityState(EntityState.Unchanged);
+        }
+        var entry = stateManager.GetOrCreateEntry(root);
+        entry.SetEntityState(EntityState.Unchanged);
+        var detector = services.GetRequiredService<IChangeDetector>();
+        var detected = new List<object>();
+        detector.DetectingEntityChanges += (_, args) =>
+        {
+            detected.Add(args.Entry.Entity);
+            detector.DetectChanges(entry);
+        };
+
+        detector.DetectChanges(entry);
+
+        Assert.Equal(selfReference ? 1 : 2, detected.Count);
+        Assert.Same(principal, detected[0]);
+        Assert.Same(root, detected[^1]);
+        detected.Clear();
+
+        detector.DetectChanges(entry);
+
+        Assert.Equal(selfReference ? 1 : 2, detected.Count);
+        Assert.Same(principal, detected[0]);
+        Assert.Same(root, detected[^1]);
     }
 
     [Fact]
@@ -985,6 +1602,122 @@ public class ChangeDetectorTest
         Assert.Null(testListener.ReferenceChange);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0, false, false)]
+    [InlineData(0, 0, 1, false, false)]
+    [InlineData(1, 0, 0, false, false)]
+    [InlineData(1, 1, 0, false, false)]
+    [InlineData(1, 0, 1, false, false)]
+    [InlineData(1, 1, 2, false, false)]
+    [InlineData(3, 1, 0, false, false)]
+    [InlineData(3, 0, 0, false, false)]
+    [InlineData(3, 3, 0, false, false)]
+    [InlineData(3, 3, 0, true, false)]
+    [InlineData(3, 1, 2, false, false)]
+    [InlineData(1, 1, 0, false, true)]
+    [InlineData(0, 0, 1, false, true)]
+    [InlineData(3, 3, 0, false, true)]
+    [InlineData(-1, 0, 0, false, false)]
+    [InlineData(-1, 0, 1, false, false)]
+    [InlineData(0, -1, 0, false, false)]
+    [InlineData(1, -1, 0, false, false)]
+    public void Full_detection_differences_collections_by_reference_in_one_enumeration(
+        int originalCount,
+        int retainedCount,
+        int addedCount,
+        bool reverse,
+        bool duplicate)
+    {
+        var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<CollectionPrincipal>()
+            .HasMany(e => e.Items).WithOne(e => e.Principal).HasForeignKey(e => e.PrincipalId);
+        var services = CreateContextServices(builder.Model.FinalizeModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var originals = Enumerable.Range(1, Math.Max(0, originalCount))
+            .Select(id => new CollectionDependent { Id = id }).ToArray();
+        var additions = Enumerable.Range(10, addedCount)
+            .Select(id => new CollectionDependent { Id = id }).ToArray();
+        foreach (var item in originals.Concat(additions))
+        {
+            stateManager.GetOrCreateEntry(item).SetEntityState(EntityState.Unchanged);
+        }
+
+        var collection = new SingleEnumerationCollection<CollectionDependent>();
+        foreach (var item in originals)
+        {
+            collection.Add(item);
+        }
+
+        var principal = new CollectionPrincipal { Id = 77, Items = originalCount < 0 ? null : collection };
+        var entry = stateManager.GetOrCreateEntry(principal);
+        entry.SetEntityState(EntityState.Unchanged);
+
+        var retained = originals.Take(Math.Max(0, retainedCount)).ToArray();
+        var current = retained.Concat(additions).ToList();
+        if (reverse)
+        {
+            current.Reverse();
+        }
+
+        if (duplicate)
+        {
+            current.Add(current[0]);
+        }
+
+        collection.Clear();
+        foreach (var item in current)
+        {
+            collection.Add(item);
+        }
+
+        principal.Items = retainedCount < 0 ? null : collection;
+        var listener = services.GetRequiredService<TestRelationshipListener>();
+        listener.CollectionChange = null!;
+        collection.StartCounting();
+
+        services.GetRequiredService<IChangeDetector>().DetectChanges(entry);
+
+        Assert.Equal(retainedCount < 0 ? 0 : 1, collection.Enumerations);
+        Assert.Equal(collection.Enumerations, collection.Disposals);
+        var expectedAdded = additions.ToList();
+        if (duplicate && retained.Length > 0)
+        {
+            // A repeated snapshot member is an addition on its second occurrence,
+            // just as in the original set-based differencing algorithm.
+            expectedAdded.Add(retained[0]);
+        }
+
+        var expectedRemoved = originals.Skip(Math.Max(0, retainedCount)).ToArray();
+        if (expectedAdded.Count == 0 && expectedRemoved.Length == 0)
+        {
+            Assert.Null(listener.CollectionChange);
+        }
+        else
+        {
+            Assert.Same(entry, listener.CollectionChange.Item1);
+            Assert.Equal(nameof(CollectionPrincipal.Items), listener.CollectionChange.Item2.Name);
+            var actualAdded = listener.CollectionChange.Item3.ToArray();
+            var actualRemoved = listener.CollectionChange.Item4.ToArray();
+            Assert.Equal(expectedAdded.Count, actualAdded.Length);
+            Assert.Equal(expectedRemoved.Length, actualRemoved.Length);
+            Assert.All(expectedAdded, item => Assert.Contains(actualAdded, value => ReferenceEquals(item, value)));
+            Assert.All(expectedRemoved, item => Assert.Contains(actualRemoved, value => ReferenceEquals(item, value)));
+        }
+
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        foreach (var item in retained.Concat(additions))
+        {
+            Assert.Equal(77, item.PrincipalId);
+            Assert.Same(principal, item.Principal);
+        }
+
+        foreach (var item in expectedRemoved)
+        {
+            Assert.Null(item.PrincipalId);
+            Assert.Null(item.Principal);
+        }
+    }
+
     [Fact]
     public void Skips_detecting_changes_to_primary_principal_key_for_notification_entities()
     {
@@ -1008,8 +1741,8 @@ public class ChangeDetectorTest
         Assert.Null(testListener.CollectionChange);
     }
 
-    [Fact]
-    public void Skips_detecting_changes_to_foreign_key_for_notification_entities()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Skips_detecting_changes_to_foreign_key_for_notification_entities(bool relationshipOnly)
     {
         var contextServices = CreateContextServices(BuildModelWithChanged());
 
@@ -1022,17 +1755,28 @@ public class ChangeDetectorTest
 
         product.DependentId = 78;
 
-        changeDetector.DetectChanges(stateManager);
+        if (relationshipOnly)
+        {
+            changeDetector.DetectRelationshipChanges(entry, entry.EntityType.FindNavigation(nameof(ProductWithChanged.Category))!.ForeignKey);
+        }
+        else
+        {
+            changeDetector.DetectChanges(stateManager);
+        }
 
         var testListener = contextServices.GetRequiredService<TestRelationshipListener>();
 
         Assert.Null(testListener.KeyChange);
         Assert.Null(testListener.ReferenceChange);
         Assert.Null(testListener.CollectionChange);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.False(entry.IsModified(entry.EntityType.FindProperty(nameof(ProductWithChanged.DependentId))!));
+        Assert.Equal(77, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(ProductWithChanged.DependentId))!));
+        Assert.Equal(78, product.DependentId);
     }
 
-    [Fact]
-    public void Skips_detecting_changes_to_reference_navigation_for_notification_entities()
+    [Theory, InlineData(false), InlineData(true)]
+    public void Skips_detecting_changes_to_reference_navigation_for_notification_entities(bool relationshipOnly)
     {
         var contextServices = CreateContextServices(BuildModelWithChanged());
 
@@ -1049,15 +1793,27 @@ public class ChangeDetectorTest
         var entry = stateManager.GetOrCreateEntry(product);
         entry.SetEntityState(EntityState.Unchanged);
 
-        product.Category = new CategoryWithChanged { Id = 2 };
+        var replacement = new CategoryWithChanged { Id = 2 };
+        product.Category = replacement;
 
-        changeDetector.DetectChanges(stateManager);
+        if (relationshipOnly)
+        {
+            changeDetector.DetectRelationshipChanges(entry, entry.EntityType.FindNavigation(nameof(ProductWithChanged.Category))!.ForeignKey);
+        }
+        else
+        {
+            changeDetector.DetectChanges(stateManager);
+        }
 
         var testListener = contextServices.GetRequiredService<TestRelationshipListener>();
 
         Assert.Null(testListener.ReferenceChange);
         Assert.Null(testListener.CollectionChange);
         Assert.Null(testListener.KeyChange);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.Equal(1, product.DependentId);
+        Assert.Same(category, entry.GetRelationshipSnapshotValue(entry.EntityType.FindNavigation(nameof(ProductWithChanged.Category))!));
+        Assert.Null(stateManager.TryGetEntry(replacement));
     }
 
     [Fact]
@@ -2596,6 +3352,328 @@ public class ChangeDetectorTest
         Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
     }
 
+    private static IModel BuildCompositeRelationshipModel(bool identifying = true)
+    {
+        var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<CompositeRelationshipPrincipal>(b =>
+        {
+            b.HasKey(e => new { e.Number, e.Code });
+            b.Property(e => e.Code).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
+        });
+        builder.Entity<CompositeRelationshipOtherPrincipal>(b =>
+        {
+            b.HasKey(e => new { e.Number, e.Code });
+            b.Property(e => e.Code).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
+        });
+        builder.Entity<CompositeRelationshipDependent>(b =>
+        {
+            if (identifying)
+            {
+                b.HasKey(e => new { e.PrincipalCode, e.PrincipalNumber, e.Id });
+            }
+            else
+            {
+                b.HasKey(e => e.Id);
+            }
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Property(e => e.PrincipalCode).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
+            // Deliberately differs from the full detection order (PrincipalCode, PrincipalNumber).
+            b.HasOne(e => e.Principal).WithMany(e => e.Dependents)
+                .HasForeignKey(e => new { e.PrincipalNumber, e.PrincipalCode });
+            b.HasOne(e => e.OtherPrincipal).WithMany()
+                .HasForeignKey(e => new { e.PrincipalNumber, e.PrincipalCode });
+        });
+        if (identifying)
+        {
+            builder.Entity<CompositeRelationshipLeaf>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property(e => e.PrincipalCode).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
+                b.HasOne(e => e.Dependent).WithMany()
+                    .HasForeignKey(e => new { e.PrincipalCode, e.PrincipalNumber, e.DependentId });
+            });
+        }
+
+        return builder.Model.FinalizeModel();
+    }
+
+    private class CompositeRelationshipPrincipal
+    {
+        public int Number { get; set; }
+        public string Code { get; set; } = null!;
+        public List<CompositeRelationshipDependent> Dependents { get; } = [];
+    }
+
+    private class CompositeRelationshipOtherPrincipal
+    {
+        public int Number { get; set; }
+        public string Code { get; set; } = null!;
+    }
+
+    private class CompositeRelationshipDependent
+    {
+        public int Id { get; set; }
+        public int PrincipalNumber { get; set; }
+        public string PrincipalCode { get; set; } = null!;
+        public CompositeRelationshipPrincipal Principal { get; set; } = null!;
+        public CompositeRelationshipOtherPrincipal OtherPrincipal { get; set; } = null!;
+    }
+
+    private class CompositeRelationshipLeaf
+    {
+        public int Id { get; set; }
+        public int DependentId { get; set; }
+        public int PrincipalNumber { get; set; }
+        public string PrincipalCode { get; set; } = null!;
+        public CompositeRelationshipDependent Dependent { get; set; } = null!;
+    }
+
+    private class CaseInsensitiveRelationshipKeyTypeMapping : CoreTypeMapping
+    {
+        public CaseInsensitiveRelationshipKeyTypeMapping()
+            : base(
+                new CoreTypeMappingParameters(
+                    typeof(string),
+                    keyComparer: new ValueComparer<string>(
+                        (left, right) => StringComparer.OrdinalIgnoreCase.Equals(left, right),
+                        value => value == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(value),
+                        value => value)))
+        {
+        }
+
+        private CaseInsensitiveRelationshipKeyTypeMapping(CoreTypeMappingParameters parameters)
+            : base(parameters)
+        {
+        }
+
+        public override CoreTypeMapping WithComposedConverter(
+            ValueConverter? converter,
+            ValueComparer? comparer = null,
+            ValueComparer? keyComparer = null,
+            CoreTypeMapping? elementMapping = null,
+            JsonValueReaderWriter? jsonValueReaderWriter = null)
+            => new CaseInsensitiveRelationshipKeyTypeMapping(
+                Parameters.WithComposedConverter(converter, comparer, keyComparer, elementMapping, jsonValueReaderWriter));
+
+        protected override CoreTypeMapping Clone(CoreTypeMappingParameters parameters)
+            => new CaseInsensitiveRelationshipKeyTypeMapping(parameters);
+    }
+
+    private static IModel BuildRelationshipModel()
+    {
+        var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<RelationshipNode>(b =>
+        {
+            b.Property(e => e.Id).ValueGeneratedNever();
+            b.Ignore(e => e.ThrowOnNameRead);
+            b.Property(e => e.Name).UsePropertyAccessMode(PropertyAccessMode.Property);
+            b.HasOne(e => e.Parent).WithMany(e => e.Children).HasForeignKey(e => e.ParentId);
+            b.HasOne(e => e.Other).WithMany().HasForeignKey(e => e.OtherId);
+        });
+
+        return builder.Model.FinalizeModel();
+    }
+
+    private class RelationshipNode
+    {
+        private string _name = "";
+
+        public int Id { get; set; }
+        public int? ParentId { get; set; }
+        public RelationshipNode? Parent { get; set; }
+        public int? OtherId { get; set; }
+        public RelationshipNode? Other { get; set; }
+        public List<RelationshipNode> Children { get; } = [];
+        public bool ThrowOnNameRead { get; set; }
+
+        public string Name
+        {
+            get => ThrowOnNameRead ? throw new InvalidOperationException("Unrelated accessor was read.") : _name;
+            set => _name = value;
+        }
+    }
+
+    private class RecordingChangeDetector(
+        IDiagnosticsLogger<DbLoggerCategory.ChangeTracking> logger,
+        ILoggingOptions loggingOptions) : ChangeDetector(logger, loggingOptions)
+    {
+        public InternalEntityEntry? DetectedEntry { get; private set; }
+
+        public override void DetectChanges(InternalEntityEntry entry)
+        {
+            DetectedEntry = entry;
+            base.DetectChanges(entry);
+        }
+    }
+
+    // Deliberately implements only the pre-existing interface members.
+    private class LegacyChangeDetector(IChangeDetector inner) : IChangeDetector
+    {
+        public InternalEntityEntry? DetectedEntry { get; private set; }
+
+        public void DetectChanges(InternalEntityEntry entry)
+        {
+            DetectedEntry = entry;
+            inner.DetectChanges(entry);
+        }
+
+        public void PropertyChanged(IInternalEntry entry, IPropertyBase propertyBase, bool setModified)
+            => inner.PropertyChanged(entry, propertyBase, setModified);
+
+        public void PropertyChanging(IInternalEntry entry, IPropertyBase propertyBase)
+            => inner.PropertyChanging(entry, propertyBase);
+
+        public void DetectChanges(IStateManager stateManager)
+            => inner.DetectChanges(stateManager);
+
+        public void DetectChanges(InternalComplexEntry entry)
+            => inner.DetectChanges(entry);
+
+        public bool DetectComplexCollectionChanges(InternalEntryBase entry, IComplexProperty complexProperty)
+            => inner.DetectComplexCollectionChanges(entry, complexProperty);
+
+        public (EventHandler<DetectChangesEventArgs>? DetectingAllChanges,
+            EventHandler<DetectedChangesEventArgs>? DetectedAllChanges,
+            EventHandler<DetectEntityChangesEventArgs>? DetectingEntityChanges,
+            EventHandler<DetectedEntityChangesEventArgs>? DetectedEntityChanges) CaptureEvents()
+            => inner.CaptureEvents();
+
+        public void SetEvents(
+            EventHandler<DetectChangesEventArgs>? detectingAllChanges,
+            EventHandler<DetectedChangesEventArgs>? detectedAllChanges,
+            EventHandler<DetectEntityChangesEventArgs>? detectingEntityChanges,
+            EventHandler<DetectedEntityChangesEventArgs>? detectedEntityChanges)
+            => inner.SetEvents(detectingAllChanges, detectedAllChanges, detectingEntityChanges, detectedEntityChanges);
+
+        public event EventHandler<DetectEntityChangesEventArgs>? DetectingEntityChanges
+        {
+            add => inner.DetectingEntityChanges += value;
+            remove => inner.DetectingEntityChanges -= value;
+        }
+
+        public event EventHandler<DetectedEntityChangesEventArgs>? DetectedEntityChanges
+        {
+            add => inner.DetectedEntityChanges += value;
+            remove => inner.DetectedEntityChanges -= value;
+        }
+
+        public event EventHandler<DetectChangesEventArgs>? DetectingAllChanges
+        {
+            add => inner.DetectingAllChanges += value;
+            remove => inner.DetectingAllChanges -= value;
+        }
+
+        public event EventHandler<DetectedChangesEventArgs>? DetectedAllChanges
+        {
+            add => inner.DetectedAllChanges += value;
+            remove => inner.DetectedAllChanges -= value;
+        }
+
+        public void OnDetectingEntityChanges(InternalEntityEntry internalEntityEntry)
+            => inner.OnDetectingEntityChanges(internalEntityEntry);
+
+        public void OnDetectedEntityChanges(InternalEntityEntry internalEntityEntry, bool changesFound)
+            => inner.OnDetectedEntityChanges(internalEntityEntry, changesFound);
+
+        public void OnDetectingAllChanges(IStateManager stateManager)
+            => inner.OnDetectingAllChanges(stateManager);
+
+        public void OnDetectedAllChanges(IStateManager stateManager, bool changesFound)
+            => inner.OnDetectedAllChanges(stateManager, changesFound);
+
+        public void ResetState()
+            => inner.ResetState();
+    }
+
+    private class CollectionPrincipal
+    {
+        public int Id { get; set; }
+        public ICollection<CollectionDependent>? Items { get; set; }
+    }
+
+    private class CollectionDependent
+    {
+        public int Id { get; set; }
+        public int? PrincipalId { get; set; }
+        public CollectionPrincipal? Principal { get; set; }
+
+        public override bool Equals(object? obj)
+            => throw new InvalidOperationException("Entity equality must not be used.");
+
+        public override int GetHashCode()
+            => throw new InvalidOperationException("Entity hashing must not be used.");
+    }
+
+    private class SingleEnumerationCollection<T> : ICollection<T>
+        where T : class
+    {
+        private readonly List<T> _items = [];
+        private bool _counting;
+
+        public int Enumerations { get; private set; }
+        public int Disposals { get; private set; }
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+
+        public void StartCounting()
+            => _counting = true;
+
+        public void Add(T item)
+            => _items.Add(item);
+
+        public void Clear()
+            => _items.Clear();
+
+        public bool Contains(T item)
+            => _items.Any(value => ReferenceEquals(value, item));
+
+        public void CopyTo(T[] array, int arrayIndex)
+            => _items.CopyTo(array, arrayIndex);
+
+        public bool Remove(T item)
+        {
+            var index = _items.FindIndex(value => ReferenceEquals(value, item));
+            if (index < 0)
+            {
+                return false;
+            }
+
+            _items.RemoveAt(index);
+            return true;
+        }
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            if (_counting)
+            {
+                Assert.Equal(1, ++Enumerations);
+            }
+
+            return Enumerate().GetEnumerator();
+        }
+
+        private IEnumerable<T> Enumerate()
+        {
+            try
+            {
+                foreach (var item in _items)
+                {
+                    yield return item;
+                }
+            }
+            finally
+            {
+                if (_counting)
+                {
+                    Disposals++;
+                }
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
     private class Category
     {
         public int Id { get; set; }
@@ -2976,6 +4054,8 @@ public class ChangeDetectorTest
         attacher, new StructuralTypeMaterializerSource(
             new StructuralTypeMaterializerSourceDependencies([])))
     {
+        public List<(InternalEntityEntry Entry, IProperty Property)> KeyChanges { get; } = [];
+
         public Tuple<InternalEntityEntry, IProperty, IEnumerable<IKey>, IEnumerable<IForeignKey>, object?, object?> KeyChange
         {
             get;
@@ -3017,6 +4097,7 @@ public class ChangeDetectorTest
             object? oldValue,
             object? newValue)
         {
+            KeyChanges.Add((entry, property));
             KeyChange = Tuple.Create(entry, property, containingPrincipalKeys, containingForeignKeys, oldValue, newValue);
 
             base.KeyPropertyChanged(entry, property, containingPrincipalKeys, containingForeignKeys, oldValue, newValue);
