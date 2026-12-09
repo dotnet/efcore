@@ -107,7 +107,13 @@ namespace Microsoft.EntityFrameworkCore
 
             Assert.Equal("Alice", entity!.Foo);
             Assert.Empty(context.ChangeTracker.Entries());
-            Assert.NotSame(entity, Finder.Find<StringKey>(context, "Cat"));
+
+            var secondEntity = Finder.Find<StringKey>(context, "Cat");
+
+            Assert.Equal("Cat", secondEntity!.Id);
+            Assert.Equal("Alice", secondEntity.Foo);
+            Assert.NotSame(entity, secondEntity);
+            Assert.Empty(context.ChangeTracker.Entries());
         }
 
         [Fact]
@@ -460,7 +466,13 @@ namespace Microsoft.EntityFrameworkCore
 
             Assert.Equal("Alice", entity!.Foo);
             Assert.Empty(context.ChangeTracker.Entries());
-            Assert.NotSame(entity, await Finder.FindAsync<StringKey>(cancellationType, context, ["Cat"]));
+
+            var secondEntity = await Finder.FindAsync<StringKey>(cancellationType, context, ["Cat"]);
+
+            Assert.Equal("Cat", secondEntity!.Id);
+            Assert.Equal("Alice", secondEntity.Foo);
+            Assert.NotSame(entity, secondEntity);
+            Assert.Empty(context.ChangeTracker.Entries());
         }
 
         [Theory, InlineData((int)CancellationType.Right), InlineData((int)CancellationType.Wrong),
