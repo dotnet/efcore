@@ -1280,6 +1280,9 @@ public partial class SqliteConnection : DbConnection
             SqliteException.ThrowExceptionForRC(rc, Handle);
         }
 
+        // A scalar function replaces an aggregate with the same name and arity.
+        _aggregates?.Remove((name, arity));
+
         _functions ??= [with(FunctionsKeyComparer.Instance)];
         _functions[(name, arity)] = (flags, state, func);
     }
@@ -1378,6 +1381,9 @@ public partial class SqliteConnection : DbConnection
                 func_final);
             SqliteException.ThrowExceptionForRC(rc, Handle);
         }
+
+        // An aggregate replaces a scalar function with the same name and arity.
+        _functions?.Remove((name, arity));
 
         _aggregates ??=
         [
