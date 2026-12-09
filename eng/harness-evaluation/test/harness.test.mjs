@@ -174,8 +174,7 @@ variants:
       judgeTimeout: '10m',
       env: { NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}` },
     });
-    assert.equal(comparisonResult.status, 0,
-      comparisonResult.stderr + comparisonResult.stdout + await readFile(comparisonPath, 'utf8'));
+    assert.equal(comparisonResult.status, 0, comparisonResult.stderr + comparisonResult.stdout);
     const comparisons = (await readFile(comparisonPath, 'utf8')).split(/\r?\n/).filter(Boolean).map(JSON.parse);
     assert.equal(comparisons.length, 1);
     const comparison = comparisons[0];
@@ -198,15 +197,26 @@ variants:
     }
     const verifyStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Verify Vally reports');
     const verifyScript = verifyStep.run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
-    const verify = () => spawnSync(process.execPath, ['--input-type=module', '-e', verifyScript], {
+    const validationPath = join(outputRoot, 'validation.json');
+    const validation = { type: 'harness-validation', quality: { passed: true }, activation: { required: false, passed: true } };
+    await writeFile(validationPath, JSON.stringify(validation));
+    const githubOutput = join(root, 'github-output');
+    const verify = (exitCode = '0') => spawnSync(process.execPath, ['--input-type=module', '-e', verifyScript], {
       encoding: 'utf8',
-      env: { ...process.env, RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot },
+      env: { ...process.env, RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot,
+        EVAL_EXIT_CODE: exitCode, GITHUB_OUTPUT: githubOutput },
     });
     const verification = verify();
     assert.equal(verification.status, 0, verification.stderr);
+    assert.equal(await readFile(githubOutput, 'utf8'), 'status=passed\n');
+    assert.match(verify('1').stderr, /exit code does not match/);
+    await writeFile(validationPath, JSON.stringify({ ...validation, quality: { passed: false } }));
+    const failedVerification = verify('1');
+    assert.equal(failedVerification.status, 0, failedVerification.stderr);
+    assert.match(await readFile(githubOutput, 'utf8'), /status=failed\n$/);
 
     const reportStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Report component result');
-    const report = async () => {
+    const report = async (status = 'passed') => {
       const comments = [];
       const warnings = [];
       const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -214,7 +224,7 @@ variants:
         createRequire(import.meta.url),
         { env: {
           RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot, PULL_REQUEST: '123',
-          COMPONENT: 'example', EVAL_OUTCOME: 'success', HEAD_SHA: 'head',
+          COMPONENT: 'example', EVAL_STATUS: status, HEAD_SHA: 'head',
         } },
         { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
         {
@@ -236,6 +246,7 @@ variants:
     assert.match(reported.body, /Model: \*\*`mock`\*\*/);
     assert.match(reported.body, /\| inspect-anchor \| 1\/1 \|/);
     assert.doesNotMatch(reported.body, /An error occurred/);
+    assert.match((await report('failed')).body, /Status: \*\*❌ failed\*\*/);
 
     const duplicateDirectory = join(outputRoot, 'second-experiment');
     await mkdir(duplicateDirectory);
@@ -251,6 +262,77 @@ variants:
     const missingReport = await report();
     assert.match(missingReport.body, /Status: \*\*error\*\*/);
     assert.match(missingReport.warnings.join('\n'), /Could not parse treatment grades:.*ENOENT/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('workflow publishes failed only for verified comparisons and error for incomplete evaluations', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'efcore-eval-status-'));
+  try {
+    const plan = join(root, 'run', 'plan-snapshot.json');
+    const control = join(root, 'run', 'control', 'results.jsonl');
+    const treatment = join(root, 'run', 'treatment', 'results.jsonl');
+    await mkdir(dirname(control), { recursive: true });
+    await mkdir(dirname(treatment), { recursive: true });
+    await writeFile(plan, JSON.stringify({
+      type: 'experiment-plan-snapshot',
+      evals: ['control', 'treatment'].map(variant => ({
+        variant, evalName: 'example', model: 'mock', runs: 1, plannedStimulusNames: ['anchor'],
+      })),
+    }));
+    const trial = { type: 'trial-result', evalName: 'example', model: 'mock', stimulus: 'anchor',
+      status: 'success', gradeResult: { score: 0 } };
+    await writeFile(control, JSON.stringify(trial));
+    const steps = workflow.jobs.evaluate.steps;
+    const verify = steps.find(step => step.id === 'verify').run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
+    const report = steps.find(step => step.name === 'Report component result').with.script;
+    const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+    const validation = { type: 'harness-validation', quality: { passed: false }, activation: { required: false, passed: true } };
+    const comparison = { type: 'comparison', summary: { erroredCount: 0, trialCount: 1, meanScore: 0, ciHigh: 0,
+      wins: 0, ties: 1, losses: 0, metricDeltas: [{ metric: 'totalTokens', mean: 0 }] } };
+    const validationFile = join(root, 'validation.json');
+    const comparisonFile = join(root, 'comparison.jsonl');
+    const output = join(root, 'github-output');
+    for (const [name, expected, diagnostic, status, valid, compared, treatmentTrial] of [
+      ['partial', 'error', /comparison\.jsonl/, '1', null, null, trial],
+      ['missing validation', 'error', /validation\.json/, '1', null, comparison, trial],
+      ['execution error', 'error', /execution or grader errors/, '1', validation, comparison, { ...trial, status: 'error' }],
+      ['grader error', 'error', /execution or grader errors/, '1', validation, comparison,
+        { ...trial, gradeResult: { score: 0, details: [{ status: 'error' }] } }],
+      ['comparison error', 'error', /complete comparison/, '1', validation,
+        { ...comparison, summary: { ...comparison.summary, erroredCount: 1 } }, trial],
+      ['completed threshold failure', '❌ failed', null, '1', validation, comparison, trial],
+      ['completed pass', '✅ passed', null, '0', { ...validation, quality: { passed: true } }, comparison, trial],
+      ['unexpected execution failure', 'error', /exit code does not match/, '1',
+        { ...validation, quality: { passed: true } }, comparison, trial],
+    ]) {
+      await writeFile(treatment, JSON.stringify(treatmentTrial));
+      if (valid) await writeFile(validationFile, JSON.stringify(valid));
+      if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
+      await writeFile(output, '');
+      const env = { ...process.env, RESULT_ROOT: root, TRUSTED_ROOT: defaultRepoRoot,
+        EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123' };
+      const checked = spawnSync(process.execPath, ['--input-type=module', '-e', verify], { encoding: 'utf8', env });
+      if (diagnostic) {
+        assert.notEqual(checked.status, 0, name);
+        assert.match(checked.stderr, diagnostic, name);
+      } else {
+        assert.equal(checked.status, 0, checked.stderr);
+      }
+      env.EVAL_STATUS = (await readFile(output, 'utf8')).trim().replace(/^status=/, '');
+      const comments = [];
+      await new AsyncFunction('require', 'process', 'context', 'github', 'core', report)(
+        createRequire(import.meta.url), { env },
+        { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
+        { paginate: async () => [], rest: {
+          issues: { listComments() {}, createComment: async ({ body }) => comments.push(body) },
+          repos: { getContent: async () => ({}) },
+          search: { issuesAndPullRequests: async () => ({ data: { items: [] } }) },
+        } }, { info() {}, warning() {} },
+      );
+      assert.equal(comments[0]?.split('\n')[3], `Status: **${expected}** for \`head\``, name);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

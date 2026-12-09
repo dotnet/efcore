@@ -57,6 +57,8 @@ GitHub Actions uses the PR's target-branch commit for the runner and dependencie
 
 To pin the commit in a comment, use `/eval <full-sha>` or `/eval <component> <full-sha>`. Without a SHA, the evaluation uses the current PR head as the candidate and the target-branch commit as the runner. The evaluation workflow verifies that an explicit SHA belongs to the PR.
 
+Evaluation comments use `passed` or `failed` only after verifying the planned trials, comparison, and treatment validation. Incomplete runs and execution or grader errors are reported as `error` and do not count as completed evaluations.
+
 ## Local validation
 
 From the repository root in PowerShell:
