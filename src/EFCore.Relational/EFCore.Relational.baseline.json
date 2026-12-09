@@ -6131,9 +6131,6 @@
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex, bool? unicode, int? size, bool? rowVersion, bool? fixedLength, int? precision, int? scale);"
-        },
-        {
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
         },
         {
@@ -17147,9 +17144,6 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
-        },
-        {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex, bool? unicode, int? size, bool? rowVersion, bool? fixedLength, int? precision, int? scale);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"

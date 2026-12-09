@@ -88,37 +88,6 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// </summary>
     /// <remarks>
     ///     Note: Only call this method if there is no <see cref="IProperty" /> available, otherwise
-    ///     call <see cref="FindMapping(IProperty)" />
-    /// </remarks>
-    /// <param name="type">The CLR type.</param>
-    /// <param name="storeTypeName">The database type name.</param>
-    /// <param name="keyOrIndex">If <see langword="true" />, then a special mapping for a key or index may be returned.</param>
-    /// <param name="unicode">
-    ///     Specify <see langword="true" /> for Unicode mapping, <see langword="false" /> for Ansi mapping or <see langword="null" /> for the
-    ///     default.
-    /// </param>
-    /// <param name="size">Specifies a size for the mapping, or <see langword="null" /> for default.</param>
-    /// <param name="rowVersion">Specifies a row-version, or <see langword="null" /> for default.</param>
-    /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
-    /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
-    /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
-    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
-    RelationalTypeMapping? FindMapping(
-        Type type,
-        string? storeTypeName,
-        bool keyOrIndex,
-        bool? unicode,
-        int? size,
-        bool? rowVersion,
-        bool? fixedLength,
-        int? precision,
-        int? scale);
-
-    /// <summary>
-    ///     Finds the type mapping for a given <see cref="Type" /> and additional facets.
-    /// </summary>
-    /// <remarks>
-    ///     Note: Only call this method if there is no <see cref="IProperty" /> available, otherwise
     ///     call <see cref="FindMapping(IProperty)" />.
     /// </remarks>
     /// <param name="type">The CLR type.</param>
