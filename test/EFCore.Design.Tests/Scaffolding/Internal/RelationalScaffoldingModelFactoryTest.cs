@@ -1923,6 +1923,55 @@ public class RelationalScaffoldingModelFactoryTest
         Assert.Equal(DeleteBehavior.ClientSetNull, fk.DeleteBehavior);
     }
 
+    [Theory]
+    [InlineData(ReferentialAction.Cascade)]
+    [InlineData(ReferentialAction.SetNull)]
+    [InlineData(ReferentialAction.SetDefault)]
+    [InlineData(ReferentialAction.Restrict)]
+    [InlineData(ReferentialAction.NoAction)]
+    [InlineData(null)]
+    public void Foreign_key_on_update_action(ReferentialAction? onUpdate)
+    {
+        var parentTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Parent",
+            Columns = { IdColumn },
+            PrimaryKey = IdPrimaryKey
+        };
+        var childrenTable = new DatabaseTable
+        {
+            Database = Database,
+            Name = "Children",
+            Columns = { IdColumn },
+            PrimaryKey = IdPrimaryKey
+        };
+        childrenTable.ForeignKeys.Add(
+            new DatabaseForeignKey
+            {
+                Table = childrenTable,
+                Name = "FK_Foo",
+                Columns = { childrenTable.Columns.ElementAt(0) },
+                PrincipalTable = parentTable,
+                PrincipalColumns = { parentTable.Columns.ElementAt(0) },
+                OnDelete = ReferentialAction.Cascade,
+                OnUpdate = onUpdate
+            });
+
+        var model = _factory.Create(
+            new DatabaseModel { Tables = { parentTable, childrenTable } },
+            new ModelReverseEngineerOptions { NoPluralize = true });
+
+        var fk = Assert.Single(model.FindEntityType("Children")!.GetForeignKeys());
+        Assert.Equal(DeleteBehavior.Cascade, fk.DeleteBehavior);
+        Assert.Equal(onUpdate ?? ReferentialAction.NoAction, fk.GetOnUpdateAction());
+
+        if (onUpdate is null or ReferentialAction.NoAction)
+        {
+            Assert.Null(fk.FindAnnotation(RelationalAnnotationNames.OnUpdateAction));
+        }
+    }
+
     [Fact]
     public void Composite_foreign_key()
     {

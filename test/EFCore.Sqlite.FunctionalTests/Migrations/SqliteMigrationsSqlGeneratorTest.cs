@@ -484,6 +484,20 @@ SELECT AddGeometryColumn('Geometries', 'Geometry', 4326, 'GEOMETRYZM', -1, 0);
         Assert.Equal(SqliteStrings.InvalidMigrationOperation(nameof(AddForeignKeyOperation)), ex.Message);
     }
 
+    public override void CreateTableOperation_with_foreign_key_on_update()
+    {
+        base.CreateTableOperation_with_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE "People" (
+    "Id" int NOT NULL CONSTRAINT "PK_People" PRIMARY KEY,
+    "SpouseId" int NULL,
+    CONSTRAINT "FK_People_People_SpouseId" FOREIGN KEY ("SpouseId") REFERENCES "People" ("Id") ON UPDATE RESTRICT ON DELETE SET NULL
+);
+""");
+    }
+
     public override void CreateTableOperation_with_deferrable_initially_deferred_foreign_key()
     {
         base.CreateTableOperation_with_deferrable_initially_deferred_foreign_key();

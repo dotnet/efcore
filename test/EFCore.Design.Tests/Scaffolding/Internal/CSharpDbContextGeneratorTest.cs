@@ -675,6 +675,38 @@ optionsBuilder
                     Assert.Equal(["bigint", "int"], foreignKey.Properties.Select(p => p.GetColumnType()));
                 });
 
+        [Fact]
+        public Task Foreign_key_on_update_action_uses_fluent_api()
+            => TestAsync(
+                serviceProvider =>
+                {
+                    var dbModel = BuildModelWithForeignKey(["int"], ["int"]);
+                    var foreignKey = dbModel.Tables.Single(t => t.Name == "Child").ForeignKeys.Single();
+                    foreignKey.OnDelete = ReferentialAction.Cascade;
+                    foreignKey.OnUpdate = ReferentialAction.Cascade;
+
+                    return serviceProvider.GetRequiredService<IScaffoldingModelFactory>()
+                        .Create(dbModel, new ModelReverseEngineerOptions());
+                },
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains("using Microsoft.EntityFrameworkCore.Migrations;", code.ContextFile.Code);
+                    Assert.Contains(
+                        """
+                .HasForeignKey(d => d.ParentId)
+                .OnUpdate(ReferentialAction.Cascade)
+                .HasConstraintName("FK_Child_Parent");
+""",
+                        code.ContextFile.Code);
+                },
+                model =>
+                {
+                    var foreignKey = Assert.Single(model.FindEntityType("TestNamespace.Child")!.GetForeignKeys());
+                    Assert.Equal(DeleteBehavior.Cascade, foreignKey.DeleteBehavior);
+                    Assert.Equal(ReferentialAction.Cascade, foreignKey.GetOnUpdateAction());
+                });
+
         private static string GetChildCode(ScaffoldedModel code)
             => code.AdditionalFiles.Single(f => f.Path.EndsWith("Child.cs", StringComparison.Ordinal)).Code;
 

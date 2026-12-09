@@ -552,6 +552,7 @@ public class RelationalRuntimeModelConvention : RuntimeModelConvention
         {
             annotations.Remove(RelationalAnnotationNames.IsForeignKeyExcludedFromMigrations);
             annotations.Remove(RelationalAnnotationNames.Deferrability);
+            annotations.Remove(RelationalAnnotationNames.OnUpdateAction);
         }
     }
 

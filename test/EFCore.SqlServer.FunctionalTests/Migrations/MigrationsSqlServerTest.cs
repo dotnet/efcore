@@ -4280,6 +4280,34 @@ CREATE INDEX [IX_Orders_CustomerId] ON [Orders] ([CustomerId]);
             exception.Message);
     }
 
+    public override async Task Add_foreign_key_with_on_update()
+    {
+        await base.Add_foreign_key_with_on_update();
+
+        AssertSql(
+            """
+CREATE INDEX [IX_Orders_CustomerId] ON [Orders] ([CustomerId]);
+""",
+            //
+            """
+ALTER TABLE [Orders] ADD CONSTRAINT [FK_Orders_Customers_CustomerId] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON UPDATE CASCADE ON DELETE CASCADE;
+""");
+    }
+
+    public override async Task Alter_foreign_key_on_update()
+    {
+        await base.Alter_foreign_key_on_update();
+
+        AssertSql(
+            """
+ALTER TABLE [Orders] DROP CONSTRAINT [FK_Orders_Customers_CustomerId];
+""",
+            //
+            """
+ALTER TABLE [Orders] ADD CONSTRAINT [FK_Orders_Customers_CustomerId] FOREIGN KEY ([CustomerId]) REFERENCES [Customers] ([Id]) ON UPDATE SET NULL;
+""");
+    }
+
     public override async Task Add_unique_constraint()
     {
         await base.Add_unique_constraint();

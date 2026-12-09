@@ -373,6 +373,110 @@ public class RelationalBuilderExtensionsTest
     }
 
     [Fact]
+    public void Can_set_on_update_action_for_one_to_many()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder
+            .Entity<Customer>().HasMany(e => e.Orders).WithOne(e => e.Customer)
+            .OnUpdate(ReferentialAction.Restrict);
+
+        var foreignKey = modelBuilder.Model.FindEntityType(typeof(Order))!.GetForeignKeys()
+            .Single(fk => fk.PrincipalEntityType.ClrType == typeof(Customer));
+
+        Assert.Equal(ReferentialAction.Restrict, foreignKey.GetOnUpdateAction());
+        Assert.Equal(ConfigurationSource.Explicit, ((IConventionForeignKey)foreignKey).GetOnUpdateActionConfigurationSource());
+        Assert.Equal(DeleteBehavior.Cascade, foreignKey.DeleteBehavior);
+
+        modelBuilder
+            .Entity<Customer>().HasMany(e => e.Orders).WithOne(e => e.Customer)
+            .OnUpdate(ReferentialAction.SetNull);
+
+        Assert.Equal(ReferentialAction.SetNull, foreignKey.GetOnUpdateAction());
+    }
+
+    [Fact]
+    public void Can_set_on_update_action_for_many_to_one_non_generic()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder
+            .Entity(typeof(Order)).HasOne(typeof(Customer), nameof(Order.Customer)).WithMany(nameof(Customer.Orders))
+            .OnUpdate(ReferentialAction.SetDefault);
+
+        var foreignKey = modelBuilder.Model.FindEntityType(typeof(Order))!.GetForeignKeys()
+            .Single(fk => fk.PrincipalEntityType.ClrType == typeof(Customer));
+
+        Assert.Equal(ReferentialAction.SetDefault, foreignKey.GetOnUpdateAction());
+    }
+
+    [Fact]
+    public void Can_set_on_update_action_for_one_to_one()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder
+            .Entity<Order>().HasOne(e => e.Details).WithOne(e => e.Order)
+            .HasPrincipalKey<Order>(e => e.OrderId)
+            .OnUpdate(ReferentialAction.Cascade);
+
+        var foreignKey = modelBuilder.Model.FindEntityType(typeof(OrderDetails))!.GetForeignKeys().Single();
+
+        Assert.Equal(ReferentialAction.Cascade, foreignKey.GetOnUpdateAction());
+
+        modelBuilder
+            .Entity(typeof(Order)).HasOne(typeof(OrderDetails), nameof(Order.Details)).WithOne(nameof(OrderDetails.Order))
+            .OnUpdate(ReferentialAction.SetDefault);
+
+        Assert.Equal(ReferentialAction.SetDefault, foreignKey.GetOnUpdateAction());
+    }
+
+    [Fact]
+    public void Can_set_on_update_action_for_ownership()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder.Entity<JsonContainer>(b =>
+        {
+            b.Ignore(e => e.JsonComplex);
+            b.OwnsOne(
+                e => e.JsonOwned, ob => ob.ToTable("JsonOwned")
+                    .WithOwner()
+                    .OnUpdate(ReferentialAction.Cascade));
+        });
+
+        var ownership = modelBuilder.Model.FindEntityType(typeof(JsonContainer))!
+            .FindNavigation(nameof(JsonContainer.JsonOwned))!.ForeignKey;
+
+        Assert.Equal(ReferentialAction.Cascade, ownership.GetOnUpdateAction());
+        Assert.Equal(DeleteBehavior.Cascade, ownership.DeleteBehavior);
+
+        modelBuilder.Entity(typeof(JsonContainer)).OwnsOne(
+            typeof(JsonOwned), nameof(JsonContainer.JsonOwned), ob => ob.WithOwner()
+                .OnUpdate(ReferentialAction.SetDefault));
+
+        ownership = modelBuilder.Model.FindEntityType(typeof(JsonContainer))!
+            .FindNavigation(nameof(JsonContainer.JsonOwned))!.ForeignKey;
+
+        Assert.Equal(ReferentialAction.SetDefault, ownership.GetOnUpdateAction());
+    }
+
+    [Fact]
+    public void On_update_action_is_no_action_by_default()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+
+        modelBuilder
+            .Entity<Customer>().HasMany(e => e.Orders).WithOne(e => e.Customer);
+
+        var foreignKey = modelBuilder.Model.FindEntityType(typeof(Order))!.GetForeignKeys()
+            .Single(fk => fk.PrincipalEntityType.ClrType == typeof(Customer));
+
+        Assert.Equal(ReferentialAction.NoAction, foreignKey.GetOnUpdateAction());
+        Assert.Null(((IConventionForeignKey)foreignKey).GetOnUpdateActionConfigurationSource());
+    }
+
+    [Fact]
     public void Can_access_index()
     {
         var modelBuilder = CreateBuilder();
@@ -1526,6 +1630,40 @@ public class RelationalBuilderExtensionsTest
             relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyDeferred, fromDataAnnotation: true));
         Assert.Equal(ConstraintDeferrability.InitiallyImmediate, foreignKey.GetDeferrability());
         Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetDeferrabilityConfigurationSource());
+    }
+
+    [Fact]
+    public void Can_access_relationship_OnUpdate()
+    {
+        var modelBuilder = CreateBuilder();
+        var entityTypeBuilder = modelBuilder.Entity(typeof(Splot), ConfigurationSource.Convention)!;
+        entityTypeBuilder.Property(typeof(int), "Id", ConfigurationSource.Convention);
+        var relationshipBuilder = entityTypeBuilder.HasRelationship("Splot", ["Id"], ConfigurationSource.Convention)!;
+        var foreignKey = relationshipBuilder.Metadata;
+
+        Assert.NotNull(relationshipBuilder.OnUpdate(ReferentialAction.Cascade));
+        Assert.Equal(ReferentialAction.Cascade, foreignKey.GetOnUpdateAction());
+        Assert.Equal(ConfigurationSource.Convention, foreignKey.GetOnUpdateActionConfigurationSource());
+
+        Assert.NotNull(relationshipBuilder.OnUpdate(ReferentialAction.SetNull, fromDataAnnotation: true));
+        Assert.Equal(ReferentialAction.SetNull, foreignKey.GetOnUpdateAction());
+        Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetOnUpdateActionConfigurationSource());
+
+        Assert.False(relationshipBuilder.CanSetOnUpdate(ReferentialAction.Restrict));
+        Assert.Null(relationshipBuilder.OnUpdate(ReferentialAction.Restrict));
+        Assert.Equal(ReferentialAction.SetNull, foreignKey.GetOnUpdateAction());
+        Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetOnUpdateActionConfigurationSource());
+
+        Assert.NotNull(relationshipBuilder.OnUpdate(null, fromDataAnnotation: true));
+        Assert.Equal(ReferentialAction.NoAction, foreignKey.GetOnUpdateAction());
+        Assert.Null(foreignKey.GetOnUpdateActionConfigurationSource());
+
+        ((IMutableForeignKey)foreignKey).SetOnUpdateAction(ReferentialAction.SetDefault);
+        Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetOnUpdateActionConfigurationSource());
+
+        Assert.Null(relationshipBuilder.OnUpdate(ReferentialAction.Cascade, fromDataAnnotation: true));
+        Assert.Equal(ReferentialAction.SetDefault, foreignKey.GetOnUpdateAction());
+        Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetOnUpdateActionConfigurationSource());
     }
 
     private void AssertIsGeneric(EntityTypeBuilder<Customer> _)

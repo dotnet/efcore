@@ -147,9 +147,16 @@ public abstract class MigrationsSqlGeneratorTestBase(
     public virtual void CreateTableOperation_with_deferrable_initially_immediate_foreign_key()
         => Generate(CreateTableOperationWithForeignKey(ConstraintDeferrability.InitiallyImmediate));
 
+    [Fact]
+    public virtual void CreateTableOperation_with_foreign_key_on_update()
+        => Generate(
+            CreateTableOperationWithForeignKey(
+                ConstraintDeferrability.NotDeferrable, ReferentialAction.SetNull, ReferentialAction.Restrict));
+
     private static CreateTableOperation CreateTableOperationWithForeignKey(
         ConstraintDeferrability deferrability,
-        ReferentialAction onDelete = ReferentialAction.NoAction)
+        ReferentialAction onDelete = ReferentialAction.NoAction,
+        ReferentialAction onUpdate = ReferentialAction.NoAction)
         => new()
         {
             Name = "People",
@@ -182,6 +189,7 @@ public abstract class MigrationsSqlGeneratorTestBase(
                     PrincipalTable = "People",
                     PrincipalColumns = ["Id"],
                     OnDelete = onDelete,
+                    OnUpdate = onUpdate,
                     Deferrability = deferrability
                 }
             }

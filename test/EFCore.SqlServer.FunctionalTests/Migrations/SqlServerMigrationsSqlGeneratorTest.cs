@@ -590,6 +590,21 @@ ALTER TABLE [People] ADD FOREIGN KEY ([SpouseId]) REFERENCES [People];
 """);
     }
 
+    public override void CreateTableOperation_with_foreign_key_on_update()
+    {
+        base.CreateTableOperation_with_foreign_key_on_update();
+
+        AssertSql(
+            """
+CREATE TABLE [People] (
+    [Id] int NOT NULL,
+    [SpouseId] int NULL,
+    CONSTRAINT [PK_People] PRIMARY KEY ([Id]),
+    CONSTRAINT [FK_People_People_SpouseId] FOREIGN KEY ([SpouseId]) REFERENCES [People] ([Id]) ON UPDATE NO ACTION ON DELETE SET NULL
+);
+""");
+    }
+
     public override void CreateTableOperation_with_deferrable_initially_deferred_foreign_key()
     {
         var ex = Assert.Throws<NotSupportedException>(base.CreateTableOperation_with_deferrable_initially_deferred_foreign_key);

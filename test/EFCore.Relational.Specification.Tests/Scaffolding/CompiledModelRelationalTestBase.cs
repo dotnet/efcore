@@ -87,7 +87,8 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
 
             eb.HasOne(e => e.Dependent).WithOne(e => e.Principal)
                 .HasForeignKey<DependentBase<byte?>>()
-                .ExcludeForeignKeyFromMigrations();
+                .ExcludeForeignKeyFromMigrations()
+                .OnUpdate(ReferentialAction.Cascade);
 
             eb.HasMany(e => e.Principals).WithMany(e => (ICollection<PrincipalDerived<DependentBase<byte?>>>)e.Deriveds)
                 .UsingEntity(jb =>
@@ -222,6 +223,10 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         Assert.Equal(
             CoreStrings.RuntimeModelMissingData,
             Assert.Throws<InvalidOperationException>(() => dependentForeignKey.IsExcludedFromMigrations()).Message);
+        Assert.Null(dependentForeignKey[RelationalAnnotationNames.OnUpdateAction]);
+        Assert.Equal(
+            CoreStrings.RuntimeModelMissingData,
+            Assert.Throws<InvalidOperationException>(() => dependentForeignKey.GetOnUpdateAction()).Message);
 
         var referenceOwnedNavigation = principalBase.GetNavigations().Single();
         var referenceOwnedType = referenceOwnedNavigation.TargetEntityType;
