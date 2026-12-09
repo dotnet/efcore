@@ -114,6 +114,51 @@ public partial class RelationalModelValidatorTest
             Assert.Throws<InvalidOperationException>(() => Validate(modelBuilder)).Message);
     }
 
+    [Fact]
+    public void Throws_when_optional_complex_property_has_only_optional_properties()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OptionalComplexEntity>()
+            .Ignore(e => e.Container)
+            .ComplexProperty(e => e.Address)
+            .IsRequired(false);
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyOptionalTableSharing(nameof(OptionalComplexEntity), nameof(OptionalComplexEntity.Address)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Throws_when_nested_optional_complex_property_has_only_optional_properties()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OptionalComplexEntity>()
+            .Ignore(e => e.Address)
+            .ComplexProperty(e => e.Container, b => b.ComplexProperty(c => c.Address).IsRequired(false));
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyOptionalTableSharing(
+                "OptionalComplexEntity.Container#ComplexContainer", nameof(ComplexContainer.Address)),
+            modelBuilder);
+    }
+
+    protected class OptionalComplexEntity
+    {
+        public int Id { get; set; }
+        public OptionalAddress? Address { get; set; }
+        public ComplexContainer Container { get; set; } = null!;
+    }
+
+    protected class ComplexContainer
+    {
+        public OptionalAddress? Address { get; set; }
+    }
+
+    protected class OptionalAddress
+    {
+        public string? City { get; set; }
+    }
+
     protected class ComplexCollectionEntity
     {
         public int Id { get; set; }

@@ -293,7 +293,8 @@ public class RelationalModelValidator(
             && complexProperty.ComplexType.GetProperties().All(m => m.IsNullable))
         {
             throw new InvalidOperationException(
-                RelationalStrings.ComplexPropertyOptionalTableSharing(complexProperty.ComplexType.DisplayName(), complexProperty.Name));
+                RelationalStrings.ComplexPropertyOptionalTableSharing(
+                    complexProperty.DeclaringType.DisplayName(), complexProperty.Name));
         }
 
         if (complexProperty.GetJsonPropertyName() != null
