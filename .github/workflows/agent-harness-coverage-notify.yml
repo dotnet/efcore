@@ -136,12 +136,15 @@ jobs:
               }
               return;
             }
+            const forkSha = pull.head.repo.id !== pull.base.repo.id
+              ? ` ${pull.head.sha}`
+              : '';
             const body = `${marker}\n### Agent harness evaluation required\n\n` +
               'This PR changes an evaluated customization or its evaluation, but its author does not have ' +
               'write access to trigger automatic evaluation. ' +
               (pull.draft ? 'Evaluations also do not run automatically while this PR is a draft. ' : '') +
               'A maintainer with write access can comment ' +
-              '`/eval` to run all affected evaluations or `/eval component-name` to run one.';
+              `\`/eval${forkSha}\` to run all affected evaluations or \`/eval component-name${forkSha}\` to run one.`;
             if (!existing) {
               await github.rest.issues.createComment({ ...params, body });
             } else if (existing.body !== body) {

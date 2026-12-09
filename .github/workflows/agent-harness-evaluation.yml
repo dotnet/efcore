@@ -420,6 +420,7 @@ jobs:
           path: ${{ env.TRUSTED_ROOT }}
           fetch-depth: 0
           persist-credentials: false
+          allow-unsafe-pr-checkout: true
 
       - name: Check out pull request candidate
         uses: actions/checkout@v7.0.1

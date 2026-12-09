@@ -416,20 +416,22 @@ test('coverage reminds only unauthorized authors of current PRs with affected ev
   const script = notification.jobs.notify.steps[0].with.script;
   const skill = '.agents/skills/example/SKILL.md';
   const headRepository = { id: 2, owner: { login: 'contributor' } };
+  const headSha = 'a'.repeat(40);
   const marker = '<!-- agent-harness-evaluation:manual-required -->';
   const result = (sha, login = 'github-actions[bot]') => ({
     user: { login },
     body: `<!-- agent-harness-eval:example -->\n### Agent evaluation: \`example\`\n\nStatus: **✅ passed** for \`${sha}\``,
   });
-  for (const { permission, filename, latest = 'head', existing, results = [], draft = false, expected } of [
+  for (const { permission, filename, latest = headSha, existing, results = [], draft = false, fork = true, expected } of [
     { permission: 'read', filename: skill, expected: 'create' },
+    { permission: 'read', filename: skill, fork: false, expected: 'create' },
     { permission: 'read', filename: skill, draft: true, expected: 'create' },
     { permission: 'read', filename: skill, existing: 'github-actions[bot]', expected: 'update' },
     { permission: 'read', filename: skill, existing: 'contributor', expected: 'create' },
     { permission: 'read', filename: 'eng/harness-evaluation/src/cli.mjs', expected: 'create' },
-    { permission: 'read', filename: skill, results: [result('head')] },
-    { permission: 'read', filename: skill, existing: 'github-actions[bot]', results: [result('head')], expected: 'delete' },
-    { permission: 'read', filename: skill, results: [result('old'), result('head', 'contributor')], expected: 'create' },
+    { permission: 'read', filename: skill, results: [result(headSha)] },
+    { permission: 'read', filename: skill, existing: 'github-actions[bot]', results: [result(headSha)], expected: 'delete' },
+    { permission: 'read', filename: skill, results: [result('old'), result(headSha, 'contributor')], expected: 'create' },
     { permission: 'write', filename: skill },
     { permission: 'write', filename: skill, draft: true },
     { permission: 'read', filename: 'src/EFCore/Anchor.cs' },
@@ -438,14 +440,14 @@ test('coverage reminds only unauthorized authors of current PRs with affected ev
     const calls = [];
     const pull = {
       number: 123, state: 'open', draft, user: { login: 'contributor' },
-      head: { repo: headRepository, ref: 'topic', sha: 'head' }, base: { sha: 'base' },
+      head: { repo: headRepository, ref: 'topic', sha: headSha }, base: { sha: 'base', repo: { id: fork ? 1 : 2 } },
     };
     await runInNewContext(`(async () => {\n${script}\n})()`, {
       context: {
         repo: { owner: 'dotnet', repo: 'efcore' },
         payload: { workflow_run: {
           path: '.github/workflows/agent-harness-coverage.yml', head_repository: headRepository,
-          head_branch: 'topic', head_sha: 'head', pull_requests: [],
+          head_branch: 'topic', head_sha: headSha, pull_requests: [],
         } },
       },
       core: { info() {} },
@@ -479,8 +481,11 @@ test('coverage reminds only unauthorized authors of current PRs with affected ev
     });
     assert.deepEqual(calls.map((call) => call.operation), expected ? [expected] : []);
     if (expected && expected !== 'delete') {
-      assert.match(calls[0].body, /does not have write access.*maintainer.*`\/eval`/);
-      assert.equal(calls[0].body.includes('while this PR is a draft'), draft);
+      const { body } = calls[0];
+      assert.match(body, /does not have write access.*maintainer/);
+      assert.deepEqual(Array.from(body.matchAll(/`(\/eval[^`]*)`/g), match => match[1]),
+        fork ? [`/eval ${headSha}`, `/eval component-name ${headSha}`] : ['/eval', '/eval component-name']);
+      assert.equal(body.includes('while this PR is a draft'), draft);
     }
     if (expected) {
       assert.equal(expected === 'create' ? calls[0].issue_number : calls[0].comment_id,
@@ -1158,7 +1163,7 @@ test('eval rejects invalid timeouts and unsupported execution overrides before d
     const invalidJudgeDefault = spawnSync(process.execPath, [cliPath, 'eval', 'example', '--repo-root', root,
       '--output', output], { encoding: 'utf8' });
     assert.notEqual(invalidJudgeDefault.status, 0);
-    assert.match(invalidJudgeDefault.stderr, /defaults.judge_timeout must be a duration string with a unit suffix/);
+    assert.match(invalidJudgeDefault.stderr, /defaults\.judge_timeout must be a duration string with a unit suffix.*got "forever"/);
     assert.equal(await readFile(sentinel, 'utf8'), 'keep');
     await writeFile(evalPath, evalYaml('example'));
     const overflow = spawnSync(process.execPath, [cliPath, 'eval', 'example', '--repo-root', root,

@@ -51,13 +51,11 @@ Both runs use the same evidence policy. Reports are retained in full, not trunca
 
 GitHub Actions uses the PR's target-branch commit for the runner and dependencies by default, or the merge commit for post-merge evaluation. An explicit `commit_sha` in a manual dispatch also selects the runner.
 
-**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summary, including after new commits. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder on affected PRs (including drafts) whose author lacks write access. Harness infrastructure changes affect all components. The reminder is cleared once all affected components have completed results for the current PR head.
+**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summary, including after new commits. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder when affected evaluations need a maintainer to trigger them because the author lacks write access.
 
-**Agent Harness Evaluation** assumes an active Actions policy that allows `pull_request_target` for this workflow only for actors with write access. It selects components independently of coverage and can run automatically when a non-draft PR is opened, reopened, or marked ready for review. Draft PRs with affected evaluations can receive a one-time manual-run reminder, but converting a PR back to draft does not trigger the workflow. On merge, it skips affected components with completed results for the final PR head unless harness infrastructure changed, in which case it runs all components with the merged runner. A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one.
+**Agent Harness Evaluation** assumes an active Actions policy that allows `pull_request_target` for this workflow only for actors with write access. It selects components independently of coverage and can run automatically when a non-draft PR is opened, reopened, or marked ready for review. For a draft PR with affected evaluations. On merge, it runs affected evaluations without a completed automatic or manual result. A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one.
 
 To pin the commit in a comment, use `/eval <full-sha>` or `/eval <component> <full-sha>`. Without a SHA, the evaluation uses the current PR head as the candidate and the target-branch commit as the runner. The evaluation workflow verifies that an explicit SHA belongs to the PR.
-
-Evaluation comments use `passed` or `failed` only after verifying the planned trials, comparison, and treatment validation. Incomplete runs and execution or grader errors are reported as `error` and do not count as completed evaluations.
 
 ## Local validation
 
