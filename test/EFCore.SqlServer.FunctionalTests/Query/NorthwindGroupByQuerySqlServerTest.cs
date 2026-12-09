@@ -7371,6 +7371,86 @@ GROUP BY [c2].[Depth], [c2].[Country]
 """);
     }
 
+    public override async Task Cube_over_nested_groupings(bool async)
+    {
+        await base.Cube_over_nested_groupings(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ([c].[City]), ())
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_three_dimensions(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_three_dimensions(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[Region], [c].[ContactTitle], COUNT(DISTINCT ([c].[CustomerID])) AS [Customers]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region], [c].[ContactTitle]), ([c].[Country], [c].[Region]), ([c].[Country], [c].[ContactTitle]), ([c].[Country]), ([c].[Region], [c].[ContactTitle]), ([c].[Region]), ([c].[ContactTitle]), ())
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_nested_projection(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_nested_projection(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[Region], [c].[ContactTitle], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[Region], [c].[ContactTitle]), ([c].[Country], [c].[Region]), ([c].[Country], [c].[ContactTitle]), ([c].[Country]), ([c].[Region], [c].[ContactTitle]), ([c].[Region]), ([c].[ContactTitle]), ())
+HAVING COUNT(*) > 1
+""");
+    }
+
+    public override async Task Cube_over_nested_groupings_with_two_from_clauses(bool async)
+    {
+        await base.Cube_over_nested_groupings_with_two_from_clauses(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ([c].[City]), ())
+""");
+    }
+
+    public override async Task Nested_groupings_with_result_selector(bool async)
+    {
+        await base.Nested_groupings_with_result_selector(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country], [c].[City]
+HAVING COUNT(*) > 1
+""");
+    }
+
+    public override async Task Union_of_projected_groupings_with_labels(bool async)
+    {
+        await base.Union_of_projected_groupings_with_labels(async);
+
+        AssertSql(
+            """
+SELECT [c0].[Level], [c0].[Count]
+FROM (
+    SELECT DISTINCT CASE
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+        ELSE 2
+    END AS [Level], COUNT(*) AS [Count]
+    FROM [Customers] AS [c]
+    GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+) AS [c0]
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

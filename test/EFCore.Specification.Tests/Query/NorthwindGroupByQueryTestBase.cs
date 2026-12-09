@@ -5345,6 +5345,96 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 }),
             elementSorter: e => (e.Country, e.Count));
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                .SelectMany(a => a.GroupBy(c => c.City)
+                    .Concat(a.GroupBy(_ => (string?)null))
+                    .Select(b => new
+                    {
+                        Country = a.Key,
+                        City = b.Key,
+                        Count = b.Count()
+                    })),
+            elementSorter: e => (e.Country, e.City, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_three_dimensions(bool async)
+        => AssertQuery(
+            async,
+            ss => from a in ss.Set<Customer>().GroupBy(c => c.Country).Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                  from b in a.GroupBy(c => c.Region).Concat(a.GroupBy(_ => (string?)null))
+                  from c in b.GroupBy(c => c.ContactTitle).Concat(b.GroupBy(_ => (string?)null))
+                  select new
+                  {
+                      Country = a.Key,
+                      Region = b.Key,
+                      ContactTitle = c.Key,
+                      Customers = c.Select(x => x.CustomerID).Distinct().Count()
+                  },
+            elementSorter: e => (e.Country, e.Region, e.ContactTitle, e.Customers));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_nested_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                .SelectMany(a => a.GroupBy(c => c.Region)
+                    .Concat(a.GroupBy(_ => (string?)null))
+                    .SelectMany(b => b.GroupBy(c => c.ContactTitle)
+                        .Concat(b.GroupBy(_ => (string?)null))
+                        .Where(c => c.Count() > 1)
+                        .Select(c => new
+                        {
+                            Country = a.Key,
+                            Region = b.Key,
+                            ContactTitle = c.Key,
+                            Count = c.Count()
+                        }))),
+            elementSorter: e => (e.Country, e.Region, e.ContactTitle, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_two_from_clauses(bool async)
+        => AssertQuery(
+            async,
+            ss => from a in ss.Set<Customer>().GroupBy(c => c.Country).Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                  from b in a.GroupBy(c => c.City).Concat(a.GroupBy(_ => (string?)null))
+                  select new
+                  {
+                      Country = a.Key,
+                      City = b.Key,
+                      Count = b.Count()
+                  },
+            elementSorter: e => (e.Country, e.City, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_groupings_with_result_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .SelectMany(
+                    a => a.GroupBy(c => c.City).Where(b => b.Count() > 1),
+                    (x, y) => new
+                    {
+                        Country = x.Key,
+                        City = y.Key,
+                        Count = y.Count()
+                    }),
+            elementSorter: e => (e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_projected_groupings_with_labels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new { Level = 1, Count = g.Count() })
+                .Union(ss.Set<Customer>().GroupBy(c => c.City).Select(g => new { Level = 2, Count = g.Count() })),
+            elementSorter: e => (e.Level, e.Count));
+
     protected static int? ClientIdentity(int? value)
         => value;
 
