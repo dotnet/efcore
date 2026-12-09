@@ -73,7 +73,7 @@ public class RelationalCommandCache : IPrintableExpression
                 {
                     var queryExpression = _relationalParameterBasedSqlProcessor.Process(
                         _queryExpression, parameters, out var canCache);
-                    // Converted constants are expected to be stable across contexts, so the generated command can be cached.
+                    // Converted and serialized constants are expected to be stable across contexts, so the generated command can be cached.
                     queryExpression = new ContextValueConverterBindingExpressionVisitor(context).Visit(queryExpression);
                     relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
 

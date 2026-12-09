@@ -89,6 +89,9 @@ public abstract class JsonValueReaderWriter
     /// <param name="writer">The <see cref="Utf8JsonWriter" /> into which the value should be written.</param>
     /// <param name="value">The value to write.</param>
     /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <remarks>
+    ///     Query constants may be serialized and cached, so their serialized representation should be the same across contexts.
+    /// </remarks>
     public abstract void ToJson(Utf8JsonWriter writer, object? value, DbContext? context = null);
 
     /// <summary>

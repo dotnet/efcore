@@ -71,14 +71,13 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     /// </summary>
     public override void AddDbParameter(DbCommand command, object? value, DbContext? context)
     {
-        var converter = RelationalTypeMapping.Converter;
-        if (context == null || converter == null)
+        if (context == null || (RelationalTypeMapping.Converter is null && !RelationalTypeMapping.UsesJsonSerialization))
         {
             AddDbParameter(command, value);
             return;
         }
 
-        var mapping = RelationalTypeMapping.Clone(converter: new BoundContextValueConverter(converter, context));
+        var mapping = RelationalTypeMapping.BindContext(context);
         command.Parameters.Add(mapping.CreateParameter(command, Name, value, IsNullable, Direction));
     }
 
@@ -89,7 +88,7 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     public override void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues, DbContext? context)
     {
         if (context == null
-            || RelationalTypeMapping.Converter == null)
+            || (RelationalTypeMapping.Converter is null && !RelationalTypeMapping.UsesJsonSerialization))
         {
             AddDbParameter(command, parameterValues);
         }
