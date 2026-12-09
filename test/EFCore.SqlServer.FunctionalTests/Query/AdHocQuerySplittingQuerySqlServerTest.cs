@@ -387,7 +387,7 @@ FROM (
     FROM (
         SELECT [p].[Id], [p].[LocationId], [p].[Name]
         FROM [Parents] AS [p]
-        ORDER BY [p].[Name], [p].[Id]
+        ORDER BY [p].[Name]
         OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
     ) AS [p0]
 ) AS [p1]
@@ -405,7 +405,7 @@ FROM (
     FROM (
         SELECT [p].[Id], [p].[LocationId], [p].[Name]
         FROM [Parents] AS [p]
-        ORDER BY [p].[Name], [p].[Id]
+        ORDER BY [p].[Name]
         OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
     ) AS [p0]
 ) AS [p1]
