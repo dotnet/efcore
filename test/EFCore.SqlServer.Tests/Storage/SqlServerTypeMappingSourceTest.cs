@@ -1582,11 +1582,40 @@ public class SqlServerTypeMappingSourceTest : RelationalTypeMappingSourceTestBas
     #region Json
 
     [Fact]
+    public void Json_facet_selects_structural_mapping_without_model_defaults()
+    {
+        var source = CreateTypeMappingSource(o => o.UseSqlServer());
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<string>().HasColumnType("nvarchar(2000)"))
+            .FinalizeModel();
+        var mapping = Assert.IsType<SqlServerStructuralJsonTypeMapping>(
+            source.FindMapping(typeof(string), model, null, null, json: true));
+
+        Assert.Equal(typeof(string), mapping.ClrType);
+        Assert.True(mapping.IsJson);
+        Assert.Null(mapping.JsonValueReaderWriter);
+        Assert.Equal("nvarchar(max)", mapping.StoreType);
+        Assert.Null(mapping.Size);
+        Assert.IsType<SqlServerStringTypeMapping>(source.FindMapping(typeof(string), model, null, "nvarchar(max)"));
+    }
+
+    [Fact]
+    public void Legacy_Json_placeholder_lookup_remains_supported()
+    {
+        var source = CreateTypeMappingSource(o => o.UseSqlServer());
+#pragma warning disable CS0618 // Verify compatibility with existing provider code.
+        var mapping = source.FindMapping(typeof(JsonTypePlaceholder));
+#pragma warning restore CS0618
+        Assert.True(Assert.IsType<SqlServerStructuralJsonTypeMapping>(mapping).IsJson);
+    }
+
+    [Fact]
     public void Json_is_mapped_to_nvarchar_with_UseSqlServer_by_default()
     {
         var typeMappingSource = CreateTypeMappingSource(o => o.UseSqlServer());
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 
-        Assert.Equal("nvarchar(max)", typeMappingSource.GetMapping(typeof(JsonTypePlaceholder)).StoreType);
+        Assert.Equal("nvarchar(max)", typeMappingSource.FindMapping(typeof(string), model, null, null, json: true)!.StoreType);
         Assert.Equal("nvarchar(max)", typeMappingSource.GetMapping(typeof(int[])).StoreType);
     }
 
@@ -1595,8 +1624,9 @@ public class SqlServerTypeMappingSourceTest : RelationalTypeMappingSourceTestBas
     {
         var typeMappingSource = CreateTypeMappingSource(o =>
             o.UseSqlServer((string?)null, o => o.UseCompatibilityLevel(170)));
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 
-        Assert.Equal("json", typeMappingSource.GetMapping(typeof(JsonTypePlaceholder)).StoreType);
+        Assert.Equal("json", typeMappingSource.FindMapping(typeof(string), model, null, null, json: true)!.StoreType);
         Assert.Equal("json", typeMappingSource.GetMapping(typeof(int[])).StoreType);
     }
 
@@ -1604,8 +1634,9 @@ public class SqlServerTypeMappingSourceTest : RelationalTypeMappingSourceTestBas
     public void Json_is_mapped_to_json_type_with_UseAzureSql_by_default()
     {
         var typeMappingSource = CreateTypeMappingSource(o => o.UseAzureSql());
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 
-        Assert.Equal("json", typeMappingSource.GetMapping(typeof(JsonTypePlaceholder)).StoreType);
+        Assert.Equal("json", typeMappingSource.FindMapping(typeof(string), model, null, null, json: true)!.StoreType);
         Assert.Equal("json", typeMappingSource.GetMapping(typeof(int[])).StoreType);
     }
 
@@ -1614,8 +1645,9 @@ public class SqlServerTypeMappingSourceTest : RelationalTypeMappingSourceTestBas
     {
         var typeMappingSource = CreateTypeMappingSource(o =>
             o.UseSqlServer((string?)null, o => o.UseCompatibilityLevel(170)));
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 
-        Assert.Equal("nvarchar(max)", typeMappingSource.FindMapping(typeof(JsonTypePlaceholder), "nvarchar(max)")!.StoreType);
+        Assert.Equal("nvarchar(max)", typeMappingSource.FindMapping(typeof(string), model, null, "nvarchar(max)", json: true)!.StoreType);
         Assert.Equal("nvarchar(max)", typeMappingSource.FindMapping(typeof(int[]), "nvarchar(max)")!.StoreType);
     }
 
@@ -1623,10 +1655,11 @@ public class SqlServerTypeMappingSourceTest : RelationalTypeMappingSourceTestBas
     public void Json_can_be_mapped_to_nvarchar_non_max()
     {
         var typeMappingSource = CreateTypeMappingSource(o => o.UseSqlServer());
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
 
         Assert.Equal(
             "nvarchar(2000)",
-            typeMappingSource.FindMapping(typeof(JsonTypePlaceholder), storeTypeName: "nvarchar(2000)")!.StoreType);
+            typeMappingSource.FindMapping(typeof(string), model, null, "nvarchar(2000)", json: true)!.StoreType);
 
         Assert.Equal(
             "nvarchar(2000)",

@@ -34,6 +34,12 @@ public class RelationalModelValidator(
     /// </summary>
     protected virtual RelationalModelValidatorDependencies RelationalDependencies { get; } = relationalDependencies;
 
+    /// <inheritdoc />
+    protected override bool IsJsonProperty(IProperty property)
+        => (property.DeclaringType.IsMappedToJson() && property.GetJsonPropertyName() != null)
+            || (property.IsPrimitiveCollection
+                && property.GetTypeMapping().Converter?.ProviderClrType == typeof(string));
+
     /// <summary>
     ///     Validates a model, throwing an exception if any errors are found.
     /// </summary>
@@ -158,6 +164,26 @@ public class RelationalModelValidator(
             && primaryKey.Properties.Any(p => p.IsOrdinalKeyProperty()))
         {
             logger.OwnedEntityMappedToJsonCollectionWarning(entityType);
+        }
+    }
+
+    /// <summary>
+    ///     Validates a navigation.
+    /// </summary>
+    /// <param name="navigation">The navigation to validate.</param>
+    /// <param name="logger">The logger to use.</param>
+    protected override void ValidateNavigation(
+        INavigation navigation,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        base.ValidateNavigation(navigation, logger);
+
+        if (navigation.IsNullable
+            && !navigation.TargetEntityType.IsMappedToJson())
+        {
+            throw new InvalidOperationException(
+                RelationalStrings.NullableCollectionNavigationNotMappedToJson(
+                    navigation.Name, navigation.DeclaringEntityType.DisplayName()));
         }
     }
 

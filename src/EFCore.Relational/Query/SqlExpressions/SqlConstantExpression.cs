@@ -91,11 +91,12 @@ public class SqlConstantExpression : SqlExpression
         => New(
             _quotingConstructor ??= typeof(SqlConstantExpression)
                 .GetConstructor([typeof(object), typeof(Type), typeof(bool), typeof(RelationalTypeMapping)])!,
-            Type.IsValueType
-                ? Convert(
-                    Constant(Value, Type), typeof(object))
-                : Constant(Value, Type),
-            Constant(Type),
+            Value is IReadOnlyList<PathSegment> path
+                ? NewArrayInit(typeof(PathSegment), path.Select(segment => segment.Quote()))
+                : Type.IsValueType
+                    ? Convert(Constant(Value, Type), typeof(object))
+                    : Constant(Value, Type),
+            Constant(Value is IReadOnlyList<PathSegment> ? typeof(PathSegment[]) : Type),
             Constant(IsSensitive),
             RelationalExpressionQuotingUtilities.QuoteTypeMapping(TypeMapping));
 

@@ -4,11 +4,88 @@
 using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.Cosmos.Scripts;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
+using JsonFloatArrayReaderWriter = Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal.CosmosTypeMappingSourceTest.JsonFloatArrayReaderWriter;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
 public class CosmosModelValidatorTest : ModelValidatorTestBase
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void Rejects_reader_writer_on_primitive_collection(bool typeMappingDefault)
+    {
+        var builder = CosmosTestHelpers.Instance.CreateConventionBuilder(configureConventions: c =>
+        {
+            if (typeMappingDefault)
+            {
+                c.DefaultTypeMapping<float[]>().HasJsonValueReaderWriter<JsonFloatArrayReaderWriter>();
+            }
+        });
+        var collection = builder.Entity<A>().PrimitiveCollection<float[]>("Numbers");
+        if (!typeMappingDefault)
+        {
+            collection.Metadata.SetJsonValueReaderWriterType(typeof(JsonFloatArrayReaderWriter));
+        }
+
+        VerifyError(CoreStrings.JsonValueReaderWriterOnPrimitiveCollection(nameof(A), "Numbers"), builder);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Does_not_validate_default_reader_writer_on_non_persisted_property(bool persisted)
+    {
+        var builder = CosmosTestHelpers.Instance.CreateConventionBuilder(configureConventions: c =>
+            c.DefaultTypeMapping<int>().HasJsonValueReaderWriter<JsonStringReaderWriter>());
+        builder.Entity<A>().Property(e => e.Id).HasConversion<string>();
+        builder.Entity<A>().Ignore(e => e.P1).Ignore(e => e.P2).Ignore(e => e.P3);
+        builder.Entity<A>().Property(e => e.P0).ToJsonProperty(persisted ? "P0" : "");
+
+        if (persisted)
+        {
+            VerifyError(
+                CoreStrings.JsonValueReaderWriterPropertyMismatch(nameof(A), nameof(A.P0), nameof(JsonStringReaderWriter), "string", "int"),
+                builder);
+        }
+        else
+        {
+            var model = Validate(builder);
+            Assert.Equal("", model.FindEntityType(typeof(A))!.FindProperty(nameof(A.P0))!.GetJsonPropertyName());
+        }
+    }
+
+    [Fact]
+    public void Accepts_member_reader_writer_without_relational_JSON_mapping()
+    {
+        var builder = CreateConventionModelBuilder();
+        builder.Entity<A>().Property(e => e.P0).HasJsonValueReaderWriter<JsonInt32ReaderWriter>();
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(A))!.FindProperty(nameof(A.P0))!;
+        Assert.Same(JsonInt32ReaderWriter.Instance, property.GetTypeMapping().JsonValueReaderWriter);
+    }
+
+    [Fact]
+    public void Rejects_member_reader_writer_with_incompatible_store_type()
+    {
+        var builder = CreateConventionModelBuilder();
+        builder.Entity<A>().Property(e => e.P0).HasJsonValueReaderWriter<JsonStringReaderWriter>();
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterPropertyMismatch(nameof(A), nameof(A.P0), nameof(JsonStringReaderWriter), "string", "int"),
+            builder);
+    }
+
+    [Fact]
+    public void Accepts_member_reader_writer_matching_converted_store_type()
+    {
+        var builder = CreateConventionModelBuilder();
+        builder.Entity<A>().Property(e => e.P0).HasConversion<string>().HasJsonValueReaderWriter<JsonStringReaderWriter>();
+
+        var model = Validate(builder);
+        var readerWriter = model.FindEntityType(typeof(A))!.FindProperty(nameof(A.P0))!.GetTypeMapping().JsonValueReaderWriter!;
+        Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+        Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
+    }
+
     [Fact]
     public virtual void Passes_on_valid_model()
     {
@@ -16,6 +93,33 @@ public class CosmosModelValidatorTest : ModelValidatorTestBase
         modelBuilder.Entity<Customer>();
 
         Validate(modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Owned_collection_annotated_as_nullable_is_not_configured_as_nullable()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<NullableItemsOwner>().OwnsMany(o => o.Items);
+
+        var model = Validate(modelBuilder);
+
+        // Only relational providers configure owned collections annotated as nullable as nullable
+        Assert.False(model.FindEntityType(typeof(NullableItemsOwner))!.FindNavigation(nameof(NullableItemsOwner.Items))!.IsNullable);
+    }
+
+    [Fact]
+    public virtual void Detects_nullable_owned_collection_navigation()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Customer>(b =>
+        {
+            b.OwnsMany(c => c.Orders, ob => ob.Ignore(o => o.Customer));
+            b.Navigation(c => c.Orders).IsRequired(false);
+        });
+
+        VerifyError(
+            CosmosStrings.NullableCollectionNavigationNotSupported(nameof(Customer.Orders), nameof(Customer)),
+            modelBuilder);
     }
 
     [Fact]
@@ -997,4 +1101,15 @@ public class CosmosModelValidatorTest : ModelValidatorTestBase
 
     protected override TestHelpers TestHelpers
         => CosmosTestHelpers.Instance;
+
+    protected class NullableItemsOwner
+    {
+        public int Id { get; set; }
+        public List<NullableItemsElement>? Items { get; set; }
+    }
+
+    protected class NullableItemsElement
+    {
+        public string? Name { get; set; }
+    }
 }

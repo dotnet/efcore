@@ -27,7 +27,9 @@ public abstract class StructuralJsonTypeMapping : RelationalTypeMapping
     /// <param name="clrType">The .NET type.</param>
     /// <param name="dbType">The <see cref="DbType" /> to be used.</param>
     protected StructuralJsonTypeMapping(string storeType, Type clrType, DbType? dbType)
-        : base(storeType, clrType, dbType)
+        : base(
+            new RelationalTypeMappingParameters(
+                json: true, new CoreTypeMappingParameters(clrType), storeType, dbType: dbType))
     {
     }
 

@@ -3,6 +3,7 @@
 
 using System.Transactions;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Internal;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Microsoft.EntityFrameworkCore.Migrations.Internal;
@@ -162,34 +163,69 @@ public class Migrator : IMigrator
         var connectionOpened = _connection.Open();
         try
         {
-            if (useTransaction)
+            var replan = useTransaction && _historyRepository.LockReleaseBehavior == LockReleaseBehavior.Transaction;
+            var migrationExecuted = false;
+            while (true)
             {
-                state.Transaction = MigrationTransactionIsolationLevel == null
-                    ? _connection.BeginTransaction()
-                    : _connection.BeginTransaction(MigrationTransactionIsolationLevel.Value);
-
-                state.DatabaseLock = state.DatabaseLock == null
-                    ? _historyRepository.AcquireDatabaseLock()
-                    : state.DatabaseLock.ReacquireIfNeeded(connectionOpened, useTransaction);
-            }
-
-            PopulateMigrations(
-                _historyRepository.GetAppliedMigrations().Select(t => t.MigrationId),
-                targetMigration,
-                out var migratorData);
-
-            var commandLists = GetMigrationCommandLists(migratorData);
-            foreach (var commandList in commandLists)
-            {
-                var (id, getCommands) = commandList;
-                if (id != state.CurrentMigrationId)
+                if (useTransaction)
                 {
-                    state.CurrentMigrationId = id;
-                    state.LastCommittedCommandIndex = 0;
+                    state.Transaction = MigrationTransactionIsolationLevel == null
+                        ? _connection.BeginTransaction()
+                        : _connection.BeginTransaction(MigrationTransactionIsolationLevel.Value);
+
+                    state.DatabaseLock = state.DatabaseLock == null
+                        ? _historyRepository.AcquireDatabaseLock()
+                        : state.DatabaseLock.ReacquireIfNeeded(connectionOpened, transactionRestarted: true);
                 }
 
-                _migrationCommandExecutor.ExecuteNonQuery(
-                    getCommands(), _connection, state, commitTransaction: useTransaction, MigrationTransactionIsolationLevel);
+                PopulateMigrations(
+                    _historyRepository.GetAppliedMigrations().Select(t => t.MigrationId),
+                    targetMigration,
+                    out var migratorData);
+
+                var commandLists = GetMigrationCommandLists(migratorData, logNoMigrations: !migrationExecuted);
+                var executed = false;
+                foreach (var (id, getCommands) in commandLists)
+                {
+                    var commands = getCommands(!replan);
+                    if (replan
+                        && commands.Any(c => c.TransactionSuppressed)
+                        && CanExecuteWithSeparateLock(commands))
+                    {
+                        migrationExecuted |= ExecuteWithSeparateLock(context, targetMigration, id, state);
+                        executed = true;
+                        break;
+                    }
+
+                    if (replan)
+                    {
+                        commands = getCommands(true);
+                    }
+
+                    InitializeMigrationState(id, state);
+
+                    try
+                    {
+                        _migrationCommandExecutor.ExecuteNonQuery(
+                            commands, _connection, state, commitTransaction: useTransaction, MigrationTransactionIsolationLevel);
+                    }
+                    catch (Exception exception) when (
+                        replan && GetPartialMigrationFailureMessage(commands, state) is { } message)
+                    {
+                        throw new InvalidOperationException(message, exception);
+                    }
+
+                    migrationExecuted = executed = true;
+                    if (replan)
+                    {
+                        break;
+                    }
+                }
+
+                if (!replan || !executed)
+                {
+                    break;
+                }
             }
 
             var coreOptionsExtension =
@@ -197,12 +233,13 @@ public class Migrator : IMigrator
                 ?? new CoreOptionsExtension();
 
             var seed = coreOptionsExtension.Seeder;
+            var seeded = false;
             if (seed != null)
             {
                 if (!state.SeedingCompleted)
                 {
                     seed(context, state.AnyOperationPerformed);
-                    state.SeedingCompleted = true;
+                    seeded = true;
                 }
             }
             else if (coreOptionsExtension.AsyncSeeder != null)
@@ -211,6 +248,7 @@ public class Migrator : IMigrator
             }
 
             state.Transaction?.Commit();
+            state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
         finally
@@ -310,38 +348,75 @@ public class Migrator : IMigrator
         var connectionOpened = await _connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (useTransaction)
+            var replan = useTransaction && _historyRepository.LockReleaseBehavior == LockReleaseBehavior.Transaction;
+            var migrationExecuted = false;
+            while (true)
             {
-                state.Transaction = await (MigrationTransactionIsolationLevel == null
-                        ? context.Database.BeginTransactionAsync(cancellationToken)
-                        : context.Database.BeginTransactionAsync(MigrationTransactionIsolationLevel.Value, cancellationToken))
-                    .ConfigureAwait(false);
-
-                state.DatabaseLock = state.DatabaseLock == null
-                    ? await _historyRepository.AcquireDatabaseLockAsync(cancellationToken).ConfigureAwait(false)
-                    : await state.DatabaseLock.ReacquireIfNeededAsync(connectionOpened, useTransaction, cancellationToken)
-                        .ConfigureAwait(false);
-            }
-
-            PopulateMigrations(
-                (await _historyRepository.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Select(t => t.MigrationId),
-                targetMigration,
-                out var migratorData);
-
-            var commandLists = GetMigrationCommandLists(migratorData);
-            foreach (var commandList in commandLists)
-            {
-                var (id, getCommands) = commandList;
-                if (id != state.CurrentMigrationId)
+                if (useTransaction)
                 {
-                    state.CurrentMigrationId = id;
-                    state.LastCommittedCommandIndex = 0;
+                    state.Transaction = await (MigrationTransactionIsolationLevel == null
+                            ? _connection.BeginTransactionAsync(cancellationToken)
+                            : _connection.BeginTransactionAsync(MigrationTransactionIsolationLevel.Value, cancellationToken))
+                        .ConfigureAwait(false);
+
+                    state.DatabaseLock = state.DatabaseLock == null
+                        ? await _historyRepository.AcquireDatabaseLockAsync(cancellationToken).ConfigureAwait(false)
+                        : await state.DatabaseLock.ReacquireIfNeededAsync(connectionOpened, transactionRestarted: true, cancellationToken)
+                            .ConfigureAwait(false);
                 }
 
-                await _migrationCommandExecutor.ExecuteNonQueryAsync(
-                        getCommands(), _connection, state, commitTransaction: useTransaction, MigrationTransactionIsolationLevel,
-                        cancellationToken)
-                    .ConfigureAwait(false);
+                PopulateMigrations(
+                    (await _historyRepository.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Select(t => t.MigrationId),
+                    targetMigration,
+                    out var migratorData);
+
+                var commandLists = GetMigrationCommandLists(migratorData, logNoMigrations: !migrationExecuted);
+                var executed = false;
+                foreach (var (id, getCommands) in commandLists)
+                {
+                    var commands = getCommands(!replan);
+                    if (replan
+                        && commands.Any(c => c.TransactionSuppressed)
+                        && CanExecuteWithSeparateLock(commands))
+                    {
+                        migrationExecuted |= await ExecuteWithSeparateLockAsync(
+                                context, targetMigration, id, state, cancellationToken)
+                            .ConfigureAwait(false);
+                        executed = true;
+                        break;
+                    }
+
+                    if (replan)
+                    {
+                        commands = getCommands(true);
+                    }
+
+                    InitializeMigrationState(id, state);
+
+                    try
+                    {
+                        await _migrationCommandExecutor.ExecuteNonQueryAsync(
+                                commands, _connection, state, commitTransaction: useTransaction, MigrationTransactionIsolationLevel,
+                                cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (
+                        replan && GetPartialMigrationFailureMessage(commands, state) is { } message)
+                    {
+                        throw new InvalidOperationException(message, exception);
+                    }
+
+                    migrationExecuted = executed = true;
+                    if (replan)
+                    {
+                        break;
+                    }
+                }
+
+                if (!replan || !executed)
+                {
+                    break;
+                }
             }
 
             var coreOptionsExtension =
@@ -349,12 +424,13 @@ public class Migrator : IMigrator
                 ?? new CoreOptionsExtension();
 
             var seedAsync = coreOptionsExtension.AsyncSeeder;
+            var seeded = false;
             if (seedAsync != null)
             {
                 if (!state.SeedingCompleted)
                 {
                     await seedAsync(context, state.AnyOperationPerformed, cancellationToken).ConfigureAwait(false);
-                    state.SeedingCompleted = true;
+                    seeded = true;
                 }
             }
             else if (coreOptionsExtension.Seeder != null)
@@ -367,6 +443,7 @@ public class Migrator : IMigrator
                 await state.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            state.SeedingCompleted |= seeded;
             return state.AnyOperationPerformed;
         }
         finally
@@ -383,6 +460,178 @@ public class Migrator : IMigrator
             await _connection.CloseAsync().ConfigureAwait(false);
         }
     }
+
+    private bool ExecuteWithSeparateLock(
+        DbContext context,
+        string? targetMigration,
+        string migrationId,
+        MigrationExecutionState state)
+    {
+        state.DatabaseLock?.Dispose();
+        state.DatabaseLock = null;
+        state.Transaction?.Dispose();
+        state.Transaction = null;
+
+        using var scope = CreateLockScope(context);
+        var connection = scope.ServiceProvider.GetRequiredService<IRelationalConnection>();
+        var history = scope.ServiceProvider.GetRequiredService<IHistoryRepository>();
+        using var transaction = MigrationTransactionIsolationLevel == null
+            ? connection.BeginTransaction()
+            : connection.BeginTransaction(MigrationTransactionIsolationLevel.Value);
+        using var databaseLock = history.AcquireDatabaseLock();
+
+        var commands = GetNextMigrationCommands(history.GetAppliedMigrations(), targetMigration, migrationId);
+        if (commands == null)
+        {
+            return false;
+        }
+
+        InitializeMigrationState(migrationId, state);
+        state.HistoryConnection = connection;
+        try
+        {
+            _migrationCommandExecutor.ExecuteNonQuery(
+                commands, _connection, state, commitTransaction: true, MigrationTransactionIsolationLevel);
+            transaction.Commit();
+        }
+        catch (Exception exception) when (GetPartialMigrationFailureMessage(commands, state) is { } message)
+        {
+            throw new InvalidOperationException(message, exception);
+        }
+        finally
+        {
+            state.HistoryConnection = null;
+        }
+
+        return true;
+    }
+
+    private async Task<bool> ExecuteWithSeparateLockAsync(
+        DbContext context,
+        string? targetMigration,
+        string migrationId,
+        MigrationExecutionState state,
+        CancellationToken cancellationToken)
+    {
+        if (state.DatabaseLock != null)
+        {
+            await state.DatabaseLock.DisposeAsync().ConfigureAwait(false);
+            state.DatabaseLock = null;
+        }
+
+        if (state.Transaction != null)
+        {
+            await state.Transaction.DisposeAsync().ConfigureAwait(false);
+            state.Transaction = null;
+        }
+
+        var scope = new AsyncServiceScope(CreateLockScope(context));
+        await using var scopeDisposable = scope.ConfigureAwait(false);
+        var connection = scope.ServiceProvider.GetRequiredService<IRelationalConnection>();
+        var history = scope.ServiceProvider.GetRequiredService<IHistoryRepository>();
+        var transaction = await (MigrationTransactionIsolationLevel == null
+                ? connection.BeginTransactionAsync(cancellationToken)
+                : connection.BeginTransactionAsync(MigrationTransactionIsolationLevel.Value, cancellationToken))
+            .ConfigureAwait(false);
+        await using var transactionDisposable = transaction.ConfigureAwait(false);
+        var databaseLock = await history.AcquireDatabaseLockAsync(cancellationToken).ConfigureAwait(false);
+        await using var databaseLockDisposable = databaseLock.ConfigureAwait(false);
+
+        var commands = GetNextMigrationCommands(
+            await history.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false),
+            targetMigration,
+            migrationId);
+        if (commands == null)
+        {
+            return false;
+        }
+
+        InitializeMigrationState(migrationId, state);
+        state.HistoryConnection = connection;
+        try
+        {
+            await _migrationCommandExecutor.ExecuteNonQueryAsync(
+                    commands, _connection, state, commitTransaction: true, MigrationTransactionIsolationLevel, cancellationToken)
+                .ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (GetPartialMigrationFailureMessage(commands, state) is { } message)
+        {
+            throw new InvalidOperationException(message, exception);
+        }
+        finally
+        {
+            state.HistoryConnection = null;
+        }
+
+        return true;
+    }
+
+    private IServiceScope CreateLockScope(DbContext context)
+    {
+        if (RelationalOptionsExtension.Extract(_contextOptions).Connection != null)
+        {
+            throw new InvalidOperationException(RelationalStrings.TransactionSuppressedMigrationLockConnectionUnavailable);
+        }
+
+        var scope = context.GetService<IServiceScopeFactory>().CreateScope();
+        try
+        {
+            var services = scope.ServiceProvider;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            services.GetRequiredService<IDbContextServices>().Initialize(services, (DbContextOptions)_contextOptions, context);
+#pragma warning restore EF1001 // Internal EF Core API usage.
+            var connection = services.GetRequiredService<IRelationalConnection>();
+            if (ReferenceEquals(connection.DbConnection, _connection.DbConnection)
+                || !string.Equals(connection.ConnectionString, _connection.ConnectionString, StringComparison.Ordinal)
+                || !string.Equals(connection.DbConnection.Database, _connection.DbConnection.Database, StringComparison.Ordinal)
+                || !string.Equals(connection.DbConnection.DataSource, _connection.DbConnection.DataSource, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(RelationalStrings.TransactionSuppressedMigrationLockConnectionUnavailable);
+            }
+
+            connection.CommandTimeout = _connection.CommandTimeout;
+            return scope;
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    private IReadOnlyList<MigrationCommand>? GetNextMigrationCommands(
+        IEnumerable<HistoryRow> appliedMigrations,
+        string? targetMigration,
+        string migrationId)
+    {
+        PopulateMigrations(appliedMigrations.Select(t => t.MigrationId), targetMigration, out var data);
+        var next = GetMigrationCommandLists(data, logNoMigrations: false).FirstOrDefault();
+        return next.MigrationId == migrationId ? next.Commands(true) : null;
+    }
+
+    private static void InitializeMigrationState(string migrationId, MigrationExecutionState state)
+    {
+        if (migrationId != state.CurrentMigrationId)
+        {
+            state.CurrentMigrationId = migrationId;
+            state.LastCommittedCommandIndex = 0;
+        }
+    }
+
+    private static bool CanExecuteWithSeparateLock(IReadOnlyList<MigrationCommand> commands)
+        => commands.Count(c => c.AffectsHistory) == 1;
+
+    private static string? GetPartialMigrationFailureMessage(
+        IReadOnlyList<MigrationCommand> commands,
+        MigrationExecutionState state)
+        => state.CurrentMigrationId != null
+            && ((state.LastCommittedCommandIndex < commands.Count
+                    && commands[state.LastCommittedCommandIndex].TransactionSuppressed
+                    && !commands[state.LastCommittedCommandIndex].AffectsHistory)
+                || commands.Take(state.LastCommittedCommandIndex).Any(c => !c.AffectsHistory))
+                    ? RelationalStrings.MigrationFailedWithPartialChanges(state.CurrentMigrationId)
+                    : null;
 
     private void ValidateMigrations(bool useTransaction, string? targetMigration)
     {
@@ -457,7 +706,9 @@ public class Migrator : IMigrator
         }
     }
 
-    private IEnumerable<(string MigrationId, Func<IReadOnlyList<MigrationCommand>> Commands)> GetMigrationCommandLists(MigratorData migratorData)
+    private IEnumerable<(string MigrationId, Func<bool, IReadOnlyList<MigrationCommand>> Commands)> GetMigrationCommandLists(
+        MigratorData migratorData,
+        bool logNoMigrations = true)
     {
         var migrationsToApply = migratorData.AppliedMigrations;
         var migrationsToRevert = migratorData.RevertedMigrations;
@@ -473,12 +724,17 @@ public class Migrator : IMigrator
                     : _migrationsAssembly.CreateMigration(migratorData.TargetMigration, _activeProvider);
 
             var targetMigration = previousMigration;
-            yield return (id, () =>
+            IReadOnlyList<MigrationCommand>? commands = null;
+            yield return (id, log =>
                     {
-                        _logger.MigrationReverting(this, migration);
+                        if (log)
+                        {
+                            _logger.MigrationReverting(this, migration);
+                        }
 
-                        var commands = GenerateDownSql(migration, targetMigration);
-                        if (migration.DownOperations.Count > 1
+                        commands ??= GenerateDownSql(migration, targetMigration);
+                        if (log
+                            && migration.DownOperations.Count > 1
                             && commands.FirstOrDefault(c => c.TransactionSuppressed) is { } nonTransactionalCommand)
                         {
                             _logger.NonTransactionalMigrationOperationWarning(this, migration, nonTransactionalCommand);
@@ -492,12 +748,17 @@ public class Migrator : IMigrator
         foreach (var (id, migrationType) in migrationsToApply)
         {
             var migration = _migrationsAssembly.CreateMigration(migrationType, _activeProvider);
-            yield return (id, () =>
+            IReadOnlyList<MigrationCommand>? commands = null;
+            yield return (id, log =>
                     {
-                        _logger.MigrationApplying(this, migration);
+                        if (log)
+                        {
+                            _logger.MigrationApplying(this, migration);
+                        }
 
-                        var commands = GenerateUpSql(migration);
-                        if (migration.UpOperations.Count > 1
+                        commands ??= GenerateUpSql(migration);
+                        if (log
+                            && migration.UpOperations.Count > 1
                             && commands.FirstOrDefault(c => c.TransactionSuppressed) is { } nonTransactionalCommand)
                         {
                             _logger.NonTransactionalMigrationOperationWarning(this, migration, nonTransactionalCommand);
@@ -508,7 +769,7 @@ public class Migrator : IMigrator
             );
         }
 
-        if (migrationsToRevert.Count + migrationsToApply.Count == 0)
+        if (logNoMigrations && migrationsToRevert.Count + migrationsToApply.Count == 0)
         {
             _logger.MigrationsNotApplied(this);
         }
@@ -774,9 +1035,11 @@ public class Migrator : IMigrator
             .. operations,
             new MigrationCommand(
                 insertCommand, _currentContext.Context, _commandLogger,
-                transactionSuppressed: operations.Any(o => o.TransactionSuppressed)),
-            // If any command was transaction-suppressed then the migrations history table is also updated without a transaction
-            // to decrease the risk that a non-recoverable exception happens during execution and the database is left in a broken state.
+                transactionSuppressed: operations.Any(o => o.TransactionSuppressed))
+            {
+                AffectsHistory = true
+            },
+            // With a transaction-scoped lock, the history command is instead executed in the separate lock transaction.
         ];
     }
 
@@ -806,8 +1069,10 @@ public class Migrator : IMigrator
             new MigrationCommand(
                 deleteCommand, _currentContext.Context, _commandLogger,
                 transactionSuppressed: operations.Any(o => o.TransactionSuppressed))
-            // If any command was transaction-suppressed then the migrations history table is also updated without a transaction
-            // to decrease the risk that a non-recoverable exception happens during execution and the database is left in a broken state.
+            {
+                AffectsHistory = true
+            }
+            // With a transaction-scoped lock, the history command is instead executed in the separate lock transaction.
         ];
     }
 
