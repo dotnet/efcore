@@ -21,6 +21,8 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTranslator
 {
     private IReadOnlyDictionary<MemberInfo, QualifiedName>? _memberAccessReplacements;
+    private readonly IModel? _model;
+    private readonly IRelationalTypeMappingSource? _typeMappingSource;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -40,8 +42,25 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public RuntimeModelLinqToCSharpSyntaxTranslator(SyntaxGenerator syntaxGenerator, bool useUpdatedMemorySafetyRules)
+        : this(syntaxGenerator, useUpdatedMemorySafetyRules, model: null, typeMappingSource: null)
+    {
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public RuntimeModelLinqToCSharpSyntaxTranslator(
+        SyntaxGenerator syntaxGenerator,
+        bool useUpdatedMemorySafetyRules,
+        IModel? model,
+        IRelationalTypeMappingSource? typeMappingSource)
         : base(syntaxGenerator, useUpdatedMemorySafetyRules)
     {
+        _model = model;
+        _typeMappingSource = typeMappingSource;
     }
 
     /// <summary>
@@ -112,6 +131,17 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
 
             _ => base.GenerateValue(value)
         };
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override ExpressionSyntax GenerateUnknownValue(object value)
+        => value is RelationalTypeMapping typeMapping && _model is not null && _typeMappingSource is not null
+            ? Translate<ExpressionSyntax>(RelationalExpressionQuotingUtilities.QuoteTypeMapping(typeMapping, _model, _typeMappingSource))
+            : base.GenerateUnknownValue(value);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

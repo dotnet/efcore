@@ -34,6 +34,12 @@ public class RelationalModelValidator(
     /// </summary>
     protected virtual RelationalModelValidatorDependencies RelationalDependencies { get; } = relationalDependencies;
 
+    /// <inheritdoc />
+    protected override bool IsJsonProperty(IProperty property)
+        => (property.DeclaringType.IsMappedToJson() && property.GetJsonPropertyName() != null)
+            || (property.IsPrimitiveCollection
+                && property.GetTypeMapping().Converter?.ProviderClrType == typeof(string));
+
     /// <summary>
     ///     Validates a model, throwing an exception if any errors are found.
     /// </summary>
@@ -158,6 +164,26 @@ public class RelationalModelValidator(
             && primaryKey.Properties.Any(p => p.IsOrdinalKeyProperty()))
         {
             logger.OwnedEntityMappedToJsonCollectionWarning(entityType);
+        }
+    }
+
+    /// <summary>
+    ///     Validates a navigation.
+    /// </summary>
+    /// <param name="navigation">The navigation to validate.</param>
+    /// <param name="logger">The logger to use.</param>
+    protected override void ValidateNavigation(
+        INavigation navigation,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        base.ValidateNavigation(navigation, logger);
+
+        if (navigation.IsNullable
+            && !navigation.TargetEntityType.IsMappedToJson())
+        {
+            throw new InvalidOperationException(
+                RelationalStrings.NullableCollectionNavigationNotMappedToJson(
+                    navigation.Name, navigation.DeclaringEntityType.DisplayName()));
         }
     }
 
@@ -1102,7 +1128,7 @@ public class RelationalModelValidator(
 
                 if (!entityType.FindOwnership()!.PrincipalEntityType.IsMappedToJson())
                 {
-                    Validate(entityType, entityType.GetContainerColumnName()!, jsonColumns, table);
+                    Validate(entityType, entityType.GetContainerColumnName(table)!, jsonColumns, table);
                 }
 
                 continue;
@@ -1197,11 +1223,7 @@ public class RelationalModelValidator(
                 // Only types in different branches of the same hierarchy never share a row, so they can share the column.
                 // Unrelated types sharing the table, e.g. a principal and dependent, share a row. Dependents of sibling types don't,
                 // but querying a dependent doesn't filter by its principal's type, so it would read the other type's JSON.
-                var rootType = GetRootPrincipal(complexType.ContainingEntityType);
-                var existingRootType = GetRootPrincipal(existingComplexType.ContainingEntityType);
-                if (rootType.GetRootType() != existingRootType.GetRootType()
-                    || rootType.IsAssignableFrom(existingRootType)
-                    || existingRootType.IsAssignableFrom(rootType))
+                if (!complexType.IsInDisjointHierarchyBranch(existingComplexType))
                 {
                     throw new InvalidOperationException(
                         RelationalStrings.ComplexPropertiesSharedJsonColumn(
@@ -1227,16 +1249,6 @@ public class RelationalModelValidator(
             }
 
             existingJsonTypes.Add(jsonType);
-        }
-
-        static IEntityType GetRootPrincipal(IEntityType entityType)
-        {
-            while (entityType.FindOwnership() is { } ownership)
-            {
-                entityType = ownership.PrincipalEntityType;
-            }
-
-            return entityType;
         }
     }
 

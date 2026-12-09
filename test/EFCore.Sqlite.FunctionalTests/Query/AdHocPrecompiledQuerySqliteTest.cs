@@ -1,11 +1,185 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
+        AssertSql(
+            """
+@dates='["2026-01-01 00:00:00.123"]' (Nullable = false) (Size = 27)
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."NativeTimestamp" IN (
+    SELECT "d"."value"
+    FROM json_each(@dates) AS "d"
+)
+LIMIT 2
+""");
+    }
+
+    public override async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        await base.Captured_JSON_setters_use_model_reader(async);
+        AssertSql(
+            """
+@number='43' (Size = 2)
+@convertedNumber='70' (Size = 2)
+@text='"a\u0027b"' (Size = 10)
+@timestamp='"2026-01-01T00:00:00.123Z"' (Size = 26)
+
+UPDATE "Items" AS "i"
+SET "Data" = json_set(json_set(json_set(json_set("i"."Data", '$.Number', json(@number)), '$.ConvertedNumber', json(@convertedNumber)), '$.Text', json(@text)), '$.Timestamp', json(@timestamp))
+""",
+            //
+            """
+@timestamp='2026-01-01T00:00:00.123Z' (Nullable = false) (Size = 24)
+
+SELECT "i"."Id", "i"."NativeTimestamp", "i"."Data"
+FROM "Items" AS "i"
+WHERE "i"."Data" ->> 'Timestamp' = @timestamp
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
+    {
+        var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+        var factory = await InitializeNonSharedTest<LegacyJsonContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new LegacyJsonContext.Item
+                    {
+                        Id = 1,
+                        NativeTimestamp = timestamp,
+                        Data = new LegacyJsonContext.JsonData { Timestamp = timestamp }
+                    });
+                return context.SaveChangesAsync();
+            });
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQuerySqliteTest.LegacyJsonContext(dbContextOptions);
+var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+var id = {{(async ? "await " : "")}}context.Items.Where(e => e.NativeTimestamp == timestamp && e.Data.Timestamp == timestamp)
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+var reversedId = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp && e.NativeTimestamp == timestamp)
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, reversedId);
+""",
+            typeof(LegacyJsonContext),
+            factory.GetOptions());
+    }
+
+    public class LegacyJsonContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+            => configurationBuilder.DefaultTypeMapping<DateTime>()
+                .HasJsonValueReaderWriter<OwnedEntityQueryRelationalTestBase.LegacyDateTimeJsonReaderWriter>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().OwnsOne(e => e.Data).ToJson();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public DateTime NativeTimestamp { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public DateTime Timestamp { get; set; }
+        }
+    }
+
+    [Fact]
+    public async Task Converted_JSON_scalars_use_native_precompiled_projections()
+    {
+        var factory = await InitializeNonSharedTest<JsonScalarReaderContext>(
+            seed: async context =>
+            {
+                context.Add(
+                    new JsonScalarReaderContext.Item
+                    {
+                        Id = 1,
+                        Data = new JsonScalarReaderContext.JsonData
+                        {
+                            Bytes = [1, 2, 255],
+                            Number = 43,
+                            ConvertedNumber = 43,
+                            Timestamp = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQuerySqliteTest.JsonScalarReaderContext(dbContextOptions);
+var result = await context.Items
+    .Select(e => new { e.Data.Bytes, e.Data.Number, e.Data.ConvertedNumber, e.Data.Timestamp }).SingleAsync();
+Assert.Equal(new byte[] { 1, 2, 255 }, result.Bytes);
+Assert.Equal(43, result.Number);
+Assert.Equal(43, result.ConvertedNumber);
+Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), result.Timestamp);
+""",
+            typeof(JsonScalarReaderContext),
+            factory.GetOptions());
+    }
+
+    public class JsonScalarReaderContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().OwnsOne(
+                e => e.Data, owned =>
+                {
+                    owned.ToJson();
+                    owned.Property(e => e.Number).HasConversion(v => v * 10, v => v / 10);
+                    owned.Property(e => e.ConvertedNumber)
+                        .HasConversion(new ValueConverter<int, int>(v => (v + 1) * 10, v => v / 10 - 1));
+                    owned.Property(e => e.Timestamp).HasConversion(
+                        v => new DateTimeOffset(v).ToUnixTimeMilliseconds(),
+                        v => DateTimeOffset.FromUnixTimeMilliseconds(v).UtcDateTime);
+                });
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public byte[] Bytes { get; set; } = null!;
+            public int Number { get; set; }
+            public int ConvertedNumber { get; set; }
+            public DateTime Timestamp { get; set; }
+        }
+    }
+
     protected override bool AlwaysPrintGeneratedSources
         => false;
 

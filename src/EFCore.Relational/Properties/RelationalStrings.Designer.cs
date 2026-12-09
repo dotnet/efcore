@@ -1826,6 +1826,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("MigrationDownMissing");
 
         /// <summary>
+        ///     Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.
+        /// </summary>
+        public static string MigrationFailedWithPartialChanges(object? migration)
+            => string.Format(
+                GetString("MigrationFailedWithPartialChanges", nameof(migration)),
+                migration);
+
+        /// <summary>
         ///     The migration '{migrationName}' was not found.
         /// </summary>
         public static string MigrationNotFound(object? migrationName)
@@ -2000,6 +2008,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("NoneRelationalTypeMappingOnARelationalTypeMappingSource");
 
         /// <summary>
+        ///     The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.
+        /// </summary>
+        public static string NonDefaultTypeMappingInPrecompiledQuery(object? typeMappingType)
+            => string.Format(
+                GetString("NonDefaultTypeMappingInPrecompiledQuery", nameof(typeMappingType)),
+                typeMappingType);
+
+        /// <summary>
         ///     'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.
         /// </summary>
         public static string NonScalarFunctionCannotBeNullable(object? functionName)
@@ -2066,6 +2082,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string NoSetPropertyInvocation
             => GetString("NoSetPropertyInvocation");
+
+        /// <summary>
+        ///     The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but this is only supported for owned collections that are mapped to JSON. Map the owned collection to JSON using 'ToJson', or configure the navigation as required using 'IsRequired()'.
+        /// </summary>
+        public static string NullableCollectionNavigationNotMappedToJson(object? navigation, object? entityType)
+            => string.Format(
+                GetString("NullableCollectionNavigationNotMappedToJson", nameof(navigation), nameof(entityType)),
+                navigation, entityType);
 
         /// <summary>
         ///     Unable to modify a row in table '{table}' because its key column '{keyColumn}' is 'null'.
@@ -2650,6 +2674,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string TransactionSuppressedMigrationInUserTransaction
             => GetString("TransactionSuppressedMigrationInUserTransaction");
+
+        /// <summary>
+        ///     A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.
+        /// </summary>
+        public static string TransactionSuppressedMigrationLockConnectionUnavailable
+            => GetString("TransactionSuppressedMigrationLockConnectionUnavailable");
 
         /// <summary>
         ///     Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.

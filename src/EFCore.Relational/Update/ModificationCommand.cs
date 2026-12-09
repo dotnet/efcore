@@ -8,6 +8,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using IColumnMapping = Microsoft.EntityFrameworkCore.Metadata.IColumnMapping;
 using ITableMapping = Microsoft.EntityFrameworkCore.Metadata.ITableMapping;
 
@@ -678,8 +680,10 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
             var modifiedMembers = entry.EntityType.GetFlattenedProperties().Where(entry.IsModified).ToList();
 
-            // Patch one scalar at a time, except for complex collections and null changes of complex properties
+            // Patch one scalar at a time, except for complex collections, null changes of complex properties
+            // and null changes of nullable collections
             if (modifiedMembers.Count == 1
+                && !HasModifiedNullableCollection(entry)
                 && !entry.EntityType.GetFlattenedComplexProperties().Any(cp => cp.IsCollection && entry.IsModified(cp))
                 && GetComplexPropertyPath(entry, modifiedMembers[0]) is { } complexPropertyPath)
             {
@@ -705,6 +709,28 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
             // parent entity got deleted, no need to do any json-specific processing
             return currentEntry?.EntityState == EntityState.Deleted ? null : result;
+
+            // A change between null and a non-null collection can't be expressed as an update of a single property
+            static bool HasModifiedNullableCollection(IUpdateEntry entry)
+            {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                if (entry.EntityType is IRuntimeEntityType { NullableCollectionCount: 0 })
+#pragma warning restore EF1001 // Internal EF Core API usage.
+                {
+                    return false;
+                }
+
+                foreach (var navigation in entry.EntityType.GetNavigations())
+                {
+                    if (navigation.IsNullable
+                        && entry.IsModified(navigation))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
 
             // The complex properties containing the property, outermost first, or null if any of them is or was null
             static List<IComplexProperty>? GetComplexPropertyPath(IUpdateEntry entry, IProperty property)
@@ -777,7 +803,9 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                     continue;
                 }
 
-                var jsonColumn = GetTableMapping(entry.EntityType)!.Table.FindColumn(entry.EntityType.GetContainerColumnName()!)!;
+                var table = GetTableMapping(entry.EntityType)!.Table;
+                var jsonColumn = table.FindColumn(
+                    entry.EntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
                 var jsonPartialUpdateInfo = FindJsonPartialUpdateInfo(entry, processedEntries);
                 if (jsonPartialUpdateInfo == null)
                 {
@@ -806,12 +834,17 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 foreach (var jsonCollectionNavigation in entry.EntityType.GetNavigations()
                              .Where(n => n.IsCollection
                                  && n.TargetEntityType.IsMappedToJson()
-                                 && (entry.GetCurrentValue(n) as IEnumerable)?.Any() == false))
+                                 && entry.GetCurrentValue(n) as IEnumerable is var collection
+                                 && (collection?.Any() == false
+                                     || (n.IsNullable
+                                         // A replacement of an entity with the same key doesn't have its own modified flag.
+                                         && (entry.IsModified(n)
+                                             || (entry.SharedIdentityEntry != null && collection is null))))))
                 {
                     var jsonCollectionEntityType = jsonCollectionNavigation.TargetEntityType;
-                    var jsonCollectionColumn =
-                        GetTableMapping(jsonCollectionEntityType)!.Table.FindColumn(
-                            jsonCollectionEntityType.GetContainerColumnName()!)!;
+                    var table = GetTableMapping(jsonCollectionEntityType)!.Table;
+                    var jsonCollectionColumn = table.FindColumn(
+                        jsonCollectionEntityType.GetContainerColumnName(StoreObjectIdentifier.Table(table.Name, table.Schema))!)!;
 
                     if (!jsonColumnsUpdateMap.ContainsKey(jsonCollectionColumn))
                     {
@@ -1024,36 +1057,27 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
     ///     Performs processing specifically needed for column modifications that correspond to single-property JSON updates.
     /// </summary>
     /// <remarks>
-    ///     By default, strings, numeric types and bool and sent as a regular relational parameter, since database functions responsible for
-    ///     patching JSON documents support this. Other types get converted to JSON via the normal means and sent as a string parameter.
+    ///     Values are serialized through the property's JSON reader/writer. Scalars are sent as relational values,
+    ///     while objects and arrays are sent as JSON text.
     /// </remarks>
     protected virtual void ProcessSinglePropertyJsonUpdate(ref ColumnModificationParameters parameters)
     {
         var property = parameters.Property!;
-        var mapping = property.GetRelationalTypeMapping();
-        var propertyProviderClrType = (mapping.Converter?.ProviderClrType ?? property.ClrType).UnwrapNullableType();
+        var readerWriter = property.GetRelationalTypeMapping().JsonValueReaderWriter!;
         var value = parameters.Value;
-
-        // On most databases, the function which patches a JSON document (e.g. SQL Server JSON_MODIFY) accepts relational string, numeric
-        // and bool types directly, without serializing it to a JSON string. So by default, for those cases simply return the value as-is,
-        // with the property's type mapping which will take care of sending the parameter with the relational value.
-        // Note that we haven't yet applied a value converter if one is configured, in order to allow for it to get applied later with
-        // the regular parameter flow.
-        if (value == null
-            || propertyProviderClrType == typeof(string)
-            || propertyProviderClrType == typeof(bool)
-            || propertyProviderClrType.IsNumeric())
+        using var document = JsonDocument.Parse(
+            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value));
+        var element = document.RootElement;
+        value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter);
+        parameters = parameters with
         {
-            parameters = parameters with { Value = value, TypeMapping = mapping };
-        }
-        else
-        {
-            var jsonValueReaderWriter = mapping.JsonValueReaderWriter;
-            value = jsonValueReaderWriter?.ToJsonString(value)[1..^1] // The JSON string contains enclosing quotes, remove these.
-                ?? (mapping.Converter == null ? value : mapping.Converter.ConvertToProvider(value));
-
-            parameters = parameters with { Value = value };
-        }
+            Value = value,
+            TypeMapping = element.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+                ? parameters.TypeMapping
+                // JSON numbers are not limited to a relational column's default precision and scale.
+                : ((IRelationalTypeMappingSource)property.DeclaringType.Model.GetModelDependencies().TypeMappingSource)
+                    .GetMapping(value?.GetType() ?? typeof(string)).WithPrecisionAndScale(null, null)
+        };
     }
 
     private void WriteJson(
@@ -1142,7 +1166,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             var propertyValue = entry.GetCurrentValue(property);
             writer.WritePropertyName(jsonPropertyName);
 
-            var jsonValueReaderWriter = property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter;
+            var jsonValueReaderWriter = property.GetTypeMapping().JsonValueReaderWriter;
             if (propertyValue is not null || jsonValueReaderWriter?.HandlesNullWrites == true)
             {
                 Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");

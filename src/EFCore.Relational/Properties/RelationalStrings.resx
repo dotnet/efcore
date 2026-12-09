@@ -1153,6 +1153,9 @@
   <data name="MigrationDownMissing" xml:space="preserve">
     <value>The 'Down' method for this migration has not been implemented. Both the 'Up' and 'Down' methods must be implemented to support reverting migrations.</value>
   </data>
+  <data name="MigrationFailedWithPartialChanges" xml:space="preserve">
+    <value>Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.</value>
+  </data>
   <data name="MigrationNotFound" xml:space="preserve">
     <value>The migration '{migrationName}' was not found.</value>
   </data>
@@ -1225,6 +1228,9 @@
   <data name="NoneRelationalTypeMappingOnARelationalTypeMappingSource" xml:space="preserve">
     <value>'FindMapping' was called on a 'RelationalTypeMappingSource' with a non-relational 'TypeMappingInfo'.</value>
   </data>
+  <data name="NonDefaultTypeMappingInPrecompiledQuery" xml:space="preserve">
+    <value>The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.</value>
+  </data>
   <data name="NonScalarFunctionCannotBeNullable" xml:space="preserve">
     <value>'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.</value>
   </data>
@@ -1251,6 +1257,9 @@
   </data>
   <data name="NoSetPropertyInvocation" xml:space="preserve">
     <value>An 'ExecuteUpdate' call must specify at least one 'SetProperty' invocation, to indicate the properties to be updated.</value>
+  </data>
+  <data name="NullableCollectionNavigationNotMappedToJson" xml:space="preserve">
+    <value>The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but this is only supported for owned collections that are mapped to JSON. Map the owned collection to JSON using 'ToJson', or configure the navigation as required using 'IsRequired()'.</value>
   </data>
   <data name="NullKeyValue" xml:space="preserve">
     <value>Unable to modify a row in table '{table}' because its key column '{keyColumn}' is 'null'.</value>
@@ -1479,6 +1488,9 @@
   </data>
   <data name="TransactionSuppressedMigrationInUserTransaction" xml:space="preserve">
     <value>User transaction is not supported with a TransactionSuppressed migrations or a retrying execution strategy.</value>
+  </data>
+  <data name="TransactionSuppressedMigrationLockConnectionUnavailable" xml:space="preserve">
+    <value>A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.</value>
   </data>
   <data name="TriggerWithMismatchedTable" xml:space="preserve">
     <value>Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.</value>

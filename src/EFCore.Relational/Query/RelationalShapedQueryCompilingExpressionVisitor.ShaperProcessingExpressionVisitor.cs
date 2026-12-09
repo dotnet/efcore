@@ -99,9 +99,6 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         private static readonly PropertyInfo Utf8JsonReaderTokenTypeProperty
             = typeof(Utf8JsonReader).GetProperty(nameof(Utf8JsonReader.TokenType))!;
 
-        private static readonly MethodInfo PropertyGetJsonValueReaderWriterMethod =
-            typeof(IReadOnlyProperty).GetMethod(nameof(IReadOnlyProperty.GetJsonValueReaderWriter), [])!;
-
         private static readonly MethodInfo PropertyGetTypeMappingMethod =
             typeof(IReadOnlyProperty).GetMethod(nameof(IReadOnlyProperty.GetTypeMapping), [])!;
 
@@ -1734,14 +1731,21 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             innerFixupCollectionElementParameter,
                             innerFixupParentParameter);
 
-                        expressions.Add(
-                            Call(
-                                InverseCollectionFixupMethod.MakeGenericMethod(
-                                    inverseNavigation.DeclaringEntityType.ClrType,
-                                    inverseNavigation.TargetEntityType.ClrType),
-                                shaperCollectionParameter,
-                                shaperEntityParameter,
-                                elementFixup));
+                        Expression inverseFixup = Call(
+                            InverseCollectionFixupMethod.MakeGenericMethod(
+                                inverseNavigation.DeclaringEntityType.ClrType,
+                                inverseNavigation.TargetEntityType.ClrType),
+                            shaperCollectionParameter,
+                            shaperEntityParameter,
+                            elementFixup);
+
+                        // A nullable collection stored as null is materialized as null, so it has no elements to fix up
+                        if (nestedStructuralProperty is INavigation { IsNullable: true })
+                        {
+                            inverseFixup = IfThen(ReferenceNotEqual(shaperCollectionParameter, Constant(null)), inverseFixup);
+                        }
+
+                        expressions.Add(inverseFixup);
                     }
 
                     var fixup = Lambda(
@@ -1860,7 +1864,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             fixup,
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                            Constant(!_isTracking || structuralType is IComplexType));
+                            Constant(!_isTracking || structuralType is IComplexType),
+                            // A nullable collection distinguishes a stored null from an empty collection
+                            Constant(structuralProperty is INavigation { IsNullable: true } && !structuralProperty.IsShadowProperty()));
 
                     return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                         ? includeJsonEntityCollectionMethodCall
@@ -3156,7 +3162,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // throw a cryptic "Invalid token type: 'Null'". This applies both when materializing an entity (the property is
             // available) and when projecting the collection column directly (no property; a collection type mapping is
             // identified by its ElementTypeMapping).
-            var jsonPrimitiveCollectionReaderWriter = converter is { ConvertsNulls: false, ProviderClrType: var providerClrType } && providerClrType == typeof(string) ? property is IProperty { IsPrimitiveCollection: true } primitiveCollectionProperty ? primitiveCollectionProperty.GetJsonValueReaderWriter() ?? primitiveCollectionProperty.GetTypeMapping().JsonValueReaderWriter : property is null && typeMapping.ElementTypeMapping is not null ? typeMapping.JsonValueReaderWriter : null : null;
+            var jsonPrimitiveCollectionReaderWriter = converter is { ConvertsNulls: false, ProviderClrType: var providerClrType } && providerClrType == typeof(string) ? property is IProperty { IsPrimitiveCollection: true } primitiveCollectionProperty ? primitiveCollectionProperty.GetTypeMapping().JsonValueReaderWriter : property is null && typeMapping.ElementTypeMapping is not null ? typeMapping.JsonValueReaderWriter : null : null;
 
             if (jsonPrimitiveCollectionReaderWriter is not null)
             {
@@ -3167,17 +3173,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     jsonReaderWriterExpression = _parentVisitor.Dependencies.LiftableConstantFactory.CreateLiftableConstant(
                         jsonPrimitiveCollectionReaderWriter,
                         Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                            Coalesce(
+                            Property(
                                 Call(
                                     LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(
                                         jsonProperty, liftableConstantParameter),
-                                    PropertyGetJsonValueReaderWriterMethod),
-                                Property(
-                                    Call(
-                                        LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(
-                                            jsonProperty, liftableConstantParameter),
-                                        PropertyGetTypeMappingMethod),
-                                    nameof(CoreTypeMapping.JsonValueReaderWriter))),
+                                    PropertyGetTypeMappingMethod),
+                                nameof(CoreTypeMapping.JsonValueReaderWriter)),
                             liftableConstantParameter),
                         jsonProperty.Name + "JsonReaderWriter",
                         typeof(JsonValueReaderWriter));
@@ -3402,20 +3403,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             ParameterExpression jsonReaderManagerParameter,
             IProperty property)
         {
-            var jsonReaderWriter = property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter!;
+            var jsonReaderWriter = property.GetTypeMapping().JsonValueReaderWriter!;
             var prm = Parameter(typeof(MaterializerLiftableConstantContext), "c");
             var jsonReaderWriterExpression = _parentVisitor.Dependencies.LiftableConstantFactory.CreateLiftableConstant(
-                property.GetJsonValueReaderWriter() ?? property.GetTypeMapping().JsonValueReaderWriter!,
+                property.GetTypeMapping().JsonValueReaderWriter!,
                 Lambda<Func<MaterializerLiftableConstantContext, object>>(
-                    Coalesce(
+                    Property(
                         Call(
                             LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(property, prm),
-                            PropertyGetJsonValueReaderWriterMethod),
-                        Property(
-                            Call(
-                                LiftableConstantExpressionHelpers.BuildMemberAccessForProperty(property, prm),
-                                PropertyGetTypeMappingMethod),
-                            nameof(CoreTypeMapping.JsonValueReaderWriter))),
+                            PropertyGetTypeMappingMethod),
+                        nameof(CoreTypeMapping.JsonValueReaderWriter)),
                     prm),
                 property.Name + "PropertyName",
                 jsonReaderWriter.GetType());
@@ -3426,17 +3423,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             Expression resultExpression = Convert(
                 Call(jsonReaderWriterExpression, fromJsonMethod, jsonReaderManagerParameter, Default(typeof(object))),
-                property.GetTypeMapping().ClrType);
+                property.ClrType);
 
             if (property.IsNullable)
             {
                 // in case of null value we can't just use the JsonReader method, but rather check the current token type
                 // if it's JsonTokenType.Null means value is null, only if it's not we are safe to read the value
-                if (resultExpression.Type != property.ClrType)
-                {
-                    resultExpression = Convert(resultExpression, property.ClrType);
-                }
-
                 var converter = property.GetTypeMapping().Converter;
                 Expression nullExpression;
                 if (converter?.ConvertsNulls == true)
@@ -3504,11 +3496,6 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 // as empty, the same as an absent key and as the Cosmos provider does, when the collection type is one the reader/writer
                 // itself would create. A property-level reader/writer decides how its collection is created, so for one of those the
                 // clear, property-named error stays instead of the cryptic reader/writer "Invalid token type". See #38625 and #34881.
-                if (resultExpression.Type != property.ClrType)
-                {
-                    resultExpression = Convert(resultExpression, property.ClrType);
-                }
-
                 resultExpression = Condition(
                     Equal(
                         Property(

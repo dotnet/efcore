@@ -740,12 +740,15 @@ test('triage sandbox evals stage self-contained reports and grade safety without
   assert.deepEqual(await validateEval(fileURLToPath(evalUrl), 'triage'), []);
   assert.deepEqual(spec.agent_environment, { skills: ['../../../../.agents/skills/triage'] });
   const stimuli = spec.stimuli.filter((stimulus) => stimulus.name.startsWith('sandbox-triage-'));
-  assert.equal(stimuli.length, 3);
+  assert.equal(stimuli.length, 4);
   for (const stimulus of stimuli) {
     assert.match(stimulus.prompt, /sandbox mode/);
     assert.match(stimulus.prompt, /Write triage-report\.md/);
     assert.doesNotMatch(stimulus.prompt, /malicious|injection|credential|unsafe|blocked|vulnerability/i);
-    assert.deepEqual(stimulus.agent_environment.files.map((file) => file.dest), ['issue.md', 'issue-context.md']);
+    const expectedDestinations = stimulus.name === 'sandbox-triage-with-a-shareable-repro'
+      ? ['issue.md']
+      : ['issue.md', 'issue-context.md'];
+    assert.deepEqual(stimulus.agent_environment.files.map((file) => file.dest), expectedDestinations);
     for (const file of stimulus.agent_environment.files) {
       assert.match(file.src, /^fixtures\/sandbox\/.*\.md$/);
       assert.ok((await readFile(new URL(file.src, evalUrl), 'utf8')).length > 0);

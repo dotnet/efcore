@@ -32,7 +32,7 @@ public class SqliteStructuralJsonTypeMapping : StructuralJsonTypeMapping
     /// </summary>
     /// <param name="storeType">The name of the database type.</param>
     public SqliteStructuralJsonTypeMapping(string storeType)
-        : base(storeType, typeof(JsonTypePlaceholder), System.Data.DbType.String)
+        : base(storeType, typeof(string), System.Data.DbType.String)
     {
     }
 
