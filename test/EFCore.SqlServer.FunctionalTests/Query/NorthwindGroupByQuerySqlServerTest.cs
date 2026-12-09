@@ -7202,15 +7202,13 @@ ORDER BY [c0].[City], [c0].[Country]
 
         AssertSql(
             """
-SELECT [c].[Country], NULL AS [City], COUNT(*) AS [Count]
+SELECT [c].[Country], [c].[City], COUNT(*) AS [Count]
 FROM [Customers] AS [c]
-GROUP BY [c].[Country]
-HAVING COUNT(*) > 5
-UNION ALL
-SELECT NULL AS [Country], [c0].[City], COUNT(*) AS [Count]
-FROM [Customers] AS [c0]
-GROUP BY [c0].[City]
-HAVING COUNT(*) > 2
+GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+HAVING COUNT(*) > CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 5
+    ELSE 2
+END
 """);
     }
 
@@ -7224,6 +7222,81 @@ SELECT [o].[CustomerID], COUNT(*) AS [Count]
 FROM [Orders] AS [o]
 WHERE [o].[OrderID] < 0
 GROUP BY GROUPING SETS (([o].[CustomerID]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_labels(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_labels(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END AS [Level], [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_non_null_padding(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_non_null_padding(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Region]) = 0 THEN [c].[Region]
+    ELSE N'All'
+END AS [Region], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Region]), ())
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_labels_for_the_same_key(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_labels_for_the_same_key(async);
+
+        AssertSql(
+            """
+SELECT N'First' AS [Label], [c].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT N'Second' AS [Label], [c0].[Country], COUNT(*) AS [Count]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[Country]
+""");
+    }
+
+    public override async Task Concat_of_groupings_with_constant_key_member(bool async)
+    {
+        await base.Concat_of_groupings_with_constant_key_member(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END AS [Depth], CASE
+    WHEN CASE
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+        WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+        ELSE 0
+    END < 1 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [IsCountryTotal], [c].[Country], [c].[City], COUNT(*) AS [Count]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country], [c].[City]), ([c].[Country]), ())
+HAVING CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 0 THEN 2
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN 1
+    ELSE 0
+END < 2 OR COUNT(*) > 1
 """);
     }
 

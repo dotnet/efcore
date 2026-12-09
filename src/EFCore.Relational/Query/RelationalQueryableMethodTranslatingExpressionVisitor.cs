@@ -302,6 +302,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     protected virtual bool SupportsGroupingSets
         => false;
 
+    /// <summary>
+    ///     Creates an expression telling which grouping set a row comes from: an integer with a bit for each of the given
+    ///     grouping columns, the first one being the highest, which is set when the row isn't grouped by that column.
+    /// </summary>
+    /// <param name="columns">The columns of all the grouping sets.</param>
+    protected virtual SqlExpression CreateGroupingId(IReadOnlyList<SqlExpression> columns)
+        => _sqlExpressionFactory.Function("GROUPING", columns, nullable: false, columns.Select(_ => false), typeof(int));
+
     private ShapedQueryExpression? TryTranslateGroupingSets(MethodCallExpression setOperation)
     {
         var setOperationMethod = setOperation.Method.GetGenericMethodDefinition();
@@ -340,6 +348,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         var keyType = TupleTypes[dimensions.Count - 1].MakeGenericType(dimensions.Select(d => d.Expression.Type).ToArray());
         var grouping = Expression.Parameter(typeof(IGrouping<,>).MakeGenericType(keyType, element.Type), "g");
+        var groupingId = Expression.Parameter(typeof(int), "groupingId");
         var groupingKey = Expression.Property(grouping, nameof(IGrouping<,>.Key));
 
         var predicateBodies = new Expression[firstPredicates.Count];
@@ -388,14 +397,26 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 QueryExpression: SelectExpression selectExpression,
                 ShaperExpression: RelationalGroupByShaperExpression { ResultSelector: null } groupByShaper
             } translated
-            || selectExpression.GroupBy.Count != dimensions.Count
-            || selectExpression.ApplyGroupingSets(groupByShaper, sets) is not { } groupingSetsShaper)
+            || selectExpression.GroupBy.Count != dimensions.Count)
+        {
+            return null;
+        }
+
+        var columns = selectExpression.GroupBy.ToList();
+        if (selectExpression.ApplyGroupingSets(groupByShaper, sets) is not { } groupingSetsShaper)
         {
             return null;
         }
 
         // The key columns have to be nullable by the time the rest of the query is translated over them.
         translated = translated.UpdateShaperExpression(groupingSetsShaper);
+
+        var groupingIdFunction = CreateGroupingId(columns);
+        for (var i = 0; i < lambdas.Count; i++)
+        {
+            lambdas[i] = Expression.Lambda(
+                ReplacingExpressionVisitor.Replace(groupingId, groupingIdFunction, lambdas[i].Body), lambdas[i].Parameters);
+        }
 
         foreach (var predicate in lambdas.SkipLast(1))
         {
@@ -487,6 +508,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return dimension;
             }
 
+            if (MergeBySet(expressions) is { } conditional)
+            {
+                return conditional;
+            }
+
             var decomposed = expressions.Select(e => Decompose(e!)).ToList();
             if (decomposed[0] is not var (shape, children, update)
                 || decomposed.Any(d => d is null || !d.Value.Shape.Equals(shape)))
@@ -544,6 +570,48 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 && sets.Select((s, i) => s.Contains(index) == grouped[i]).All(e => e)
                     ? dimension
                     : null;
+        }
+
+        // Constants and dimensions which differ between the branches are chosen by the set a row comes from.
+        Expression? MergeBySet(IReadOnlyList<Expression?> expressions)
+        {
+            var cases = new List<(int GroupingId, Expression Expression)>();
+            for (var i = 0; i < expressions.Count; i++)
+            {
+                var expression = expressions[i]!;
+                var unwrapped = expression.UnwrapTypeConversion(out _);
+                if (expression.Type != expressions[0]!.Type
+                    || unwrapped is not (ConstantExpression or ParameterExpression)
+                    || (unwrapped is ParameterExpression placeholder
+                        && !sets[i].Contains(dimensions.FindIndex(d => d.Placeholder == placeholder))))
+                {
+                    return null;
+                }
+
+                // The bit of a dimension is set when a row isn't grouped by it, with the first dimension as the highest bit.
+                var id = Enumerable.Range(0, dimensions.Count)
+                    .Where(d => !sets[i].Contains(d))
+                    .Sum(d => 1 << (dimensions.Count - 1 - d));
+                var index = cases.FindIndex(c => c.GroupingId == id);
+                if (index == -1)
+                {
+                    cases.Add((id, expression));
+                }
+                else if (!AreEqual(cases[index].Expression, expression))
+                {
+                    // Two branches with the same set can't be told apart.
+                    return null;
+                }
+            }
+
+            var result = cases[^1].Expression;
+            for (var i = cases.Count - 2; i >= 0; i--)
+            {
+                result = Expression.Condition(
+                    Expression.Equal(groupingId, Expression.Constant(cases[i].GroupingId)), cases[i].Expression, result);
+            }
+
+            return result;
         }
 
         static ((ExpressionType, object?, Type) Shape, IReadOnlyList<Expression?> Children, Func<Expression?[], Expression> Update)?

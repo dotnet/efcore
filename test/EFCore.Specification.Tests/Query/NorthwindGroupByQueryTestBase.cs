@@ -5190,6 +5190,77 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                     ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => 1)
                         .Select(g => new { CustomerID = (string?)null, Count = g.Count() })),
             assertEmpty: true);
+    public virtual Task Concat_of_projected_groupings_with_labels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Country, c.City })
+                .Select(g => new
+                {
+                    Level = 2,
+                    g.Key.Country,
+                    g.Key.City,
+                    Count = g.Count()
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.Country)
+                        .Select(g => new
+                        {
+                            Level = 1,
+                            Country = g.Key,
+                            City = (string?)null,
+                            Count = g.Count()
+                        }))
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => 1)
+                        .Select(g => new
+                        {
+                            Level = 0,
+                            Country = (string?)null,
+                            City = (string?)null,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.Level, e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_non_null_padding(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Region)
+                .Select(g => new { Region = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => 1)
+                        .Select(g => new { Region = (string?)"All", Count = g.Count() })),
+            elementSorter: e => (e.Region, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_labels_for_the_same_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new { Label = "First", Country = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.Country)
+                        .Select(g => new { Label = "Second", Country = g.Key, Count = g.Count() })),
+            elementSorter: e => (e.Label, e.Country));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_constant_key_member(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => new { Depth = 2, Country = (string?)c.Country, City = (string?)c.City })
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Depth = 1, Country = (string?)c.Country, City = (string?)null }))
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Depth = 0, Country = (string?)null, City = (string?)null }))
+                .Where(g => g.Key.Depth < 2 || g.Count() > 1)
+                .Select(g => new
+                {
+                    g.Key.Depth,
+                    IsCountryTotal = g.Key.Depth < 1,
+                    g.Key.Country,
+                    g.Key.City,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Depth, e.Country, e.City));
 
     protected static int? ClientIdentity(int? value)
         => value;
