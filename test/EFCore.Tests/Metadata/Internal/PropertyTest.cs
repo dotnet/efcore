@@ -611,7 +611,7 @@ public class PropertyTest
         var element = model.FindEntityType("Entity")!.FindProperty("Values")!.GetElementType()!;
         var mapping = model.GetModelDependencies().TypeMappingSource.FindMapping(element)!;
 
-        Assert.Equal("430", mapping.JsonValueReaderWriter!.ToJsonString(43));
+        Assert.Equal("430", mapping.JsonValueReaderWriter!.ToJsonString(43, context: null));
         Assert.Equal(43, mapping.JsonValueReaderWriter.FromJsonString("430"));
     }
 

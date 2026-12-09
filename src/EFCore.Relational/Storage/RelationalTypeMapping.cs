@@ -750,7 +750,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 : Convert.ChangeType(value, ClrType.UnwrapNullableType(), CultureInfo.InvariantCulture);
         }
 
-        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value));
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, (Converter as BoundContextValueConverter)?.Context));
         var element = document.RootElement;
         return element.ValueKind switch
         {

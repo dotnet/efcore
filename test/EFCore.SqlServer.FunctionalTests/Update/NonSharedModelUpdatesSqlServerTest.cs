@@ -5,6 +5,45 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqlServerTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        await base.Partial_json_update_uses_executing_context(property, async);
+
+        var parameter = property switch
+        {
+            "Text" => "@p0='updated:B' (Nullable = false) (Size = 4000)",
+            "Flag" => "@p0='True'",
+            "Identifier" => "@p0='00000000-0000-0000-0000-00000000000b' (Nullable = false) (Size = 4000)",
+            "Values" => """@p0='["updated:B"]' (Nullable = false) (Size = 4000)""",
+            _ => throw new ArgumentOutOfRangeException(nameof(property))
+        };
+        var valueSql = property == "Values" ? "JSON_QUERY(@p0)" : "@p0";
+
+        AssertSql(
+            $"""
+{parameter}
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.{property}', {valueSql})
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+            //
+            """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+            //
+            """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+    }
+
     public override async Task Custom_JSON_scalar_writer_is_preserved_on_single_property_update(bool async, bool typeMappingDefault)
     {
         await base.Custom_JSON_scalar_writer_is_preserved_on_single_property_update(async, typeMappingDefault);

@@ -45,10 +45,10 @@ public partial class ManyTypesEntityType
         id.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.ManyTypesId>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.ManyTypesId, string>(string (CompiledModelTestBase.ManyTypesId v) => v.Id.ToString(CultureInfo.InvariantCulture), CompiledModelTestBase.ManyTypesId (string v) => new CompiledModelTestBase.ManyTypesId(int.Parse(v, CultureInfo.InvariantCulture))),
+            converter: new ValueConverter<CompiledModelTestBase.ManyTypesId, string>(string (CompiledModelTestBase.ManyTypesId v, DbContext context) => v.Id.ToString(CultureInfo.InvariantCulture), CompiledModelTestBase.ManyTypesId (string v, DbContext context) => new CompiledModelTestBase.ManyTypesId(int.Parse(v, CultureInfo.InvariantCulture))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.ManyTypesId, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.ManyTypesId, string>(string (CompiledModelTestBase.ManyTypesId v) => v.Id.ToString(CultureInfo.InvariantCulture), CompiledModelTestBase.ManyTypesId (string v) => new CompiledModelTestBase.ManyTypesId(int.Parse(v, CultureInfo.InvariantCulture)))));
+                new ValueConverter<CompiledModelTestBase.ManyTypesId, string>(string (CompiledModelTestBase.ManyTypesId v, DbContext context) => v.Id.ToString(CultureInfo.InvariantCulture), CompiledModelTestBase.ManyTypesId (string v, DbContext context) => new CompiledModelTestBase.ManyTypesId(int.Parse(v, CultureInfo.InvariantCulture)))));
         id.SetSentinelFromProviderValue("0");
         id.AddAnnotation("Cosmos:PropertyName", "id");
 

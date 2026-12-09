@@ -14,10 +14,10 @@ public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonShar
             case "Text":
                 AssertSql(
                     """
-@p0='updated:B' (Nullable = false) (Size = 9)
+@p0='"updated:B"' (Nullable = false) (Size = 11)
 @p1='1'
 
-UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Text', @p0)
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Text', json(@p0))
 WHERE "Id" = @p1
 RETURNING 1;
 """,
@@ -64,10 +64,10 @@ LIMIT 2
             case "Identifier":
                 AssertSql(
                     """
-@p0='00000000-0000-0000-0000-00000000000B' (Nullable = false) (Size = 36)
+@p0='"00000000-0000-0000-0000-00000000000B"' (Nullable = false) (Size = 38)
 @p1='1'
 
-UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Identifier', @p0)
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Identifier', json(@p0))
 WHERE "Id" = @p1
 RETURNING 1;
 """,

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.ChangeTracking.Internal;
@@ -139,11 +140,11 @@ public partial class DataEntityType
                 ReadOnlyMemory<byte> (ReadOnlyMemory<byte> v) => v),
             keyComparer: ValueComparer<ReadOnlyMemory<byte>>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<ReadOnlyMemory<byte>, byte[]>(byte[] (ReadOnlyMemory<byte> v) => ReadOnlyMemoryConverter<byte>.ToArray(v), ReadOnlyMemory<byte> (byte[] v) => ReadOnlyMemoryConverter<byte>.ToMemory(v)),
+            converter: new ValueConverter<ReadOnlyMemory<byte>, byte[]>(byte[] (ReadOnlyMemory<byte> v, DbContext context) => ReadOnlyMemoryConverter<byte>.ToArray(v), ReadOnlyMemory<byte> (byte[] v, DbContext context) => ReadOnlyMemoryConverter<byte>.ToMemory(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ReadOnlyMemory<byte>, IEnumerable<byte>>(
                 new JsonCollectionOfStructsReaderWriter<byte[], byte>(
                     JsonByteReaderWriter.Instance),
-                new ValueConverter<ReadOnlyMemory<byte>, byte[]>(byte[] (ReadOnlyMemory<byte> v) => ReadOnlyMemoryConverter<byte>.ToArray(v), ReadOnlyMemory<byte> (byte[] v) => ReadOnlyMemoryConverter<byte>.ToMemory(v))),
+                new ValueConverter<ReadOnlyMemory<byte>, byte[]>(byte[] (ReadOnlyMemory<byte> v, DbContext context) => ReadOnlyMemoryConverter<byte>.ToArray(v), ReadOnlyMemory<byte> (byte[] v, DbContext context) => ReadOnlyMemoryConverter<byte>.ToMemory(v))),
             elementMapping: CosmosTypeMapping<byte>.Default);
         bytes.SetSentinelFromProviderValue(new byte[0]);
 

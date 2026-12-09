@@ -494,13 +494,42 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
     public virtual RelationalTypeMapping? FindMapping(
         Type type,
         string? storeTypeName,
+        bool keyOrIndex,
+        bool? unicode,
+        int? size,
+        bool? rowVersion,
+        bool? fixedLength,
+        int? precision,
+        int? scale)
+        => FindMappingWithFacets(type, storeTypeName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, json: null);
+
+    /// <inheritdoc />
+    public virtual RelationalTypeMapping? FindMapping(
+        Type type,
+        string? storeTypeName,
         bool keyOrIndex = false,
         bool? unicode = null,
         int? size = null,
         bool? rowVersion = null,
         bool? fixedLength = null,
         int? precision = null,
-        int? scale = null)
+        int? scale = null,
+        bool json = false)
+        => json
+            ? FindMappingWithFacets(type, storeTypeName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, json: true)
+            : FindMapping(type, storeTypeName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale);
+
+    private RelationalTypeMapping? FindMappingWithFacets(
+        Type type,
+        string? storeTypeName,
+        bool keyOrIndex,
+        bool? unicode,
+        int? size,
+        bool? rowVersion,
+        bool? fixedLength,
+        int? precision,
+        int? scale,
+        bool? json)
     {
         string? storeTypeBaseName = null;
 
@@ -511,7 +540,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
         return FindMappingWithConversion(
             new RelationalTypeMappingInfo(
-                type, null, storeTypeName, storeTypeBaseName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale), null);
+                type, null, storeTypeName, storeTypeBaseName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, json: json),
+            null);
     }
 
     /// <inheritdoc />
