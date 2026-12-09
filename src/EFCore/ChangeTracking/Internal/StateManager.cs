@@ -707,18 +707,42 @@ public class StateManager : IStateManager
 
         if (_referencedUntrackedEntities != null)
         {
-            foreach (var (key, value) in _referencedUntrackedEntities.ToList())
+            // Removing keys and replacing existing values do not invalidate dictionary enumeration.
+            foreach (var (key, value) in _referencedUntrackedEntities)
             {
-                if (value.Any(t => t.Item2 == entry))
+                var matchingIndex = 0;
+                while (matchingIndex < value.Count && value[matchingIndex].Item2 != entry)
+                {
+                    matchingIndex++;
+                }
+
+                if (matchingIndex == value.Count)
+                {
+                    continue;
+                }
+
+                if (value.Count == 1)
                 {
                     _referencedUntrackedEntities.Remove(key);
+                    continue;
+                }
 
-                    var newList = value.Where(tuple => tuple.Item2 != entry).ToList();
-
-                    if (newList.Count > 0)
+                var newList = new List<Tuple<INavigationBase, InternalEntityEntry>>(value.Count - 1);
+                for (var index = 0; index < value.Count; index++)
+                {
+                    if (value[index].Item2 != entry)
                     {
-                        _referencedUntrackedEntities.Add(key, newList);
+                        newList.Add(value[index]);
                     }
+                }
+
+                if (newList.Count == 0)
+                {
+                    _referencedUntrackedEntities.Remove(key);
+                }
+                else
+                {
+                    _referencedUntrackedEntities[key] = newList;
                 }
             }
         }
@@ -1431,8 +1455,8 @@ public class StateManager : IStateManager
                     continue;
                 }
 
-                var dependents = (GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk)).ToArray();
-                if (dependents.Length > 0)
+                var dependents = SnapshotDependents(GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk));
+                if (dependents.Count > 0)
                 {
                     frame = new CascadeDeleteFrame(entry, foreignKeyEnumerator, fk, dependents, flags);
                     // The frame takes ownership of the partially consumed foreign keys.
@@ -1458,7 +1482,7 @@ public class StateManager : IStateManager
         if ((frame.Flags & CascadeDeleteFlags.PendingExplicitCascade) != 0)
         {
             Check.DebugAssert(
-                frame.NextDependentIndex > 0 && frame.NextDependentIndex <= frame.Dependents.Length,
+                frame.NextDependentIndex > 0 && frame.NextDependentIndex <= frame.Dependents.Count,
                 "No dependent is pending for an explicit cascade.");
             // Resume the explicit visit after the automatic cascade has finished.
             frame.Flags &= ~CascadeDeleteFlags.PendingExplicitCascade;
@@ -1471,7 +1495,7 @@ public class StateManager : IStateManager
         var principalIsDetached = (frame.Flags & CascadeDeleteFlags.PrincipalDetached) != 0;
         while (true)
         {
-            if (frame.NextDependentIndex == frame.Dependents.Length)
+            if (frame.NextDependentIndex == frame.Dependents.Count)
             {
                 if (!frame.ForeignKeyEnumerator.MoveNext())
                 {
@@ -1487,7 +1511,7 @@ public class StateManager : IStateManager
                 }
 
                 frame.CurrentForeignKey = fk;
-                frame.Dependents = (GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk)).ToArray();
+                frame.Dependents = SnapshotDependents(GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk));
                 frame.NextDependentIndex = 0;
                 continue;
             }
@@ -1598,15 +1622,43 @@ public class StateManager : IStateManager
         InternalEntityEntry entry,
         IEnumerator<IForeignKey> foreignKeyEnumerator,
         IForeignKey currentForeignKey,
-        IUpdateEntry[] dependents,
+        DependentSnapshot dependents,
         CascadeDeleteFlags flags)
     {
         public readonly InternalEntityEntry Entry = entry;
         public readonly IEnumerator<IForeignKey> ForeignKeyEnumerator = foreignKeyEnumerator;
         public IForeignKey CurrentForeignKey = currentForeignKey;
-        public IUpdateEntry[] Dependents = dependents;
+        public DependentSnapshot Dependents = dependents;
         public int NextDependentIndex;
         public CascadeDeleteFlags Flags = flags;
+    }
+
+    private static DependentSnapshot SnapshotDependents(IEnumerable<IUpdateEntry> dependents)
+    {
+        if (dependents is IUpdateEntry[] { Length: 0 })
+        {
+            return default;
+        }
+
+        if (dependents is HashSet<IUpdateEntry> { Count: 1 } mappedDependents
+            && dependents.GetType() == typeof(HashSet<IUpdateEntry>))
+        {
+            foreach (var dependent in mappedDependents)
+            {
+                return new DependentSnapshot(dependent);
+            }
+        }
+
+        return new DependentSnapshot(dependents.ToArray());
+    }
+
+    private readonly struct DependentSnapshot(object? entries)
+    {
+        public int Count
+            => entries is IUpdateEntry[] array ? array.Length : entries == null ? 0 : 1;
+
+        public IUpdateEntry this[int index]
+            => entries is IUpdateEntry singleEntry ? singleEntry : ((IUpdateEntry[])entries!)[index];
     }
 
     private static bool KeysEqual(InternalEntityEntry entry, IForeignKey fk, InternalEntityEntry dependent)

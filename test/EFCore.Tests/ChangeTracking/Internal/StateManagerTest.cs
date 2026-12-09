@@ -6,6 +6,7 @@
 // ReSharper disable UnusedAutoPropertyAccessor.Local
 // ReSharper disable InconsistentNaming
 
+using System.Collections;
 using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 
@@ -267,6 +268,154 @@ public class StateManagerTest
         Assert.Equal(EntityState.Detached, context.Entry(dependent).State);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Cascade_delete_snapshots_dependents_once_before_callbacks_and_preserves_depth_first_order(int count)
+    {
+        var options = new DbContextOptionsBuilder<CascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, SnapshotStateManager>()
+            .Options;
+        using var context = new CascadeContext(options);
+        var principal = new CascadeNode { Id = 1 };
+        var children = Enumerable.Range(2, count).Select(id => new CascadeNode { Id = id, ParentId = 1 }).ToList();
+        var grandchildren = children.Select(child => new CascadeNode { Id = 100 + child.Id, ParentId = child.Id }).ToList();
+        var late = new CascadeNode { Id = 1000 };
+        context.Attach(principal);
+        context.AttachRange(children);
+        context.AttachRange(grandchildren);
+        context.Attach(late);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        var principalEntry = context.Remove(principal).GetInfrastructure();
+        var source = children.Select(child => (IUpdateEntry)context.Entry(child).GetInfrastructure()).ToList();
+        var lateEntry = context.Entry(late).GetInfrastructure();
+        var enumerations = 0;
+        var disposals = 0;
+
+        IEnumerable<IUpdateEntry> Dependents()
+        {
+            Assert.Equal(1, ++enumerations);
+            try
+            {
+                foreach (var entry in source)
+                {
+                    yield return entry;
+                }
+            }
+            finally
+            {
+                disposals++;
+            }
+        }
+
+        var stateManager = (SnapshotStateManager)GetStateManager(context);
+        stateManager.Principal = principalEntry;
+        var foreignKey = principalEntry.EntityType.GetReferencingForeignKeys()
+            .Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeNode));
+        stateManager.ForeignKey = foreignKey;
+        stateManager.Dependents = Dependents();
+        var changed = new List<int>();
+        var callbacks = 0;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState == EntityState.Deleted)
+            {
+                Assert.Equal(1, enumerations);
+                Assert.Equal(1, disposals);
+                changed.Add(((CascadeNode)args.Entry.Entity).Id);
+                if (count > 0 && ReferenceEquals(args.Entry.Entity, children[0]))
+                {
+                    callbacks++;
+                    Assert.All(grandchildren, grandchild => Assert.Equal(EntityState.Unchanged, context.Entry(grandchild).State));
+                    source.Clear();
+                    source.Add(lateEntry);
+                    principal.Children.Clear();
+                    late.ParentId = 1;
+                    principal.Children.Add(late);
+                }
+            }
+        };
+
+        stateManager.CascadeDelete(principalEntry, force: true, foreignKeys: [foreignKey]);
+
+        Assert.Equal(1, enumerations);
+        Assert.Equal(1, disposals);
+        Assert.Equal(count == 0 ? 0 : 1, callbacks);
+        Assert.Equal(children.SelectMany(child => new[] { child.Id, 100 + child.Id }), changed);
+        Assert.All(children, child => Assert.Equal(EntityState.Deleted, context.Entry(child).State));
+        Assert.All(grandchildren, grandchild => Assert.Equal(EntityState.Deleted, context.Entry(grandchild).State));
+        Assert.Equal(EntityState.Unchanged, lateEntry.EntityState);
+        Assert.Equal(count == 0 ? null : (int?)1, late.ParentId);
+        if (count == 0)
+        {
+            Assert.Empty(principal.Children);
+        }
+        else
+        {
+            Assert.Same(late, Assert.Single(principal.Children));
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Cascade_delete_disposes_dependent_and_foreign_key_enumerators_when_snapshot_creation_throws(bool throwFromCurrent)
+    {
+        var options = new DbContextOptionsBuilder<CascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, SnapshotStateManager>()
+            .Options;
+        using var context = new CascadeContext(options);
+        var principal = new CascadeNode { Id = 1 };
+        var first = new CascadeNode { Id = 2, ParentId = 1 };
+        var second = new CascadeNode { Id = 3, ParentId = 1 };
+        context.AttachRange(principal, first, second);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        var principalEntry = context.Remove(principal).GetInfrastructure();
+        var dependents = new ThrowingDependentEnumerable(
+            [context.Entry(first).GetInfrastructure(), context.Entry(second).GetInfrastructure()], throwFromCurrent);
+        var stateManager = (SnapshotStateManager)GetStateManager(context);
+        stateManager.Principal = principalEntry;
+        var foreignKey = principalEntry.EntityType.GetReferencingForeignKeys()
+            .Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeNode));
+        stateManager.ForeignKey = foreignKey;
+        stateManager.Dependents = dependents;
+        var foreignKeyEnumerations = 0;
+        var foreignKeyDisposals = 0;
+
+        IEnumerable<IForeignKey> ForeignKeys()
+        {
+            Assert.Equal(1, ++foreignKeyEnumerations);
+            try
+            {
+                yield return foreignKey;
+            }
+            finally
+            {
+                foreignKeyDisposals++;
+            }
+        }
+
+        var callbacks = 0;
+        context.ChangeTracker.StateChanged += (_, _) => callbacks++;
+
+        Assert.Equal(
+            throwFromCurrent ? "Dependent snapshot Current failed." : "Dependent snapshot MoveNext failed.",
+            Assert.Throws<InvalidOperationException>(
+                () => stateManager.CascadeDelete(principalEntry, force: true, foreignKeys: ForeignKeys())).Message);
+
+        Assert.Equal(1, dependents.Enumerations);
+        Assert.Equal(1, dependents.Disposals);
+        Assert.Equal(1, foreignKeyEnumerations);
+        Assert.Equal(1, foreignKeyDisposals);
+        Assert.Equal(0, callbacks);
+        Assert.Equal(EntityState.Deleted, principalEntry.EntityState);
+        Assert.Equal(EntityState.Unchanged, context.Entry(first).State);
+        Assert.Equal(EntityState.Unchanged, context.Entry(second).State);
+    }
+
     [Fact]
     public void Cascade_delete_nulls_optional_dependents()
     {
@@ -280,6 +429,47 @@ public class StateManagerTest
         Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
         Assert.Null(leaf.NodeId);
         Assert.Equal(EntityState.Modified, context.Entry(leaf).State);
+    }
+
+    [Fact]
+    public void Cascade_delete_detects_a_required_grandchild_removed_from_a_child_collection_by_a_callback()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+        using var context = new RequiredCascadeContext(options);
+        var root = new RequiredCascadeNode { Id = 1 };
+        var child = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        var grandchild = new RequiredCascadeNode { Id = 3, ParentId = 2 };
+        context.AttachRange(root, child, grandchild);
+        var rootEntry = context.Entry(root).GetInfrastructure();
+        var childEntry = context.Entry(child).GetInfrastructure();
+        var grandchildEntry = context.Entry(grandchild).GetInfrastructure();
+        var callbacks = 0;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Entry.Entity, root) && args.NewState == EntityState.Deleted)
+            {
+                callbacks++;
+                Assert.Equal(EntityState.Unchanged, childEntry.EntityState);
+                Assert.Equal(EntityState.Unchanged, grandchildEntry.EntityState);
+                child.Children.Clear();
+            }
+        };
+
+        context.Remove(root);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        Assert.Equal(1, callbacks);
+        Assert.Equal(EntityState.Deleted, rootEntry.EntityState);
+        Assert.Equal(EntityState.Deleted, childEntry.EntityState);
+        Assert.Equal(EntityState.Deleted, grandchildEntry.EntityState);
+        Assert.Same(root, child.Parent);
+        Assert.Equal(1, child.ParentId);
+        Assert.Empty(child.Children);
+        Assert.Null(grandchild.Parent);
+        Assert.Equal(2, grandchild.ParentId);
     }
 
     [Fact]
@@ -1294,6 +1484,60 @@ public class StateManagerTest
         public int Id { get; set; }
         public int? ParentId { get; set; }
         public List<CascadeNode> Children { get; } = [];
+    }
+
+    private class SnapshotStateManager(StateManagerDependencies dependencies) : StateManager(dependencies)
+    {
+        public IUpdateEntry? Principal { get; set; }
+        public IForeignKey? ForeignKey { get; set; }
+        public IEnumerable<IUpdateEntry>? Dependents { get; set; }
+
+        public override IEnumerable<IUpdateEntry>? GetDependentsFromNavigation(IUpdateEntry principalEntry, IForeignKey foreignKey)
+            => ReferenceEquals(principalEntry, Principal) && ReferenceEquals(foreignKey, ForeignKey)
+                ? Dependents
+                : base.GetDependentsFromNavigation(principalEntry, foreignKey);
+    }
+
+    private class ThrowingDependentEnumerable(IReadOnlyList<IUpdateEntry> entries, bool throwFromCurrent)
+        : IEnumerable<IUpdateEntry>, IEnumerator<IUpdateEntry>
+    {
+        private int _index = -1;
+
+        public int Enumerations { get; private set; }
+        public int Disposals { get; private set; }
+
+        public IUpdateEntry Current
+            => throwFromCurrent && _index == 1
+                ? throw new InvalidOperationException("Dependent snapshot Current failed.")
+                : entries[_index];
+
+        object IEnumerator.Current
+            => Current;
+
+        public IEnumerator<IUpdateEntry> GetEnumerator()
+        {
+            Assert.Equal(1, ++Enumerations);
+            return this;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+
+        public bool MoveNext()
+        {
+            if (!throwFromCurrent && _index == 0)
+            {
+                throw new InvalidOperationException("Dependent snapshot MoveNext failed.");
+            }
+
+            return ++_index < entries.Count;
+        }
+
+        public void Reset()
+            => throw new NotSupportedException();
+
+        public void Dispose()
+            => Disposals++;
     }
 
     private class CascadeLeaf
@@ -2773,6 +3017,81 @@ public class StateManagerTest
 
         Assert.NotSame(entry, entry2);
         Assert.Equal(EntityState.Detached, entry.EntityState);
+    }
+
+    [Fact]
+    public void StopTracking_filters_recorded_referrers_across_keys_without_mutating_previous_results()
+    {
+        var stateManager = CreateStateManager(BuildModel());
+        var entries = Enumerable.Range(1, 3)
+            .Select(id => stateManager.GetOrCreateEntry(new Widget { Id = id, ChildWidgets = [] }))
+            .ToArray();
+        foreach (var trackedEntry in entries)
+        {
+            trackedEntry.SetEntityState(EntityState.Added);
+        }
+
+        var entry = entries[0];
+        var parent = entry.EntityType.FindNavigation(nameof(Widget.ParentWidget))!;
+        var children = entry.EntityType.FindNavigation(nameof(Widget.ChildWidgets))!;
+        var singleMatch = new Widget { Id = 101 };
+        var allMatch = new Widget { Id = 102 };
+        var mixed = new Widget { Id = 103 };
+        var singleNonmatch = new Widget { Id = 104 };
+        var allNonmatch = new Widget { Id = 105 };
+        stateManager.RecordReferencedUntrackedEntity(singleMatch, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(allMatch, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(allMatch, children, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, children, entries[2]);
+        stateManager.RecordReferencedUntrackedEntity(mixed, children, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entries[1]);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(singleNonmatch, children, entries[1]);
+        stateManager.RecordReferencedUntrackedEntity(allNonmatch, parent, entries[2]);
+        stateManager.RecordReferencedUntrackedEntity(allNonmatch, children, entries[1]);
+        var previousReferrers = stateManager.GetRecordedReferrers(mixed, clear: false);
+        var expectedPrevious = previousReferrers.ToArray();
+        using var enumerator = previousReferrers.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+        Assert.Same(entry, enumerator.Current.Item2);
+
+        entry.SetEntityState(EntityState.Detached);
+
+        Assert.Equal(EntityState.Detached, entry.EntityState);
+        Assert.All(entries.Skip(1), survivor => Assert.Equal(EntityState.Added, survivor.EntityState));
+        Assert.Empty(stateManager.GetRecordedReferrers(singleMatch, clear: false));
+        Assert.Empty(stateManager.GetRecordedReferrers(allMatch, clear: false));
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(mixed, clear: false));
+        Assert.Equal(
+            [Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[1])],
+            stateManager.GetRecordedReferrers(singleNonmatch, clear: false));
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(allNonmatch, clear: false));
+        Assert.Equal(expectedPrevious, previousReferrers);
+        foreach (var expected in expectedPrevious.Skip(1))
+        {
+            Assert.True(enumerator.MoveNext());
+            Assert.Same(expected, enumerator.Current);
+        }
+
+        Assert.False(enumerator.MoveNext());
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(mixed, clear: true));
+        Assert.Empty(stateManager.GetRecordedReferrers(mixed, clear: false));
     }
 
     [Fact]

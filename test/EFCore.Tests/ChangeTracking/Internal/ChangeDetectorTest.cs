@@ -942,6 +942,45 @@ public class ChangeDetectorTest
     }
 
     [Theory, InlineData(false), InlineData(true)]
+    public void Detection_preserves_configured_runtime_getter_exceptions(bool cascade)
+    {
+        var services = CreateContextServices(BuildRelationshipModel());
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var principal = new RelationshipNode { Id = 10 };
+        var node = new RelationshipNode { Id = 1, ParentId = 10 };
+        principal.Children.Add(node);
+        var principalEntry = stateManager.GetOrCreateEntry(principal);
+        var entry = stateManager.GetOrCreateEntry(node);
+        entry.SetEntityState(EntityState.Unchanged);
+        var property = (RuntimeProperty)entry.EntityType.FindProperty(nameof(RelationshipNode.Id))!;
+        property.SetGetter<RelationshipNode, int>(
+            _ => throw new InvalidOperationException("Configured key getter failed."),
+            entity => entity.Id == 0);
+        var detector = services.GetRequiredService<IChangeDetector>();
+
+        void DetectChanges()
+        {
+            if (cascade)
+            {
+                stateManager.CascadeDelete(
+                    principalEntry, force: true, foreignKeys: [entry.EntityType.FindNavigation(nameof(RelationshipNode.Parent))!.ForeignKey]);
+            }
+            else
+            {
+                detector.DetectChanges(entry);
+            }
+        }
+
+        Assert.Equal(
+            "Configured key getter failed.",
+            Assert.Throws<InvalidOperationException>(DetectChanges).Message);
+        Assert.Equal(EntityState.Unchanged, entry.EntityState);
+        Assert.False(entry.IsModified(property));
+        Assert.Equal(1, node.Id);
+        Assert.Equal(1, entry.GetRelationshipSnapshotValue(property));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
     public void DetectRelationshipChanges_preserves_entity_detection_callbacks(bool detecting)
     {
         var services = CreateContextServices(BuildRelationshipModel());
@@ -1240,6 +1279,109 @@ public class ChangeDetectorTest
         Assert.Equal(2, entry.GetRelationshipSnapshotValue(entry.EntityType.FindProperty(nameof(dependent.PrincipalNumber))!));
         Assert.Same(entry, stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 2, 7]));
         Assert.Null(stateManager.TryGetEntry(entry.EntityType.FindPrimaryKey()!, ["Alpha", 1, 7]));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Cascade_delete_reconciles_callback_changes_to_composite_and_alternate_descendant_keys(
+        bool alternateKey, bool reparent)
+    {
+        var services = CreateContextServices(BuildCompositeRelationshipModel(identifying: !alternateKey, alternateKey: alternateKey));
+        var stateManager = services.GetRequiredService<IStateManager>();
+        var original = new CompositeRelationshipPrincipal { Number = 1, Code = "Alpha" };
+        var originalEntry = stateManager.GetOrCreateEntry(original);
+        var originalOther = new CompositeRelationshipOtherPrincipal { Number = 1, Code = "Alpha" };
+        var replacement = new CompositeRelationshipPrincipal { Number = 2, Code = "Beta" };
+        var replacementOther = new CompositeRelationshipOtherPrincipal { Number = 2, Code = "Beta" };
+        foreach (var principal in new object[] { originalOther, replacement, replacementOther })
+        {
+            stateManager.GetOrCreateEntry(principal).SetEntityState(EntityState.Unchanged);
+        }
+
+        var first = new CompositeRelationshipDependent
+        {
+            Id = 3,
+            PrincipalNumber = 1,
+            PrincipalCode = "Alpha",
+            Principal = original,
+            OtherPrincipal = originalOther
+        };
+        var child = new CompositeRelationshipDependent
+        {
+            Id = 7,
+            PrincipalNumber = 1,
+            PrincipalCode = "Alpha",
+            Principal = original,
+            OtherPrincipal = originalOther
+        };
+        original.Dependents.AddRange([first, child]);
+        var firstEntry = stateManager.GetOrCreateEntry(first);
+        firstEntry.SetEntityState(EntityState.Unchanged);
+        var childEntry = stateManager.GetOrCreateEntry(child);
+        childEntry.SetEntityState(EntityState.Added);
+        var leaf = new CompositeRelationshipLeaf
+        {
+            Id = 8,
+            DependentId = 7,
+            PrincipalNumber = 1,
+            PrincipalCode = "Alpha",
+            Dependent = child
+        };
+        var leafEntry = stateManager.GetOrCreateEntry(leaf);
+        leafEntry.SetEntityState(EntityState.Unchanged);
+        var callbacks = 0;
+        services.GetRequiredService<ICurrentDbContext>().Context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Entry.Entity, first) && args.NewState == EntityState.Detached)
+            {
+                callbacks++;
+                Assert.Equal(EntityState.Added, childEntry.EntityState);
+                Assert.Equal(EntityState.Unchanged, leafEntry.EntityState);
+                child.Id = 9;
+                if (reparent)
+                {
+                    child.PrincipalNumber = 2;
+                    child.PrincipalCode = "Beta";
+                }
+            }
+        };
+        var foreignKey = childEntry.EntityType.FindNavigation(nameof(CompositeRelationshipDependent.Principal))!.ForeignKey;
+
+        stateManager.CascadeDelete(originalEntry, force: true, foreignKeys: [foreignKey]);
+
+        var number = reparent ? 2 : 1;
+        var code = reparent ? "Beta" : "Alpha";
+        Assert.Equal(1, callbacks);
+        Assert.Equal(EntityState.Detached, originalEntry.EntityState);
+        Assert.Equal(EntityState.Detached, firstEntry.EntityState);
+        Assert.Equal(reparent ? EntityState.Added : EntityState.Detached, childEntry.EntityState);
+        Assert.Equal(reparent ? EntityState.Modified : EntityState.Deleted, leafEntry.EntityState);
+        Assert.Equal(9, child.Id);
+        Assert.Equal(number, child.PrincipalNumber);
+        Assert.Equal(code, child.PrincipalCode);
+        Assert.Equal(9, leaf.DependentId);
+        Assert.Equal(number, leaf.PrincipalNumber);
+        Assert.Equal(code, leaf.PrincipalCode);
+        var primaryKey = childEntry.EntityType.FindPrimaryKey()!;
+        Assert.Null(stateManager.TryGetEntry(primaryKey, alternateKey ? [7] : ["Alpha", 1, 7]));
+        if (reparent)
+        {
+            Assert.Same(childEntry, stateManager.TryGetEntry(primaryKey, alternateKey ? [9] : ["Beta", 2, 9]));
+            Assert.Same(replacement, child.Principal);
+            Assert.Same(replacementOther, child.OtherPrincipal);
+            Assert.Same(child, Assert.Single(replacement.Dependents));
+            Assert.Same(child, leaf.Dependent);
+        }
+
+        if (alternateKey)
+        {
+            var key = childEntry.EntityType.GetKeys().Single(key => key != primaryKey);
+            Assert.Null(stateManager.TryGetEntry(key, ["Alpha", 1, 7]));
+            Assert.Same(reparent ? childEntry : null, stateManager.TryGetEntry(key, [code, number, 9]));
+        }
     }
 
     [Fact]
@@ -3352,7 +3494,7 @@ public class ChangeDetectorTest
         Assert.True(NullableCollectionTestHelpers.IsChildrenModified(context, parent));
     }
 
-    private static IModel BuildCompositeRelationshipModel(bool identifying = true)
+    private static IModel BuildCompositeRelationshipModel(bool identifying = true, bool alternateKey = false)
     {
         var builder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
         builder.Entity<CompositeRelationshipPrincipal>(b =>
@@ -3375,6 +3517,10 @@ public class ChangeDetectorTest
             {
                 b.HasKey(e => e.Id);
             }
+            if (alternateKey)
+            {
+                b.HasAlternateKey(e => new { e.PrincipalCode, e.PrincipalNumber, e.Id });
+            }
             b.Property(e => e.Id).ValueGeneratedNever();
             b.Property(e => e.PrincipalCode).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
             // Deliberately differs from the full detection order (PrincipalCode, PrincipalNumber).
@@ -3383,14 +3529,18 @@ public class ChangeDetectorTest
             b.HasOne(e => e.OtherPrincipal).WithMany()
                 .HasForeignKey(e => new { e.PrincipalNumber, e.PrincipalCode });
         });
-        if (identifying)
+        if (identifying || alternateKey)
         {
             builder.Entity<CompositeRelationshipLeaf>(b =>
             {
                 b.Property(e => e.Id).ValueGeneratedNever();
                 b.Property(e => e.PrincipalCode).Metadata.SetTypeMapping(new CaseInsensitiveRelationshipKeyTypeMapping());
-                b.HasOne(e => e.Dependent).WithMany()
+                var relationship = b.HasOne(e => e.Dependent).WithMany()
                     .HasForeignKey(e => new { e.PrincipalCode, e.PrincipalNumber, e.DependentId });
+                if (alternateKey)
+                {
+                    relationship.HasPrincipalKey(e => new { e.PrincipalCode, e.PrincipalNumber, e.Id });
+                }
             });
         }
 
