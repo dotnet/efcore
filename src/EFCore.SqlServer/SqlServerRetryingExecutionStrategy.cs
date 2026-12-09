@@ -98,46 +98,6 @@ public class SqlServerRetryingExecutionStrategy : ExecutionStrategy
     /// <remarks>
     ///     Default values of 6 for the maximum retry count and 30 seconds for the maximum default delay are used.
     /// </remarks>
-    /// <param name="context">The context on which the operations will be invoked.</param>
-    /// <param name="minThrottlingDelay">The minimum additional delay for throttling errors.</param>
-    public SqlServerRetryingExecutionStrategy(
-        DbContext context,
-        TimeSpan minThrottlingDelay)
-        : this(
-            context,
-            DefaultMaxRetryCount,
-            DefaultMaxDelay,
-            errorNumbersToAdd: null,
-            minThrottlingDelay: minThrottlingDelay)
-    {
-    }
-
-    /// <summary>
-    ///     Creates a new instance of <see cref="SqlServerRetryingExecutionStrategy" />.
-    /// </summary>
-    /// <remarks>
-    ///     Default values of 6 for the maximum retry count and 30 seconds for the maximum default delay are used.
-    /// </remarks>
-    /// <param name="dependencies">Parameter object containing service dependencies.</param>
-    /// <param name="minThrottlingDelay">The minimum additional delay for throttling errors.</param>
-    public SqlServerRetryingExecutionStrategy(
-        ExecutionStrategyDependencies dependencies,
-        TimeSpan minThrottlingDelay)
-        : this(
-            dependencies,
-            DefaultMaxRetryCount,
-            DefaultMaxDelay,
-            errorNumbersToAdd: null,
-            minThrottlingDelay: minThrottlingDelay)
-    {
-    }
-
-    /// <summary>
-    ///     Creates a new instance of <see cref="SqlServerRetryingExecutionStrategy" />.
-    /// </summary>
-    /// <remarks>
-    ///     Default values of 6 for the maximum retry count and 30 seconds for the maximum default delay are used.
-    /// </remarks>
     /// <param name="dependencies">Parameter object containing service dependencies.</param>
     /// <param name="errorNumbersToAdd">Additional SQL error numbers that should be considered transient.</param>
     public SqlServerRetryingExecutionStrategy(
@@ -276,7 +236,7 @@ public class SqlServerRetryingExecutionStrategy : ExecutionStrategy
             : CallOnWrappedException(lastException, IsMemoryOptimizedError)
                 ? TimeSpan.FromMilliseconds(baseDelay.Value.TotalSeconds)
                 : CallOnWrappedException(lastException, IsThrottlingError)
-                    ? baseDelay + _minThrottlingDelay
+                    ? TimeSpan.FromTicks(Math.Min(TimeSpan.MaxValue.Ticks - _minThrottlingDelay.Ticks, baseDelay.Value.Ticks) + _minThrottlingDelay.Ticks)
                     : baseDelay;
     }
 

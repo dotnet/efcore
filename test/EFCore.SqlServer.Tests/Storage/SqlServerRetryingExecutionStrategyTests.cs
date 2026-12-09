@@ -29,21 +29,14 @@ public class SqlServerRetryingExecutionStrategyTests
     }
 
     [Fact]
-    public void EnableRetryOnFailure_configures_minThrottlingDelay()
+    public void GetNextDelay_does_not_overflow_when_throttling_delay_is_maximum()
     {
-        var minThrottlingDelay = TimeSpan.FromSeconds(2);
-        var options = new DbContextOptionsBuilder()
-            .UseSqlServer("Database=Crunchie", sqlServer => sqlServer.EnableRetryOnFailure(minThrottlingDelay))
-            .Options;
-        using var context = SqlServerTestHelpers.Instance.CreateContext(options);
-        var strategy = context.Database.CreateExecutionStrategy();
+        var strategy = new TestSqlServerRetryingExecutionStrategy(
+            CreateContext(), TimeSpan.MaxValue, TimeSpan.MaxValue);
+        var exception = SqlExceptionFactory.CreateSqlException(49920);
 
-        Assert.IsType<SqlServerRetryingExecutionStrategy>(strategy);
-
-        var minThrottlingDelayField = typeof(SqlServerRetryingExecutionStrategy)
-            .GetField("_minThrottlingDelay", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(minThrottlingDelayField);
-        Assert.Equal(minThrottlingDelay, minThrottlingDelayField.GetValue(strategy));
+        Assert.Equal(TimeSpan.MaxValue, strategy.GetNextDelay(exception));
+        Assert.Equal(TimeSpan.MaxValue, strategy.GetNextDelay(exception));
     }
 
     [Fact]
