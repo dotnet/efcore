@@ -295,9 +295,207 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
     }
 
+    /// <summary>
+    ///     Whether the database supports <c>GROUP BY GROUPING SETS</c>. When it does, concatenated aggregate queries that group
+    ///     the same source by different subsets of a common key are translated to a single query with grouping sets.
+    /// </summary>
+    protected virtual bool SupportsGroupingSets
+        => false;
+
+    private ShapedQueryExpression? TryTranslateGroupingSets(MethodCallExpression concat)
+    {
+        var branches = new List<(Expression Source, LambdaExpression KeySelector, List<LambdaExpression> Predicates, LambdaExpression Selector)>();
+        if (!TryCollect(concat))
+        {
+            return null;
+        }
+
+        var comparer = ExpressionEqualityComparer.Instance;
+        var (firstSource, firstKeySelector, firstPredicates, firstSelector) = branches[0];
+        var firstKey = (NewExpression)firstKeySelector.Body;
+        var dimensions = new Expression?[firstKey.Arguments.Count];
+        var sets = new List<IReadOnlyList<int>>(branches.Count);
+
+        foreach (var (source, keySelector, predicates, selector) in branches)
+        {
+            var key = (NewExpression)keySelector.Body;
+            if (key.Constructor != firstKey.Constructor
+                || predicates.Count != firstPredicates.Count
+                || !AreEqual(source, firstSource)
+                || !AreEqual(selector, firstSelector)
+                || !predicates.Zip(firstPredicates, AreEqual).All(e => e))
+            {
+                return null;
+            }
+
+            var set = new List<int>();
+            for (var i = 0; i < key.Arguments.Count; i++)
+            {
+                if (key.Arguments[i].UnwrapTypeConversion(out _) is ConstantExpression { Value: null })
+                {
+                    continue;
+                }
+
+                var dimension = ReplacingExpressionVisitor.Replace(
+                    keySelector.Parameters[0], firstKeySelector.Parameters[0], key.Arguments[i]);
+                if (dimensions[i] is null)
+                {
+                    dimensions[i] = dimension;
+                }
+                else if (!AreEqual(dimensions[i]!, dimension))
+                {
+                    return null;
+                }
+
+                set.Add(i);
+            }
+
+            sets.Add(set);
+        }
+
+        // Inside an aggregate a key member is the source column, which unlike the key isn't null for the sets leaving it out.
+        if (dimensions.Any(d => d is null)
+            || firstPredicates.Append(firstSelector).Any(GroupingReferenceFindingExpressionVisitor.IsReferencedInNestedLambda))
+        {
+            return null;
+        }
+
+        // Translated directly rather than through Visit, so that a failure isn't reported against this synthesized grouping.
+        if (Visit(firstSource) is not ShapedQueryExpression translatedSource
+            || TranslateGroupBy(
+                translatedSource,
+                Expression.Lambda(Expression.New(firstKey.Constructor!, dimensions!, firstKey.Members), firstKeySelector.Parameters),
+                elementSelector: null,
+                resultSelector: null)
+            is not
+            {
+                QueryExpression: SelectExpression selectExpression,
+                ShaperExpression: RelationalGroupByShaperExpression { ResultSelector: null } groupByShaper
+            } translated
+            || selectExpression.GroupBy.Count != dimensions.Length
+            || selectExpression.ApplyGroupingSets(groupByShaper, sets) is not { } groupingSetsShaper)
+        {
+            return null;
+        }
+
+        // The key columns have to be nullable by the time the rest of the query is translated over them.
+        translated = translated.UpdateShaperExpression(groupingSetsShaper);
+
+        foreach (var predicate in firstPredicates)
+        {
+            if (TranslateWhere(translated, predicate) is not { } filtered)
+            {
+                return null;
+            }
+
+            translated = filtered;
+        }
+
+        // Reading the elements of the groups turns the grouping into a partitioning or an ordering, which the sets can't be.
+        return TranslateSelect(translated, firstSelector) is
+            {
+                QueryExpression: SelectExpression { GroupBy: [GroupingSetsExpression] } projected,
+                ShaperExpression: not RelationalGroupByShaperExpression
+            } result
+            && !projected.ContainsSubqueryOverGroupingSets()
+                ? result
+                : null;
+
+        // The branches come with differently named lambda parameters, which the comparer would take for a difference.
+        bool AreEqual(Expression left, Expression right)
+            => comparer.Equals(
+                new ParameterNormalizingExpressionVisitor().Visit(left), new ParameterNormalizingExpressionVisitor().Visit(right));
+
+        bool TryCollect(Expression expression)
+        {
+            switch (expression)
+            {
+                case MethodCallExpression { Method.IsGenericMethod: true, Arguments: [var first, var second] } call
+                    when call.Method.GetGenericMethodDefinition() == QueryableMethods.Concat:
+                    return TryCollect(first) && TryCollect(second);
+
+                case MethodCallExpression { Method.IsGenericMethod: true, Arguments: [var inner, var selector] } select
+                    when select.Method.GetGenericMethodDefinition() == QueryableMethods.Select:
+                    var predicates = new List<LambdaExpression>();
+                    while (inner is MethodCallExpression { Method.IsGenericMethod: true, Arguments: [var filtered, var predicate] } where
+                           && where.Method.GetGenericMethodDefinition() == QueryableMethods.Where)
+                    {
+                        predicates.Insert(0, predicate.UnwrapLambdaFromQuote());
+                        inner = filtered;
+                    }
+
+                    if (inner is MethodCallExpression { Method.IsGenericMethod: true } groupBy
+                        && groupBy.Method.GetGenericMethodDefinition() == QueryableMethods.GroupByWithKeySelector
+                        && groupBy.Arguments[1].UnwrapLambdaFromQuote() is { Body: NewExpression { Members: not null } } keySelector)
+                    {
+                        branches.Add((groupBy.Arguments[0], keySelector, predicates, selector.UnwrapLambdaFromQuote()));
+                        return true;
+                    }
+
+                    return false;
+
+                default:
+                    return false;
+            }
+        }
+    }
+
+    private sealed class GroupingReferenceFindingExpressionVisitor(ParameterExpression grouping) : ExpressionVisitor
+    {
+        private int _depth;
+        private bool _found;
+
+        public static bool IsReferencedInNestedLambda(LambdaExpression lambda)
+        {
+            var visitor = new GroupingReferenceFindingExpressionVisitor(lambda.Parameters[0]);
+            visitor.Visit(lambda.Body);
+            return visitor._found;
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            _depth++;
+            Visit(node.Body);
+            _depth--;
+            return node;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            _found |= _depth > 0 && node == grouping;
+            return node;
+        }
+    }
+
+    private sealed class ParameterNormalizingExpressionVisitor : ExpressionVisitor
+    {
+        private readonly Dictionary<ParameterExpression, ParameterExpression> _parameters = [];
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            foreach (var parameter in node.Parameters)
+            {
+                _parameters[parameter] = Expression.Parameter(parameter.Type, "p" + _parameters.Count);
+            }
+
+            return Expression.Lambda<T>(Visit(node.Body), node.Parameters.Select(p => _parameters[p]));
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+            => _parameters.GetValueOrDefault(node, node);
+    }
+
     private Expression VisitMethodCallCore(MethodCallExpression methodCallExpression)
     {
         var method = methodCallExpression.Method;
+
+        if (SupportsGroupingSets
+            && method.IsGenericMethod
+            && method.GetGenericMethodDefinition() == QueryableMethods.Concat
+            && TryTranslateGroupingSets(methodCallExpression) is { } groupingSets)
+        {
+            return groupingSets;
+        }
 
         if (method.DeclaringType == typeof(RelationalQueryableMethodTranslatingExpressionVisitor)
             && method.IsGenericMethod

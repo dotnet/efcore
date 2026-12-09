@@ -62,6 +62,10 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     }
 
     /// <inheritdoc />
+    protected override bool SupportsGroupingSets
+        => true;
+
+    /// <inheritdoc />
     protected override bool SupportsExtremalKeyLookup
         => true;
 
