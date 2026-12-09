@@ -31,18 +31,18 @@ public abstract class RelationalTypeMappingSourceTestBase
             ? source.FindMapping(typeof(int), model, elementMapping: null, storeTypeName: null, size: 32)!
             : source.GetMapping(typeof(int), model);
         Assert.Equal(typeof(int), mapping.JsonValueReaderWriter!.ValueType);
-        Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42, context: null));
         Assert.Equal(42, mapping.JsonValueReaderWriter.FromJsonString("\"42\""));
         if (converted)
         {
             Assert.Equal(typeof(int), mapping.Converter!.ModelClrType);
             Assert.Equal(typeof(string), mapping.Converter.ProviderClrType);
-            Assert.Equal("42", mapping.Converter.ConvertToProvider(42));
-            Assert.Equal(42, mapping.Converter.ConvertFromProvider("42"));
+            Assert.Equal("42", mapping.Converter.ConvertToProvider(42, null));
+            Assert.Equal(42, mapping.Converter.ConvertFromProvider("42", null));
         }
 
-        Assert.Equal("\"42\"", source.GetMapping(typeof(int?), model).JsonValueReaderWriter!.ToJsonString(42));
-        Assert.Equal("42", source.GetMapping(typeof(int)).JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal("\"42\"", source.GetMapping(typeof(int?), model).JsonValueReaderWriter!.ToJsonString(42, context: null));
+        Assert.Equal("42", source.GetMapping(typeof(int)).JsonValueReaderWriter!.ToJsonString(42, context: null));
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public abstract class RelationalTypeMappingSourceTestBase
         var unconfigured = CreateModelBuilder().FinalizeModel();
         var source = CreateRelationalTypeMappingSource(customized);
 
-        Assert.Equal("\"42\"", source.GetMapping(typeof(int), customized).JsonValueReaderWriter!.ToJsonString(42));
-        Assert.Equal("42", source.GetMapping(typeof(int), unconfigured).JsonValueReaderWriter!.ToJsonString(42));
-        Assert.Equal("\"42\"", source.GetMapping(typeof(int), customized).JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal("\"42\"", source.GetMapping(typeof(int), customized).JsonValueReaderWriter!.ToJsonString(42, context: null));
+        Assert.Equal("42", source.GetMapping(typeof(int), unconfigured).JsonValueReaderWriter!.ToJsonString(42, context: null));
+        Assert.Equal("\"42\"", source.GetMapping(typeof(int), customized).JsonValueReaderWriter!.ToJsonString(42, context: null));
     }
 
     [Fact]
@@ -72,18 +72,18 @@ public abstract class RelationalTypeMappingSourceTestBase
 
         var propertyReaderWriter = source.GetMapping(property).JsonValueReaderWriter!;
         var elementReaderWriter = source.FindMapping(element)!.JsonValueReaderWriter!;
-        Assert.Equal("\"42\"", propertyReaderWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", propertyReaderWriter.ToJsonString(42, context: null));
         Assert.Equal(42, propertyReaderWriter.FromJsonString("\"42\""));
-        Assert.Equal("\"42\"", elementReaderWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", elementReaderWriter.ToJsonString(42, context: null));
         Assert.Equal(42, elementReaderWriter.FromJsonString("\"42\""));
     }
 
     public sealed class JsonInt32AsStringReaderWriter : JsonValueReaderWriter<int>
     {
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression

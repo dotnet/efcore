@@ -59,9 +59,9 @@ public class PartitionKeyBuilderExtensionsTest
     {
         public static NullSentinelReaderWriter Instance { get; } = new();
         public override bool HandlesNullWrites => true;
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value ?? "sentinel");
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(NullSentinelReaderWriter), nameof(Instance));
@@ -142,10 +142,10 @@ public class PartitionKeyBuilderExtensionsTest
     {
         public static Int32AsStringReaderWriter Instance { get; } = new();
 
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression

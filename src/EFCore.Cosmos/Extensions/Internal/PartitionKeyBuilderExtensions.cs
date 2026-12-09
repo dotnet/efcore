@@ -95,7 +95,7 @@ public static class PartitionKeyBuilderExtensions
                 value = Convert.ChangeType(value, readerWriter.ValueType, CultureInfo.InvariantCulture);
             }
 
-            using var document = JsonDocument.Parse(readerWriter.ToJsonString(value));
+            using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, context));
             value = document.RootElement.ValueKind switch
             {
                 JsonValueKind.Null => null,

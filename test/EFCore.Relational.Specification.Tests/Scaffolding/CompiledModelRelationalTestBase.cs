@@ -1312,7 +1312,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                 Assert.Equal(
                     "\"value\"",
                     model.GetModelDependencies().TypeMappingSource.FindMapping(typeof(string), model)!.JsonValueReaderWriter!
-                        .ToJsonString("value"));
+                        .ToJsonString("value", context: null));
 
                 var getCount = model.FindDbFunction(
                     typeof(DbFunctionContext)

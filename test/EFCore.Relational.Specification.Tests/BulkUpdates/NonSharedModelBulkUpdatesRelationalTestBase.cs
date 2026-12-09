@@ -97,13 +97,13 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
         public override bool HandlesNullWrites
             => true;
 
-        public override decimal? FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override decimal? FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         {
             var number = manager.CurrentReader.GetDecimal();
             return number == -1m ? null : number;
         }
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, decimal? value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, decimal? value, DbContext? context = null)
             => writer.WriteNumberValue(value ?? -1m);
 
         public override Expression ConstructorExpression
@@ -154,10 +154,10 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
 
     public sealed class QuotedNumberJsonReaderWriter : JsonValueReaderWriter<int>
     {
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression
