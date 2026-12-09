@@ -376,6 +376,11 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
         {
             {
                 typeof(PrimitiveCollectionBuilder), [
+                    // JSON reader/writers are configured on collection elements, not the collection container.
+                    GetMethod(
+                        typeof(PropertyBuilder), nameof(PropertyBuilder.HasJsonValueReaderWriter), genericParameterCount: 1,
+                        (_, _) => Type.EmptyTypes),
+                    typeof(PropertyBuilder).GetMethod(nameof(PropertyBuilder.HasJsonValueReaderWriter), [typeof(Type)])!,
                     typeof(PropertyBuilder).GetMethod(nameof(PropertyBuilder.HasPrecision), [typeof(int)])!,
                     typeof(PropertyBuilder).GetMethod(nameof(PropertyBuilder.HasPrecision), [typeof(int), typeof(int)])!,
                     typeof(PropertyBuilder).GetMethod(
@@ -416,6 +421,11 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
             },
             {
                 typeof(PrimitiveCollectionBuilder<>), [
+                    // The generic collection builder likewise exposes element-level JSON configuration only.
+                    GetMethod(
+                        typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasJsonValueReaderWriter), genericParameterCount: 1,
+                        (_, _) => Type.EmptyTypes),
+                    typeof(PropertyBuilder<>).GetMethod(nameof(PropertyBuilder<object>.HasJsonValueReaderWriter), [typeof(Type)])!,
                     typeof(PropertyBuilder<>).GetMethod(nameof(PropertyBuilder<object>.HasPrecision), [typeof(int)])!,
                     typeof(PropertyBuilder<>).GetMethod(nameof(PropertyBuilder<object>.HasPrecision), [typeof(int), typeof(int)])!,
                     typeof(PropertyBuilder<>).GetMethod(
@@ -457,40 +467,13 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
                         nameof(PropertyBuilder<object>.HasConversion), [typeof(Type), typeof(Type), typeof(Type)])!,
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
-                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
-                            ? [typeof(Random)]
-                            :
-                            [
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])),
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0]))
-                            ]),
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])), typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
-                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
-                            ? [typeof(Random)]
-                            :
-                            [
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])),
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])),
-                                typeof(ValueComparer)
-                            ]),
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])), typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])), typeof(ValueComparer) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
-                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
-                            ? [typeof(Random)]
-                            :
-                            [
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])),
-                                typeof(Expression<>).MakeGenericType(
-                                    typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])),
-                                typeof(ValueComparer),
-                                typeof(ValueComparer)
-                            ]),
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])), typeof(Expression<>).MakeGenericType( typeof(Func<,>).MakeGenericType(methodGenerics[0], typeGenerics[0])), typeof(ValueComparer), typeof(ValueComparer) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
                         (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
@@ -498,22 +481,10 @@ public class RelationalApiConsistencyTest(RelationalApiConsistencyTest.Relationa
                             : [typeof(ValueConverter<,>).MakeGenericType(typeGenerics[0], methodGenerics[0])]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
-                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
-                            ? [typeof(Random)]
-                            :
-                            [
-                                typeof(ValueConverter<,>).MakeGenericType(typeGenerics[0], methodGenerics[0]), typeof(ValueComparer)
-                            ]),
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(ValueConverter<,>).MakeGenericType(typeGenerics[0], methodGenerics[0]), typeof(ValueComparer) ]),
                     GetMethod(
                         typeof(PropertyBuilder<>), nameof(PropertyBuilder<object>.HasConversion), genericParameterCount: 1,
-                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1)
-                            ? [typeof(Random)]
-                            :
-                            [
-                                typeof(ValueConverter<,>).MakeGenericType(typeGenerics[0], methodGenerics[0]),
-                                typeof(ValueComparer),
-                                typeof(ValueComparer)
-                            ])
+                        (typeGenerics, methodGenerics) => (typeGenerics.Length < 1 || methodGenerics.Length < 1) ? [typeof(Random)] : [ typeof(ValueConverter<,>).MakeGenericType(typeGenerics[0], methodGenerics[0]), typeof(ValueComparer), typeof(ValueComparer) ])
                 ]
             }
         };

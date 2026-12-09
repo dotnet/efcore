@@ -25,6 +25,55 @@ RETURNING 1;
 """);
     }
 
+    public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
+    {
+        await base.Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":"First","PhoneNumbers":["555-0001"]},null]' (Nullable = false) (Size = 51)
+@p1=NULL (Nullable = false)
+@p2=NULL (Nullable = false)
+@p3='100'
+@p4='Null element' (Nullable = false) (Size = 12)
+
+INSERT INTO "Companies" ("Contacts", "Department", "Employees", "Id", "Name")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""");
+    }
+
+    public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property()
+    {
+        await base.Save_complex_collection_mapped_to_json_with_null_element_and_required_complex_property();
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false)
+@p1=NULL (Nullable = false)
+@p2='[null,{"Name":"Second","PhoneNumbers":["555-0002"],"Address":{"City":"Springfield","Country":"USA","PostalCode":"12345","Street":"1 Main St"}}]' (Nullable = false) (Size = 143)
+@p3='101'
+@p4='Null element' (Nullable = false) (Size = 12)
+
+INSERT INTO "Companies" ("Contacts", "Department", "Employees", "Id", "Name")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""");
+    }
+
+    public override async Task Add_null_element_to_complex_collection_mapped_to_json()
+    {
+        await base.Add_null_element_to_complex_collection_mapped_to_json();
+
+        AssertSql(
+            """
+@p0='[{"Name":"First Contact","PhoneNumbers":["555-1234","555-5678"]},{"Name":"Second Contact","PhoneNumbers":["555-9876","555-5432"]},null]' (Nullable = false) (Size = 135)
+@p1='1'
+
+UPDATE "Companies" SET "Contacts" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""");
+    }
+
     public override async Task Add_element_to_complex_collection_mapped_to_json()
     {
         await base.Add_element_to_complex_collection_mapped_to_json();
@@ -386,7 +435,7 @@ RETURNING 1;
 
         AssertSql(
             """
-@p0='{"Items":[{"ArrayCodes":[],"Codes":[],"CustomCodes":[9],"InterfaceCodes":[],"Label":"C1-updated","OptionalCodes":null,"ReadOnlyCodes":[],"TextCodes":[]}]}' (Nullable = false) (Size = 154)
+@p0='{"Items":[{"ArrayCodes":[],"Codes":[],"CustomCodes":[],"InterfaceCodes":[],"Label":"C1-updated","OptionalCodes":null,"ReadOnlyCodes":[],"TextCodes":[]}]}' (Nullable = false) (Size = 153)
 @p1='1'
 
 UPDATE "CodeWidgets" SET "Data" = @p0

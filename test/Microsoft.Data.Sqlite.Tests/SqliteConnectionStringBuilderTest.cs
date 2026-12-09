@@ -91,7 +91,7 @@ public class SqliteConnectionStringBuilderTest
     {
         var builder = new SqliteConnectionStringBuilder("Synchronous=Normal");
 
-        Assert.Equal(SqliteSynchronousMode.Normal, builder.Synchronous);
+        Assert.Equal(SqliteSynchronousMode.Normal, builder.SynchronousMode);
     }
 
     [Fact]
@@ -151,10 +151,10 @@ public class SqliteConnectionStringBuilderTest
     {
         var builder = new SqliteConnectionStringBuilder
         {
-            Synchronous = SqliteSynchronousMode.Full
+            SynchronousMode = SqliteSynchronousMode.Full
         };
 
-        Assert.Equal(SqliteSynchronousMode.Full, builder.Synchronous);
+        Assert.Equal(SqliteSynchronousMode.Full, builder.SynchronousMode);
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class SqliteConnectionStringBuilderTest
 
     [Fact]
     public void Synchronous_defaults_to_null()
-        => Assert.Null(new SqliteConnectionStringBuilder().Synchronous);
+        => Assert.Null(new SqliteConnectionStringBuilder().SynchronousMode);
 
     [Fact]
     public void Keys_works()
@@ -294,7 +294,7 @@ public class SqliteConnectionStringBuilderTest
         Assert.Null(builder.ForeignKeys);
         Assert.False(builder.RecursiveTriggers);
         Assert.Equal(30, builder.DefaultTimeout);
-        Assert.Null(builder.Synchronous);
+        Assert.Null(builder.SynchronousMode);
     }
 
     [Fact]
@@ -368,7 +368,7 @@ public class SqliteConnectionStringBuilderTest
             ForeignKeys = true,
             RecursiveTriggers = true,
             DefaultTimeout = 1,
-            Synchronous = SqliteSynchronousMode.Full
+            SynchronousMode = SqliteSynchronousMode.Full
         };
 
         Assert.Equal(

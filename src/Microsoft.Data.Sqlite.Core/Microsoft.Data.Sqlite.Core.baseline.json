@@ -435,7 +435,7 @@
           "Member": "bool RecursiveTriggers { get; set; }"
         },
         {
-          "Member": "Microsoft.Data.Sqlite.SqliteSynchronousMode? Synchronous { get; set; }"
+          "Member": "Microsoft.Data.Sqlite.SqliteSynchronousMode? SynchronousMode { get; set; }"
         },
         {
           "Member": "string? Vfs { get; set; }"

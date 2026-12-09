@@ -261,7 +261,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
     ///     When null, no synchronous pragma is sent.
     /// </summary>
     /// <value>The SQLite synchronous mode.</value>
-    public SqliteSynchronousMode? Synchronous
+    public SqliteSynchronousMode? SynchronousMode
     {
         get => _synchronous;
         set => base[SynchronousKeyword] = _synchronous = value;
@@ -324,7 +324,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
                     return;
 
                 case Keywords.Synchronous:
-                    Synchronous = ConvertToEnum<SqliteSynchronousMode>(value);
+                    SynchronousMode = ConvertToEnum<SqliteSynchronousMode>(value);
                     return;
 
                 default:
@@ -459,7 +459,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
                 return Vfs;
 
             case Keywords.Synchronous:
-                return Synchronous;
+                return SynchronousMode;
 
             default:
                 Debug.Fail("Unexpected keyword: " + index);

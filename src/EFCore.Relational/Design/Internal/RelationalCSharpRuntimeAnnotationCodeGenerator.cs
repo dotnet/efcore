@@ -1775,7 +1775,7 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
 
         if (tableMapping.IsSharedTablePrincipal.HasValue
             || tableMapping.IsSplitEntityTypePrincipal.HasValue
-            || tableMapping.IsSplitFragmentOptional)
+            || tableMapping.IsMappingFragmentOptional)
         {
             mainBuilder.AppendLine(")")
                 .AppendLine("{").IncrementIndent();
@@ -1790,13 +1790,13 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             {
                 mainBuilder
                     .Append("IsSplitEntityTypePrincipal = ").Append(code.Literal(tableMapping.IsSplitEntityTypePrincipal));
-                mainBuilder.AppendLine(tableMapping.IsSplitFragmentOptional ? "," : "");
+                mainBuilder.AppendLine(tableMapping.IsMappingFragmentOptional ? "," : "");
             }
 
-            if (tableMapping.IsSplitFragmentOptional)
+            if (tableMapping.IsMappingFragmentOptional)
             {
                 mainBuilder
-                    .Append("IsSplitFragmentOptional = ").AppendLine(code.Literal(tableMapping.IsSplitFragmentOptional));
+                    .Append("IsMappingFragmentOptional = ").AppendLine(code.Literal(tableMapping.IsMappingFragmentOptional));
             }
 
             mainBuilder.DecrementIndent().AppendLine("};");
@@ -2531,13 +2531,15 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             && relationalTypeMapping.DbType != defaultInstance.DbType;
         var isUnicodeDifferent = relationalTypeMapping.IsUnicode != defaultInstance.IsUnicode;
         var isFixedLengthDifferent = relationalTypeMapping.IsFixedLength != defaultInstance.IsFixedLength;
+        var isJsonDifferent = relationalTypeMapping.IsJson != defaultInstance.IsJson;
         if (storeTypeDifferent
             || sizeDifferent
             || precisionDifferent
             || scaleDifferent
             || dbTypeDifferent
             || isUnicodeDifferent
-            || isFixedLengthDifferent)
+            || isFixedLengthDifferent
+            || isJsonDifferent)
         {
             AddNamespace(typeof(RelationalTypeMappingInfo), parameters.Namespaces);
             AppendArgument("mappingInfo", parameters, ref firstArgument);
@@ -2568,6 +2570,12 @@ public class RelationalCSharpRuntimeAnnotationCodeGenerator : CSharpRuntimeAnnot
             {
                 GenerateArgument(
                     "fixedLength", code.Literal(relationalTypeMapping.IsFixedLength), mainBuilder, ref firstParameter);
+            }
+
+            if (isJsonDifferent)
+            {
+                GenerateArgument(
+                    "json", code.Literal(relationalTypeMapping.IsJson), mainBuilder, ref firstParameter);
             }
 
             if (precisionDifferent)

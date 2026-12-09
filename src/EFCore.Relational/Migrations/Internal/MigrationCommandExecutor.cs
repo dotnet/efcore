@@ -54,6 +54,12 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
 
         using var transactionScope = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
 
+        if (executionState.HistoryConnection != null)
+        {
+            return Execute(
+                migrationCommands, connection, executionState, beginTransaction: true, commitTransaction, isolationLevel);
+        }
+
         return executionStrategy.Execute(
             (migrationCommands, connection, inUserTransaction, executionState, commitTransaction, isolationLevel),
             static (_, s) => Execute(
@@ -82,9 +88,15 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
 
         try
         {
-            for (var i = executionState.LastCommittedCommandIndex; i < migrationCommands.Count; i++)
+            for (var i = 0; i < migrationCommands.Count; i++)
             {
                 var command = migrationCommands[i];
+                var historyCommand = executionState.HistoryConnection != null && command.AffectsHistory;
+                if (i < executionState.LastCommittedCommandIndex && !historyCommand)
+                {
+                    continue;
+                }
+
                 if (executionState.Transaction == null
                     && !command.TransactionSuppressed
                     && beginTransaction)
@@ -117,9 +129,9 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
                     }
                 }
 
-                result = command.ExecuteNonQuery(connection);
+                result = command.ExecuteNonQuery(historyCommand ? executionState.HistoryConnection! : connection);
 
-                if (executionState.Transaction == null)
+                if (executionState.Transaction == null && !historyCommand)
                 {
                     executionState.LastCommittedCommandIndex = i + 1;
                     executionState.AnyOperationPerformed = true;
@@ -132,6 +144,10 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
                 executionState.Transaction.Commit();
                 executionState.Transaction.Dispose();
                 executionState.Transaction = null;
+                if (executionState.HistoryConnection != null)
+                {
+                    executionState.LastCommittedCommandIndex = migrationCommands.Count;
+                }
             }
         }
         catch
@@ -183,6 +199,14 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
 
         using var transactionScope = new TransactionScope(TransactionScopeOption.Suppress, TransactionScopeAsyncFlowOption.Enabled);
 
+        if (executionState.HistoryConnection != null)
+        {
+            return await ExecuteAsync(
+                    migrationCommands, connection, executionState, beginTransaction: true, commitTransaction, isolationLevel,
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         return await executionStrategy.ExecuteAsync(
             (migrationCommands, connection, inUserTransaction, executionState, commitTransaction, isolationLevel),
             static (_, s, ct) => ExecuteAsync(
@@ -214,10 +238,16 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
 
         try
         {
-            for (var i = executionState.LastCommittedCommandIndex; i < migrationCommands.Count; i++)
+            for (var i = 0; i < migrationCommands.Count; i++)
             {
                 var lockReacquired = false;
                 var command = migrationCommands[i];
+                var historyCommand = executionState.HistoryConnection != null && command.AffectsHistory;
+                if (i < executionState.LastCommittedCommandIndex && !historyCommand)
+                {
+                    continue;
+                }
+
                 if (executionState.Transaction == null
                     && !command.TransactionSuppressed
                     && beginTransaction)
@@ -254,10 +284,11 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
                     }
                 }
 
-                result = await command.ExecuteNonQueryAsync(connection, cancellationToken: cancellationToken)
+                result = await command.ExecuteNonQueryAsync(
+                        historyCommand ? executionState.HistoryConnection! : connection, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
 
-                if (executionState.Transaction == null)
+                if (executionState.Transaction == null && !historyCommand)
                 {
                     executionState.LastCommittedCommandIndex = i + 1;
                     executionState.AnyOperationPerformed = true;
@@ -270,6 +301,10 @@ public class MigrationCommandExecutor(IExecutionStrategy executionStrategy) : IM
                 await executionState.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
                 await executionState.Transaction.DisposeAsync().ConfigureAwait(false);
                 executionState.Transaction = null;
+                if (executionState.HistoryConnection != null)
+                {
+                    executionState.LastCommittedCommandIndex = migrationCommands.Count;
+                }
             }
         }
         catch

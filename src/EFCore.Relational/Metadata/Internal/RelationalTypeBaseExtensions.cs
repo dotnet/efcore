@@ -14,6 +14,31 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 public static class RelationalTypeBaseExtensions
 {
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool IsInDisjointHierarchyBranch(this IReadOnlyTypeBase type, IReadOnlyTypeBase otherType)
+    {
+        var rootType = GetRootPrincipal(type.ContainingEntityType);
+        var otherRootType = GetRootPrincipal(otherType.ContainingEntityType);
+        return rootType.GetRootType() == otherRootType.GetRootType()
+            && !rootType.IsAssignableFrom(otherRootType)
+            && !otherRootType.IsAssignableFrom(rootType);
+
+        static IReadOnlyEntityType GetRootPrincipal(IReadOnlyEntityType entityType)
+        {
+            while (entityType.FindOwnership() is { } ownership)
+            {
+                entityType = ownership.PrincipalEntityType;
+            }
+
+            return entityType;
+        }
+    }
+
+    /// <summary>
     ///     Returns the storage mappings the type queries against, in priority order: default SQL query, default function,
     ///     view, then table. The first non-empty set wins; an empty enumerable means the type has no
     ///     real (non-default) storage and queries should fall back to default mappings.
@@ -94,7 +119,8 @@ public static class RelationalTypeBaseExtensions
     ///         mapping for FromSql / table-valued-function queries (whose <paramref name="tableMap" /> contains the
     ///         default table) and its real table/view mapping for ordinary queries, without re-applying the
     ///         storage-priority logic used by <see cref="GetQueryMappings" />. When <paramref name="tableMap" /> is
-    ///         <see langword="null" /> (the projection is unknown) it falls back to all of the entity's query mappings.
+    ///         <see langword="null" /> (the projection is unknown), it falls back to all of the entity's query mappings,
+    ///         or to its default mappings if it has no query mappings.
     ///     </para>
     ///     <para>
     ///         This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -111,9 +137,9 @@ public static class RelationalTypeBaseExtensions
     {
         if (tableMap is null)
         {
-            // The projection isn't known (no table map), so we can't scope to the projected tables; fall back to all of the
-            // entity's query mappings.
-            return [.. entityType.GetQueryMappings()];
+            // The projection isn't known (no table map), so we can't scope to the projected tables.
+            var mappings = entityType.GetQueryMappings().ToList();
+            return mappings.Count != 0 ? mappings : [.. entityType.GetDefaultMappings()];
         }
 
         var projected = new List<ITableMappingBase>();

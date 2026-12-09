@@ -48,6 +48,12 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
         ValueConverter? customConverter = null;
         if (principals != null)
         {
+            mappingInfo = mappingInfo with
+            {
+                ElementTypeMapping = mappingInfo.ElementTypeMapping
+                    ?? FindElementMapping(mappingInfo, principals[0].DeclaringType.Model)
+            };
+
             for (var i = 0; i < principals.Count; i++)
             {
                 var principal = principals[i];
@@ -129,9 +135,7 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
 
                                 if (mapping != null)
                                 {
-                                    mapping = mapping.WithComposedConverter(
-                                        secondConverterInfo.Create(),
-                                        jsonValueReaderWriter: mappingInfoUsed.JsonValueReaderWriter);
+                                    mapping = mapping.WithComposedConverter(secondConverterInfo.Create());
                                     break;
                                 }
                             }
@@ -139,9 +143,7 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
 
                         if (mapping != null)
                         {
-                            mapping = mapping.WithComposedConverter(
-                                converterInfo.Create(),
-                                jsonValueReaderWriter: mappingInfo.JsonValueReaderWriter);
+                            mapping = mapping.WithComposedConverter(converterInfo.Create());
                             break;
                         }
                     }
@@ -152,9 +154,17 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
                 if (mapping != null
                     && customConverter != null)
                 {
-                    mapping = mapping.WithComposedConverter(
-                        customConverter,
-                        jsonValueReaderWriter: mappingInfo.JsonValueReaderWriter);
+                    mapping = mapping.WithComposedConverter(customConverter);
+                }
+
+                if (mapping != null
+                    && mappingInfo.JsonValueReaderWriter != null)
+                {
+                    var readerWriter = mappingInfo.JsonValueReaderWriter;
+                    mapping = mapping.Converter is { } converter
+                        && !readerWriter.ValueType.UnwrapNullableType().IsAssignableFrom(converter.ProviderClrType.UnwrapNullableType())
+                            ? mapping.Clone(jsonValueReaderWriter: readerWriter)
+                            : mapping.WithJsonValueReaderWriter(readerWriter);
                 }
 
                 return mapping;
@@ -175,21 +185,26 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
         Type modelType,
         Type? providerType,
         CoreTypeMapping? elementMapping)
-        => TryFindJsonCollectionMapping(
-            info, modelType, providerType, ref elementMapping, out var comparer, out var collectionReaderWriter)
-            ? FindMapping(
-                    info.WithConverter(
-                        // Note that the converter info is only used temporarily here and never creates an instance.
-                        new ValueConverterInfo(modelType, typeof(string), _ => null!)))!
-                .WithComposedConverter(
-                    (ValueConverter)Activator.CreateInstance(
-                        typeof(CollectionToJsonStringConverter<>).MakeGenericType(modelType.TryGetElementType(typeof(IEnumerable<>))!),
-                        collectionReaderWriter!)!,
-                    comparer,
-                    comparer,
-                    elementMapping,
-                    collectionReaderWriter)
-            : null;
+    {
+        if (!TryFindJsonCollectionMapping(
+                info, modelType, providerType, ref elementMapping, out var comparer, out var collectionReaderWriter))
+        {
+            return null;
+        }
+
+        return FindMapping(
+                info.WithConverter(
+                    // Note that the converter info is only used temporarily here and never creates an instance.
+                    new ValueConverterInfo(modelType, typeof(string), _ => null!)))!
+            .WithComposedConverter(
+                (ValueConverter)Activator.CreateInstance(
+                    typeof(CollectionToJsonStringConverter<>).MakeGenericType(modelType.TryGetElementType(typeof(IEnumerable<>))!),
+                    collectionReaderWriter!)!,
+                comparer,
+                comparer,
+                elementMapping,
+                collectionReaderWriter);
+    }
 
     /// <summary>
     ///     Finds the type mapping for a given <see cref="IProperty" />.
@@ -215,8 +230,13 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     public override CoreTypeMapping? FindMapping(IElementType elementType)
     {
+        var mappingInfo = new TypeMappingInfo(elementType);
+        mappingInfo = mappingInfo with
+        {
+            ElementTypeMapping = FindElementMapping(mappingInfo, elementType.CollectionProperty.DeclaringType.Model)
+        };
         var resolvedMapping = FindMappingWithConversion(
-            new TypeMappingInfo(elementType),
+            mappingInfo,
             providerClrType: elementType.GetProviderClrType(),
             customConverter: elementType.GetValueConverter());
 
@@ -261,12 +281,22 @@ public abstract class TypeMappingSource : TypeMappingSourceBase
         if (typeConfiguration != null)
         {
             var mappingInfo = new TypeMappingInfo(type, typeConfiguration, elementMapping);
+            mappingInfo = mappingInfo with
+            {
+                // An inferred element mapping defines collection parameter transport, not document formatting.
+                JsonValueReaderWriter = elementMapping == null ? mappingInfo.JsonValueReaderWriter : null,
+                ElementTypeMapping = elementMapping ?? FindElementMapping(mappingInfo, model)
+            };
             var providerClrType = typeConfiguration.GetProviderClrType()?.UnwrapNullableType();
             return FindMappingWithConversion(mappingInfo, providerClrType, customConverter: typeConfiguration.GetValueConverter());
         }
 
+        var defaultMappingInfo = new TypeMappingInfo(type, elementMapping);
         return FindMappingWithConversion(
-            new TypeMappingInfo(type, elementMapping),
+            defaultMappingInfo with
+            {
+                ElementTypeMapping = elementMapping ?? FindElementMapping(defaultMappingInfo, model)
+            },
             providerClrType: null,
             customConverter: null);
     }

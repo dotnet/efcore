@@ -81,4 +81,12 @@ public interface ITypeMappingSource
     /// <param name="elementMapping">The element mapping to use, if known.</param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     CoreTypeMapping? FindMapping(Type type, IModel model, CoreTypeMapping? elementMapping = null);
+
+    /// <summary>
+    ///     Finds the default type mapping using the CLR type of an existing mapping, taking pre-convention configuration into account.
+    /// </summary>
+    /// <param name="typeMapping">The mapping supplying the CLR type.</param>
+    /// <param name="model">The model.</param>
+    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
+    CoreTypeMapping? FindMapping(CoreTypeMapping typeMapping, IModel model);
 }

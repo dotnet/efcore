@@ -644,13 +644,13 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             var targetMapping = target.EntityTypeMappings.FirstOrDefault(
                 m => string.Equals(m.TypeBase.Name, sourceMapping.TypeBase.Name, StringComparison.OrdinalIgnoreCase));
             if (targetMapping != null
-                && sourceMapping.IsSplitFragmentOptional != targetMapping.IsSplitFragmentOptional
+                && sourceMapping.IsMappingFragmentOptional != targetMapping.IsMappingFragmentOptional
                 && targetMapping.TypeBase is IEntityType targetEntityType)
             {
                 Logger.EntitySplittingFragmentOptionalityChangedWarning(
                     targetEntityType,
                     StoreObjectIdentifier.Table(target.Name, target.Schema),
-                    targetMapping.IsSplitFragmentOptional);
+                    targetMapping.IsMappingFragmentOptional);
             }
         }
 
@@ -1364,7 +1364,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && ct.ComplexProperty.IsCollection
                 && !ct.ComplexProperty.DeclaringType.IsMappedToJson())
             || jsonColumn.Table.EntityTypeMappings.Any(m => m.TypeBase is IEntityType et
-                && et.GetContainerColumnName() == jsonColumn.Name
+                && et.GetContainerColumnName(StoreObjectIdentifier.Table(jsonColumn.Table.Name, jsonColumn.Table.Schema)) == jsonColumn.Name
                 && et.FindOwnership() is { IsUnique: false, PrincipalEntityType: var principal }
                 && !principal.IsMappedToJson());
 
@@ -1955,7 +1955,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 var table = mapping.Table;
                 var keyConstraint = table.PrimaryKey!;
 
-                if (mapping.IsSplitFragmentOptional
+                if (mapping.IsMappingFragmentOptional
                     && mapping.ColumnMappings.All(
                         m => m.Property.IsPrimaryKey() || getValue(m.Property, rawSeed).Item1 is null))
                 {
@@ -2543,7 +2543,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
     {
         var sourceList = sources.ToList();
         var targetList = targets.ToList();
-        var pairedList = new List<(T source, T target)>();
+        var pairedList = new List<(T Source, T Target)>();
 
         foreach (var predicate in predicates)
         {

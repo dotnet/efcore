@@ -233,7 +233,7 @@ mb.AddForeignKey(
                 PrincipalColumns = ["Id"],
                 OnUpdate = ReferentialAction.Restrict,
                 OnDelete = ReferentialAction.Cascade,
-                Deferrability = ConstraintDeferrability.DeferrableInitiallyDeferred
+                Deferrability = ConstraintDeferrability.InitiallyDeferred
             },
             """
 mb.AddForeignKey(
@@ -246,7 +246,7 @@ mb.AddForeignKey(
     principalColumn: "Id",
     onUpdate: ReferentialAction.Restrict,
     onDelete: ReferentialAction.Cascade,
-    deferrability: ConstraintDeferrability.DeferrableInitiallyDeferred);
+    deferrability: ConstraintDeferrability.InitiallyDeferred);
 """,
             o =>
             {
@@ -259,7 +259,7 @@ mb.AddForeignKey(
                 Assert.Equal(new[] { "Id" }, o.PrincipalColumns);
                 Assert.Equal(ReferentialAction.Restrict, o.OnUpdate);
                 Assert.Equal(ReferentialAction.Cascade, o.OnDelete);
-                Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, o.Deferrability);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, o.Deferrability);
             });
 
     [Fact]
@@ -1345,7 +1345,7 @@ mb.CreateTable(
                         PrincipalColumns = ["Id"],
                         OnUpdate = ReferentialAction.SetNull,
                         OnDelete = ReferentialAction.SetDefault,
-                        Deferrability = ConstraintDeferrability.DeferrableInitiallyImmediate
+                        Deferrability = ConstraintDeferrability.InitiallyImmediate
                     }
                 }
             },
@@ -1367,7 +1367,7 @@ mb.CreateTable(
             principalColumn: "Id",
             onUpdate: ReferentialAction.SetNull,
             onDelete: ReferentialAction.SetDefault,
-            deferrability: ConstraintDeferrability.DeferrableInitiallyImmediate);
+            deferrability: ConstraintDeferrability.InitiallyImmediate);
     });
 """,
             o =>
@@ -1384,7 +1384,7 @@ mb.CreateTable(
                 Assert.Equal(new[] { "Id" }, fk.PrincipalColumns);
                 Assert.Equal(ReferentialAction.SetNull, fk.OnUpdate);
                 Assert.Equal(ReferentialAction.SetDefault, fk.OnDelete);
-                Assert.Equal(ConstraintDeferrability.DeferrableInitiallyImmediate, fk.Deferrability);
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, fk.Deferrability);
             });
 
     [Fact]
