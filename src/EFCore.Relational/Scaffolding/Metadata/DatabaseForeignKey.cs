@@ -44,6 +44,17 @@ public class DatabaseForeignKey : Annotatable
     /// </summary>
     public virtual ReferentialAction? OnDelete { get; set; }
 
+    /// <summary>
+    ///     Whether checking of the foreign key constraint can be deferred until the end of the transaction,
+    ///     or <see langword="null" /> if the database doesn't report it.
+    /// </summary>
+    /// <remarks>
+    ///     A foreign key whose deferrability isn't reported is scaffolded as <see cref="ConstraintDeferrability.NotDeferrable" />.
+    ///     When several foreign keys are scaffolded as the same relationship, the strictest reported deferrability is used,
+    ///     since the database checks all of them.
+    /// </remarks>
+    public virtual ConstraintDeferrability? Deferrability { get; set; }
+
     /// <inheritdoc />
     public override string ToString()
         => Name ?? "<UNKNOWN>";
