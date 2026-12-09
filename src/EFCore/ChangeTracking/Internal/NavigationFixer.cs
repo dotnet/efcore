@@ -823,17 +823,12 @@ public class NavigationFixer : INavigationFixer
                 continue;
             }
 
-            var dependentEntries = stateManager.GetDependents(entry, foreignKey);
-            // Cascading may have moved dependents before queued navigation cleanup.
-            if (fromQueue
-                && stateManager.GetDependentsFromNavigation(entry, foreignKey) is { } navigationDependents)
+            foreach (InternalEntityEntry dependentEntry in GetDeleteFixupDependents(entry, foreignKey, fromQueue))
             {
-                dependentEntries = dependentEntries.Union(navigationDependents);
-            }
-
-            foreach (InternalEntityEntry dependentEntry in dependentEntries.ToList())
-            {
-                changeDetector?.DetectChanges(dependentEntry);
+                if (dependentEntry.EntityState != EntityState.Detached)
+                {
+                    changeDetector?.DetectChanges(dependentEntry);
+                }
 
                 if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction
                     && stateManager.GetDependents(entry, foreignKey).Contains(dependentEntry))
@@ -874,6 +869,40 @@ public class NavigationFixer : INavigationFixer
                 }
             }
         }
+    }
+
+    private static IUpdateEntry[] GetDeleteFixupDependents(InternalEntityEntry entry, IForeignKey foreignKey, bool fromQueue)
+    {
+        var stateManager = entry.StateManager;
+        var mappedDependents = stateManager.GetDependents(entry, foreignKey);
+        // Cascading may have moved dependents before queued navigation cleanup.
+        var navigationDependents = fromQueue ? stateManager.GetDependentsFromNavigation(entry, foreignKey) : null;
+        if (navigationDependents == null)
+        {
+            return mappedDependents.ToArray();
+        }
+
+        if (!mappedDependents.TryGetNonEnumeratedCount(out var dependentCount)
+            || dependentCount > 1)
+        {
+            return mappedDependents.Union(navigationDependents).ToArray();
+        }
+
+        var mappedSnapshot = mappedDependents.ToArray();
+        HashSet<IUpdateEntry>? mergedDependents = null;
+        foreach (var navigationDependent in navigationDependents)
+        {
+            if (mappedSnapshot.Length == 1
+                && ReferenceEquals(mappedSnapshot[0], navigationDependent))
+            {
+                continue;
+            }
+
+            mergedDependents ??= [.. mappedSnapshot];
+            mergedDependents.Add(navigationDependent);
+        }
+
+        return mergedDependents?.ToArray() ?? mappedSnapshot;
     }
 
     private void InitialFixup(

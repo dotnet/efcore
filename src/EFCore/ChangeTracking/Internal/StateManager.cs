@@ -16,7 +16,7 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 public class StateManager : IStateManager
 {
     private readonly EntityReferenceMap _entityReferenceMap = new(hasSubMap: true);
-    private readonly Stack<IEnumerator<(InternalEntityEntry Entry, bool Force)>> _cascadeDeleteStack = [];
+    private readonly Stack<CascadeDeleteFrame> _cascadeDeleteStack = [];
 
     private Dictionary<object, IList<Tuple<INavigationBase, InternalEntityEntry>>>? _referencedUntrackedEntities;
     private IIdentityMap? _identityMap0;
@@ -1246,9 +1246,24 @@ public class StateManager : IStateManager
                 : Enumerable.Empty<InternalEntityEntry>();
         }
 
-        return ((IEnumerable<object>)navigationValue)
-            // ReSharper disable once RedundantEnumerableCastCall
-            .Select(v => TryGetEntry(v, foreignKey.DeclaringEntityType)).Where(e => e != null).Cast<IUpdateEntry>();
+        if (navigationValue is IReadOnlyCollection<object> { Count: 0 })
+        {
+            return [];
+        }
+
+        return EnumerateDependents(this, (IEnumerable<object>)navigationValue, foreignKey.DeclaringEntityType);
+
+        static IEnumerable<IUpdateEntry> EnumerateDependents(
+            StateManager stateManager, IEnumerable<object> entities, IEntityType entityType)
+        {
+            foreach (var entity in entities)
+            {
+                if (stateManager.TryGetEntry(entity, entityType) is { } entry)
+                {
+                    yield return entry;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1333,140 +1348,265 @@ public class StateManager : IStateManager
     public virtual void CascadeDelete(InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys = null)
     {
         var stackDepth = _cascadeDeleteStack.Count;
-        _cascadeDeleteStack.Push(CascadeDeleteCore(entry, force, foreignKeys).GetEnumerator());
-
+        CascadeDeleteFrame current = default;
         try
         {
-            while (_cascadeDeleteStack.Count > stackDepth
-                   && _cascadeDeleteStack.TryPeek(out var current))
+            if (!TryInitializeCascadeDelete(entry, force, foreignKeys, out current))
             {
-                if (current.MoveNext())
+                return;
+            }
+
+            while (true)
+            {
+                if (MoveNextCascadeDelete(ref current, out var nextEntry, out var nextForce))
                 {
-                    var (dependent, dependentForce) = current.Current;
-                    _cascadeDeleteStack.Push(
-                        CascadeDeleteCore(dependent, dependentForce, foreignKeys: null).GetEnumerator());
+                    if (TryInitializeCascadeDelete(nextEntry, nextForce, foreignKeys: null, out var nextFrame))
+                    {
+                        _cascadeDeleteStack.Push(current);
+                        current = nextFrame;
+                    }
                 }
                 else
                 {
-                    _cascadeDeleteStack.Pop().Dispose();
+                    var completedEnumerator = current.ForeignKeyEnumerator;
+                    current = default;
+                    completedEnumerator.Dispose();
+
+                    if (_cascadeDeleteStack.Count == stackDepth)
+                    {
+                        break;
+                    }
+
+                    current = _cascadeDeleteStack.Pop();
                 }
             }
         }
         finally
         {
+            current.ForeignKeyEnumerator?.Dispose();
             while (_cascadeDeleteStack.Count > stackDepth)
             {
-                _cascadeDeleteStack.Pop().Dispose();
+                _cascadeDeleteStack.Pop().ForeignKeyEnumerator.Dispose();
             }
         }
     }
 
-    private IEnumerable<(InternalEntityEntry Entry, bool Force)> CascadeDeleteCore(
-        InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys)
+    private bool TryInitializeCascadeDelete(
+        InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys, out CascadeDeleteFrame frame)
     {
+        frame = default;
         // When an owned entity is replaced (e.g., via record 'with' expression), the old entry is
         // marked Deleted and a new entry with the same key is linked via SharedIdentityEntry.
         // Skip cascade from the old entry since the replacement handles its own dependents.
         if (entry.SharedIdentityEntry != null)
         {
-            yield break;
+            return false;
         }
 
-        var doCascadeDelete = force || CascadeDeleteTiming != CascadeTiming.Never;
-        var principalIsDetached = entry.EntityState == EntityState.Detached;
-
-        var detectChangesEnabled = Context.ChangeTracker.AutoDetectChangesEnabled
-            && !((IRuntimeModel)Model).SkipDetectChanges;
-
-        foreignKeys ??= entry.EntityType.GetReferencingForeignKeys();
-        foreach (var fk in foreignKeys)
+        var flags = force ? CascadeDeleteFlags.Force : CascadeDeleteFlags.None;
+        if (force || CascadeDeleteTiming != CascadeTiming.Never)
         {
-            if (fk.DeleteBehavior == DeleteBehavior.ClientNoAction)
+            flags |= CascadeDeleteFlags.CascadeEnabled;
+        }
+
+        if (entry.EntityState == EntityState.Detached)
+        {
+            flags |= CascadeDeleteFlags.PrincipalDetached;
+        }
+
+        if (Context.ChangeTracker.AutoDetectChangesEnabled
+            && !((IRuntimeModel)Model).SkipDetectChanges)
+        {
+            flags |= CascadeDeleteFlags.DetectChangesEnabled;
+        }
+
+        IEnumerator<IForeignKey>? foreignKeyEnumerator = (foreignKeys ?? entry.EntityType.GetReferencingForeignKeys()).GetEnumerator();
+        try
+        {
+            while (foreignKeyEnumerator.MoveNext())
+            {
+                var fk = foreignKeyEnumerator.Current;
+                if (fk.DeleteBehavior == DeleteBehavior.ClientNoAction)
+                {
+                    continue;
+                }
+
+                var dependents = (GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk)).ToArray();
+                if (dependents.Length > 0)
+                {
+                    frame = new CascadeDeleteFrame(entry, foreignKeyEnumerator, fk, dependents, flags);
+                    // The frame takes ownership of the partially consumed foreign keys.
+                    foreignKeyEnumerator = null;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            foreignKeyEnumerator?.Dispose();
+        }
+    }
+
+    private bool MoveNextCascadeDelete(
+        ref CascadeDeleteFrame frame,
+        [NotNullWhen(true)] out InternalEntityEntry? nextEntry,
+        out bool nextForce)
+    {
+        var force = (frame.Flags & CascadeDeleteFlags.Force) != 0;
+        if ((frame.Flags & CascadeDeleteFlags.PendingExplicitCascade) != 0)
+        {
+            Check.DebugAssert(
+                frame.NextDependentIndex > 0 && frame.NextDependentIndex <= frame.Dependents.Length,
+                "No dependent is pending for an explicit cascade.");
+            // Resume the explicit visit after the automatic cascade has finished.
+            frame.Flags &= ~CascadeDeleteFlags.PendingExplicitCascade;
+            nextEntry = (InternalEntityEntry)frame.Dependents[frame.NextDependentIndex - 1];
+            nextForce = force;
+            return true;
+        }
+
+        var entry = frame.Entry;
+        var principalIsDetached = (frame.Flags & CascadeDeleteFlags.PrincipalDetached) != 0;
+        while (true)
+        {
+            if (frame.NextDependentIndex == frame.Dependents.Length)
+            {
+                if (!frame.ForeignKeyEnumerator.MoveNext())
+                {
+                    nextEntry = null;
+                    nextForce = false;
+                    return false;
+                }
+
+                var fk = frame.ForeignKeyEnumerator.Current;
+                if (fk.DeleteBehavior == DeleteBehavior.ClientNoAction)
+                {
+                    continue;
+                }
+
+                frame.CurrentForeignKey = fk;
+                frame.Dependents = (GetDependentsFromNavigation(entry, fk) ?? GetDependents(entry, fk)).ToArray();
+                frame.NextDependentIndex = 0;
+                continue;
+            }
+
+            var foreignKey = frame.CurrentForeignKey;
+            var dependent = (InternalEntityEntry)frame.Dependents[frame.NextDependentIndex++];
+            if (dependent.SharedIdentityEntry == entry)
             {
                 continue;
             }
 
-            foreach (InternalEntityEntry dependent in (GetDependentsFromNavigation(entry, fk)
-                         ?? GetDependents(entry, fk)).ToList())
+            if ((frame.Flags & CascadeDeleteFlags.DetectChangesEnabled) != 0)
             {
-                if (dependent.SharedIdentityEntry == entry)
+                ChangeDetector.DetectChanges(dependent);
+            }
+
+            if (principalIsDetached
+                && FindPrincipal(dependent, foreignKey) is { } currentPrincipal
+                && currentPrincipal != entry)
+            {
+                continue;
+            }
+
+            if (principalIsDetached
+                && !GetDependents(entry, foreignKey).Contains(dependent))
+            {
+                continue;
+            }
+
+            if (dependent.EntityState == EntityState.Deleted
+                || dependent.EntityState == EntityState.Detached
+                || (dependent.EntityState != EntityState.Added
+                    && !KeysEqual(entry, foreignKey, dependent)))
+            {
+                continue;
+            }
+
+            if (foreignKey.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade
+                && (frame.Flags & CascadeDeleteFlags.CascadeEnabled) != 0)
+            {
+                var cascadeState = principalIsDetached
+                    || dependent.EntityState == EntityState.Added
+                        ? EntityState.Detached
+                        : EntityState.Deleted;
+
+                if (SensitiveLoggingEnabled)
                 {
-                    continue;
+                    UpdateLogger.CascadeDeleteSensitive(dependent, entry, cascadeState);
+                }
+                else
+                {
+                    UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
                 }
 
-                if (detectChangesEnabled)
+                if (dependent.SetEntityState(cascadeState, deferCascade: true))
                 {
-                    ChangeDetector.DetectChanges(dependent);
+                    frame.Flags |= CascadeDeleteFlags.PendingExplicitCascade;
+                    nextForce = false;
+                }
+                else
+                {
+                    nextForce = force;
                 }
 
-                if (principalIsDetached
-                    && FindPrincipal(dependent, fk) is { } currentPrincipal
-                    && currentPrincipal != entry)
-                {
-                    continue;
-                }
+                nextEntry = dependent;
+                return true;
+            }
 
-                if (principalIsDetached
-                    && !GetDependents(entry, fk).Contains(dependent))
-                {
-                    continue;
-                }
+            if (principalIsDetached)
+            {
+                continue;
+            }
 
-                if (dependent.EntityState != EntityState.Deleted
-                    && dependent.EntityState != EntityState.Detached
-                    && (dependent.EntityState == EntityState.Added
-                        || KeysEqual(entry, fk, dependent)))
-                {
-                    if (fk.DeleteBehavior is DeleteBehavior.Cascade or DeleteBehavior.ClientCascade
-                        && doCascadeDelete)
-                    {
-                        var cascadeState = principalIsDetached
-                            || dependent.EntityState == EntityState.Added
-                                ? EntityState.Detached
-                                : EntityState.Deleted;
+            foreignKey.GetPropertiesWithMinimalOverlapIfPossible(out var fkProperties, out _);
 
-                        if (SensitiveLoggingEnabled)
-                        {
-                            UpdateLogger.CascadeDeleteSensitive(dependent, entry, cascadeState);
-                        }
-                        else
-                        {
-                            UpdateLogger.CascadeDelete(dependent, entry, cascadeState);
-                        }
+            foreach (var dependentProperty in fkProperties)
+            {
+                var valueToSet = foreignKey.DeleteBehavior is DeleteBehavior.SetDefault or DeleteBehavior.ClientSetDefault
+                    ? dependentProperty.Sentinel
+                    : null;
 
-                        if (dependent.SetEntityState(cascadeState, deferCascade: true))
-                        {
-                            yield return (dependent, false);
-                        }
+                dependent.SetProperty(
+                    dependentProperty, valueToSet, isMaterialization: false, setModified: true, isCascadeDelete: true);
+            }
 
-                        yield return (dependent, force);
-                    }
-                    else if (!principalIsDetached)
-                    {
-                        fk.GetPropertiesWithMinimalOverlapIfPossible(out var fkProperties, out _);
-
-                        foreach (var dependentProperty in fkProperties)
-                        {
-                            var valueToSet = fk.DeleteBehavior is DeleteBehavior.SetDefault or DeleteBehavior.ClientSetDefault
-                                ? dependentProperty.Sentinel
-                                : null;
-
-                            dependent.SetProperty(
-                                dependentProperty, valueToSet, isMaterialization: false, setModified: true, isCascadeDelete: true);
-                        }
-
-                        if (dependent.HasConceptualNull)
-                        {
-                            if (dependent.HandleConceptualNulls(
-                                    SensitiveLoggingEnabled, force, isCascadeDelete: true, deferCascade: true))
-                            {
-                                yield return (dependent, false);
-                            }
-                        }
-                    }
-                }
+            if (dependent.HasConceptualNull
+                && dependent.HandleConceptualNulls(SensitiveLoggingEnabled, force, isCascadeDelete: true, deferCascade: true))
+            {
+                nextEntry = dependent;
+                nextForce = false;
+                return true;
             }
         }
+    }
+
+    [Flags]
+    private enum CascadeDeleteFlags : byte
+    {
+        None = 0,
+        Force = 1,
+        CascadeEnabled = 2,
+        PrincipalDetached = 4,
+        DetectChangesEnabled = 8,
+        PendingExplicitCascade = 16
+    }
+
+    private struct CascadeDeleteFrame(
+        InternalEntityEntry entry,
+        IEnumerator<IForeignKey> foreignKeyEnumerator,
+        IForeignKey currentForeignKey,
+        IUpdateEntry[] dependents,
+        CascadeDeleteFlags flags)
+    {
+        public readonly InternalEntityEntry Entry = entry;
+        public readonly IEnumerator<IForeignKey> ForeignKeyEnumerator = foreignKeyEnumerator;
+        public IForeignKey CurrentForeignKey = currentForeignKey;
+        public IUpdateEntry[] Dependents = dependents;
+        public int NextDependentIndex;
+        public CascadeDeleteFlags Flags = flags;
     }
 
     private static bool KeysEqual(InternalEntityEntry entry, IForeignKey fk, InternalEntityEntry dependent)
