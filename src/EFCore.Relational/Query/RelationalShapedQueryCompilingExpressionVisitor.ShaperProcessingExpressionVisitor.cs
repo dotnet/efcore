@@ -1731,14 +1731,21 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             innerFixupCollectionElementParameter,
                             innerFixupParentParameter);
 
-                        expressions.Add(
-                            Call(
-                                InverseCollectionFixupMethod.MakeGenericMethod(
-                                    inverseNavigation.DeclaringEntityType.ClrType,
-                                    inverseNavigation.TargetEntityType.ClrType),
-                                shaperCollectionParameter,
-                                shaperEntityParameter,
-                                elementFixup));
+                        Expression inverseFixup = Call(
+                            InverseCollectionFixupMethod.MakeGenericMethod(
+                                inverseNavigation.DeclaringEntityType.ClrType,
+                                inverseNavigation.TargetEntityType.ClrType),
+                            shaperCollectionParameter,
+                            shaperEntityParameter,
+                            elementFixup);
+
+                        // A nullable collection stored as null is materialized as null, so it has no elements to fix up
+                        if (nestedStructuralProperty is INavigation { IsNullable: true })
+                        {
+                            inverseFixup = IfThen(ReferenceNotEqual(shaperCollectionParameter, Constant(null)), inverseFixup);
+                        }
+
+                        expressions.Add(inverseFixup);
                     }
 
                     var fixup = Lambda(
@@ -1857,7 +1864,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             fixup,
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                            Constant(!_isTracking || structuralType is IComplexType));
+                            Constant(!_isTracking || structuralType is IComplexType),
+                            // A nullable collection distinguishes a stored null from an empty collection
+                            Constant(structuralProperty is INavigation { IsNullable: true } && !structuralProperty.IsShadowProperty()));
 
                     return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                         ? includeJsonEntityCollectionMethodCall

@@ -1385,7 +1385,8 @@ public partial class NavigationExpandingExpressionVisitor
                     ? rightNavigationData!
                     : leftNavigationData!;
 
-                if (nonNullNavigationData.Navigation?.IsCollection == true)
+                // A nullable collection can be null when its parent isn't, so a comparison of it to null is not changed.
+                if (nonNullNavigationData.Navigation is { IsCollection: true, IsNullable: false })
                 {
                     logger.PossibleUnintendedCollectionNavigationNullComparisonWarning(nonNullNavigationData.Navigation);
 
