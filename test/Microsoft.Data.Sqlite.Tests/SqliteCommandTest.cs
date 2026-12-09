@@ -898,7 +898,8 @@ CREATE TABLE "Products" (
 
     private static async Task Execute_throws_when_busy_with_returning(Action<SqliteCommand> action)
     {
-        const string connectionString = "Data Source=returning.db";
+        var databaseName = $"returning_{Guid.NewGuid():N}.db";
+        var connectionString = $"Data Source={databaseName}";
 
         var selectedSignal = new AutoResetEvent(initialState: false);
 
@@ -950,7 +951,7 @@ CREATE TABLE "Products" (
         finally
         {
             SqliteConnection.ClearPool(new SqliteConnection(connectionString));
-            File.Delete("returning.db");
+            File.Delete(databaseName);
         }
     }
 
