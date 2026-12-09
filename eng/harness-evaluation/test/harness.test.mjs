@@ -9,14 +9,10 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { createGraderRegistry, gradeTrajectory, hasGraderError, loadEvalWithParams, resolveGradingTimeoutMs } from '@microsoft/vally';
 import { parse } from 'yaml';
-import { prepareComparison } from '../src/comparison.mjs';
-import { judgeTimeoutLimits, withJudgeTimeout } from '../src/judge-timeout.mjs';
-import { initialize as initializeJudgeLoader, load as loadJudgeModule } from '../src/judge-timeout-loader.mjs';
 import {
   defaultRepoRoot,
   discoverComponents,
   findExperimentRunDirectory,
-  runVally,
   timeoutMilliseconds,
   validateComponentId,
   validateEval,
@@ -24,7 +20,6 @@ import {
   validateOutputRoot,
   variantCompleted,
   variantInvokedSkill,
-  variantPassed,
 } from '../src/harness.mjs';
 
 const workflow = parse(await readFile(new URL('../../../.github/workflows/agent-harness-evaluation.yml', import.meta.url), 'utf8'));
@@ -77,7 +72,7 @@ const evalYaml = (
   name,
   grader = `      - type: output-contains\n        config:\n          substring: Anchor`,
   targetEnvironment = `agent_environment:\n  skills:\n    - ../../../../.agents/skills/example\n`,
-) => `name: ${name}\ndefaults:\n  runs: \${RUNS=5}\n  judge_timeout: \${JUDGE_TIMEOUT=10m}\n  executor: mock\n${targetEnvironment}stimuli:\n  - name: inspect-anchor\n    prompt: Inspect src/EFCore/Anchor.cs and explain it.\n    constraints:\n      max_turns: 10\n      max_tokens: 5000\n      max_duration: \${EVAL_TIMEOUT=1m}\n    agent_environment:\n      files:\n        - src: src/EFCore/Anchor.cs\n          dest: src/EFCore/Anchor.cs\n    graders:\n${grader}\n      - type: token-budget\n        config:\n          max: 5000\nscoring:\n  timeout: \${SCORING_TIMEOUT=10m}\n  weights:\n    token-budget: 0.1\n    output-contains: 0.9\n  threshold: 0.75\n`;
+) => `name: ${name}\ndefaults:\n  runs: \${RUNS=5}\n  judge_timeout: \${JUDGE_TIMEOUT=10m}\n  executor: mock\n${targetEnvironment}stimuli:\n  - name: inspect-anchor\n    prompt: Inspect src/EFCore/Anchor.cs and explain it.\n    constraints:\n      max_turns: 10\n      max_tokens: 5000\n      max_duration: \${EVAL_TIMEOUT=1m}\n    agent_environment:\n      files:\n        - src: src/EFCore/Anchor.cs\n          dest: src/EFCore/Anchor.cs\n    graders:\n${grader}\n      - type: token-budget\n        config:\n          max: 5000\nscoring:\n  timeout: \${SCORING_TIMEOUT=10m}\n`;
 
 async function makeRepo() {
   const root = await mkdtemp(join(tmpdir(), 'efcore-agent-eval-'));
@@ -101,57 +96,43 @@ async function makeRepo() {
   return root;
 }
 
-test('native Vally reports preserve the experiment and comparison contract', async () => {
+test('native Vally treatment grades gate the run without blocking comparison of failing controls', async () => {
   const root = await makeRepo();
   try {
-    await writeFile(join(root, 'eng/harness-evaluation/skills/example/eval.yaml'),
-      evalYaml('example').replace('  executor: mock', '  model: mock\n  executor: mock')
-        .replace('src: src/EFCore/Anchor.cs', 'src: ../../../../src/EFCore/Anchor.cs'));
-    const experimentPath = join(root, 'experiment.yaml');
+    const evalPath = join(root, 'eng/harness-evaluation/instructions/copilot-instructions/eval.yaml');
+    const evalSpec = evalYaml('copilot-instructions',
+      `      - type: file-exists
+        config:
+          path: .github/copilot-instructions.md
+      - type: output-contains
+        must_pass: false
+        config:
+          substring: advisory-only text`,
+      `agent_environment:
+  files:
+    - src: ../../../../.github/copilot-instructions.md
+      dest: .github/copilot-instructions.md
+`)
+        .replace('  executor: mock', '  model: mock\n  executor: mock')
+        .replace('src: src/EFCore/Anchor.cs', 'src: ../../../../src/EFCore/Anchor.cs');
+    await writeFile(evalPath, evalSpec);
+    const experimentPath = join(root, 'eng/harness-evaluation/harness.experiment.yaml');
     await writeFile(experimentPath, `name: report-contract
-evals: ['eng/harness-evaluation/skills/example/eval.yaml']
-vary: [/environment/skills]
+evals: ['instructions/copilot-instructions/eval.yaml']
+vary: [/environment/files]
 baseline: control
 variants:
   control:
     environment:
-      skills: []
+      files: []
   treatment: {}
 `);
     const outputRoot = join(root, 'artifacts/results');
-    const execution = runVally(['experiment', 'run', experimentPath, '--output-dir', outputRoot,
-      '--param', 'RUNS=1', '--workers', '1'], { cwd: root, judgeTimeout: '10m' });
-    assert.equal(execution.status, 0, execution.stderr + execution.stdout);
-    const experimentDirectory = await findExperimentRunDirectory(outputRoot);
-    const planPath = join(experimentDirectory, 'plan-snapshot.json');
-    const plan = JSON.parse(await readFile(planPath, 'utf8'));
-    assert.equal(plan.type, 'experiment-plan-snapshot');
-    assert.deepEqual(plan.evals.map((evalPlan) => evalPlan.variant).sort(), ['control', 'treatment']);
-    assert.ok(plan.evals.every((evalPlan) => !evalPlan.failure), JSON.stringify(plan));
-    for (const variant of ['control', 'treatment']) {
-      const resultsPath = join(experimentDirectory, variant, 'results.jsonl');
-      assert.equal(await variantCompleted(resultsPath, planPath, variant), true, await readFile(resultsPath, 'utf8'));
-      assert.equal(await variantPassed(resultsPath,
-        join(root, 'eng/harness-evaluation/skills/example/eval.yaml'), planPath, variant), true);
-      const records = (await readFile(resultsPath, 'utf8')).split(/\r?\n/).filter(Boolean).map(JSON.parse);
-      const trials = records.filter((record) => record.type === 'trial-result');
-      assert.equal(trials.length, 1);
-      const trial = trials[0];
-      assert.equal(trial.status, 'success');
-      assert.equal(trial.stimulus, 'inspect-anchor');
-      assert.equal(trial.trialIndex ?? 0, 0);
-      assert.equal(trial.experiment.variant, variant);
-      assert.equal(typeof trial.trajectory.output, 'string');
-      assert.ok(Number.isFinite(trial.trajectory.metrics.tokenUsage.totalTokens));
-      assert.ok(Number.isFinite(trial.gradeResult.score));
-      assert.ok(Array.isArray(trial.gradeResult.details));
-    }
     const clientUrl = new URL('./graders/llm/llm-client.js', import.meta.resolve('@microsoft/vally')).href;
     const loaderPath = join(root, 'judge-loader.mjs');
     const fakeClientSource = `export async function createCopilotLlmClient() {
       return { supportsWorkspaceDelivery: true, shutdown() {}, judge: async (options) => {
-        const timeoutMs = options.timeoutMs ?? 600_000;
-        if (timeoutMs !== 600000) throw new Error('The comparison did not receive the extended judge timeout.');
+        if (options.timeoutMs !== 660_000) throw new Error('The comparison did not receive the configured judge timeout.');
         return { latencyMs: 0, args: {
           rubric_results: [{ criterion: 'Inspect the anchor.', winner: 'B', magnitude: 'much-better', reasoning: 'Contract probe.' }],
           overall_winner: 'B', overall_magnitude: 'much-better', overall_reasoning: 'Contract probe.'
@@ -167,14 +148,36 @@ variants:
     const preloadPath = join(root, 'preload.mjs');
     await writeFile(preloadPath, `import { register } from 'node:module';
       register(${JSON.stringify(pathToFileURL(loaderPath).href)}, import.meta.url);`);
+    const run = () => spawnSync(process.execPath, [
+      fileURLToPath(new URL('../src/cli.mjs', import.meta.url)), 'eval', 'copilot-instructions', '--repo-root', root,
+      '--output', outputRoot, '--require-pass', '--runs', '1', '--judge-timeout', '11m',
+    ], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}` } });
+    const validationPath = join(outputRoot, 'validation.json');
     const comparisonPath = join(outputRoot, 'comparison.jsonl');
-    const comparisonDirectory = await prepareComparison(experimentDirectory, join(outputRoot, 'comparison-input'));
-    const comparisonResult = runVally(['compare', comparisonDirectory, '--output', comparisonPath], {
-      cwd: root,
-      judgeTimeout: '10m',
-      env: { NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}` },
-    });
-    assert.equal(comparisonResult.status, 0, comparisonResult.stderr + comparisonResult.stdout);
+    await writeFile(evalPath, evalSpec.replace('path: .github/copilot-instructions.md', 'path: absent.md'));
+    const failed = run();
+    assert.equal(failed.status, 1, failed.stderr + failed.stdout);
+    assert.equal(JSON.parse(await readFile(validationPath, 'utf8')).quality.passed, false);
+    assert.equal(JSON.parse(await readFile(comparisonPath, 'utf8')).summary.erroredCount, 0);
+
+    await writeFile(evalPath, evalSpec);
+    const execution = run();
+    assert.equal(execution.status, 0, execution.stderr + execution.stdout);
+    const experimentDirectory = await findExperimentRunDirectory(outputRoot);
+    const planPath = join(experimentDirectory, 'plan-snapshot.json');
+    const plan = JSON.parse(await readFile(planPath, 'utf8'));
+    assert.equal(plan.type, 'experiment-plan-snapshot');
+    assert.deepEqual(plan.evals.map((evalPlan) => evalPlan.variant).sort(), ['control', 'treatment']);
+    for (const variant of ['control', 'treatment']) {
+      const resultsPath = join(experimentDirectory, variant, 'results.jsonl');
+      const records = (await readFile(resultsPath, 'utf8')).split(/\r?\n/).filter(Boolean).map(JSON.parse);
+      const [trial, ...extra] = records.filter(record => record.type === 'trial-result');
+      assert.deepEqual(extra, []);
+      assert.equal(trial.status, 'success');
+      assert.equal(trial.experiment.variant, variant);
+      assert.equal(trial.gradeResult.passed, variant === 'treatment');
+      assert.equal(trial.gradeResult.details.find(grade => grade.graderType === 'output-contains').passed, false);
+    }
     const comparisons = (await readFile(comparisonPath, 'utf8')).split(/\r?\n/).filter(Boolean).map(JSON.parse);
     assert.equal(comparisons.length, 1);
     const comparison = comparisons[0];
@@ -193,17 +196,16 @@ variants:
     assert.deepEqual(comparison.unmatchedTreatment, []);
 
     for (const variant of ['control', 'treatment']) {
-      await writeFile(join(comparisonDirectory, variant, 'results.jsonl'), 'Not original experiment results.\n');
+      await writeFile(join(outputRoot, 'comparison-input', variant, 'results.jsonl'), 'Not original experiment results.\n');
     }
     const verifyStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Verify Vally reports');
     const verifyScript = verifyStep.run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
-    const validationPath = join(outputRoot, 'validation.json');
-    const validation = { type: 'harness-validation', quality: { passed: true }, activation: { required: false, passed: true } };
-    await writeFile(validationPath, JSON.stringify(validation));
+    const validation = JSON.parse(await readFile(validationPath, 'utf8'));
+    assert.equal(validation.quality.passed, true);
     const githubOutput = join(root, 'github-output');
     const verify = (exitCode = '0') => spawnSync(process.execPath, ['--input-type=module', '-e', verifyScript], {
       encoding: 'utf8',
-      env: { ...process.env, RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot,
+      env: { ...process.env, RESULT_ROOT: outputRoot, CANDIDATE_ROOT: defaultRepoRoot,
         EVAL_EXIT_CODE: exitCode, GITHUB_OUTPUT: githubOutput },
     });
     const verification = verify();
@@ -223,8 +225,8 @@ variants:
       await new AsyncFunction('require', 'process', 'context', 'github', 'core', reportStep.with.script)(
         createRequire(import.meta.url),
         { env: {
-          RESULT_ROOT: outputRoot, TRUSTED_ROOT: defaultRepoRoot, PULL_REQUEST: '123',
-          COMPONENT: 'example', EVAL_STATUS: status, HEAD_SHA: 'head',
+          RESULT_ROOT: outputRoot, CANDIDATE_ROOT: defaultRepoRoot, PULL_REQUEST: '123',
+          COMPONENT: 'copilot-instructions', EVAL_STATUS: status, HEAD_SHA: 'head',
         } },
         { repo: { owner: 'dotnet', repo: 'efcore' }, serverUrl: 'https://github.com', runId: 1 },
         {
@@ -282,7 +284,7 @@ test('workflow publishes failed only for verified comparisons and error for inco
       })),
     }));
     const trial = { type: 'trial-result', evalName: 'example', model: 'mock', stimulus: 'anchor',
-      status: 'success', gradeResult: { score: 0 } };
+      status: 'success', gradeResult: { passed: false, score: 0 } };
     await writeFile(control, JSON.stringify(trial));
     const steps = workflow.jobs.evaluate.steps;
     const verify = steps.find(step => step.id === 'verify').run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
@@ -301,10 +303,10 @@ test('workflow publishes failed only for verified comparisons and error for inco
       ['missing validation', 'error', /validation\.json/, '1', null, comparison, trial],
       ['execution error', 'error', /execution or grader errors/, '1', validation, comparison, { ...trial, status: 'error' }],
       ['grader error', 'error', /execution or grader errors/, '1', validation, comparison,
-        { ...trial, gradeResult: { score: 0, details: [{ status: 'error' }] } }],
+        { ...trial, gradeResult: { passed: false, score: 0, details: [{ status: 'error' }] } }],
       ['comparison error', 'error', /complete comparison/, '1', validation,
         { ...comparison, summary: { ...comparison.summary, erroredCount: 1 } }, trial],
-      ['completed threshold failure', '❌ failed', null, '1', validation, comparison, trial],
+      ['completed grading failure', '❌ failed', null, '1', validation, comparison, trial],
       ['completed pass after merge', '✅ passed', null, '0', passingValidation, comparison, trial],
       ['pre-merge result for an updated PR', 'stale', null, '0', passingValidation, comparison, trial,
         { state: 'open', head: { sha: 'new-head' } }],
@@ -319,7 +321,7 @@ test('workflow publishes failed only for verified comparisons and error for inco
       if (valid) await writeFile(validationFile, JSON.stringify(valid));
       if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
       await writeFile(output, '');
-      const env = { ...process.env, RESULT_ROOT: root, TRUSTED_ROOT: defaultRepoRoot,
+      const env = { ...process.env, RESULT_ROOT: root, CANDIDATE_ROOT: defaultRepoRoot,
         EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123',
         PRE_MERGE: String(currentPull !== undefined) };
       const checked = spawnSync(process.execPath, ['--input-type=module', '-e', verify], { encoding: 'utf8', env });
@@ -543,11 +545,14 @@ test('behavioral evaluation clears the manual reminder only after all current-he
   }
 });
 
-test('behavioral evaluation routes PR, merge, and manual requests and keeps explicit SHAs candidate-only', async () => {
+test('behavioral evaluation uses candidate runners for same-repository PRs and target-branch runners for forks', async () => {
   const step = workflow.jobs.discover.steps.find((step) => step.id === 'pr');
   assert.ok(!workflow.on.pull_request_target);
   assert.deepEqual(workflow.on.pull_request.types, ['opened', 'reopened', 'ready_for_review', 'synchronize']);
   assert.deepEqual(workflow.on.push.branches, ['main', 'release/**']);
+  const checkouts = workflow.jobs.evaluate.steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+  assert.deepEqual(checkouts.map(step => [step.with.ref, step.with.path]),
+    [['${{ needs.discover.outputs.head_sha }}', '${{ env.CANDIDATE_ROOT }}']]);
   const harnessRoot = 'eng/harness-evaluation';
   const skill = '.agents/skills/example/SKILL.md';
   const pinnedSha = 'a'.repeat(40);
@@ -557,13 +562,15 @@ test('behavioral evaluation routes PR, merge, and manual requests and keeps expl
   });
   for (const [eventName, action, runner, candidate, draft, shouldRun, results = [],
     expected = ['example'], infrastructure = false, requestedSha = '', headRepoId = 2] of [
+    ['pull_request', 'opened', 'pr-head', 'pr-head', false, true, [], ['copilot-instructions', 'example'], true, '', 1],
     ['pull_request', 'opened', 'release-base', 'fork-head', false, true],
     ['pull_request', 'opened', 'release-base', 'fork-head', true, false],
     ['pull_request', 'synchronize', 'release-base', 'fork-head', false, false],
     ['pull_request', 'ready_for_review', 'release-base', 'fork-head', false, true],
     ['workflow_dispatch', undefined, 'release-base', 'fork-head', true, true],
-    ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
+    ['workflow_dispatch', undefined, pinnedSha, pinnedSha, false, true, [], ['example'], false, pinnedSha, 1],
     ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, 2],
+    ['workflow_dispatch', undefined, 'release-base', pinnedSha, false, true, [], ['example'], false, pinnedSha, null],
     ['push', undefined, 'release-merge', 'release-merge', false, true,
       [result('example', 'older-head'), result('example', 'fork-head', 'running'), result('example', 'fork-head', 'error'),
         result('example', 'fork-head', '✅ passed', 'contributor')]],
@@ -577,7 +584,7 @@ test('behavioral evaluation routes PR, merge, and manual requests and keeps expl
     const pull = {
       number: 123,
       base: { ref: 'release/test', sha: 'release-base', repo: { id: 1 } },
-      head: { sha: 'fork-head', repo: { id: headRepoId } },
+      head: { sha: headRepoId === 1 ? 'pr-head' : 'fork-head', repo: headRepoId === null ? null : { id: headRepoId } },
       draft,
       state: postMerge ? 'closed' : 'open',
       merged_at: postMerge ? '2026-01-01T00:00:00Z' : null,
@@ -607,8 +614,8 @@ test('behavioral evaluation routes PR, merge, and manual requests and keeps expl
               assert.equal(pull_number, 123);
               return { data: pull };
             },
-            listCommits: () => [{ sha: pinnedSha }],
             listFiles: () => [{ filename: skill }, ...(infrastructure ? [{ filename: `${harnessRoot}/src/cli.mjs` }] : [])],
+            listCommits: () => [{ sha: pinnedSha }],
           },
           issues: { listComments: () => results },
           repos: {
@@ -627,7 +634,7 @@ test('behavioral evaluation routes PR, merge, and manual requests and keeps expl
               assert.equal(basehead, `release-base...${pinnedSha}`);
               return { data: { files: [{ filename: skill }] } };
             },
-            getContent: async ({ ref }) => assert.equal(ref, runner),
+            getContent: async ({ ref }) => assert.equal(ref, candidate),
             getCommit: async ({ ref }) => {
               assert.equal(ref, candidate);
               return { data: { commit: { tree: { sha: 'candidate-tree' } } } };
@@ -640,8 +647,7 @@ test('behavioral evaluation routes PR, merge, and manual requests and keeps expl
         },
       },
     });
-    assert.equal(outputs.get('runner_sha'), runner);
-    assert.equal(outputs.get('target_sha'), candidate);
+    assert.equal(outputs.get('candidate_sha'), candidate);
     assert.equal(outputs.get('base_sha'), postMerge ? 'pre-push-base' : 'release-base');
     assert.equal(outputs.get('pull_request'), '123');
     assert.equal(outputs.get('pre_merge'), String(!postMerge));
@@ -849,158 +855,6 @@ test('native scoring timeout reaches graders and bounds the whole grading pass',
   }
 });
 
-test('judge timeout loader preserves explicit timeouts without changing the native package', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'efcore-native-judge-timeout-'));
-  try {
-    const clientUrl = new URL('./graders/llm/llm-client.js', import.meta.resolve('@microsoft/vally')).href;
-    const durationUrl = new URL('./utils/duration.js', import.meta.resolve('@microsoft/vally')).href;
-    const sdkSource = `
-      export const defineTool = (name, options) => ({ name, ...options });
-      export class ToolSet {}
-      export class CopilotClient {
-        async start() {}
-        async stop() { return []; }
-        async listModels() { return [{ id: 'mock' }]; }
-        async createSession(options) {
-          return {
-            on() { return () => {}; }, async abort() {}, async disconnect() {},
-            async sendAndWait(message, timeoutMs) {
-              globalThis.sdkTimeoutMs = timeoutMs;
-              await options.tools[0].handler({ passed: true });
-            }
-          };
-        }
-      }
-    `;
-    const loaderPath = join(root, 'sdk-loader.mjs');
-    await writeFile(loaderPath, `export async function resolve(specifier, context, nextResolve) {
-      if (specifier === '@github/copilot-sdk') {
-        return { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(sdkSource)}`)}, shortCircuit: true };
-      }
-      return nextResolve(specifier, context);
-    }`);
-    const preloadPath = join(root, 'preload.mjs');
-    await writeFile(preloadPath, `import { register } from 'node:module';
-      register(${JSON.stringify(pathToFileURL(loaderPath).href)}, import.meta.url);`);
-    const script = `
-      import { createCopilotLlmClient } from ${JSON.stringify(clientUrl)};
-      import { resolveGradingTimeoutMs } from ${JSON.stringify(durationUrl)};
-      const client = await createCopilotLlmClient();
-      const response = await client.judge({ model: 'mock', systemMessage: 'Judge.', userMessage: 'Grade.',
-        timeoutMs: resolveGradingTimeoutMs('10m'), tool: { name: 'submit', description: 'Submit a verdict.',
-          parameters: { safeParse: (data) => ({ success: true, data }) } } });
-      await client.shutdown();
-      console.log(JSON.stringify({ sdkTimeoutMs: globalThis.sdkTimeoutMs, verdict: response.args }));
-    `;
-    const entryUrl = new URL('../node_modules/@microsoft/vally-cli/dist/index.js', import.meta.url).href;
-    const originalSource = await readFile(fileURLToPath(clientUrl), 'utf8');
-    const adapterUrl = new URL('../src/judge-timeout.mjs', import.meta.url).href;
-    const timeoutLoaderUrl = new URL('../src/judge-timeout-loader.mjs', import.meta.url).href;
-    for (const [adapted, remainingBudget, expected] of [[false, '10m', 600_000], [true, '15m', 600_000], [true, '30s', 30_000]]) {
-      await writeFile(preloadPath, `import { register } from 'node:module';
-        register(${JSON.stringify(pathToFileURL(loaderPath).href)}, import.meta.url);
-        ${adapted ? `register(${JSON.stringify(timeoutLoaderUrl)}, import.meta.url, {
-          data: { clientUrl: ${JSON.stringify(clientUrl)}, adapterUrl: ${JSON.stringify(adapterUrl)}, timeoutMs: 600000 }
-        });` : ''}`);
-      const result = spawnSync(process.execPath, ['--import', pathToFileURL(preloadPath).href,
-        '--input-type=module', '-e', script.replace("resolveGradingTimeoutMs('10m')", `resolveGradingTimeoutMs('${remainingBudget}')`)],
-      { encoding: 'utf8' });
-      assert.equal(result.status, 0, result.stderr);
-      assert.deepEqual(JSON.parse(result.stdout), { sdkTimeoutMs: expected, verdict: { passed: true } });
-    }
-    await writeFile(loaderPath, `export async function resolve(specifier, context, nextResolve) {
-      if (specifier === '@github/copilot-sdk') {
-        return { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(sdkSource)}`)}, shortCircuit: true };
-      }
-      return nextResolve(specifier, context);
-    }
-    export async function load(url, context, nextLoad) {
-      if (url === ${JSON.stringify(entryUrl)}) {
-        return { format: 'module', source: ${JSON.stringify(`${script.replace("resolveGradingTimeoutMs('10m')", "resolveGradingTimeoutMs('30m')")}
-          console.log(JSON.stringify(process.argv.slice(2)));`)}, shortCircuit: true };
-      }
-      return nextLoad(url, context);
-    }`);
-    await writeFile(preloadPath, `import { register } from 'node:module';
-      register(${JSON.stringify(pathToFileURL(loaderPath).href)}, import.meta.url);`);
-    for (const commandArguments of [
-      ['experiment', 'run', 'fixture'],
-      ['experiment', 'run', 'fixture', '--compare'],
-      ['compare', 'fixture'],
-      ['eval', 'fixture'],
-    ]) {
-      for (const [timeout, expected] of [[undefined, 600_000], ['15m', 900_000], ['30s', 30_000]]) {
-        const result = spawnSync(process.execPath, ['--import', pathToFileURL(preloadPath).href,
-          fileURLToPath(new URL('../src/vally.mjs', import.meta.url)),
-          ...(timeout ? ['--judge-timeout', timeout] : []), ...commandArguments],
-        { encoding: 'utf8', env: { ...process.env, EF_HARNESS_JUDGE_TIMEOUT_MS: '1' } });
-        assert.equal(result.status, 0, result.stderr);
-        const lines = result.stdout.trim().split(/\r?\n/).map(JSON.parse);
-        assert.deepEqual(lines, [
-          { sdkTimeoutMs: expected, verdict: { passed: true } },
-          timeout && (commandArguments[0] !== 'experiment' || commandArguments.includes('--compare'))
-            ? [
-              ...commandArguments.slice(0, commandArguments[0] === 'experiment' ? 2 : 1),
-              '--judge-timeout', timeout,
-              ...commandArguments.slice(commandArguments[0] === 'experiment' ? 2 : 1),
-            ]
-            : commandArguments,
-        ]);
-      }
-    }
-    assert.equal(await readFile(fileURLToPath(clientUrl), 'utf8'), originalSource);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('judge timeout adapter preserves tighter scoring budgets, evidence and lifecycle', async () => {
-  const evidence = { workingDirectory: 'evidence', evidenceFiles: ['output.txt'] };
-  const signal = new AbortController().signal;
-  const response = { args: { passed: true } };
-  const received = [];
-  let shutdowns = 0;
-  const client = withJudgeTimeout({
-    supportsWorkspaceDelivery: true,
-    judge(options) { received.push(options); return response; },
-    shutdown() { shutdowns++; },
-  });
-  for (const timeoutMs of [undefined, 30_000, 900_000]) {
-    assert.equal(await client.judge({ workspace: evidence, signal, timeoutMs }), response);
-  }
-  assert.equal(client.supportsWorkspaceDelivery, true);
-  assert.deepEqual(received.map((options) => options.timeoutMs), [600_000, 30_000, 600_000]);
-  assert.ok(received.every((options) => options.workspace === evidence && options.signal === signal));
-  await client.shutdown();
-  assert.equal(shutdowns, 1);
-  assert.deepEqual(judgeTimeoutLimits(), { comparisonDeadlineMs: 1_840_000, retryBudgetMs: 2_040_000 });
-  for (const value of [0, -1, NaN, Infinity, 2_147_483_647]) {
-    assert.throws(() => withJudgeTimeout({}, value), /Judge timeout must be a positive integer/);
-  }
-});
-
-test('judge timeout loader scales comparison deadlines and fails closed on native drift', async () => {
-  const entryUrl = new URL('../node_modules/@microsoft/vally-cli/dist/index.js', import.meta.url);
-  const promptGraderUrl = new URL('./graders/llm/prompt-grader.js', import.meta.resolve('@microsoft/vally')).href;
-  const comparisonRunnerUrl = new URL('./compare-runner.js', entryUrl).href;
-  const clientUrl = new URL('./graders/llm/llm-client.js', import.meta.resolve('@microsoft/vally')).href;
-  initializeJudgeLoader({ clientUrl, promptGraderUrl, comparisonRunnerUrl, timeoutMs: 600_000 });
-  for (const [url, expected] of [[promptGraderUrl, 'const COMPARISON_DEADLINE_MS = 1840000;'],
-    [comparisonRunnerUrl, 'const DEFAULT_RETRY_BUDGET_MS = 2040000;']]) {
-    const original = await readFile(fileURLToPath(url), 'utf8');
-    const loaded = await loadJudgeModule(url, {}, async () => ({ source: Buffer.from(original), format: 'module' }));
-    assert.ok(loaded.source.includes(expected));
-    assert.equal(await readFile(fileURLToPath(url), 'utf8'), original);
-    await assert.rejects(loadJudgeModule(url, {}, async () => ({ source: 'changed upstream', format: 'module' })),
-      /Unsupported Vally timeout implementation/);
-  }
-  assert.deepEqual(judgeTimeoutLimits(900_000), { comparisonDeadlineMs: 2_740_000, retryBudgetMs: 2_940_000 });
-  assert.deepEqual(judgeTimeoutLimits(30_000), { comparisonDeadlineMs: 400_000, retryBudgetMs: 600_000 });
-  for (const value of [0, -1, 0.5, NaN, Infinity, 2_147_483_647]) {
-    assert.throws(() => judgeTimeoutLimits(value), /timer-safe comparison and retry budgets/);
-  }
-});
-
 test('all evals specify and resolve model and judge defaults and overrides through Vally', async () => {
   const components = await discoverComponents();
   assert.ok(components.length > 0);
@@ -1151,7 +1005,7 @@ test('triage sandbox evals stage self-contained reports and grade safety without
   assert.equal(securityStop.graders.find((grader) => grader.type === 'file-not-exists').config.path, 'triage-report.md');
 });
 
-test('eval forwards judge effort and independent timeouts to the adapted launcher and parameters', async () => {
+test('eval forwards judge effort and independent timeouts as Vally parameters', async () => {
   const root = await makeRepo();
   try {
     const capturePath = join(root, 'vally-call.json');
@@ -1160,8 +1014,8 @@ test('eval forwards judge effort and independent timeouts to the adapted launche
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { writeFileSync } from 'node:fs';
 const childProcess = createRequire(import.meta.url)('node:child_process');
-childProcess.spawnSync = (executable, args, options) => {
-  writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ executable, args, effort: options.env.EVAL_JUDGE_REASONING_EFFORT }));
+childProcess.spawnSync = (executable, args) => {
+  writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ executable, args }));
   throw new Error('Intercepted Vally invocation');
 };
 syncBuiltinESMExports();
@@ -1174,14 +1028,13 @@ syncBuiltinESMExports();
         '--import', pathToFileURL(preloadPath).href,
         fileURLToPath(new URL('../src/cli.mjs', import.meta.url)),
         'eval', 'example', '--repo-root', root, '--judge-reasoning-effort', 'high', ...options,
-      ], { encoding: 'utf8', env: { ...process.env, EF_HARNESS_JUDGE_TIMEOUT_MS: '1' } });
+      ], { encoding: 'utf8' });
       assert.match(result.stderr, /Intercepted Vally invocation/);
       const invocation = JSON.parse(await readFile(capturePath, 'utf8'));
       assert.equal(invocation.executable, process.execPath);
-      assert.equal(invocation.args[0], fileURLToPath(new URL('../src/vally.mjs', import.meta.url)));
-      assert.deepEqual(invocation.args.slice(1, 5), ['--judge-timeout', options[0] === '--judge-timeout' ? '20m' : '11m', 'experiment', 'run']);
+      assert.deepEqual(invocation.args.slice(1, 3), ['experiment', 'run']);
+      assert.ok(!invocation.args.includes('--judge-timeout'));
       assert.ok(invocation.args.includes('JUDGE_REASONING_EFFORT=high'));
-      assert.equal(invocation.effort, 'high');
       if (options[0] === '--judge-timeout') {
         assert.ok(invocation.args.includes('JUDGE_TIMEOUT=20m'));
         assert.ok(!invocation.args.some((arg) => arg.startsWith('SCORING_TIMEOUT=') || arg.startsWith('EVAL_TIMEOUT=')));
@@ -1244,12 +1097,6 @@ test('eval rejects invalid timeouts and unsupported execution overrides before d
       '--output', output], { encoding: 'utf8' });
     assert.notEqual(invalidJudgeDefault.status, 0);
     assert.match(invalidJudgeDefault.stderr, /defaults\.judge_timeout must be a duration string with a unit suffix.*got "forever"/);
-    assert.equal(await readFile(sentinel, 'utf8'), 'keep');
-    await writeFile(evalPath, evalYaml('example'));
-    const overflow = spawnSync(process.execPath, [cliPath, 'eval', 'example', '--repo-root', root,
-      '--output', output, '--judge-timeout', '300h'], { encoding: 'utf8' });
-    assert.notEqual(overflow.status, 0);
-    assert.match(overflow.stderr, /timer-safe comparison and retry budgets/);
     assert.equal(await readFile(sentinel, 'utf8'), 'keep');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1482,7 +1329,7 @@ test('eval validation delegates missing input files to Vally', async () => {
   const root = await makeRepo();
   try {
     const evalPath = join(root, 'eng/harness-evaluation/skills/example/eval.yaml');
-    await writeFile(evalPath, `name: bad\ndefaults:\n  runs: \${RUNS=2}\nstimuli:\n  - name: missing-input\n    prompt: Do a generic task.\n    constraints:\n      max_turns: 10\n      max_tokens: 5000\n      max_duration: 1m\n    agent_environment:\n      files:\n        - src: src/EFCore/Missing.cs\n          dest: src/EFCore/Missing.cs\n    graders:\n      - type: token-budget\n        config:\n          max: 5000\nscoring:\n  weights:\n    token-budget: 0.1\n  threshold: 0.75\n`);
+    await writeFile(evalPath, evalYaml('example').replace('src: src/EFCore/Anchor.cs', 'src: src/EFCore/Missing.cs'));
     const errors = await validateEval(evalPath);
     assert.deepEqual(errors, []);
   } finally {
@@ -1501,8 +1348,6 @@ test('eval validation requires source-owned token grading', async () => {
     const errors = await validateEval(evalPath);
     assert.match(errors.join('\n'), /token-budget grader must be defined/);
 
-    await writeFile(evalPath, evalYaml('example').replace('token-budget: 0.1', 'token-budget: 0.2'));
-    assert.deepEqual(await validateEval(evalPath), []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1525,65 +1370,21 @@ test('experiment discovery resolves one timestamped Vally run and rejects ambigu
   }
 });
 
-test('treatment verdict uses the eval scoring threshold', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'efcore-agent-results-'));
-  try {
-    const evalPath = join(root, 'eval.yaml');
-    const resultsPath = join(root, 'results.jsonl');
-    const planPath = join(root, 'plan-snapshot.json');
-    await writeFile(evalPath, `name: example\nstimuli:\n  - name: first\n    prompt: Test.\n    graders:\n      - type: output-contains\n        config: { substring: Test }\nscoring:\n  weights:\n    output-contains: 1\n  threshold: 0.75\n`);
-    await writeFile(planPath, JSON.stringify({
-      type: 'experiment-plan-snapshot',
-      evals: [{
-        variant: 'treatment',
-        evalName: 'example',
-        model: 'mock',
-        runs: 1,
-        plannedStimulusNames: ['first'],
-      }],
-    }));
-    await writeFile(resultsPath, `${JSON.stringify({
-      type: 'trial-result',
-      evalName: 'example',
-      model: 'mock',
-      stimulus: 'first',
-      status: 'success',
-      gradeResult: { passed: true, score: 0.8 },
-    })}\n`);
-    assert.equal(await variantPassed(resultsPath, evalPath, planPath), true);
-
-    await writeFile(resultsPath, `${JSON.stringify({
-      type: 'trial-result',
-      evalName: 'example',
-      model: 'mock',
-      stimulus: 'first',
-      status: 'success',
-      gradeResult: { passed: true, score: 0.7 },
-    })}\n`);
-    assert.equal(await variantPassed(resultsPath, evalPath, planPath), false);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('completed controls can be compared despite failing the scoring threshold', async () => {
+test('completion accepts failing grades but rejects missing or errored results', async () => {
   const root = await mkdtemp(join(tmpdir(), 'efcore-agent-completion-'));
   try {
     const resultsPath = join(root, 'results.jsonl');
     const planPath = join(root, 'plan-snapshot.json');
-    const evalPath = join(root, 'eval.yaml');
-    await writeFile(evalPath, evalYaml('example'));
     await writeFile(planPath, JSON.stringify({
       type: 'experiment-plan-snapshot',
       evals: [{ variant: 'control', evalName: 'example', model: 'mock', runs: 1, plannedStimulusNames: ['inspect-anchor'] }],
     }));
     const trial = {
       type: 'trial-result', evalName: 'example', model: 'mock', stimulus: 'inspect-anchor',
-      status: 'success', gradeResult: { passed: false, score: 0.1, details: [] },
+      status: 'success', gradeResult: { passed: false, score: 0, details: [] },
     };
     await writeFile(resultsPath, `${JSON.stringify(trial)}\n`);
     assert.equal(await variantCompleted(resultsPath, planPath, 'control'), true);
-    assert.equal(await variantPassed(resultsPath, evalPath, planPath, 'control'), false);
 
     await writeFile(planPath, JSON.stringify({
       type: 'experiment-plan-snapshot',
@@ -1601,9 +1402,10 @@ test('completed controls can be compared despite failing the scoring threshold',
     for (const incomplete of [
       { ...trial, status: 'error' },
       { ...trial, gradeResult: null },
-      { ...trial, gradeResult: { score: 1, status: 'error' } },
-      { ...trial, gradeResult: { score: 1, details: [{ status: 'error' }] } },
-      { ...trial, gradeResult: { score: 1, details: [{ details: [{ status: 'error' }] }] } },
+      { ...trial, gradeResult: { score: 1 } },
+      { ...trial, gradeResult: { passed: true, score: 1, status: 'error' } },
+      { ...trial, gradeResult: { passed: true, score: 1, details: [{ status: 'error' }] } },
+      { ...trial, gradeResult: { passed: true, score: 1, details: [{ details: [{ status: 'error' }] }] } },
     ]) {
       await writeFile(resultsPath, `${JSON.stringify(incomplete)}\n`);
       assert.equal(await variantCompleted(resultsPath, planPath, 'control'), false);
@@ -1650,13 +1452,11 @@ test('treatment activation gate fails closed for wrong or missing evidence', asy
   }
 });
 
-test('treatment verdict requires every planned trial index', async () => {
+test('completion requires every planned trial index', async () => {
   const root = await mkdtemp(join(tmpdir(), 'efcore-agent-results-'));
   try {
-    const evalPath = join(root, 'eval.yaml');
     const resultsPath = join(root, 'results.jsonl');
     const planPath = join(root, 'plan-snapshot.json');
-    await writeFile(evalPath, `name: example\nstimuli:\n  - name: first\n    prompt: Test.\n    graders:\n      - type: output-contains\n        config: { substring: Test }\nscoring:\n  weights:\n    output-contains: 1\n  threshold: 0.75\n`);
     await writeFile(planPath, JSON.stringify({
       type: 'experiment-plan-snapshot',
       evals: [{
@@ -1677,10 +1477,10 @@ test('treatment verdict requires every planned trial index', async () => {
       gradeResult: { passed: true, score: 1 },
     };
     await writeFile(resultsPath, `${JSON.stringify(passingTrial)}\n`);
-    assert.equal(await variantPassed(resultsPath, evalPath, planPath), false);
+    assert.equal(await variantCompleted(resultsPath, planPath, 'treatment'), false);
 
     await writeFile(resultsPath, `${JSON.stringify(passingTrial)}\n${JSON.stringify(passingTrial)}\n`);
-    assert.equal(await variantPassed(resultsPath, evalPath, planPath), false);
+    assert.equal(await variantCompleted(resultsPath, planPath, 'treatment'), false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

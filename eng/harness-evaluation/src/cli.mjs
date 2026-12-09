@@ -4,19 +4,17 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadEvalWithParams } from '@microsoft/vally';
 import { prepareComparison } from './comparison.mjs';
-import { judgeTimeoutLimits } from './judge-timeout.mjs';
 import {
   defaultRepoRoot,
   findExperimentRunDirectory,
+  readCompletedVariant,
   resolveComponent,
   runVally,
   timeoutMilliseconds,
   validateComponentId,
   validateInventory,
   validateOutputRoot,
-  variantCompleted,
   variantInvokedSkill,
-  variantPassed,
 } from './harness.mjs';
 
 function valueAfter(args, name, fallback) {
@@ -82,7 +80,7 @@ async function evaluate(args) {
   }
   const judgeTimeout = valueAfter(args, '--judge-timeout');
   if (judgeTimeout !== undefined) {
-    judgeTimeoutLimits(timeoutMilliseconds(judgeTimeout, '--judge-timeout'));
+    timeoutMilliseconds(judgeTimeout, '--judge-timeout');
   }
   const scoringTimeout = valueAfter(args, '--scoring-timeout');
   if (scoringTimeout !== undefined) {
@@ -118,7 +116,7 @@ async function evaluate(args) {
   }).filter(([, value]) => value !== undefined));
   const { spec: treatmentSpec } = await loadEvalWithParams(evalPath, { cliParams });
   const resolvedJudgeTimeout = treatmentSpec.defaults?.judge_timeout;
-  judgeTimeoutLimits(timeoutMilliseconds(resolvedJudgeTimeout, 'defaults.judge_timeout'));
+  timeoutMilliseconds(resolvedJudgeTimeout, 'defaults.judge_timeout');
   if (judgeTimeout !== undefined && resolvedJudgeTimeout !== judgeTimeout) {
     throw new Error('defaults.judge_timeout must use the JUDGE_TIMEOUT parameter to support --judge-timeout.');
   }
@@ -144,19 +142,19 @@ async function evaluate(args) {
   const experimentResult = runVally(experimentArguments, {
     cwd: repoRoot,
     inherit: true,
-    judgeTimeout: resolvedJudgeTimeout,
-    env: judgeReasoningEffort ? { EVAL_JUDGE_REASONING_EFFORT: judgeReasoningEffort } : {},
   });
+  if (experimentResult.status !== 0) {
+    throw new Error('Vally experiment did not complete successfully.');
+  }
   const experimentDirectory = await findExperimentRunDirectory(outputRoot);
   const treatmentResults = join(experimentDirectory, 'treatment', 'results.jsonl');
   const experimentPlan = join(experimentDirectory, 'plan-snapshot.json');
-  if (experimentResult.status !== 0
-    && !(await variantCompleted(join(experimentDirectory, 'control', 'results.jsonl'), experimentPlan, 'control')
-      && await variantCompleted(treatmentResults, experimentPlan))) {
-    process.exitCode = 1;
-    return;
+  const treatmentTrials = await readCompletedVariant(treatmentResults, experimentPlan, 'treatment');
+  if (!treatmentTrials
+    || !await readCompletedVariant(join(experimentDirectory, 'control', 'results.jsonl'), experimentPlan, 'control')) {
+    throw new Error('Vally trials are incomplete or contain execution or grader errors.');
   }
-  const qualityPass = await variantPassed(treatmentResults, evalPath, experimentPlan);
+  const qualityPass = treatmentTrials.every(trial => trial.gradeResult.passed);
   const activationPass = component.kind !== 'skill'
     || await variantInvokedSkill(treatmentResults, component.id);
   await writeFile(join(outputRoot, 'validation.json'), `${JSON.stringify({
@@ -174,13 +172,14 @@ async function evaluate(args) {
     console.error(`Treatment '${componentId}' did not invoke the target skill in every trial.`);
   }
   if (requirePass && !qualityPass) {
-    console.error(`Treatment '${componentId}' did not meet its committed scoring threshold.`);
+    console.error(`Treatment '${componentId}' has trials that did not pass Vally grading.`);
   }
 
   const comparisonDirectory = await prepareComparison(experimentDirectory, join(outputRoot, 'comparison-input'));
   const comparisonArguments = [
     'compare', comparisonDirectory,
     '--output', join(outputRoot, 'comparison.jsonl'),
+    '--judge-timeout', resolvedJudgeTimeout,
     '--verbose',
     '--fail-on-regression',
   ];
@@ -195,7 +194,7 @@ async function evaluate(args) {
     comparisonArguments.push('--judge-reasoning-effort', comparisonJudgeEffort);
   }
   const comparisonResult = runVally(comparisonArguments, {
-    cwd: repoRoot, inherit: true, judgeTimeout: resolvedJudgeTimeout,
+    cwd: repoRoot, inherit: true,
   });
   if (!treatmentPass || comparisonResult.status !== 0) {
     process.exitCode = 1;

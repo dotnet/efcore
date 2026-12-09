@@ -6,19 +6,13 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  computeSkillScore,
-  computeStimulusScore,
-  hasGraderError,
-  resolveGradePass,
-} from '@microsoft/vally';
+import { hasGraderError, parseTimerDuration } from '@microsoft/vally';
 import { parse } from 'yaml';
-export { timeoutMilliseconds } from './judge-timeout.mjs';
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 export const defaultRepoRoot = resolve(moduleDirectory, '../../..');
 export const packageRoot = resolve(moduleDirectory, '..');
-const vallyEntry = join(moduleDirectory, 'vally.mjs');
+const vallyEntry = fileURLToPath(new URL('./dist/index.js', import.meta.resolve('@microsoft/vally-cli/package.json')));
 
 const evaluationRoot = 'eng/harness-evaluation';
 const componentIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -178,10 +172,6 @@ export async function validateEval(evalPath, componentId) {
   if (componentId !== undefined && spec?.name !== componentId) {
     errors.push(`eval name '${spec?.name}' must match component id '${componentId}'`);
   }
-  if (spec?.scoring?.weights?.['token-budget'] === undefined) {
-    errors.push('scoring.weights.token-budget must be defined');
-  }
-
   for (const environment of [spec.agent_environment, ...(spec.stimuli ?? []).map(stimulus => stimulus.agent_environment)]) {
     for (const file of environment?.files ?? []) {
       if ([file.src, file.dest].some(path => typeof path === 'string' && /\.(diff|patch)$/i.test(path))) {
@@ -321,7 +311,7 @@ export async function findExperimentRunDirectory(directory) {
   return dirname(matches[0]);
 }
 
-async function readCompletedVariant(resultsFile, planFile, variant) {
+export async function readCompletedVariant(resultsFile, planFile, variant) {
   let content;
   try {
     content = await readFile(resultsFile, 'utf8');
@@ -361,6 +351,7 @@ async function readCompletedVariant(resultsFile, planFile, variant) {
 
   if (trials.some((trial) => trial.status !== 'success'
     || !Number.isFinite(trial.gradeResult?.score)
+    || typeof trial.gradeResult.passed !== 'boolean'
     || hasGraderError(trial.gradeResult))) {
     return null;
   }
@@ -370,32 +361,6 @@ async function readCompletedVariant(resultsFile, planFile, variant) {
 
 export async function variantCompleted(resultsFile, planFile, variant = 'treatment') {
   return (await readCompletedVariant(resultsFile, planFile, variant)) !== null;
-}
-
-export async function variantPassed(resultsFile, evalFile, planFile, variant = 'treatment') {
-  const trials = await readCompletedVariant(resultsFile, planFile, variant);
-  if (!trials) {
-    return false;
-  }
-  const spec = parse(await readFile(evalFile, 'utf8'));
-  const threshold = spec?.scoring?.threshold;
-  const stimulusScores = [];
-
-  for (const stimulus of spec.stimuli ?? []) {
-    const stimulusTrials = trials.filter((trial) => trial.stimulus === stimulus.name);
-    stimulusScores.push(computeStimulusScore(
-      stimulus.name,
-      stimulusTrials.map((trial) => ({
-        grade: trial.gradeResult,
-        passed: resolveGradePass(trial.gradeResult, threshold),
-      })),
-      (stimulus.graders?.length ?? 0) > 0,
-    ));
-  }
-
-  return typeof threshold === 'number'
-    ? computeSkillScore(spec.name, stimulusScores, threshold).passed
-    : stimulusScores.every((stimulus) => stimulus.multiTrial.passToTheK === 1);
 }
 
 export async function variantInvokedSkill(resultsFile, requiredSkill) {
@@ -447,9 +412,16 @@ export async function variantInvokedSkill(resultsFile, requiredSkill) {
   }
 }
 
+export function timeoutMilliseconds(value, label) {
+  const parsed = parseTimerDuration(value);
+  if (!parsed.ok || !Number.isSafeInteger(parsed.ms)) {
+    throw new Error(`${label} must be a positive duration within Node's timer range, such as 30s or 10m: ${value}`);
+  }
+  return parsed.ms;
+}
+
 export function runVally(argumentsList, options = {}) {
-  const timeoutArguments = options.judgeTimeout === undefined ? [] : ['--judge-timeout', options.judgeTimeout];
-  const result = spawnSync(process.execPath, [vallyEntry, ...timeoutArguments, ...argumentsList], {
+  const result = spawnSync(process.execPath, [vallyEntry, ...argumentsList], {
     cwd: options.cwd ?? defaultRepoRoot,
     env: { ...process.env, ...options.env },
     encoding: 'utf8',
@@ -457,5 +429,6 @@ export function runVally(argumentsList, options = {}) {
     timeout: options.timeout,
   });
 
+  if (result.error) throw result.error;
   return result;
 }
