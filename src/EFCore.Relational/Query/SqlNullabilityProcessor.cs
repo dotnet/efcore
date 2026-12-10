@@ -2501,8 +2501,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         // (a is null) is not null -> true
                         // (a is not null) is not null -> true
                         return _sqlExpressionFactory.Constant(
-                            sqlUnaryOperand.OperatorType == ExpressionType.NotEqual,
-                            sqlUnaryOperand.TypeMapping);
+                            sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                            sqlUnaryExpression.TypeMapping);
                 }
 
                 break;
