@@ -137,26 +137,23 @@ public class ComplexPropertySnapshot
         complexPropertyBuilder.MergeAnnotationsFrom(ComplexProperty);
 
         var oldIsNullableConfigurationSource = ComplexProperty.GetIsNullableConfigurationSource();
-        if (oldIsNullableConfigurationSource.HasValue
-            && oldIsNullableConfigurationSource.Value != ConfigurationSource.Convention)
+        if (oldIsNullableConfigurationSource == ConfigurationSource.Explicit)
         {
-            complexPropertyBuilder.IsRequired(!ComplexProperty.IsNullable, oldIsNullableConfigurationSource.Value);
+            complexPropertyBuilder.IsRequired(!ComplexProperty.IsNullable, ConfigurationSource.Explicit);
         }
 
         var oldPropertyAccessModeConfigurationSource = ComplexProperty.GetPropertyAccessModeConfigurationSource();
-        if (oldPropertyAccessModeConfigurationSource.HasValue
-            && oldPropertyAccessModeConfigurationSource.Value != ConfigurationSource.Convention)
+        if (oldPropertyAccessModeConfigurationSource == ConfigurationSource.Explicit)
         {
             complexPropertyBuilder.UsePropertyAccessMode(
-                ((IReadOnlyPropertyBase)ComplexProperty).GetPropertyAccessMode(), oldPropertyAccessModeConfigurationSource.Value);
+                ((IReadOnlyPropertyBase)ComplexProperty).GetPropertyAccessMode(), ConfigurationSource.Explicit);
         }
 
         var oldFieldInfoConfigurationSource = ComplexProperty.GetFieldInfoConfigurationSource();
-        if (oldFieldInfoConfigurationSource.HasValue
-            && oldFieldInfoConfigurationSource.Value != ConfigurationSource.Convention
-            && complexPropertyBuilder.CanSetField(ComplexProperty.FieldInfo, oldFieldInfoConfigurationSource))
+        if (oldFieldInfoConfigurationSource == ConfigurationSource.Explicit
+            && complexPropertyBuilder.CanSetField(ComplexProperty.FieldInfo, ConfigurationSource.Explicit))
         {
-            complexPropertyBuilder.HasField(ComplexProperty.FieldInfo, oldFieldInfoConfigurationSource.Value);
+            complexPropertyBuilder.HasField(ComplexProperty.FieldInfo, ConfigurationSource.Explicit);
         }
 
         var complexTypeBuilder = complexPropertyBuilder.Metadata.ComplexType.Builder;
@@ -165,34 +162,33 @@ public class ComplexPropertySnapshot
         foreach (var ignoredMember in ComplexType.GetIgnoredMembers())
         {
             var ignoredConfigurationSource = ComplexType.FindDeclaredIgnoredConfigurationSource(ignoredMember);
-            if (ignoredConfigurationSource.HasValue
-                && ignoredConfigurationSource.Value != ConfigurationSource.Convention)
+            if (ignoredConfigurationSource == ConfigurationSource.Explicit)
             {
-                complexTypeBuilder.Ignore(ignoredMember, ignoredConfigurationSource.Value);
+                complexTypeBuilder.Ignore(ignoredMember, ConfigurationSource.Explicit);
             }
         }
 
-        if (ComplexType.GetChangeTrackingStrategyConfigurationSource() is not (null or ConfigurationSource.Convention))
+        if (ComplexType.GetChangeTrackingStrategyConfigurationSource() == ConfigurationSource.Explicit)
         {
             complexTypeBuilder.Metadata.SetChangeTrackingStrategy(
-                ComplexType.GetChangeTrackingStrategy(), ComplexType.GetChangeTrackingStrategyConfigurationSource()!.Value);
+                ComplexType.GetChangeTrackingStrategy(), ConfigurationSource.Explicit);
         }
 
         attachment.Add(Properties, complexTypeBuilder);
         Properties.AttachCore(complexTypeBuilder, attachment);
 
-        if (ComplexType.GetConstructorBindingConfigurationSource() is not (null or ConfigurationSource.Convention))
+        if (ComplexType.GetConstructorBindingConfigurationSource() == ConfigurationSource.Explicit)
         {
             complexTypeBuilder.Metadata.SetConstructorBinding(
                 Create(ComplexType.ConstructorBinding, complexTypeBuilder.Metadata),
-                ComplexType.GetConstructorBindingConfigurationSource()!.Value);
+                ConfigurationSource.Explicit);
         }
 
-        if (ComplexType.GetServiceOnlyConstructorBindingConfigurationSource() is not (null or ConfigurationSource.Convention))
+        if (ComplexType.GetServiceOnlyConstructorBindingConfigurationSource() == ConfigurationSource.Explicit)
         {
             complexTypeBuilder.Metadata.SetServiceOnlyConstructorBinding(
                 Create(ComplexType.ServiceOnlyConstructorBinding, complexTypeBuilder.Metadata),
-                ComplexType.GetServiceOnlyConstructorBindingConfigurationSource()!.Value);
+                ConfigurationSource.Explicit);
         }
 
         return complexPropertyBuilder;
