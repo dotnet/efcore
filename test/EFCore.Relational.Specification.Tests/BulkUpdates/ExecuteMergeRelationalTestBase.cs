@@ -264,6 +264,24 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_compare_to_compares_through_column_converter(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                await Merge(
+                    async, context.Measurements,
+                    [new Measurement { Id = 1, Value = 1 }],
+                    merge => merge
+                        .WhenMatched(u => u.SetProperty(t => t.Value, (t, s) => t.ConvertedValue.CompareTo(s.Value) == 0 ? 10 : 20))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Value, s => s.Value)
+                            .SetProperty(t => t.ConvertedValue, s => s.Value)));
+
+                Assert.Equal(10, (await context.Measurements.SingleAsync()).Value);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_value_with_other_converter_throws(bool async)
         => AssertMergeThrows(
             context => Merge(

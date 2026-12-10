@@ -498,8 +498,11 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                         NodeType: ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.LessThan
                         or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
                     }:
-                    case MethodCallExpression { Method.Name: nameof(Equals), Object: not null, Arguments.Count: 1 }:
-                    case MethodCallExpression { Method.Name: nameof(Equals), Object: null, Arguments.Count: 2 }:
+                    case MethodCallExpression
+                    {
+                        Method.Name: nameof(Equals) or nameof(IComparable.CompareTo), Object: not null, Arguments.Count: 1
+                    }:
+                    case MethodCallExpression { Method.Name: nameof(Equals) or nameof(string.Compare), Object: null, Arguments.Count: 2 }:
                         _inferMapping = true;
                         return base.Visit(node);
 

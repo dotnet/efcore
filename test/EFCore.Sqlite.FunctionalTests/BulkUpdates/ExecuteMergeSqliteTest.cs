@@ -1034,6 +1034,32 @@ LIMIT 2
 """);
     }
 
+    public override async Task When_matched_compare_to_compares_through_column_converter(bool async)
+    {
+        await base.When_matched_compare_to_compares_through_column_converter(async);
+
+        AssertSql(
+            """
+@p1='1'
+@p2='1'
+@p3='#1' (Nullable = false) (Size = 2)
+
+INSERT INTO "Measurements" ("Id", "Value", "ConvertedValue")
+VALUES (@p1, @p2, @p3)
+ON CONFLICT ("Id") DO UPDATE SET
+"Value" = CASE
+    WHEN "ConvertedValue" = excluded."ConvertedValue" THEN 10
+    ELSE 20
+END;
+""",
+            //
+            """
+SELECT "m"."Id", "m"."ConvertedValue", "m"."Value"
+FROM "Measurements" AS "m"
+LIMIT 2
+""");
+    }
+
     public override async Task When_matched_value_with_other_converter_throws(bool async)
     {
         await base.When_matched_value_with_other_converter_throws(async);
