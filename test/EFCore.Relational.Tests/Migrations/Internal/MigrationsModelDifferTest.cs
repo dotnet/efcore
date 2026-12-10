@@ -10421,6 +10421,37 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 }));
 
     [Fact]
+    public void Seed_related_rows_with_different_key_provider_types()
+        => Execute(
+            common => common
+                .Entity("Principal", x => x.Property<int>("Id"))
+                .Entity(
+                    "Dependent", x =>
+                    {
+                        x.Property<int>("Id");
+                        x.Property<int>("PrincipalId").HasConversion<string>();
+                        x.HasOne("Principal").WithMany().HasForeignKey("PrincipalId").IsRequired();
+                    }),
+            _ => { },
+            target => target
+                .Entity("Dependent", x => x.HasData(new { Id = 2, PrincipalId = 1 }))
+                .Entity("Principal", x => x.HasData(new { Id = 1 })),
+            upOps => Assert.Collection(
+                upOps,
+                o =>
+                {
+                    var operation = Assert.IsType<InsertDataOperation>(o);
+                    Assert.Equal("Principal", operation.Table);
+                    AssertMultidimensionalArray(operation.Values, v => Assert.Equal(1, v));
+                },
+                o =>
+                {
+                    var operation = Assert.IsType<InsertDataOperation>(o);
+                    Assert.Equal("Dependent", operation.Table);
+                    AssertMultidimensionalArray(operation.Values, v => Assert.Equal(2, v), v => Assert.Equal("1", v));
+                }));
+
+    [Fact]
     public void Update_AK_seed_value_with_a_referencing_foreign_key()
         => Execute(
             common => common
