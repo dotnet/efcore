@@ -435,7 +435,10 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                 return true;
             }
 
-            StateManager.CascadeDelete(this, force: false);
+            if (!StateManager.InternalEntityEntryNotifier.TryDeferCascadeDelete(this))
+            {
+                StateManager.CascadeDelete(this, force: false);
+            }
         }
 
         return false;
