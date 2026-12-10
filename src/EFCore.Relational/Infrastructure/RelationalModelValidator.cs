@@ -312,9 +312,10 @@ public class RelationalModelValidator(
             && complexProperty.IsNullable
             // A required property in required complex properties, including inside a JSON complex property, identifies it. A JSON
             // column alone doesn't, since property values (e.g. the database values of an entry) don't show whether a JSON document
-            // with only null values exists.
+            // with only null values exists. Nor does a property in a nested complex property that queries don't load.
 #pragma warning disable EF1001 // Internal EF Core API usage.
-            && complexProperty.ComplexType.FindIdentifyingProperty() == null)
+            && (complexProperty.ComplexType.FindIdentifyingProperty() is not { } identifyingProperty
+                || (!identifyingProperty.IsAutoLoaded && identifyingProperty.DeclaringType != complexProperty.ComplexType)))
 #pragma warning restore EF1001 // Internal EF Core API usage.
         {
             throw new InvalidOperationException(
@@ -1294,7 +1295,7 @@ public class RelationalModelValidator(
                 continue;
             }
 
-            var principalColumns = principalEntityTypes.SelectMany(e => e.GetProperties())
+            var principalColumns = principalEntityTypes.SelectMany(e => e.GetFlattenedProperties())
                 .Select(e => e.GetColumnName(tableIdentifier))
                 .Where(e => e != null)
                 .ToList();

@@ -225,6 +225,15 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                         Expression? condition = null;
                         // Optional dependent sharing table
                         var requiredNonPkProperties = nullComparedEntityType.GetRequiredNonPkProperties();
+                        var allNonPrincipalSharedNonPkProperties = nullComparedEntityType.GetNonPrincipalSharedNonPkProperties(table);
+                        if (nonNullEntityReference.Subquery != null)
+                        {
+                            // Properties of complex types can't be bound over a subquery (#36296), so there only the entity type's
+                            // own properties identify it
+                            requiredNonPkProperties = requiredNonPkProperties.FindAll(IsDeclaredByEntityType);
+                            allNonPrincipalSharedNonPkProperties = allNonPrincipalSharedNonPkProperties.FindAll(IsDeclaredByEntityType);
+                        }
+
                         if (requiredNonPkProperties.Count > 0)
                         {
                             condition = requiredNonPkProperties.Select(p => Infrastructure.ExpressionExtensions.CreateEqualsExpression(
@@ -234,10 +243,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                 .Aggregate((l, r) => nodeType == ExpressionType.Equal ? Expression.OrElse(l, r) : Expression.AndAlso(l, r));
                         }
 
-                        var allNonPrincipalSharedNonPkProperties = nullComparedEntityType.GetNonPrincipalSharedNonPkProperties(table);
                         // We don't need condition for nullable property if there exist at least one required property which is non shared.
                         if (allNonPrincipalSharedNonPkProperties.Count != 0
-                            && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
+                            && !allNonPrincipalSharedNonPkProperties.Any(requiredNonPkProperties.Contains))
                         {
                             // if we don't have any required properties to properly check the nullability,
                             // we rely on optional ones (somewhat unreliably)
@@ -729,6 +737,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 return target.CreateEFPropertyExpression(property);
         }
     }
+
+    private static bool IsDeclaredByEntityType(IPropertyBase property)
+        => property.DeclaringType is not IComplexType;
 
     // Key properties and JSON complex properties can be declared on complex types, so access them through the complex property chain
     private Expression CreateKeyPropertyAccessExpression(Expression target, IPropertyBase property)

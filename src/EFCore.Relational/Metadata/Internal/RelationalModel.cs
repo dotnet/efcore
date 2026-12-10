@@ -386,12 +386,28 @@ public class RelationalModel : Annotatable, IRelationalModel
             defaultTable.ComplexTypeMappings.Add(tableMapping);
         }
 
-        // Like for properties of entity types, a configured column name is used, so it doesn't collide with another column's name
+        // Like for properties of entity types, a configured column name is used, so it doesn't collide with another column's name.
+        // As for the table (or view, without a table), it's overridden by a name configured for it, e.g. a name made unique in the table
+        // when the default name of a JSON column took the property's column name.
         static string GetColumnName(IProperty property)
-            => property.DeclaringType is IComplexType complexType
-                && property.FindAnnotation(RelationalAnnotationNames.ColumnName) == null
-                    ? EntityFrameworkCore.RelationalPropertyExtensions.GetDefaultMappingColumnName(complexType, property.Name)
-                    : property.GetColumnName();
+        {
+            if (property.DeclaringType is not IComplexType complexType)
+            {
+                return property.GetColumnName();
+            }
+
+            var entityType = complexType.ContainingEntityType;
+            if ((StoreObjectIdentifier.Create(entityType, StoreObjectType.Table)
+                    ?? StoreObjectIdentifier.Create(entityType, StoreObjectType.View)) is { } storeObject
+                && property.FindOverrides(storeObject) is { IsColumnNameOverridden: true, ColumnName: { } columnName })
+            {
+                return columnName;
+            }
+
+            return property.FindAnnotation(RelationalAnnotationNames.ColumnName) != null
+                ? property.GetColumnName()
+                : EntityFrameworkCore.RelationalPropertyExtensions.GetDefaultMappingColumnName(complexType, property.Name);
+        }
     }
 
     private static IEnumerable<ITableMapping> GetTableMappings(ITypeBase typeBase)
