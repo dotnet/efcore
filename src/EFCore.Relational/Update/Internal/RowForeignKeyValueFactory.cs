@@ -47,9 +47,14 @@ public abstract class RowForeignKeyValueFactory<TKey, TForeignKey> : IRowForeign
         => command =>
         {
             var tuple = columnAccessor(command);
-            return (tuple.Value == null
-                ? (default, tuple.Found)
-                : ((TKey)ValueConverter!.ConvertFromProvider(tuple.Value, command.Entries[0].Context)!, tuple.Found))!;
+            if (tuple.Value == null)
+            {
+                return (default!, tuple.Found);
+            }
+
+            var entries = command.Entries;
+            var context = entries.Count == 0 ? null : entries[0].Context;
+            return ((TKey)ValueConverter!.ConvertFromProvider(tuple.Value, context)!, tuple.Found);
         };
 
     /// <summary>
