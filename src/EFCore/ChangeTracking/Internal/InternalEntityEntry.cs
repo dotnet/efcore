@@ -267,7 +267,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    protected override bool SetEntityState(
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         if (StructuralType.NullableCollectionCount > 0)
         {
@@ -297,7 +298,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             }
         }
 
-        base.SetEntityState(oldState, newState, acceptChanges, modifyProperties);
+        return base.SetEntityState(oldState, newState, acceptChanges, modifyProperties, deferCascade);
     }
 
     private void FlagNullableCollections(bool isModified)
