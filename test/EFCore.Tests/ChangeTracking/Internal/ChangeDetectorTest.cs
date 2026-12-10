@@ -3683,6 +3683,9 @@ public class ChangeDetectorTest
         public bool DetectComplexCollectionChanges(InternalEntryBase entry, IComplexProperty complexProperty)
             => inner.DetectComplexCollectionChanges(entry, complexProperty);
 
+        public bool DetectCollectionNullnessChange(InternalEntityEntry entry, INavigation navigation)
+            => inner.DetectCollectionNullnessChange(entry, navigation);
+
         public (EventHandler<DetectChangesEventArgs>? DetectingAllChanges,
             EventHandler<DetectedChangesEventArgs>? DetectedAllChanges,
             EventHandler<DetectEntityChangesEventArgs>? DetectingEntityChanges,
