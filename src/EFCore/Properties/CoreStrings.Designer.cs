@@ -5525,6 +5525,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     A tracking query is attempting to project an owned entity without a corresponding owner in its result, but owned entities cannot be tracked without their owner. Either include the owner entity in the result or make the query non-tracking using 'AsNoTracking'.
+        /// </summary>
+        public static EventDefinition LogOwnedEntitiesWithoutOwner(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogOwnedEntitiesWithoutOwner;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogOwnedEntitiesWithoutOwner,
+                    logger,
+                    static logger => new EventDefinition(
+                        logger.Options,
+                        CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                        LogLevel.Warning,
+                        "CoreEventId.OwnedEntitiesWithoutOwnerWarning",
+                        level => LoggerMessage.Define(
+                            level,
+                            CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                            _resourceManager.GetString("LogOwnedEntitiesWithoutOwner")!)));
+            }
+
+            return (EventDefinition)definition;
+        }
+
+        /// <summary>
         ///     The query uses a row limiting operator ('Skip'/'Take') without an 'OrderBy' operator. This may lead to unpredictable results. If the 'Distinct' operator is used after 'OrderBy', then make sure to use the 'OrderBy' operator after 'Distinct' as the ordering would otherwise get erased.
         /// </summary>
         public static EventDefinition LogRowLimitingOperationWithoutOrderBy(IDiagnosticsLogger logger)

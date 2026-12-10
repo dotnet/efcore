@@ -409,7 +409,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                     if (entityType.FindOwnership() is { } ownership
                         && !ContainsOwner(ownership.PrincipalEntityType))
                     {
-                        throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
+                        shapedQueryCompiler.QueryCompilationContext.Logger.OwnedEntitiesWithoutOwnerWarning();
                     }
                 }
 

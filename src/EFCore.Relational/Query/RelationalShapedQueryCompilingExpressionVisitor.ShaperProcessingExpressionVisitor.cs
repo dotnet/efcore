@@ -617,8 +617,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 // Disallow tracking queries to project owned entities (but not complex types)
                                 if (shaper.StructuralType is IEntityType && _isTracking)
                                 {
-                                    // TODO: Update
-                                    throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
+                                    _queryLogger.OwnedEntitiesWithoutOwnerWarning();
                                 }
 
                                 // json entity at the root
@@ -652,7 +651,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 // Disallow tracking queries to project owned entities (but not complex types)
                                 if (shaper.StructuralType is IEntityType && _isTracking)
                                 {
-                                    throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
+                                    _queryLogger.OwnedEntitiesWithoutOwnerWarning();
                                 }
 
                                 // json entity converted to query root and projected
@@ -778,7 +777,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     // Disallow tracking queries to project owned entities (but not complex types)
                     if (relatedStructuralType is IEntityType && _isTracking)
                     {
-                        throw new InvalidOperationException(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner);
+                        _queryLogger.OwnedEntitiesWithoutOwnerWarning();
                     }
 
                     // json entity collection at the root
