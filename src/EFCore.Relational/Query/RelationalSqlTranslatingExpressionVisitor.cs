@@ -1428,7 +1428,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 }
 
                 if (nonPrincipalSharedNonPkProperties.Count != 0
-                    && nonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
+                    && !nonPrincipalSharedNonPkProperties.Any(allRequiredNonPkProperties.Contains))
                 {
                     // If all non principal shared properties are nullable then we need additional condition
                     var atLeastOneNonNullValueInNullableColumnsCondition = nonPrincipalSharedNonPkProperties

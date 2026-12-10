@@ -1294,7 +1294,7 @@ public class RelationalModelValidator(
                 continue;
             }
 
-            var principalColumns = principalEntityTypes.SelectMany(e => e.GetProperties())
+            var principalColumns = principalEntityTypes.SelectMany(e => e.GetFlattenedProperties())
                 .Select(e => e.GetColumnName(tableIdentifier))
                 .Where(e => e != null)
                 .ToList();
