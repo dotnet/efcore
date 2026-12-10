@@ -2242,10 +2242,15 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Theory]
-    [InlineData(ConfigurationSource.Explicit)]
-    [InlineData(ConfigurationSource.DataAnnotation)]
-    [InlineData(ConfigurationSource.Convention)]
-    public void Collection_navigation_requiredness_is_preserved_when_relationship_is_rebuilt(ConfigurationSource configurationSource)
+    [InlineData(ConfigurationSource.Explicit, false)]
+    [InlineData(ConfigurationSource.DataAnnotation, false)]
+    [InlineData(ConfigurationSource.Convention, false)]
+    [InlineData(ConfigurationSource.Explicit, true)]
+    [InlineData(ConfigurationSource.DataAnnotation, true)]
+    [InlineData(ConfigurationSource.Convention, true)]
+    public void Collection_navigation_requiredness_is_preserved_when_relationship_is_rebuilt(
+        ConfigurationSource configurationSource,
+        bool required)
     {
         var modelBuilder = CreateModelBuilder();
         var principalEntityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit)!;
@@ -2268,14 +2273,14 @@ public class InternalEntityTypeBuilderTest
             .IsOwnership(true, ConfigurationSource.Explicit)!
             .Metadata;
         var oldNavigation = fk.PrincipalToDependent!;
-        Assert.NotNull(oldNavigation.Builder.IsRequired(false, configurationSource));
+        Assert.NotNull(oldNavigation.Builder.IsRequired(required, configurationSource));
 
         // Removing part of the principal key replaces the foreign key and its navigations
         Assert.NotNull(principalEntityBuilder.Ignore(Customer.UniqueProperty.Name, ConfigurationSource.DataAnnotation));
 
         IConventionNavigation newNavigation = dependentEntityBuilder.Metadata.GetForeignKeys().Single().PrincipalToDependent!;
         Assert.NotSame(oldNavigation, newNavigation);
-        Assert.False(newNavigation.ForeignKey.IsRequiredDependent);
+        Assert.Equal(required, newNavigation.ForeignKey.IsRequiredDependent);
         Assert.Equal(configurationSource, newNavigation.ForeignKey.GetIsRequiredDependentConfigurationSource());
     }
 
