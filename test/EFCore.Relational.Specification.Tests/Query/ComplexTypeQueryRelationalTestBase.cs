@@ -1935,6 +1935,297 @@ public abstract class ComplexTypeQueryRelationalTestBase<TFixture>(TFixture fixt
             });
     }
 
+    [Fact]
+    public virtual async Task Optional_dependent_identified_by_required_property_in_complex_property_with_null_nested_json_complex_property()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextOptionalDependent>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new ContextOptionalDependent.Order
+                    {
+                        Id = 1,
+                        Billing = new ContextOptionalDependent.Billing { Contact = new ContextOptionalDependent.Contact { Phone = "555" } }
+                    },
+                    new ContextOptionalDependent.Order { Id = 2 });
+
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // Billing is identified by the required Phone of its required Contact, not by the optional JSON Address
+        Assert.Collection(
+            await context.Set<ContextOptionalDependent.Order>().Include(o => o.Billing).OrderBy(o => o.Id).ToListAsync(),
+            o => Assert.Equal("555", o.Billing!.Contact.Phone),
+            o => Assert.Null(o.Billing));
+
+        var billing = Assert.Single(await context.Set<ContextOptionalDependent.Billing>().ToListAsync());
+        Assert.Equal("555", billing.Contact.Phone);
+        Assert.Null(billing.Contact.Address);
+
+        Assert.Equal(
+            [2],
+            await context.Set<ContextOptionalDependent.Order>().Where(o => o.Billing == null).Select(o => o.Id).ToListAsync());
+    }
+
+    private class ContextOptionalDependent(DbContextOptions options) : DbContext(options)
+    {
+        public class Order
+        {
+            public int Id { get; set; }
+            public Billing? Billing { get; set; }
+        }
+
+        public class Billing
+        {
+            public int Id { get; set; }
+            public required Contact Contact { get; set; }
+        }
+
+        public class Contact
+        {
+            public required string Phone { get; set; }
+            public Address? Address { get; set; }
+        }
+
+        public class Address
+        {
+            public required string City { get; set; }
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Order>(b =>
+            {
+                b.ToTable("Orders");
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.HasOne(o => o.Billing).WithOne().HasForeignKey<Billing>(x => x.Id);
+            });
+            modelBuilder.Entity<Billing>(b =>
+            {
+                b.ToTable("Orders");
+                b.ComplexProperty(x => x.Contact, cb => cb.ComplexProperty(c => c.Address).ToJson());
+            });
+        }
+    }
+
+    [Fact]
+    public virtual async Task Optional_dependent_with_optional_complex_property_containing_nested_json_complex_property()
+    {
+        // Billing has no required property that could identify it
+        var contextFactory = await InitializeNonSharedTest<ContextOptionalDependentOptionalContact>(
+            onConfiguring: o => o.ConfigureWarnings(w => w.Log(RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning)),
+            seed: context =>
+            {
+                context.AddRange(
+                    new ContextOptionalDependentOptionalContact.Order
+                    {
+                        Id = 1,
+                        Billing = new ContextOptionalDependentOptionalContact.Billing
+                        {
+                            Contact = new ContextOptionalDependentOptionalContact.Contact { Phone = "555" }
+                        }
+                    },
+                    new ContextOptionalDependentOptionalContact.Order { Id = 2 });
+
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The required Phone is in the optional Contact, so it can't identify Billing alone, but Billing exists while one of its
+        // values isn't null
+        Assert.Collection(
+            await context.Set<ContextOptionalDependentOptionalContact.Order>().Include(o => o.Billing).OrderBy(o => o.Id).ToListAsync(),
+            o => Assert.Equal("555", o.Billing!.Contact!.Phone),
+            o => Assert.Null(o.Billing));
+
+        var billing = Assert.Single(await context.Set<ContextOptionalDependentOptionalContact.Billing>().ToListAsync());
+        Assert.Equal("555", billing.Contact!.Phone);
+
+        Assert.Equal(
+            [2],
+            await context.Set<ContextOptionalDependentOptionalContact.Order>().Where(o => o.Billing == null).Select(o => o.Id)
+                .ToListAsync());
+    }
+
+    private class ContextOptionalDependentOptionalContact(DbContextOptions options) : DbContext(options)
+    {
+        public class Order
+        {
+            public int Id { get; set; }
+            public Billing? Billing { get; set; }
+        }
+
+        public class Billing
+        {
+            public int Id { get; set; }
+            public Contact? Contact { get; set; }
+        }
+
+        public class Contact
+        {
+            public required string Phone { get; set; }
+            public Address? Address { get; set; }
+        }
+
+        public class Address
+        {
+            public required string City { get; set; }
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Order>(b =>
+            {
+                b.ToTable("Orders");
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.HasOne(o => o.Billing).WithOne().HasForeignKey<Billing>(x => x.Id);
+            });
+            modelBuilder.Entity<Billing>(b =>
+            {
+                b.ToTable("Orders");
+                b.ComplexProperty(x => x.Contact, cb => cb.ComplexProperty(c => c.Address).ToJson());
+            });
+        }
+    }
+
+    [Fact]
+    public virtual async Task FromSql_with_column_of_complex_property_renamed_for_nested_json_column()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextRenamedColumn>(
+            seed: context =>
+            {
+                context.Add(
+                    new ContextRenamedColumn.Order
+                    {
+                        Id = 1,
+                        Shipping = new ContextRenamedColumn.Shipping
+                        {
+                            Carrier = "Post", Address = new ContextRenamedColumn.Address { City = "Sydney" }
+                        }
+                    });
+
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The JSON column takes the name Shipping_Carrier, so the column of Carrier is renamed, and the default mapping used by
+        // FromSql must read it from the renamed column
+        var order = await context.Set<ContextRenamedColumn.Order>()
+            .FromSqlRaw(((RelationalTestStore)NonSharedTestStore).NormalizeDelimitersInRawString("SELECT * FROM [Orders]"))
+            .SingleAsync();
+
+        Assert.Equal("Post", order.Shipping.Carrier);
+        Assert.Equal("Sydney", order.Shipping.Address!.City);
+    }
+
+    private class ContextRenamedColumn(DbContextOptions options) : DbContext(options)
+    {
+        public class Order
+        {
+            public int Id { get; set; }
+            public required Shipping Shipping { get; set; }
+        }
+
+        public class Shipping
+        {
+            public required string Carrier { get; set; }
+            public Address? Address { get; set; }
+        }
+
+        public class Address
+        {
+            public required string City { get; set; }
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Order>(b =>
+            {
+                b.ToTable("Orders");
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.ComplexProperty(o => o.Shipping, sb => sb.ComplexProperty(s => s.Address).ToJson("Shipping_Carrier"));
+            });
+    }
+
+    [Fact]
+    public virtual async Task Optional_dependent_sharing_complex_property_column_with_principal()
+    {
+        // Dependent has no required property that isn't shared with Principal
+        var contextFactory = await InitializeNonSharedTest<ContextSharedComplexColumn>(
+            onConfiguring: o => o.ConfigureWarnings(w => w.Log(RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning)),
+            seed: context =>
+            {
+                context.AddRange(
+                    new ContextSharedComplexColumn.Principal { Id = 1, Info = new ContextSharedComplexColumn.Info { Code = "abc" } },
+                    new ContextSharedComplexColumn.Principal
+                    {
+                        Id = 2,
+                        Info = new ContextSharedComplexColumn.Info { Code = "def" },
+                        Dependent = new ContextSharedComplexColumn.Dependent
+                        {
+                            Info = new ContextSharedComplexColumn.Info { Code = "def" }, Note = "Note"
+                        }
+                    });
+
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The Code column is shared with Principal, so it doesn't show whether Dependent exists
+        Assert.Equal([2], await context.Set<ContextSharedComplexColumn.Dependent>().Select(d => d.Id).ToListAsync());
+
+        Assert.Collection(
+            await context.Set<ContextSharedComplexColumn.Principal>().Include(p => p.Dependent).OrderBy(p => p.Id).ToListAsync(),
+            p => Assert.Null(p.Dependent),
+            p => Assert.Equal("Note", p.Dependent!.Note));
+
+        Assert.Equal(
+            [1],
+            await context.Set<ContextSharedComplexColumn.Principal>().Where(p => p.Dependent == null).Select(p => p.Id).ToListAsync());
+    }
+
+    private class ContextSharedComplexColumn(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+            public required Info Info { get; set; }
+            public Dependent? Dependent { get; set; }
+        }
+
+        public class Dependent
+        {
+            public int Id { get; set; }
+            public required Info Info { get; set; }
+            public string? Note { get; set; }
+        }
+
+        public class Info
+        {
+            public required string Code { get; set; }
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Principal>(b =>
+            {
+                b.ToTable("Rows");
+                b.Property(p => p.Id).ValueGeneratedNever();
+                b.ComplexProperty(p => p.Info).Property(i => i.Code).HasColumnName("Code");
+                b.HasOne(p => p.Dependent).WithOne().HasForeignKey<Dependent>(d => d.Id);
+            });
+            modelBuilder.Entity<Dependent>(b =>
+            {
+                b.ToTable("Rows");
+                b.ComplexProperty(d => d.Info).Property(i => i.Code).HasColumnName("Code");
+            });
+        }
+    }
+
     #endregion
 
     #region SiblingJsonColumn

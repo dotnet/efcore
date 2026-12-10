@@ -233,7 +233,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                         var allNonPrincipalSharedNonPkProperties = nullComparedEntityType.GetNonPrincipalSharedNonPkProperties(table);
                         // We don't need condition for nullable property if there exist at least one required property which is non shared.
                         if (allNonPrincipalSharedNonPkProperties.Count != 0
-                            && allNonPrincipalSharedNonPkProperties.All(p => p.IsNullable()))
+                            && !allNonPrincipalSharedNonPkProperties.Any(requiredNonPkProperties.Contains))
                         {
                             // if we don't have any required properties to properly check the nullability,
                             // we rely on optional ones (somewhat unreliably)

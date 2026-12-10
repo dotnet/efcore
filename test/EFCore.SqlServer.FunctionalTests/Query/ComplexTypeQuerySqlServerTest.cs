@@ -2022,6 +2022,135 @@ WHERE [r].[Id] = @p
 """);
     }
 
+    public override async Task Optional_dependent_identified_by_required_property_in_complex_property_with_null_nested_json_complex_property()
+    {
+        await base.Optional_dependent_identified_by_required_property_in_complex_property_with_null_nested_json_complex_property();
+
+        AssertSql(
+            """
+SELECT [o].[Id], [o1].[Id], [o1].[Contact_Phone], [o1].[c]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [o0].[Id], [o0].[Contact_Phone], [o0].[Contact_Address] AS [c]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[Contact_Phone] IS NOT NULL
+) AS [o1] ON [o].[Id] = CASE
+    WHEN [o1].[Contact_Phone] IS NOT NULL THEN [o1].[Id]
+END
+ORDER BY [o].[Id]
+""",
+            //
+            """
+SELECT [o].[Id], [o].[Contact_Phone], [o].[Contact_Address]
+FROM [Orders] AS [o]
+WHERE [o].[Contact_Phone] IS NOT NULL
+""",
+            //
+            """
+SELECT [o].[Id]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [o0].[Id], [o0].[Contact_Phone]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[Contact_Phone] IS NOT NULL
+) AS [o1] ON [o].[Id] = CASE
+    WHEN [o1].[Contact_Phone] IS NOT NULL THEN [o1].[Id]
+END
+WHERE [o1].[Contact_Phone] IS NULL
+""");
+    }
+
+    public override async Task Optional_dependent_with_optional_complex_property_containing_nested_json_complex_property()
+    {
+        await base.Optional_dependent_with_optional_complex_property_containing_nested_json_complex_property();
+
+        AssertSql(
+            """
+SELECT [o].[Id], [o1].[Id], [o1].[Contact_Phone], [o1].[c]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [o0].[Id], [o0].[Contact_Phone], [o0].[Contact_Address] AS [c], [o0].[Contact_Address]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[Contact_Phone] IS NOT NULL OR [o0].[Contact_Address] IS NOT NULL
+) AS [o1] ON [o].[Id] = CASE
+    WHEN [o1].[Contact_Phone] IS NOT NULL OR [o1].[Contact_Address] IS NOT NULL THEN [o1].[Id]
+END
+ORDER BY [o].[Id]
+""",
+            //
+            """
+SELECT [o].[Id], [o].[Contact_Phone], [o].[Contact_Address]
+FROM [Orders] AS [o]
+WHERE [o].[Contact_Phone] IS NOT NULL OR [o].[Contact_Address] IS NOT NULL
+""",
+            //
+            """
+SELECT [o].[Id]
+FROM [Orders] AS [o]
+LEFT JOIN (
+    SELECT [o0].[Id], [o0].[Contact_Phone], [o0].[Contact_Address] AS [c], [o0].[Contact_Address]
+    FROM [Orders] AS [o0]
+    WHERE [o0].[Contact_Phone] IS NOT NULL OR [o0].[Contact_Address] IS NOT NULL
+) AS [o1] ON [o].[Id] = CASE
+    WHEN [o1].[Contact_Phone] IS NOT NULL OR [o1].[Contact_Address] IS NOT NULL THEN [o1].[Id]
+END
+WHERE [o1].[Contact_Phone] IS NULL AND [o1].[c] IS NULL
+""");
+    }
+
+    public override async Task FromSql_with_column_of_complex_property_renamed_for_nested_json_column()
+    {
+        await base.FromSql_with_column_of_complex_property_renamed_for_nested_json_column();
+
+        AssertSql(
+            """
+SELECT TOP(2) [m].[Id], [m].[Shipping_Shipping_Carrier], [m].[Shipping_Carrier]
+FROM (
+    SELECT * FROM "Orders"
+) AS [m]
+""");
+    }
+
+    public override async Task Optional_dependent_sharing_complex_property_column_with_principal()
+    {
+        await base.Optional_dependent_sharing_complex_property_column_with_principal();
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN [r].[Note] IS NOT NULL THEN [r].[Id]
+END
+FROM [Rows] AS [r]
+WHERE [r].[Note] IS NOT NULL
+""",
+            //
+            """
+SELECT [r].[Id], [r].[Code], [r1].[Id], [r1].[Note], [r1].[Code]
+FROM [Rows] AS [r]
+LEFT JOIN (
+    SELECT [r0].[Id], [r0].[Note], [r0].[Code]
+    FROM [Rows] AS [r0]
+    WHERE [r0].[Note] IS NOT NULL
+) AS [r1] ON [r].[Id] = CASE
+    WHEN [r1].[Note] IS NOT NULL THEN [r1].[Id]
+END
+ORDER BY [r].[Id]
+""",
+            //
+            """
+SELECT [r].[Id]
+FROM [Rows] AS [r]
+LEFT JOIN (
+    SELECT [r0].[Id], [r0].[Note], [r0].[Code]
+    FROM [Rows] AS [r0]
+    WHERE [r0].[Note] IS NOT NULL
+) AS [r1] ON [r].[Id] = CASE
+    WHEN [r1].[Note] IS NOT NULL THEN [r1].[Id]
+END
+WHERE [r1].[Code] IS NULL OR [r1].[Note] IS NULL
+""");
+    }
+
     public override async Task Current_values_of_json_complex_property_in_optional_table_split_complex_property_are_copied_to_object()
     {
         await base.Current_values_of_json_complex_property_in_optional_table_split_complex_property_are_copied_to_object();

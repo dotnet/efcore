@@ -3,6 +3,7 @@
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using static System.Linq.Expressions.Expression;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
@@ -142,7 +143,7 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
             // checked as a whole, as their properties aren't read.
             var allScalarProperties = new List<IPropertyBase>();
             IPropertyBase? requiredProperty = null;
-            foreach (var (property, required) in GetNullCheckProperties(complexType, true))
+            foreach (var (property, required) in complexType.GetNullCheckProperties(ReadComplexTypeDirectly))
             {
                 allScalarProperties.Add(property);
 
@@ -186,34 +187,6 @@ public class StructuralTypeMaterializerSource : IStructuralTypeMaterializerSourc
                 clrType.IsNullableType()
                     ? Convert(materializeExpression, clrType)
                     : materializeExpression);
-        }
-
-        // The properties that show whether the complex type is null, and whether each is required on a path of required properties
-        IEnumerable<(IPropertyBase Property, bool Required)> GetNullCheckProperties(IComplexType type, bool requiredPath)
-        {
-            foreach (var property in type.GetProperties())
-            {
-                yield return (property, requiredPath && !property.IsNullable);
-            }
-
-            foreach (var complexProperty in type.GetComplexProperties())
-            {
-                if (!ReadComplexTypeDirectly(complexProperty.ComplexType))
-                {
-                    yield return (complexProperty, requiredPath && !complexProperty.IsNullable);
-                    continue;
-                }
-
-                if (complexProperty.IsCollection)
-                {
-                    continue;
-                }
-
-                foreach (var nested in GetNullCheckProperties(complexProperty.ComplexType, requiredPath && !complexProperty.IsNullable))
-                {
-                    yield return nested;
-                }
-            }
         }
     }
 
