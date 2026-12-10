@@ -122,7 +122,7 @@ public sealed class TableValuedFunctionQueryRootExpression : EntityQueryRootExpr
         hashCode.Add(Function);
         foreach (var item in Arguments)
         {
-            hashCode.Add(item);
+            hashCode.Add(item, ExpressionEqualityComparer.Instance);
         }
 
         return hashCode.ToHashCode();
