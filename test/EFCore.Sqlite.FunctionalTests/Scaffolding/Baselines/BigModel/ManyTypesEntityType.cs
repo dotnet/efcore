@@ -900,10 +900,10 @@ public partial class ManyTypesEntityType
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
             mappingInfo: new RelationalTypeMappingInfo(
                 size: 12),
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v)),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v, context), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v, context)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v, context), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v, context))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(

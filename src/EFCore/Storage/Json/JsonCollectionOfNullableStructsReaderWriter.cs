@@ -37,9 +37,6 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
         ref Utf8JsonReaderManager manager,
         DbContext? context = null,
         object? existingObject = null)
-        => Read(ref manager, existingObject, context);
-
-    private IEnumerable<TElement?> Read(ref Utf8JsonReaderManager manager, object? existingObject, DbContext? context)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -110,9 +107,6 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
 
     /// <inheritdoc />
     public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context = null)
-        => Write(writer, value, context);
-
-    private void Write(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context)
     {
         writer.WriteStartArray();
         foreach (var element in value)

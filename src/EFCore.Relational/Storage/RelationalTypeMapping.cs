@@ -145,8 +145,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// </summary>
         public bool Json { get; }
 
-        internal DbContext? ConversionContext { get; init; }
-
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
         ///     core parameters.
@@ -164,8 +162,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale)
-            { ConversionContext = ConversionContext };
+                Scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -187,8 +184,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 mappingInfo.Size ?? Size,
                 mappingInfo.IsFixedLength ?? FixedLength,
                 mappingInfo.Precision ?? Precision,
-                mappingInfo.Scale ?? Scale)
-            { ConversionContext = ConversionContext };
+                mappingInfo.Scale ?? Scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -212,8 +208,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 size,
                 FixedLength,
                 Precision,
-                Scale)
-            { ConversionContext = ConversionContext };
+                Scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision and scale
@@ -234,8 +229,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                scale)
-            { ConversionContext = ConversionContext };
+                scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision.
@@ -253,8 +247,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                Scale)
-            { ConversionContext = ConversionContext };
+                Scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given scale.
@@ -272,8 +265,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                scale)
-            { ConversionContext = ConversionContext };
+                scale);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -301,8 +293,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale)
-            { ConversionContext = ConversionContext };
+                Scale);
     }
 
     private static readonly MethodInfo GetFieldValueMethod
@@ -454,18 +445,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
     private bool UsesJsonSerialization
         => IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
-
-    /// <summary>
-    ///     Gets the context to use for value conversion in the current parameter or SQL literal operation, if available.
-    /// </summary>
-    protected virtual DbContext? ConversionContext
-        => Parameters.ConversionContext;
-
-    // Keep dispatching to existing provider overrides without putting an executing context on a shared mapping.
-    private RelationalTypeMapping WithConversionContext(DbContext? context)
-        => context is not null && (Converter is not null || UsesJsonSerialization)
-            ? Clone(Parameters with { ConversionContext = context })
-            : this;
 
     /// <summary>
     ///     Gets the string format to be used to generate SQL literals of this type.
@@ -638,11 +617,30 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         object? value,
         bool? nullable = null,
         ParameterDirection direction = ParameterDirection.Input)
+        => CreateParameter(command, name, value, nullable, direction, context: null);
+
+    /// <summary>
+    ///     Creates a <see cref="DbParameter" /> with the appropriate type information configured.
+    /// </summary>
+    /// <param name="command">The command the parameter should be created on.</param>
+    /// <param name="name">The name of the parameter.</param>
+    /// <param name="value">The value to be assigned to the parameter.</param>
+    /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
+    /// <param name="direction">The direction of the parameter.</param>
+    /// <param name="context">The context to use for value conversion, if available.</param>
+    /// <returns>The newly created parameter.</returns>
+    public virtual DbParameter CreateParameter(
+        DbCommand command,
+        string name,
+        object? value,
+        bool? nullable,
+        ParameterDirection direction,
+        DbContext? context = null)
     {
         var json = UsesJsonSerialization;
         if (json)
         {
-            value = SerializeJson(value);
+            value = SerializeJson(value, context);
         }
 
         var parameter = command.CreateParameter();
@@ -657,7 +655,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
                 if (Converter != null)
                 {
-                    value = Converter.ConvertToProvider(value, ConversionContext);
+                    value = Converter.ConvertToProvider(value, context);
                 }
             }
 
@@ -691,25 +689,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         return parameter;
     }
 
-    /// <summary>
-    ///     Creates a <see cref="DbParameter" /> with the appropriate type information configured.
-    /// </summary>
-    /// <param name="command">The command the parameter should be created on.</param>
-    /// <param name="name">The name of the parameter.</param>
-    /// <param name="value">The value to be assigned to the parameter.</param>
-    /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
-    /// <param name="direction">The direction of the parameter.</param>
-    /// <param name="context">The context to use for value conversion, if available.</param>
-    /// <returns>The newly created parameter.</returns>
-    public virtual DbParameter CreateParameter(
-        DbCommand command,
-        string name,
-        object? value,
-        bool? nullable,
-        ParameterDirection direction,
-        DbContext? context = null)
-        => WithConversionContext(context).CreateParameter(command, name, value, nullable, direction);
-
     private object? NormalizeEnumValue(object? value)
     {
         // When Enum column is compared to constant the C# compiler put a constant of integer there
@@ -741,14 +720,13 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     ///     Generates the SQL representation of a literal value.
     /// </summary>
     /// <param name="value">The literal value.</param>
-    /// <returns>
-    ///     The generated string.
-    /// </returns>
-    public virtual string GenerateSqlLiteral(object? value)
+    /// <param name="context">The context to use for value conversion, if available.</param>
+    /// <returns>The generated string.</returns>
+    public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
     {
         if (UsesJsonSerialization)
         {
-            var scalar = SerializeJson(value);
+            var scalar = SerializeJson(value, context);
             return scalar switch
             {
                 null => "NULL",
@@ -764,22 +742,13 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value, ConversionContext);
+            value = Converter.ConvertToProvider(value, context);
         }
 
         return GenerateProviderValueSqlLiteral(value);
     }
 
-    /// <summary>
-    ///     Generates the SQL representation of a literal value.
-    /// </summary>
-    /// <param name="value">The literal value.</param>
-    /// <param name="context">The context to use for value conversion, if available.</param>
-    /// <returns>The generated string.</returns>
-    public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
-        => WithConversionContext(context).GenerateSqlLiteral(value);
-
-    private object? SerializeJson(object? value)
+    private object? SerializeJson(object? value, DbContext? context)
     {
         var readerWriter = JsonValueReaderWriter!;
         if (value is null && !readerWriter.HandlesNullWrites)
@@ -802,7 +771,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 : Convert.ChangeType(value, ClrType.UnwrapNullableType(), CultureInfo.InvariantCulture);
         }
 
-        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, ConversionContext));
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, context));
         var element = document.RootElement;
         return element.ValueKind switch
         {

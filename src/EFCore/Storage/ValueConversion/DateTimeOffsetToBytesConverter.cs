@@ -38,8 +38,8 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
     /// </param>
     public DateTimeOffsetToBytesConverter(ConverterMappingHints? mappingHints)
         : base(
-            v => ToBytes(v),
-            v => FromBytes(v),
+            (v, context) => ToBytes(v, context),
+            (v, context) => FromBytes(v, context),
             DefaultHints.With(mappingHints))
     {
     }
@@ -65,10 +65,10 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public static byte[] ToBytes(DateTimeOffset value)
+    public static byte[] ToBytes(DateTimeOffset value, DbContext? context)
     {
-        var timeBytes = (byte[])LongToBytes.ConvertToProvider(value.DateTime.ToBinary(), null)!;
-        var offsetBytes = (byte[])ShortToBytes.ConvertToProvider(value.Offset.TotalMinutes, null)!;
+        var timeBytes = (byte[])LongToBytes.ConvertToProvider(value.DateTime.ToBinary(), context)!;
+        var offsetBytes = (byte[])ShortToBytes.ConvertToProvider(value.Offset.TotalMinutes, context)!;
         return timeBytes.Concat(offsetBytes).ToArray();
     }
 
@@ -79,10 +79,10 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public static DateTimeOffset FromBytes(byte[] bytes)
+    public static DateTimeOffset FromBytes(byte[] bytes, DbContext? context)
     {
-        var timeBinary = (long)LongToBytes.ConvertFromProvider(bytes, null)!;
-        var offsetMins = (short)ShortToBytes.ConvertFromProvider(bytes.Skip(8).ToArray(), null)!;
+        var timeBinary = (long)LongToBytes.ConvertFromProvider(bytes, context)!;
+        var offsetMins = (short)ShortToBytes.ConvertFromProvider(bytes.Skip(8).ToArray(), context)!;
         return new DateTimeOffset(DateTime.FromBinary(timeBinary), new TimeSpan(0, offsetMins, 0));
     }
 }

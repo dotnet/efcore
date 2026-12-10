@@ -84,7 +84,8 @@ public abstract class RelationalGeometryTypeMapping<TGeometry, TProvider> : Rela
         string name,
         object? value,
         bool? nullable = null,
-        ParameterDirection direction = ParameterDirection.Input)
+        ParameterDirection direction = ParameterDirection.Input,
+        DbContext? context = null)
     {
         var parameter = command.CreateParameter();
         parameter.Direction = ParameterDirection.Input;
@@ -92,14 +93,14 @@ public abstract class RelationalGeometryTypeMapping<TGeometry, TProvider> : Rela
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value, ConversionContext);
+            value = Converter.ConvertToProvider(value, context);
         }
 
         parameter.Value = value is null
             ? DBNull.Value
             : SpatialConverter is null
                 ? value
-                : SpatialConverter.ConvertToProvider(value, null);
+                : SpatialConverter.ConvertToProvider(value, context);
 
         if (nullable.HasValue)
         {

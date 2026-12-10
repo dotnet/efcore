@@ -480,21 +480,7 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null,
-        bool json = false)
-        => FindMappingWithFacets(
-            type, storeTypeName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, json: json ? true : null);
-
-    private RelationalTypeMapping? FindMappingWithFacets(
-        Type type,
-        string? storeTypeName,
-        bool keyOrIndex,
-        bool? unicode,
-        int? size,
-        bool? rowVersion,
-        bool? fixedLength,
-        int? precision,
-        int? scale,
-        bool? json)
+        bool? json = null)
     {
         string? storeTypeBaseName = null;
 
@@ -505,7 +491,8 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
 
         return FindMappingWithConversion(
             new RelationalTypeMappingInfo(
-                type, null, storeTypeName, storeTypeBaseName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale, json: json),
+                type, null, storeTypeName, storeTypeBaseName, keyOrIndex, unicode, size, rowVersion, fixedLength, precision, scale,
+                json: json),
             null);
     }
 
@@ -522,10 +509,10 @@ public abstract class RelationalTypeMappingSource : TypeMappingSourceBase, IRela
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null,
-        bool json = false)
+        bool? json = null)
     {
         type = type.UnwrapNullableType();
-        var typeConfiguration = json && type == typeof(string) ? null : model.FindTypeMappingConfiguration(type);
+        var typeConfiguration = json == true && type == typeof(string) ? null : model.FindTypeMappingConfiguration(type);
         storeTypeName ??= (string?)typeConfiguration?[RelationalAnnotationNames.ColumnType];
         string? storeTypeNameBase = null;
         if (storeTypeName != null)
