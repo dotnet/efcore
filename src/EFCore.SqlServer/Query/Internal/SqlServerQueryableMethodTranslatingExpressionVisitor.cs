@@ -65,6 +65,10 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     protected override bool SupportsGroupingSets
         => true;
 
+    /// <inheritdoc />
+    protected override bool EmptyGroupingSetReturnsRowForEmptySource
+        => false;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in

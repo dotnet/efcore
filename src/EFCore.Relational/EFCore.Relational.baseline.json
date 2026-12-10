@@ -14807,6 +14807,9 @@
       ],
       "Properties": [
         {
+          "Member": "virtual bool EmptyGroupingSetReturnsRowForEmptySource { get; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitorDependencies RelationalDependencies { get; }"
         },
         {

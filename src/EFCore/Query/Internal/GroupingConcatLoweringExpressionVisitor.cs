@@ -61,6 +61,19 @@ public class GroupingConcatLoweringExpressionVisitor : ExpressionVisitor
         return base.VisitMethodCall(node);
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static bool ContainsVolatileCall(Expression expression)
+    {
+        var finder = new VolatileCallFindingExpressionVisitor();
+        finder.Visit(expression);
+        return finder.Found;
+    }
+
     // Grouping the elements of each group again is the same as grouping the source once by both keys, as long as the
     // groups themselves are only used for their keys.
     private Expression? TryFlattenNestedGroupings(MethodCallExpression selectMany)
@@ -81,6 +94,12 @@ public class GroupingConcatLoweringExpressionVisitor : ExpressionVisitor
         var collectionSelector = selectMany.Arguments[1].UnwrapLambdaFromQuote();
         var outer = collectionSelector.Parameters[0];
         if (!IsGrouping(outer.Type))
+        {
+            return null;
+        }
+
+        // The source is repeated for each inner grouping, which shows when it differs between evaluations.
+        if (ContainsVolatileCall(selectMany))
         {
             return null;
         }
@@ -297,7 +316,9 @@ public class GroupingConcatLoweringExpressionVisitor : ExpressionVisitor
                 && groupBy.Method.GetGenericMethodDefinition() != QueryableMethods.GroupByWithKeyElementSelector)
             || selectMany.Method.GetGenericMethodDefinition() != QueryableMethods.SelectManyWithCollectionSelector
             || GetValues(selectMany.Arguments[1].UnwrapLambdaFromQuote().Body) is not { Count: > 0 } values
-            || values.Distinct().Count() != values.Count)
+            || values.Distinct().Count() != values.Count
+            // The source is repeated for each value, which shows when it differs between evaluations.
+            || ContainsVolatileCall(source))
         {
             return null;
         }
@@ -360,6 +381,21 @@ public class GroupingConcatLoweringExpressionVisitor : ExpressionVisitor
                 : left is ConstantExpression leftConstant
                 && right is ConstantExpression rightConstant
                 && !Equals(leftConstant.Value, rightConstant.Value);
+    }
+
+    private sealed class VolatileCallFindingExpressionVisitor : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            Found |= node.Method.DeclaringType == typeof(Random)
+                || (node.Method.DeclaringType == typeof(Guid) && node.Method.IsStatic && node.Method.GetParameters().Length == 0)
+                || (node.Method.DeclaringType == typeof(DbFunctionsExtensions)
+                    && node.Method.Name == nameof(DbFunctionsExtensions.Random));
+
+            return Found ? node : base.VisitMethodCall(node);
+        }
     }
 
     private sealed class ConstantFoldingExpressionVisitor : ExpressionVisitor

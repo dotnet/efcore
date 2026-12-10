@@ -299,8 +299,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     ///     Whether the database supports <c>GROUP BY GROUPING SETS</c>. When it does, concatenated aggregate queries that group
     ///     the same source by different subsets of a common key are translated to a single query with grouping sets.
     /// </summary>
+    /// <remarks>
+    ///     The grouping sets must return the rows which the queries would return separately. In particular, a set with no columns
+    ///     must not return a row when there are no rows to group; see <see cref="EmptyGroupingSetReturnsRowForEmptySource" />.
+    /// </remarks>
     protected virtual bool SupportsGroupingSets
         => false;
+
+    /// <summary>
+    ///     Whether a grouping set with no columns returns a row when there are no rows to group, as it does in standard SQL.
+    ///     A LINQ grouping has no groups then, so by default such a row is filtered out with <c>HAVING COUNT(*) &gt; 0</c>.
+    ///     A provider whose database doesn't return the row can override this to leave the filter out.
+    /// </summary>
+    protected virtual bool EmptyGroupingSetReturnsRowForEmptySource
+        => true;
 
     /// <summary>
     ///     Creates an expression telling which grouping set a row comes from: an integer with a bit for each of the given
@@ -317,6 +329,25 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             new List<(Expression Source, LambdaExpression KeySelector, LambdaExpression? ElementSelector,
                 List<LambdaExpression> Predicates, LambdaExpression Selector)>();
         if (!TryCollect(setOperation))
+        {
+            return null;
+        }
+
+        // The branches are evaluated separately, which shows when they contain something that differs between evaluations.
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (GroupingConcatLoweringExpressionVisitor.ContainsVolatileCall(setOperation))
+#pragma warning restore EF1001 // Internal EF Core API usage.
+        {
+            return null;
+        }
+
+        // A string aggregate can't always be computed over grouping sets: SQL Server rejects STRING_AGG there.
+        var stringAggregateFinder = new ExpressionFindingExpressionVisitor(
+            e => e is MethodCallExpression { Method: { Name: nameof(string.Join) or nameof(string.Concat) } method } call
+                && method.DeclaringType == typeof(string)
+                && call.Arguments.Any(a => a.Type != typeof(string) && a.Type.TryGetSequenceType() is not null));
+        stringAggregateFinder.Visit(setOperation);
+        if (stringAggregateFinder.Found)
         {
             return null;
         }
@@ -460,6 +491,19 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         // The key columns have to be nullable by the time the rest of the query is translated over them.
         translated = translated.UpdateShaperExpression(groupingSetsShaper);
+
+        if (EmptyGroupingSetReturnsRowForEmptySource && sets.Any(s => s.Count == 0))
+        {
+            selectExpression.ApplyPredicate(
+                _sqlExpressionFactory.GreaterThan(
+                    _sqlExpressionFactory.Function(
+                        "COUNT",
+                        [_sqlExpressionFactory.Fragment("*")],
+                        nullable: false,
+                        argumentsPropagateNullability: [false],
+                        typeof(int)),
+                    _sqlExpressionFactory.Constant(0)));
+        }
 
         var groupingIdFunction = CreateGroupingId(columns);
         for (var i = 0; i < lambdas.Count; i++)

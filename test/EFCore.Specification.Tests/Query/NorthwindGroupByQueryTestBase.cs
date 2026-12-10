@@ -5435,6 +5435,97 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 .Union(ss.Set<Customer>().GroupBy(c => c.City).Select(g => new { Level = 2, Count = g.Count() })),
             elementSorter: e => (e.Level, e.Count));
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_string_aggregate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new
+                {
+                    Country = (string?)g.Key,
+                    City = (string?)null,
+                    Ids = string.Join(",", g.Select(c => c.CustomerID))
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.City)
+                        .Select(g => new
+                        {
+                            Country = (string?)null,
+                            City = (string?)g.Key,
+                            Ids = string.Join(",", g.Select(c => c.CustomerID))
+                        })),
+            elementSorter: e => (e.Country, e.City),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Country, a.Country);
+                Assert.Equal(e.City, a.City);
+                Assert.Equal(e.Ids.Split(',').Order(), a.Ids.Split(',').Order());
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_different_aggregate_arguments(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new
+                {
+                    Country = (string?)g.Key,
+                    City = (string?)null,
+                    Ids = string.Join(",", g.Select(c => c.CustomerID))
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.City)
+                        .Select(g => new
+                        {
+                            Country = (string?)null,
+                            City = (string?)g.Key,
+                            Ids = string.Join(";", g.Select(c => c.CustomerID))
+                        })),
+            elementSorter: e => (e.Country, e.City),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Country, a.Country);
+                Assert.Equal(e.City, a.City);
+                Assert.Equal(e.Ids.Contains(';'), a.Ids.Contains(';'));
+                Assert.Equal(e.Ids.Split(',', ';').Order(), a.Ids.Split(',', ';').Order());
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_over_volatile_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => EF.Functions.Random() >= 0).GroupBy(o => o.CustomerID)
+                .Select(g => new { CustomerID = g.Key, OrderDate = (DateTime?)null, Count = g.Count() })
+                .Concat(
+                    ss.Set<Order>().Where(o => EF.Functions.Random() >= 0).GroupBy(o => o.OrderDate)
+                        .Select(g => new { CustomerID = (string?)null, OrderDate = g.Key, Count = g.Count() })),
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { CustomerID = g.Key, OrderDate = (DateTime?)null, Count = g.Count() })
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => o.OrderDate)
+                        .Select(g => new { CustomerID = (string?)null, OrderDate = g.Key, Count = g.Count() })),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_over_volatile_source_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Where(c => EF.Functions.Random() >= 0)
+                    .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                    .GroupBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null })
+                    .Select(g => new { g.Key.Country, Count = g.Count() })));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_over_volatile_source_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Where(c => EF.Functions.Random() >= 0).GroupBy(c => c.Country)
+                    .SelectMany(a => a.GroupBy(c => c.City)
+                        .Concat(a.GroupBy(_ => (string?)null))
+                        .Select(b => new { Country = a.Key, City = b.Key, Count = b.Count() }))));
+
     protected static int? ClientIdentity(int? value)
         => value;
 

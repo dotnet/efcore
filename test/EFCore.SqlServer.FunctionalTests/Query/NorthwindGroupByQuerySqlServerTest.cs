@@ -7451,6 +7451,70 @@ FROM (
 """);
     }
 
+    public override async Task Concat_of_projected_groupings_with_string_aggregate(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_string_aggregate(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], NULL AS [City], COALESCE(STRING_AGG([c].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT NULL AS [Country], [c0].[City], COALESCE(STRING_AGG([c0].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[City]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_with_different_aggregate_arguments(bool async)
+    {
+        await base.Concat_of_projected_groupings_with_different_aggregate_arguments(async);
+
+        AssertSql(
+            """
+SELECT [c].[Country], NULL AS [City], COALESCE(STRING_AGG([c].[CustomerID], N','), N'') AS [Ids]
+FROM [Customers] AS [c]
+GROUP BY [c].[Country]
+UNION ALL
+SELECT NULL AS [Country], [c0].[City], COALESCE(STRING_AGG([c0].[CustomerID], N';'), N'') AS [Ids]
+FROM [Customers] AS [c0]
+GROUP BY [c0].[City]
+""");
+    }
+
+    public override async Task Concat_of_projected_groupings_over_volatile_source(bool async)
+    {
+        await base.Concat_of_projected_groupings_over_volatile_source(async);
+
+        AssertSql(
+            """
+SELECT [o].[CustomerID], NULL AS [OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o]
+WHERE RAND() >= 0.0E0
+GROUP BY [o].[CustomerID]
+UNION ALL
+SELECT NULL AS [CustomerID], [o0].[OrderDate], COUNT(*) AS [Count]
+FROM [Orders] AS [o0]
+WHERE RAND() >= 0.0E0
+GROUP BY [o0].[OrderDate]
+""");
+    }
+
+    public override async Task Rollup_over_inline_levels_over_volatile_source_is_not_translated(bool async)
+    {
+        await base.Rollup_over_inline_levels_over_volatile_source_is_not_translated(async);
+
+        AssertSql();
+    }
+
+    public override async Task Cube_over_nested_groupings_over_volatile_source_is_not_translated(bool async)
+    {
+        await base.Cube_over_nested_groupings_over_volatile_source_is_not_translated(async);
+
+        AssertSql();
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

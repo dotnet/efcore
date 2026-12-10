@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 using NetTopologySuite.Geometries;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -4739,6 +4740,102 @@ WHERE CAST(DATEDIFF(day, '0001-01-01T00:00:00.0000000', [d].[Nullable]) AS bigin
         public DateTime SmallDateTime { get; set; }
         public DateTime Date { get; set; }
         public DateTime? Nullable { get; set; }
+    }
+
+    #endregion
+
+    #region 37532
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Empty_grouping_set_is_filtered_where_it_returns_row_for_empty_source(bool seeded)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context37532>(
+            addServices: s => s.AddScoped<IQueryableMethodTranslatingExpressionVisitorFactory, FilteringVisitorFactory37532>(),
+            seed: c =>
+            {
+                if (seeded)
+                {
+                    c.AddRange(
+                        new Sale37532 { Region = "A", Amount = 1 },
+                        new Sale37532 { Region = "A", Amount = 2 },
+                        new Sale37532 { Region = "B", Amount = 4 });
+                }
+
+                return c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        var totals = await context.Sales
+            .GroupBy(s => new { Region = (string?)s.Region })
+            .Concat(context.Sales.GroupBy(s => new { Region = (string?)null }))
+            .Select(g => new { g.Key.Region, Total = g.Sum(s => s.Amount) })
+            .ToListAsync();
+
+        Assert.Equal(
+            seeded ? [("A", 3), ("B", 4), (null, 7)] : [],
+            totals.Select(t => (t.Region, t.Total)).OrderBy(t => t.Region == null).ThenBy(t => t.Region));
+
+        var filteredTotals = await context.Sales
+            .GroupBy(s => new { Region = (string?)s.Region })
+            .Concat(context.Sales.GroupBy(s => new { Region = (string?)null }))
+            .Where(g => g.Sum(s => s.Amount) != 3)
+            .Select(g => new { g.Key.Region, Total = g.Sum(s => s.Amount) })
+            .ToListAsync();
+
+        Assert.Equal(
+            seeded ? [("B", 4), (null, 7)] : [],
+            filteredTotals.Select(t => (t.Region, t.Total)).OrderBy(t => t.Region == null).ThenBy(t => t.Region));
+
+        AssertSql(
+            """
+SELECT [s].[Region], ISNULL(SUM([s].[Amount]), 0) AS [Total]
+FROM [Sales] AS [s]
+GROUP BY GROUPING SETS (([s].[Region]), ())
+HAVING COUNT(*) > 0
+""",
+            //
+            """
+SELECT [s].[Region], ISNULL(SUM([s].[Amount]), 0) AS [Total]
+FROM [Sales] AS [s]
+GROUP BY GROUPING SETS (([s].[Region]), ())
+HAVING COUNT(*) > 0 AND ISNULL(SUM([s].[Amount]), 0) <> 3
+""");
+    }
+
+    protected class Context37532(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Sale37532> Sales { get; set; } = null!;
+    }
+
+    protected class Sale37532
+    {
+        public int Id { get; set; }
+        public string Region { get; set; } = "";
+        public int Amount { get; set; }
+    }
+
+    private sealed class FilteringVisitorFactory37532(
+        QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
+        RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
+        ISqlServerSingletonOptions sqlServerSingletonOptions) : IQueryableMethodTranslatingExpressionVisitorFactory
+    {
+        public QueryableMethodTranslatingExpressionVisitor Create(QueryCompilationContext queryCompilationContext)
+            => new FilteringVisitor37532(
+                dependencies, relationalDependencies, (SqlServerQueryCompilationContext)queryCompilationContext,
+                sqlServerSingletonOptions);
+    }
+
+    // SQL Server doesn't return the row, so this only shows that the filter is there and leaves the other rows alone.
+    private sealed class FilteringVisitor37532(
+        QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
+        RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
+        SqlServerQueryCompilationContext queryCompilationContext,
+        ISqlServerSingletonOptions sqlServerSingletonOptions)
+        : SqlServerQueryableMethodTranslatingExpressionVisitor(
+            dependencies, relationalDependencies, queryCompilationContext, sqlServerSingletonOptions)
+    {
+        protected override bool EmptyGroupingSetReturnsRowForEmptySource
+            => true;
     }
 
     #endregion
