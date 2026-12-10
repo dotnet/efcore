@@ -24,8 +24,9 @@ public class NavigationFixer : INavigationFixer
 
     private readonly IEntityGraphAttacher _attacher;
     private readonly IStructuralTypeMaterializerSource _entityMaterializerSource;
-    private readonly Utilities.OrderedDictionary<object, InternalEntityEntry> _deleteFixupEntries
+    private readonly Utilities.OrderedDictionary<object, DeleteFixupWorkItem> _deleteFixupEntries
         = new(ReferenceEqualityComparer.Instance);
+    private InternalEntityEntry? _dependentBeingDetached;
     private bool _inFixup;
     private bool _inAttachGraph;
 
@@ -98,7 +99,18 @@ public class NavigationFixer : INavigationFixer
     {
         _inAttachGraph = false;
         _danglingJoinEntities?.Clear();
-        _deleteFixupEntries.Clear();
+        try
+        {
+            for (var index = _deleteFixupEntries.Count - 1; index >= 0; index--)
+            {
+                _deleteFixupEntries[index].Fixup?.Dispose();
+            }
+        }
+        finally
+        {
+            _deleteFixupEntries.Clear();
+            _dependentBeingDetached = null;
+        }
     }
 
     /// <summary>
@@ -669,7 +681,7 @@ public class NavigationFixer : INavigationFixer
             else if (oldState is EntityState.Deleted or EntityState.Added
                      && entry.EntityState == EntityState.Detached)
             {
-                DeleteFixup(entry);
+                DeleteFixup(entry, added: oldState == EntityState.Added);
             }
         }
         finally
@@ -679,6 +691,36 @@ public class NavigationFixer : INavigationFixer
                 CompleteDelayedFixup();
             }
         }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual bool TryDeferCascadeDelete(InternalEntityEntry entry)
+    {
+        if (!ReferenceEquals(_dependentBeingDetached, entry) || !HasResumableDeleteFixup)
+        {
+            return false;
+        }
+
+        var index = _deleteFixupEntries.IndexOf(entry.Entity);
+        if (index <= 0)
+        {
+            return false;
+        }
+
+        var workItem = _deleteFixupEntries[index];
+        if (!ReferenceEquals(workItem.Entry, entry))
+        {
+            return false;
+        }
+
+        workItem.CascadeDelete = true;
+        _deleteFixupEntries[index] = workItem;
+        return true;
     }
 
     /// <summary>
@@ -705,11 +747,11 @@ public class NavigationFixer : INavigationFixer
         }
     }
 
-    private void DeleteFixup(InternalEntityEntry entry)
+    private void DeleteFixup(InternalEntityEntry entry, bool added = false)
     {
-        if (!_deleteFixupEntries.TryAdd(entry.Entity, entry))
+        if (!_deleteFixupEntries.TryAdd(entry.Entity, new DeleteFixupWorkItem(entry)))
         {
-            if (!ReferenceEquals(_deleteFixupEntries[entry.Entity], entry))
+            if (!ReferenceEquals(_deleteFixupEntries[entry.Entity].Entry, entry))
             {
                 throw new InvalidOperationException(CoreStrings.InvalidDbContext);
             }
@@ -722,39 +764,189 @@ public class NavigationFixer : INavigationFixer
             return;
         }
 
-        DeleteFixupCore(entry);
-        while (_deleteFixupEntries.Count > 1)
+        if (!added
+            || entry.StateManager.CascadeDeleteTiming != CascadeTiming.Immediate
+            || !MayDetachDependents(entry.EntityType))
+        {
+            // Avoid iterator allocations when fixup cannot defer an automatic cascade.
+            DeleteFixupCore(entry);
+            while (_deleteFixupEntries.Count > 1)
+            {
+                var index = _deleteFixupEntries.Count - 1;
+                var pendingEntry = _deleteFixupEntries[index].Entry;
+                _deleteFixupEntries.RemoveAt(index);
+                if (IsCurrentDeleteFixupEntry(pendingEntry))
+                {
+                    DeleteFixupCore(pendingEntry, fromQueue: true);
+                }
+            }
+
+            _deleteFixupEntries.RemoveAt(0);
+            return;
+        }
+
+        while (_deleteFixupEntries.Count > 0)
         {
             var pendingIndex = _deleteFixupEntries.Count - 1;
-            var pendingEntry = _deleteFixupEntries[pendingIndex];
-            _deleteFixupEntries.RemoveAt(pendingIndex);
-            if (pendingEntry.EntityState is EntityState.Detached or EntityState.Deleted)
+            var workItem = _deleteFixupEntries[pendingIndex];
+            var pendingEntry = workItem.Entry;
+            if ((pendingIndex != 0 || workItem.Fixup != null)
+                && !IsCurrentDeleteFixupEntry(pendingEntry))
             {
-                var currentEntry = pendingEntry.StateManager.TryGetEntry(pendingEntry.Entity, throwOnNonUniqueness: false);
-                if (currentEntry != null
-                    && currentEntry != pendingEntry
-                    && currentEntry.EntityState != EntityState.Detached)
-                {
-                    continue;
-                }
+                _deleteFixupEntries.RemoveAt(pendingIndex);
+                workItem.Fixup?.Dispose();
+                continue;
+            }
 
-                DeleteFixupCore(pendingEntry, fromQueue: true);
+            if (workItem.Fixup == null)
+            {
+                workItem.Fixup = CreateDeleteFixupEnumerator(pendingEntry, fromQueue: pendingIndex != 0);
+                _deleteFixupEntries[pendingIndex] = workItem;
+            }
+
+            if (workItem.Fixup.MoveNext())
+            {
+                continue;
+            }
+
+            Check.DebugAssert(pendingIndex == _deleteFixupEntries.Count - 1, "Pending descendants must be processed first.");
+            var cascadeDelete = _deleteFixupEntries[pendingIndex].CascadeDelete;
+            _deleteFixupEntries.RemoveAt(pendingIndex);
+            workItem.Fixup.Dispose();
+
+            if (cascadeDelete
+                && IsCurrentDeleteFixupEntry(pendingEntry)
+                && pendingEntry.StateManager.CascadeDeleteTiming == CascadeTiming.Immediate)
+            {
+                pendingEntry.StateManager.CascadeDelete(pendingEntry, force: false);
             }
         }
 
-        _deleteFixupEntries.RemoveAt(0);
     }
+
+    private struct DeleteFixupWorkItem(InternalEntityEntry entry)
+    {
+        public InternalEntityEntry Entry { get; } = entry;
+        public IEnumerator<bool>? Fixup { get; set; }
+        public bool CascadeDelete { get; set; }
+    }
+
+    private bool HasResumableDeleteFixup
+        => _deleteFixupEntries.Count > 0 && _deleteFixupEntries[0].Fixup != null;
+
+    private static bool MayDetachDependents(IRuntimeEntityType entityType)
+    {
+        // Only probe the known allocation-free runtime metadata shapes.
+        if (entityType.GetType() != typeof(RuntimeEntityType) || entityType.BaseType != null)
+        {
+            return true;
+        }
+
+        var foreignKeys = entityType.GetReferencingForeignKeys();
+        if (foreignKeys is SortedSet<RuntimeForeignKey> keys)
+        {
+            if (keys.Count == 1)
+            {
+                IForeignKey foreignKey = keys.Min!;
+                return foreignKey.DependentToPrincipal != null || foreignKey.IsOwnership;
+            }
+
+            return keys.Count != 0;
+        }
+
+        return foreignKeys is not IForeignKey[] { Length: 0 };
+    }
+
+    private static bool IsCurrentDeleteFixupEntry(InternalEntityEntry entry)
+        => entry.EntityState is EntityState.Detached or EntityState.Deleted
+            && !HasSupersededEntry(entry);
+
+    private static bool HasSupersededEntry(InternalEntityEntry entry)
+    {
+        var currentEntry = entry.StateManager.TryGetEntry(entry.Entity, throwOnNonUniqueness: false);
+        return currentEntry != null
+            && currentEntry != entry
+            && currentEntry.EntityState != EntityState.Detached;
+    }
+
+    private bool IsReattachedDeleteFixupEntry(InternalEntityEntry entry)
+        => entry.EntityState is not (EntityState.Detached or EntityState.Deleted)
+            && HasResumableDeleteFixup
+            && _deleteFixupEntries.TryGetValue(entry.Entity, out var workItem)
+            && workItem.Entry == entry;
+
+    private bool CanFixupDeletedDependent(InternalEntityEntry entry, InternalEntityEntry dependent)
+        => IsCurrentDeleteFixupEntry(entry)
+            && !HasSupersededEntry(dependent)
+            && !IsReattachedDeleteFixupEntry(dependent);
 
     private void DeleteFixupCore(InternalEntityEntry entry, bool fromQueue = false)
     {
-        var entityType = entry.EntityType;
+        var changeDetector = GetDeleteFixupChangeDetector(entry);
+        FixupDeleteReferences(entry, fromQueue);
+        foreach (var foreignKey in entry.EntityType.GetReferencingForeignKeys())
+        {
+            if (foreignKey.DependentToPrincipal == null && !foreignKey.IsOwnership)
+            {
+                continue;
+            }
+
+            foreach (InternalEntityEntry dependent in GetDeleteFixupDependents(entry, foreignKey, fromQueue))
+            {
+                FixupDeletedDependent(entry, dependent, foreignKey, changeDetector);
+            }
+        }
+
+        FixupDeleteSkipNavigations(entry);
+    }
+
+    private IEnumerator<bool> CreateDeleteFixupEnumerator(InternalEntityEntry entry, bool fromQueue)
+    {
+        var fixupDepth = _deleteFixupEntries.Count;
+        var changeDetector = GetDeleteFixupChangeDetector(entry);
+        FixupDeleteReferences(entry, fromQueue);
+        if (_deleteFixupEntries.Count > fixupDepth)
+        {
+            yield return true;
+        }
+
+        foreach (var foreignKey in entry.EntityType.GetReferencingForeignKeys())
+        {
+            if (foreignKey.DependentToPrincipal == null && !foreignKey.IsOwnership)
+            {
+                continue;
+            }
+
+            foreach (InternalEntityEntry dependent in GetDeleteFixupDependents(entry, foreignKey, fromQueue))
+            {
+                FixupDeletedDependent(entry, dependent, foreignKey, changeDetector);
+                if (_deleteFixupEntries.Count > fixupDepth)
+                {
+                    yield return true;
+                }
+            }
+        }
+
+        FixupDeleteSkipNavigations(entry);
+        if (_deleteFixupEntries.Count > fixupDepth)
+        {
+            yield return true;
+        }
+    }
+
+    private static IChangeDetector? GetDeleteFixupChangeDetector(InternalEntityEntry entry)
+    {
         var stateManager = entry.StateManager;
-        var changeDetector = stateManager.Context.ChangeTracker.AutoDetectChangesEnabled
+        return stateManager.Context.ChangeTracker.AutoDetectChangesEnabled
             && !((IRuntimeModel)stateManager.Model).SkipDetectChanges
                 ? stateManager.Context.GetDependencies().ChangeDetector
                 : null;
+    }
 
-        foreach (var foreignKey in entityType.GetForeignKeys())
+    private void FixupDeleteReferences(InternalEntityEntry entry, bool fromQueue)
+    {
+        var stateManager = entry.StateManager;
+        foreach (var foreignKey in entry.EntityType.GetForeignKeys())
         {
             // Cascading may have detached the principal before queued fixup runs.
             if (fromQueue
@@ -768,7 +960,7 @@ public class NavigationFixer : INavigationFixer
             {
                 var principalEntry = ReferenceEquals(principalEntity, entry.Entity)
                     ? entry
-                    : _deleteFixupEntries.GetValueOrDefault(principalEntity);
+                    : _deleteFixupEntries.GetValueOrDefault(principalEntity).Entry;
                 if (principalEntry is { EntityState: EntityState.Detached }
                     && foreignKey.PrincipalEntityType.IsAssignableFrom(principalEntry.EntityType))
                 {
@@ -813,40 +1005,59 @@ public class NavigationFixer : INavigationFixer
                 }
             }
         }
+    }
 
-        foreach (var foreignKey in entityType.GetReferencingForeignKeys())
+    private void FixupDeletedDependent(
+        InternalEntityEntry entry,
+        InternalEntityEntry dependentEntry,
+        IForeignKey foreignKey,
+        IChangeDetector? changeDetector)
+    {
+        var stateManager = entry.StateManager;
+        if (dependentEntry.EntityState != EntityState.Detached)
         {
-            var dependentToPrincipal = foreignKey.DependentToPrincipal;
-            if (dependentToPrincipal == null
-                && !foreignKey.IsOwnership)
+            changeDetector?.DetectRelationshipChanges(dependentEntry, foreignKey);
+        }
+
+        if (!CanFixupDeletedDependent(entry, dependentEntry))
+        {
+            return;
+        }
+
+        if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction
+            && stateManager.GetDependents(entry, foreignKey).Contains(dependentEntry))
+        {
+            var previousDependent = _dependentBeingDetached;
+            _dependentBeingDetached = dependentEntry;
+            try
             {
-                continue;
+                ConditionallyNullForeignKeyProperties(dependentEntry, entry, foreignKey);
             }
-
-            foreach (InternalEntityEntry dependentEntry in GetDeleteFixupDependents(entry, foreignKey, fromQueue))
+            finally
             {
-                if (dependentEntry.EntityState != EntityState.Detached)
-                {
-                    changeDetector?.DetectRelationshipChanges(dependentEntry, foreignKey);
-                }
-
-                if (foreignKey.DeleteBehavior != DeleteBehavior.ClientNoAction
-                    && stateManager.GetDependents(entry, foreignKey).Contains(dependentEntry))
-                {
-                    ConditionallyNullForeignKeyProperties(dependentEntry, entry, foreignKey);
-                }
-
-                // TODO: Don't fixup deleted entries, #26074
-                if (dependentToPrincipal != null
-                    && !IsAmbiguous(dependentEntry)
-                    && dependentEntry[dependentToPrincipal] == entry.Entity)
-                {
-                    SetNavigation(dependentEntry, dependentToPrincipal, null, fromQuery: false);
-                }
+                _dependentBeingDetached = previousDependent;
             }
         }
 
-        foreach (var skipNavigation in entityType.GetSkipNavigations())
+        if (!CanFixupDeletedDependent(entry, dependentEntry))
+        {
+            return;
+        }
+
+        // TODO: Don't fixup deleted entries, #26074
+        var dependentToPrincipal = foreignKey.DependentToPrincipal;
+        if (dependentToPrincipal != null
+            && !IsAmbiguous(dependentEntry)
+            && dependentEntry[dependentToPrincipal] == entry.Entity)
+        {
+            SetNavigation(dependentEntry, dependentToPrincipal, null, fromQuery: false);
+        }
+    }
+
+    private void FixupDeleteSkipNavigations(InternalEntityEntry entry)
+    {
+        var stateManager = entry.StateManager;
+        foreach (var skipNavigation in entry.EntityType.GetSkipNavigations())
         {
             var navigationValue = entry[skipNavigation];
             if (navigationValue != null)
@@ -1621,6 +1832,11 @@ public class NavigationFixer : INavigationFixer
             if (!dependentProperties[i].IsKey())
             {
                 dependentEntry[dependentProperties[i]] = null;
+                if (HasSupersededEntry(dependentEntry) || IsReattachedDeleteFixupEntry(dependentEntry))
+                {
+                    return;
+                }
+
                 dependentEntry.StateManager.UpdateDependentMap(dependentEntry, foreignKey);
                 dependentEntry.SetRelationshipSnapshotValue(dependentProperties[i], null);
             }
@@ -1634,7 +1850,7 @@ public class NavigationFixer : INavigationFixer
             {
                 case EntityState.Added:
                     dependentEntry.SetEntityState(EntityState.Detached);
-                    DeleteFixup(dependentEntry);
+                    DeleteFixup(dependentEntry, added: true);
                     break;
                 case EntityState.Unchanged:
                 case EntityState.Modified:
