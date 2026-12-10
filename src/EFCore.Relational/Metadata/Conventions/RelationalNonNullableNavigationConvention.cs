@@ -21,6 +21,8 @@ public class RelationalNonNullableNavigationConvention(ProviderConventionSetBuil
         IForeignKeyRemovedConvention,
         IEntityTypeAnnotationChangedConvention
 {
+    // TODO: React to access mode changes when a convention interface is added (#28883).
+
     /// <inheritdoc />
     public virtual void ProcessNavigationFieldChanged(
         IConventionNavigationBuilder navigationBuilder,
