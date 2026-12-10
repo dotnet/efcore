@@ -1292,7 +1292,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 Debug.Assert(outerKeyProperties.Count == innerKeyProperties.Count);
 
                 // Case 1: Outer is dependent, inner is principal — FK.IsRequired guarantees every dependent has a principal.
-                // Case 2: Outer is principal, inner is dependent — FK.IsRequiredDependent guarantees every principal has a dependent.
+                // Case 2: Outer is principal, inner is dependent — a unique FK.IsRequiredDependent guarantees a dependent exists.
                 return HasMatchingRequiredForeignKey(
                         outerEntityType, innerEntityType, outerKeyProperties, innerKeyProperties, checkIsRequired: true)
                     || HasMatchingRequiredForeignKey(
@@ -1303,7 +1303,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
             // Checks whether the dependent entity type has a required FK to the principal whose properties match the key selectors.
             // When checkIsRequired is true, checks FK.IsRequired (every dependent has a principal);
-            // when false, checks FK.IsRequiredDependent (every principal has a dependent).
+            // when false, checks FK.IsUnique and FK.IsRequiredDependent (every principal has a dependent).
             // The key selector properties may appear in a different order than the FK properties, so we match positionally:
             // for each (fkProperty[i], principalKeyProperty[i]) pair, both must appear at the same index in the respective key selectors.
             static bool HasMatchingRequiredForeignKey(
@@ -1316,7 +1316,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 foreach (var fk in dependentEntityType.GetForeignKeys())
                 {
                     if (fk.PrincipalEntityType == principalEntityType
-                        && (checkIsRequired ? fk.IsRequired : fk.IsRequiredDependent)
+                        && (checkIsRequired ? fk.IsRequired : fk.IsUnique && fk.IsRequiredDependent)
                         && fk.IsConstrained
                         && fk.Properties.Count == dependentKeyProperties.Count)
                     {

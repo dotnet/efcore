@@ -1308,18 +1308,6 @@ public partial class ModelValidatorTest : ModelValidatorTestBase
             modelBuilder);
     }
 
-    [Fact]
-    public virtual void Detects_nullable_navigation_that_is_not_a_collection()
-    {
-        var modelBuilder = CreateConventionModelBuilder();
-        modelBuilder.Entity<Order>().HasOne(o => o.Customer).WithMany(c => c.Orders);
-        modelBuilder.Model.FindEntityType(typeof(Order))!.FindNavigation(nameof(Order.Customer))!.SetIsNullable(true);
-
-        VerifyError(
-            CoreStrings.NullableNavigationNotCollection(nameof(Order.Customer), nameof(Order)),
-            modelBuilder);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1327,11 +1315,10 @@ public partial class ModelValidatorTest : ModelValidatorTestBase
     {
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<Customer>().HasMany(c => c.Orders).WithOne(o => o.Customer);
-        modelBuilder.Entity<Customer>().Navigation(c => c.Orders).IsRequired(required);
-
-        VerifyError(
+        Assert.Equal(
             CoreStrings.NonOwnedCollectionNavigationIsRequired(nameof(Customer.Orders), nameof(Customer)),
-            modelBuilder);
+            Assert.Throws<InvalidOperationException>(
+                () => modelBuilder.Entity<Customer>().Navigation(c => c.Orders).IsRequired(required)).Message);
     }
 
     [Fact]

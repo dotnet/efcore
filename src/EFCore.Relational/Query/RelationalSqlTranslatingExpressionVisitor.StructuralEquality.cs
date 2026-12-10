@@ -126,12 +126,16 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 return TryRewriteComplexTypeEquality(collection: true, out result);
 
             // Navigation expansion leaves a comparison of a nullable collection to null for the provider to translate
-            case (MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection,
-                SqlConstantExpression { Value: null }):
+            case (MaterializeCollectionNavigationExpression
+                {
+                    Navigation: INavigation { ForeignKey: { IsOwnership: true, IsRequiredDependent: false } }
+                } collection, SqlConstantExpression { Value: null }):
                 return TryRewriteNullableCollectionNullComparison(collection, out result);
 
-            case (SqlConstantExpression { Value: null },
-                MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection):
+            case (SqlConstantExpression { Value: null }, MaterializeCollectionNavigationExpression
+                {
+                    Navigation: INavigation { ForeignKey: { IsOwnership: true, IsRequiredDependent: false } }
+                } collection):
                 return TryRewriteNullableCollectionNullComparison(collection, out result);
 
             default:

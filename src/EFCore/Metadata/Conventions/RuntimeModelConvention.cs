@@ -761,8 +761,7 @@ public class RuntimeModelConvention : IModelFinalizedConvention
                 navigation.FieldInfo,
                 navigation.GetPropertyAccessMode(),
                 navigation.IsEagerLoaded,
-                navigation.LazyLoadingEnabled,
-                navigation.IsNullable);
+                navigation.LazyLoadingEnabled);
 
     /// <summary>
     ///     Updates the navigation annotations that will be set on the read-only object.

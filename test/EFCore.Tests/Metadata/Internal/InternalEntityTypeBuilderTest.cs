@@ -2275,8 +2275,8 @@ public class InternalEntityTypeBuilderTest
 
         IConventionNavigation newNavigation = dependentEntityBuilder.Metadata.GetForeignKeys().Single().PrincipalToDependent!;
         Assert.NotSame(oldNavigation, newNavigation);
-        Assert.True(newNavigation.IsNullable);
-        Assert.Equal(configurationSource, newNavigation.GetIsNullableConfigurationSource());
+        Assert.False(newNavigation.ForeignKey.IsRequiredDependent);
+        Assert.Equal(configurationSource, newNavigation.ForeignKey.GetIsRequiredDependentConfigurationSource());
     }
 
     [Fact]

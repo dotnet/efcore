@@ -1088,7 +1088,7 @@ public abstract partial class InternalEntryBase : IInternalEntry
         {
             DetectChanges(property);
         }
-        else if (propertyBase is INavigation { IsNullable: true } navigation
+        else if (propertyBase is INavigation navigation && navigation.IsNullableCollection()
                  && this is InternalEntityEntry entityEntry)
         {
             (StateManager as StateManager)?.ChangeDetector.DetectCollectionNullnessChange(entityEntry, navigation);
