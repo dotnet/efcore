@@ -222,6 +222,23 @@ public class MigrationsScaffolderTest
     }
 
     [Fact]
+    public void RemoveMigration_finds_snapshot_through_overridden_TryGetProjectFile()
+    {
+        using var root = new TempDirectory();
+        var project = Path.Combine(root, "proj");
+        Directory.CreateDirectory(project);
+        var snapshotFile = CreateSnapshotFile(root, "shared");
+        var scaffolder = CreateMigrationScaffolder<ContextWithSnapshot>(
+            out _, createScaffolder: dependencies => new LinkedFileMigrationsScaffolder(dependencies, snapshotFile));
+
+        var files = scaffolder.RemoveMigration(
+            project, "WebApplication1", force: false, language: null, dryRun: false, offline: false, outputDir: null);
+
+        Assert.Equal(snapshotFile, files.SnapshotFile);
+        Assert.False(File.Exists(snapshotFile));
+    }
+
+    [Fact]
     public void RemoveMigration_does_not_count_a_snapshot_reached_through_a_symbolic_link_twice()
     {
         using var root = new TempDirectory();
@@ -567,7 +584,8 @@ public class MigrationsScaffolderTest
         out IMigrationsAssembly migrationsAssembly,
         Func<IMigrationsAssembly, IMigrationsAssembly>? decorateMigrationsAssembly = null,
         TestOperationReporter? reporter = null,
-        IReadOnlyList<HistoryRow>? appliedMigrations = null)
+        IReadOnlyList<HistoryRow>? appliedMigrations = null,
+        Func<MigrationsScaffolderDependencies, MigrationsScaffolder>? createScaffolder = null)
         where TContext : DbContext, new()
     {
         var currentContext = new CurrentDbContext(new TContext());
@@ -594,7 +612,9 @@ public class MigrationsScaffolderTest
         var model = new Model().FinalizeModel();
         model.AddRuntimeAnnotation(RelationalAnnotationNames.RelationalModel, new RelationalModel(model));
 
-        return new MigrationsScaffolder(
+        createScaffolder ??= dependencies => new MigrationsScaffolder(dependencies);
+
+        return createScaffolder(
             new MigrationsScaffolderDependencies(
                 currentContext,
                 model,
@@ -658,6 +678,16 @@ public class MigrationsScaffolderTest
                     services.GetRequiredService<IDesignTimeModel>(),
                     services.GetRequiredService<IDbContextOptions>(),
                     services.GetRequiredService<IExecutionStrategy>())));
+    }
+
+    // Resolves a file that's linked into the project from somewhere else.
+    private class LinkedFileMigrationsScaffolder(MigrationsScaffolderDependencies dependencies, string linkedFile)
+        : MigrationsScaffolder(dependencies)
+    {
+        protected override string? TryGetProjectFile(string projectDir, string fileName)
+            => fileName == Path.GetFileName(linkedFile)
+                ? linkedFile
+                : base.TryGetProjectFile(projectDir, fileName);
     }
 
     // ReSharper disable once UnusedTypeParameter

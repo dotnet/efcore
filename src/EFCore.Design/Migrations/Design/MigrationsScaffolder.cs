@@ -651,9 +651,10 @@ public class MigrationsScaffolder : IMigrationsScaffolder
     }
 
     /// <summary>
-    ///     Finds the files declaring the current model snapshot: directly in the output directory, and anywhere under the project directory.
+    ///     Finds the files declaring the current model snapshot: directly in the output directory, anywhere under the project directory, and
+    ///     wherever <see cref="TryGetProjectFile" /> finds it.
     /// </summary>
-    private static List<string> FindSnapshotFiles(
+    private List<string> FindSnapshotFiles(
         string projectDir,
         string? outputDir,
         string snapshotFileName,
@@ -673,6 +674,13 @@ public class MigrationsScaffolder : IMigrationsScaffolder
         if (Directory.Exists(projectDir))
         {
             candidates.AddRange(Directory.EnumerateFiles(projectDir, snapshotFileName, SearchOption.AllDirectories));
+        }
+
+        // An override can locate a file that's outside the project directory, such as a linked file.
+        var projectFile = TryGetProjectFile(projectDir, snapshotFileName);
+        if (projectFile != null)
+        {
+            candidates.Add(projectFile);
         }
 
         var found = new List<string>();
