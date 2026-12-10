@@ -5,6 +5,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.TestModels;
 
 // ReSharper disable UnusedMember.Local
 // ReSharper disable InconsistentNaming

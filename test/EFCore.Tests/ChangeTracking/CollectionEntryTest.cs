@@ -3,6 +3,8 @@
 
 // ReSharper disable InconsistentNaming
 
+using Microsoft.EntityFrameworkCore.TestModels;
+
 namespace Microsoft.EntityFrameworkCore.ChangeTracking;
 
 public class CollectionEntryTest
