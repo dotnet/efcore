@@ -610,31 +610,14 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     /// <param name="value">The value to be assigned to the parameter.</param>
     /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
     /// <param name="direction">The direction of the parameter.</param>
-    /// <returns>The newly created parameter.</returns>
-    public virtual DbParameter CreateParameter(
-        DbCommand command,
-        string name,
-        object? value,
-        bool? nullable = null,
-        ParameterDirection direction = ParameterDirection.Input)
-        => CreateParameter(command, name, value, nullable, direction, context: null);
-
-    /// <summary>
-    ///     Creates a <see cref="DbParameter" /> with the appropriate type information configured.
-    /// </summary>
-    /// <param name="command">The command the parameter should be created on.</param>
-    /// <param name="name">The name of the parameter.</param>
-    /// <param name="value">The value to be assigned to the parameter.</param>
-    /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
-    /// <param name="direction">The direction of the parameter.</param>
     /// <param name="context">The context to use for value conversion, if available.</param>
     /// <returns>The newly created parameter.</returns>
     public virtual DbParameter CreateParameter(
         DbCommand command,
         string name,
         object? value,
-        bool? nullable,
-        ParameterDirection direction,
+        bool? nullable = null,
+        ParameterDirection direction = ParameterDirection.Input,
         DbContext? context = null)
     {
         var json = UsesJsonSerialization;
