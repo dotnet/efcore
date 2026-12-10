@@ -35,7 +35,9 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
         var message =
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_reference_in_tracking_query_fails(async))).Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     [Theory]
@@ -45,7 +47,9 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_collection_in_tracking_query_fails(async)))
             .Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     [Theory]
@@ -54,7 +58,9 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
         var message = (await Assert.ThrowsAsync<InvalidOperationException>(()
             => base.Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(async))).Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]

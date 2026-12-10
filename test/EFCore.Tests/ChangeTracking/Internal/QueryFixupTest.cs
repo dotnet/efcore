@@ -866,7 +866,10 @@ public class QueryFixupTest
 
         // Owned entity without owner. Issue #24807.
         Assert.Equal(
-            CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            CoreStrings.WarningAsErrorTemplate(
+                CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
+                CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
             Assert.Throws<InvalidOperationException>(() =>
             {
                 var subDependent1 = context.Set<Order>()

@@ -327,7 +327,11 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             ? (await Assert.ThrowsAsync<InvalidOperationException>(() => asTrackingQuery.ToListAsync())).Message
             : Assert.Throws<InvalidOperationException>(() => asTrackingQuery.ToList()).Message;
         Assert.Empty(context.ChangeTracker.Entries());
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(
+            CoreStrings.WarningAsErrorTemplate(
+                CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
+                CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]

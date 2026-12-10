@@ -2261,7 +2261,9 @@ WHERE (c["$type"] = "SingleOwned")
         var message =
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_reference_in_tracking_query_fails(async))).Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     public override async Task Project_json_collection_in_tracking_query_fails(bool async)
@@ -2270,7 +2272,9 @@ WHERE (c["$type"] = "SingleOwned")
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_collection_in_tracking_query_fails(async)))
             .Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     [Theory(Skip = "issue #34350")]
@@ -2279,7 +2283,9 @@ WHERE (c["$type"] = "SingleOwned")
         var message = (await Assert.ThrowsAsync<InvalidOperationException>(()
             => base.Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(async))).Message;
 
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
+            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
     }
 
     protected override void ConfigureWarnings(WarningsConfigurationBuilder builder)

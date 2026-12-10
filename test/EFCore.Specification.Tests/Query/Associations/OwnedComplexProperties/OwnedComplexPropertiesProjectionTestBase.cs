@@ -43,7 +43,11 @@ public abstract class OwnedComplexPropertiesProjectionTestBase<TFixture>(TFixtur
         {
             var message = (await Assert.ThrowsAsync<InvalidOperationException>(test)).Message;
 
-            Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+            Assert.Equal(
+                CoreStrings.WarningAsErrorTemplate(
+                    CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
+                    CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                    "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
 
             return;
         }

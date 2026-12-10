@@ -10,6 +10,47 @@ public abstract class OwnedEntityQueryTestBase(NonSharedFixture fixture) : NonSh
     protected override string NonSharedStoreName
         => "OwnedEntityQueryTests";
 
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Owned_projection_warning_can_be_configured(bool async, bool log)
+    {
+        var messages = new List<string>();
+        var factory = await InitializeNonSharedTest<Context9202>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: b => b
+                .ConfigureWarnings(w =>
+                {
+                    if (log)
+                    {
+                        w.Log(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                    }
+                    else
+                    {
+                        w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                    }
+                })
+                .LogTo(messages.Add, (id, _) => id == CoreEventId.OwnedEntitiesWithoutOwnerWarning));
+
+        using var context = factory.CreateDbContext();
+        var query = from movie in context.Movies
+                    from actor in context.Actors
+                    where actor.Name == "Alicia Vikander"
+                    select new { movie.Details, Actor = actor };
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Best movie ever made", result.Details.Info);
+        Assert.Equal("Alicia Vikander", result.Actor.Name);
+        Assert.Equal(EntityState.Unchanged, context.Entry(result.Actor).State);
+        Assert.Contains(context.ChangeTracker.Entries(), e => ReferenceEquals(e.Entity, result.Details));
+        if (log)
+        {
+            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
+        }
+        else
+        {
+            Assert.Empty(messages);
+        }
+    }
+
     #region 9202
 
     [Fact]

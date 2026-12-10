@@ -22,6 +22,53 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         => TestSqlLoggerFactory.AssertBaseline(expected);
 
     [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Json_owned_projection_warning_can_be_ignored(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonOwnedWarningContext>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async c =>
+            {
+                c.Add(new JsonOwnedWarningContext.Owner
+                {
+                    Id = 1,
+                    Reference = new() { Name = "reference" },
+                    Collection = [new() { Name = "first" }, new() { Name = "second" }]
+                });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        var referenceQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Reference);
+        var reference = async ? await referenceQuery.SingleAsync() : referenceQuery.Single();
+        Assert.Equal("reference", reference.Name);
+
+        var collectionQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Collection);
+        var collection = async ? await collectionQuery.SingleAsync() : collectionQuery.Single();
+        Assert.Equal(new[] { "first", "second" }, collection.Select(e => e.Name));
+    }
+
+    protected class JsonOwnedWarningContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Owner>().OwnsOne(e => e.Reference, b => b.ToJson());
+            modelBuilder.Entity<Owner>().OwnsMany(e => e.Collection, b => b.ToJson());
+        }
+
+        public class Owner
+        {
+            public int Id { get; set; }
+            public Owned Reference { get; set; } = null!;
+            public List<Owned> Collection { get; set; } = null!;
+        }
+
+        public class Owned
+        {
+            public string Name { get; set; } = null!;
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
     public virtual async Task JSON_reader_writer_with_value_converter_server_comparisons_and_projections(bool async)
     {
         var date = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
