@@ -21,11 +21,25 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
     protected void AssertSql(params string[] expected)
         => TestSqlLoggerFactory.AssertBaseline(expected);
 
-    [Theory, InlineData(false), InlineData(true)]
-    public virtual async Task Json_owned_projection_warning_can_be_ignored(bool async)
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Json_owned_projection_warning_can_be_configured(bool async, bool log)
     {
+        var messages = new List<string>();
         var factory = await InitializeNonSharedTest<JsonOwnedWarningContext>(
-            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            onConfiguring: b => b.ConfigureWarnings(
+                    w =>
+                    {
+                        w.Ignore(RelationalEventId.OwnedEntityMappedToJsonCollectionWarning);
+                        if (log)
+                        {
+                            w.Log(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                        }
+                        else
+                        {
+                            w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                        }
+                    })
+                .LogTo(messages.Add, (id, _) => id == CoreEventId.OwnedEntitiesWithoutOwnerWarning),
             seed: async c =>
             {
                 c.Add(new JsonOwnedWarningContext.Owner
@@ -41,10 +55,41 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         var referenceQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Reference);
         var reference = async ? await referenceQuery.SingleAsync() : referenceQuery.Single();
         Assert.Equal("reference", reference.Name);
+        if (log)
+        {
+            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
+        }
+        else
+        {
+            Assert.Empty(messages);
+        }
 
+        messages.Clear();
         var collectionQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Collection);
         var collection = async ? await collectionQuery.SingleAsync() : collectionQuery.Single();
         Assert.Equal(new[] { "first", "second" }, collection.Select(e => e.Name));
+        if (log)
+        {
+            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
+        }
+        else
+        {
+            Assert.Empty(messages);
+        }
+
+        messages.Clear();
+        var ownerQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => new { Owner = e, e.Reference });
+        var ownerResult = async ? await ownerQuery.SingleAsync() : ownerQuery.Single();
+        Assert.Equal("reference", ownerResult.Reference.Name);
+        Assert.Same(ownerResult.Owner.Reference, ownerResult.Reference);
+        if (log)
+        {
+            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
+        }
+        else
+        {
+            Assert.Empty(messages);
+        }
     }
 
     protected class JsonOwnedWarningContext(DbContextOptions options) : DbContext(options)
