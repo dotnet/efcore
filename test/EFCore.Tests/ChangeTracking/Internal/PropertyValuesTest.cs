@@ -439,6 +439,49 @@ public class PropertyValuesTest
         return CreateStateManager(model);
     }
 
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true), InlineData(true, true)]
+    public void SetValues_with_required_complex_property_nested_in_complex_collection(bool useOriginalValues, bool useDictionary)
+    {
+        var stateManager = CreateStateManager(
+            mb => mb.Entity<Order>().ComplexCollection(e => e.Lines, lb => lb.ComplexProperty(l => l.Discount)));
+
+        var order = new Order { Id = 1, Lines = [] };
+        var internalEntry = stateManager.GetOrCreateEntry(order);
+        internalEntry.SetEntityState(EntityState.Unchanged);
+        var entry = new EntityEntry<Order>(internalEntry);
+        var values = useOriginalValues ? entry.OriginalValues : entry.CurrentValues;
+
+        var dto = new OrderDto
+        {
+            Id = 1,
+            Lines =
+            [
+                new OrderLineDto
+                {
+                    Product = "Tea",
+                    Quantity = 2,
+                    Discount = new DiscountDto { Code = "SPRING", Percent = 10 }
+                }
+            ]
+        };
+
+        if (useDictionary)
+        {
+            values.SetValues(ToDictionary(dto, internalEntry.EntityType));
+        }
+        else
+        {
+            values.SetValues(dto);
+        }
+
+        var line = Assert.Single(((Order)values.ToObject()).Lines);
+        Assert.Equal("Tea", line.Product);
+        Assert.Equal(2, line.Quantity);
+        Assert.NotNull(line.Discount);
+        Assert.Equal("SPRING", line.Discount.Code);
+        Assert.Equal(10, line.Discount.Percent);
+    }
+
     private static IStateManager CreateStateManager(IModel model)
     {
         var serviceProvider = InMemoryTestHelpers.Instance.CreateContextServices(model);
@@ -586,6 +629,44 @@ public class PropertyValuesTest
     {
         public string? Code { get; set; }
         public string? Message { get; set; }
+    }
+
+    private class Order
+    {
+        public int Id { get; set; }
+        public List<OrderLine> Lines { get; set; } = null!;
+    }
+
+    private class OrderLine
+    {
+        public string? Product { get; set; }
+        public int Quantity { get; set; }
+        public Discount Discount { get; set; } = null!;
+    }
+
+    private class Discount
+    {
+        public string? Code { get; set; }
+        public int Percent { get; set; }
+    }
+
+    private class OrderDto
+    {
+        public int Id { get; set; }
+        public List<OrderLineDto> Lines { get; set; } = null!;
+    }
+
+    private class OrderLineDto
+    {
+        public string? Product { get; set; }
+        public int Quantity { get; set; }
+        public DiscountDto Discount { get; set; } = null!;
+    }
+
+    private class DiscountDto
+    {
+        public string? Code { get; set; }
+        public int Percent { get; set; }
     }
 
     private class SimpleEntity
