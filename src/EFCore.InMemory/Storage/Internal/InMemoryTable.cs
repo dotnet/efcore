@@ -120,10 +120,7 @@ public class InMemoryTable<TKey> : IInMemoryTable
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IReadOnlyList<object?[]> SnapshotRows(DbContext? context)
-        => SnapshotRowsCore(context);
-
-    private IReadOnlyList<object?[]> SnapshotRowsCore(DbContext? context)
+    public virtual IReadOnlyList<object?[]> SnapshotRows(DbContext? context = null)
     {
         var rows = _rows.Values.ToList();
         var rowCount = rows.Count;

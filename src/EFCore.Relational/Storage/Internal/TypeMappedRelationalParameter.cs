@@ -61,44 +61,7 @@ public class TypeMappedRelationalParameter : RelationalParameterBase
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void AddDbParameter(DbCommand command, object? value)
+    public override void AddDbParameter(DbCommand command, object? value, DbContext? context = null)
         => command.Parameters.Add(
-            RelationalTypeMapping.CreateParameter(command, Name, value, IsNullable, Direction));
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs.
-    /// </summary>
-    public override void AddDbParameter(DbCommand command, object? value, DbContext? context)
-    {
-        if (context == null || (RelationalTypeMapping.Converter is null && !RelationalTypeMapping.UsesJsonSerialization))
-        {
-            AddDbParameter(command, value);
-            return;
-        }
-
-        var mapping = RelationalTypeMapping.BindContext(context);
-        command.Parameters.Add(mapping.CreateParameter(command, Name, value, IsNullable, Direction));
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs.
-    /// </summary>
-    public override void AddDbParameter(DbCommand command, IReadOnlyDictionary<string, object?>? parameterValues, DbContext? context)
-    {
-        if (context == null
-            || (RelationalTypeMapping.Converter is null && !RelationalTypeMapping.UsesJsonSerialization))
-        {
-            AddDbParameter(command, parameterValues);
-        }
-        else if (parameterValues is not null && parameterValues.TryGetValue(InvariantName, out var value))
-        {
-            AddDbParameter(command, value, context);
-        }
-        else
-        {
-            throw new InvalidOperationException(RelationalStrings.MissingParameterValue(InvariantName));
-        }
-    }
+            RelationalTypeMapping.CreateParameter(command, Name, value, IsNullable, Direction, context));
 }

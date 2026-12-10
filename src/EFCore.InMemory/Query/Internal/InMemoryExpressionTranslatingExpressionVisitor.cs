@@ -407,7 +407,6 @@ public class InMemoryExpressionTranslatingExpressionVisitor : ExpressionVisitor
                 newRight = matchingRight;
                 break;
             }
-
         }
 
         if (exactMatch == null

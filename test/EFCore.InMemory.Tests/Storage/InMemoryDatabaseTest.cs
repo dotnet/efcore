@@ -91,8 +91,8 @@ public class InMemoryDatabaseTest
 
         await inMemoryDatabase.SaveChangesAsync([entityEntry]);
 
-        Assert.Single(inMemoryDatabase.Store.GetTables(entityEntry.EntityType, context: null).SelectMany(t => t.Rows));
-        Assert.Equal([42, "Unikorn"], inMemoryDatabase.Store.GetTables(entityEntry.EntityType, context: null).Single().Rows.Single());
+        Assert.Single(inMemoryDatabase.Store.GetTables(entityEntry.EntityType).SelectMany(t => t.Rows));
+        Assert.Equal([42, "Unikorn"], inMemoryDatabase.Store.GetTables(entityEntry.EntityType).Single().Rows.Single());
     }
 
     [Fact]
@@ -113,10 +113,10 @@ public class InMemoryDatabaseTest
 
         await inMemoryDatabase.SaveChangesAsync([entityEntry]);
 
-        Assert.Single(inMemoryDatabase.Store.GetTables(entityEntry.EntityType, context: null).SelectMany(t => t.Rows));
+        Assert.Single(inMemoryDatabase.Store.GetTables(entityEntry.EntityType).SelectMany(t => t.Rows));
         Assert.Equal(
             [42, "Unikorn, The Return"],
-            inMemoryDatabase.Store.GetTables(entityEntry.EntityType, context: null).Single().Rows.Single());
+            inMemoryDatabase.Store.GetTables(entityEntry.EntityType).Single().Rows.Single());
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class InMemoryDatabaseTest
 
         await inMemoryDatabase.SaveChangesAsync([entityEntry]);
 
-        Assert.Empty(inMemoryDatabase.Store.GetTables(entityEntry.EntityType, context: null).SelectMany(t => t.Rows));
+        Assert.Empty(inMemoryDatabase.Store.GetTables(entityEntry.EntityType).SelectMany(t => t.Rows));
     }
 
     [Fact]
