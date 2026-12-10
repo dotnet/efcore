@@ -99,7 +99,7 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
     /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
-    /// <param name="json">Whether values are bound using their JSON representation.</param>
+    /// <param name="json">Whether values are bound using their JSON representation, or <see langword="null" /> for default.</param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     RelationalTypeMapping? FindMapping(
         Type type,
@@ -111,7 +111,7 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null,
-        bool json = false);
+        bool? json = null);
 
     /// <summary>
     ///     Finds the type mapping for a given <see cref="Type" /> and additional facets, taking pre-convention configuration into account.
@@ -132,8 +132,8 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
     /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="json">
-    ///     Whether values are bound using their JSON representation. Structural JSON documents use
-    ///     <see cref="string" /> and do not inherit model-wide configuration for that CLR type.
+    ///     Whether values are bound using their JSON representation, or <see langword="null" /> for default. Structural JSON
+    ///     documents use <see cref="string" /> and do not inherit model-wide configuration for that CLR type.
     /// </param>
     /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
     RelationalTypeMapping? FindMapping(
@@ -148,7 +148,7 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null,
-        bool json = false);
+        bool? json = null);
 
     /// <summary>
     ///     Finds the default type mapping using the CLR type and facets of an existing mapping, taking pre-convention configuration

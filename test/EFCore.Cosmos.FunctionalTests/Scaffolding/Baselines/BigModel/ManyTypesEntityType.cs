@@ -831,10 +831,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBytesConverterProperty.TypeMapping = CosmosTypeMapping<string>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v))),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v, context)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v), context)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v)))));
+                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => Convert.ToBase64String(DateTimeOffsetToBytesConverter.ToBytes(v, context)), DateTimeOffset (string v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(Convert.FromBase64String(v), context))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue("AAAAAAAAAAAAAA==");
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(

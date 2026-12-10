@@ -22,7 +22,7 @@ public class SqlServerGeometryTypeMappingTests
         var converter = new ValueConverter<Point, Geometry>(
             (point, dbContext) => new Point(point.X + (dbContext == null ? 0 : ((GeometryContext)dbContext).Offset), point.Y),
             (geometry, _) => (Point)geometry);
-        var mapping = (RelationalTypeMapping)new SqlServerGeometryTypeMapping<Geometry>(NtsGeometryServices.Instance, "geometry")
+        var mapping = (ContextGeometryTypeMapping)new ContextGeometryTypeMapping()
             .WithComposedConverter(converter);
         var value = new Point(1, 2);
         IRelationalParameter relationalParameter = new TypeMappedRelationalParameter("value", "@value", mapping, nullable: false);
@@ -44,6 +44,7 @@ public class SqlServerGeometryTypeMappingTests
         bytes = Assert.IsType<SqlBytes>(Assert.Single(command.Parameters.Cast<SqlParameter>()).Value);
         Assert.True(value.EqualsExact(reader.Read(bytes.Value)));
         Assert.Equal("geometry::Parse('POINT (1 2)')", mapping.GenerateSqlLiteral(value));
+        Assert.Equal(0, mapping.CloneCount);
     }
 
     [Fact]
@@ -78,5 +79,27 @@ public class SqlServerGeometryTypeMappingTests
     private class GeometryContext(int offset) : DbContext
     {
         public int Offset { get; } = offset;
+    }
+
+    private class ContextGeometryTypeMapping : SqlServerGeometryTypeMapping<Geometry>
+    {
+        public ContextGeometryTypeMapping()
+            : base(NtsGeometryServices.Instance, "geometry")
+        {
+        }
+
+        private ContextGeometryTypeMapping(
+            RelationalTypeMappingParameters parameters, ValueConverter<Geometry, SqlBytes>? converter)
+            : base(parameters, converter)
+        {
+        }
+
+        public int CloneCount { get; private set; }
+
+        protected override RelationalTypeMapping Clone(RelationalTypeMappingParameters parameters)
+        {
+            CloneCount++;
+            return new ContextGeometryTypeMapping(parameters, SpatialConverter);
+        }
     }
 }

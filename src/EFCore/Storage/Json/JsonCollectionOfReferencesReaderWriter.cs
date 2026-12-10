@@ -34,9 +34,6 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
 
     /// <inheritdoc />
     public override object FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
-        => Read(ref manager, existingObject, context);
-
-    private object Read(ref Utf8JsonReaderManager manager, object? existingObject, DbContext? context)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -99,9 +96,6 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
 
     /// <inheritdoc />
     public override void ToJsonTyped(Utf8JsonWriter writer, object? value, DbContext? context = null)
-        => Write(writer, value, context);
-
-    private void Write(Utf8JsonWriter writer, object? value, DbContext? context)
     {
         writer.WriteStartArray();
         if (value != null)
