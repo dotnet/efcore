@@ -14,6 +14,16 @@ public class FromSqlQuerySqlServerTest : FromSqlQueryTestBase<FromSqlQuerySqlSer
         : base(fixture)
         => Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
 
+    public override async Task FromSql_on_keyed_entity_not_mapped_to_table_or_view(bool async)
+    {
+        await base.FromSql_on_keyed_entity_not_mapped_to_table_or_view(async);
+
+        AssertSql(
+            """
+SELECT 1 AS Id, 'example' AS Name
+""");
+    }
+
     public override async Task FromSqlRaw_queryable_simple(bool async)
     {
         await base.FromSqlRaw_queryable_simple(async);

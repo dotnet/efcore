@@ -1086,6 +1086,72 @@ public partial class TestDbContext : DbContext
                     Assert.Equal([false, true, false], mixedIndex.IsDescending);
                 });
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public Task Unconstrained_foreign_key(bool unique, bool useDataAnnotations)
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("PrincipalEntity").Property<int>("Id");
+                    var dependent = modelBuilder.Entity("DependentEntity");
+                    dependent.Property<int>("Id");
+                    dependent.Property<int>("PrincipalId");
+
+                    if (unique)
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithOne("Dependent")
+                            .HasForeignKey("DependentEntity", "PrincipalId")
+                            .IsConstrained(false);
+                    }
+                    else
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithMany("Dependents")
+                            .HasForeignKey("PrincipalId")
+                            .IsConstrained(false);
+                    }
+                },
+                new ModelCodeGenerationOptions { UseDataAnnotations = useDataAnnotations },
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var foreignKey = Assert.Single(model.FindEntityType("TestNamespace.DependentEntity")!.GetForeignKeys());
+                    Assert.False(foreignKey.IsConstrained);
+                    Assert.True(foreignKey.IsRequired);
+                    Assert.Equal(unique, foreignKey.IsUnique);
+                });
+
+        [Fact]
+        public Task Unconstrained_many_to_many_foreign_key()
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("Blog").Property<int>("Id");
+                    modelBuilder.Entity("Post", b =>
+                    {
+                        b.Property<int>("Id");
+                        b.HasMany("Blog", "Blogs").WithMany("Posts")
+                            .UsingEntity(
+                                "PostBlog",
+                                r => r.HasOne("Blog", null).WithMany().HasForeignKey("BlogId").IsConstrained(false),
+                                l => l.HasOne("Post", null).WithMany().HasForeignKey("PostId"));
+                    });
+                },
+                new ModelCodeGenerationOptions(),
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var joinEntityType = model.FindEntityType("PostBlog")!;
+                    var foreignKeys = joinEntityType.GetForeignKeys().OrderBy(fk => fk.PrincipalEntityType.Name, StringComparer.Ordinal);
+                    Assert.Collection(
+                        foreignKeys,
+                        fk => Assert.False(fk.IsConstrained),
+                        fk => Assert.True(fk.IsConstrained));
+                    Assert.All(foreignKeys, fk => Assert.Single(fk.GetReferencingSkipNavigations()));
+                });
+
         [Fact]
         public Task Entity_lambda_uses_correct_identifiers()
             => TestAsync(

@@ -1,11 +1,13 @@
 # Validates that every repository-owned instruction, skill, agent, agentic
 # workflow, and prompt has a well-formed EF Core-grounded Vally evaluation.
+# Reports affected components without access to evaluation secrets.
 # MCPs and plugins are excluded.
 
 name: Agent Harness Coverage
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -15,24 +17,24 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Detect harness on target branch
+      - name: Detect harness in the PR commit
         id: harness
         shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git cat-file -e "$BASE_SHA:eng/harness-evaluation" 2>/dev/null \
+          git cat-file -e "$PR_SHA:eng/harness-evaluation" 2>/dev/null \
             && echo "exists=true" >> "$GITHUB_OUTPUT" \
             || true
 
-      - name: Harness not applicable
+      - name: Harness applicability check
         if: steps.harness.outputs.exists != 'true'
-        run: echo "No eval harness exists on the target branch."
+        run: echo "No eval harness exists in the PR commit."
 
       - name: Restore repository SDK
         if: steps.harness.outputs.exists == 'true'
@@ -45,7 +47,7 @@ jobs:
 
       - name: Set up Node.js
         if: steps.harness.outputs.exists == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        uses: actions/setup-node@v7.1.0
         with:
           node-version: 24.22.0
           cache: npm
