@@ -11,7 +11,7 @@ public class InternalIndexBuilderTest
     [InlineData(ConfigurationSource.Convention)]
     [InlineData(ConfigurationSource.DataAnnotation)]
     [InlineData(ConfigurationSource.Explicit)]
-    public void Attach_preserves_non_convention_index_configuration(ConfigurationSource configurationSource)
+    public void Attach_preserves_only_explicit_index_configuration(ConfigurationSource configurationSource)
     {
         var builder = CreateInternalIndexBuilder();
         builder.IsUnique(true, configurationSource);
@@ -21,8 +21,8 @@ public class InternalIndexBuilderTest
         var snapshot = InternalEntityTypeBuilder.DetachIndex(builder.Metadata);
         var index = Assert.IsType<InternalIndexBuilder>(snapshot.Attach(entityBuilder)).Metadata;
 
-        Assert.Equal(configurationSource != ConfigurationSource.Convention, index.IsUnique);
-        if (configurationSource == ConfigurationSource.Convention)
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, index.IsUnique);
+        if (configurationSource != ConfigurationSource.Explicit)
         {
             Assert.Null(index.IsDescending);
             Assert.Null(index.GetIsUniqueConfigurationSource());

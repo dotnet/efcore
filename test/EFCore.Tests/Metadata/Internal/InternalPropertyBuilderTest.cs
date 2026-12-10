@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
 
 // ReSharper disable InconsistentNaming
@@ -11,15 +13,18 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 public class InternalPropertyBuilderTest
 {
-    [Fact]
-    public void Reattaching_primitive_collection_preserves_element_configuration()
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Reattaching_primitive_collection_preserves_only_explicit_element_configuration(ConfigurationSource configurationSource)
     {
         var modelBuilder = new InternalModelBuilder(new Model());
         var entityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit)!;
         var property = entityBuilder.PrimitiveCollection(typeof(List<string>), "Names", ConfigurationSource.Explicit)!.Metadata;
         var element = property.GetElementType()!;
-        element.SetIsNullable(true, ConfigurationSource.DataAnnotation);
-        element.SetIsUnicode(false, ConfigurationSource.DataAnnotation);
+        element.SetIsNullable(false, configurationSource);
+        element.SetIsUnicode(false, configurationSource);
         element.SetTypeMapping(InMemoryTypeMapping<string>.Default, ConfigurationSource.Explicit);
 
         var snapshot = InternalTypeBaseBuilder.DetachProperties([property])!;
@@ -27,10 +32,50 @@ public class InternalPropertyBuilderTest
 
         var attachedProperty = entityBuilder.Metadata.FindProperty("Names")!;
         var attachedElement = attachedProperty.GetElementType()!;
-        Assert.True(attachedElement.IsNullable);
-        Assert.False(attachedElement.IsUnicode());
+        Assert.Equal(configurationSource != ConfigurationSource.Explicit, attachedElement.IsNullable);
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit ? (bool?)false : null, attachedElement.IsUnicode());
         Assert.Same(InMemoryTypeMapping<string>.Default, attachedElement.TypeMapping);
         Assert.Null(attachedProperty.TypeMapping);
+    }
+
+    [Fact]
+    public void Reattaching_properties_reapplies_data_annotations()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var entityType = (EntityType)modelBuilder.Entity<AnnotatedSnapshotEntity>().Metadata;
+        var value = entityType.FindProperty(nameof(AnnotatedSnapshotEntity.Value))!;
+        var generated = entityType.FindProperty(nameof(AnnotatedSnapshotEntity.Generated))!;
+
+        var snapshot = InternalTypeBaseBuilder.DetachProperties([value, generated])!;
+        snapshot.Attach(entityType.Builder);
+        modelBuilder.FinalizeModel();
+
+        var attachedValue = entityType.FindProperty(nameof(AnnotatedSnapshotEntity.Value))!;
+        var attachedGenerated = entityType.FindProperty(nameof(AnnotatedSnapshotEntity.Generated))!;
+        Assert.NotSame(value, attachedValue);
+        Assert.True(attachedValue.IsConcurrencyToken);
+        Assert.Equal(ConfigurationSource.DataAnnotation, attachedValue.GetIsConcurrencyTokenConfigurationSource());
+        Assert.Equal(ValueGenerated.OnAddOrUpdate, attachedGenerated.ValueGenerated);
+        Assert.Equal(ConfigurationSource.DataAnnotation, attachedGenerated.GetValueGeneratedConfigurationSource());
+        var index = Assert.Single(entityType.GetDeclaredIndexes());
+        Assert.Same(attachedValue, Assert.Single(index.Properties));
+        Assert.True(index.IsUnique);
+        Assert.NotNull(index.IsDescending);
+        Assert.Empty(index.IsDescending);
+        Assert.Equal(ConfigurationSource.DataAnnotation, index.GetIsUniqueConfigurationSource());
+        Assert.Equal(ConfigurationSource.DataAnnotation, index.GetIsDescendingConfigurationSource());
+    }
+
+    [IndexAttribute(nameof(Value), IsUnique = true, AllDescending = true)]
+    private class AnnotatedSnapshotEntity
+    {
+        public int Id { get; set; }
+
+        [ConcurrencyCheck]
+        public int Value { get; set; }
+
+        [DatabaseGenerated(DatabaseGeneratedOption.Computed)]
+        public int Generated { get; set; }
     }
 
     [Fact]

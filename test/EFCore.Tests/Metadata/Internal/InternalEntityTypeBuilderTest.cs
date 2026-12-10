@@ -806,7 +806,7 @@ public class InternalEntityTypeBuilderTest
         var indexBuilder = entityBuilder.HasIndex([Order.IdProperty.Name], ConfigurationSource.Convention)!;
         Assert.Same(indexBuilder.Metadata.Properties.Single(), entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
         Assert.Same(indexBuilder.Metadata, entityBuilder.Metadata.FindIndex((IReadOnlyProperty)indexBuilder.Metadata.Properties.Single()));
-        Assert.Equal(configurationSource != ConfigurationSource.Convention, indexBuilder.Metadata.IsUnique);
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, indexBuilder.Metadata.IsUnique);
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredIndexes());
     }
 
@@ -827,7 +827,7 @@ public class InternalEntityTypeBuilderTest
         var indexBuilder = entityBuilder.HasIndex([Order.IdProperty.Name], "IndexToPromote", ConfigurationSource.Convention)!;
         Assert.Same(indexBuilder.Metadata.Properties.Single(), entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
         Assert.Same(indexBuilder.Metadata, entityBuilder.Metadata.FindIndex(indexBuilder.Metadata.Name!));
-        Assert.Equal(configurationSource != ConfigurationSource.Convention, indexBuilder.Metadata.IsUnique);
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, indexBuilder.Metadata.IsUnique);
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredIndexes());
     }
 
@@ -1753,7 +1753,7 @@ public class InternalEntityTypeBuilderTest
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredProperties());
         Assert.Empty(derivedEntityBuilder2.Metadata.GetDeclaredProperties());
         Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
-        Assert.Equal(configurationSource != ConfigurationSource.Convention, propertyBuilder.Metadata.IsConcurrencyToken);
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, propertyBuilder.Metadata.IsConcurrencyToken);
         Assert.Equal(1, propertyBuilder.Metadata.GetMaxLength());
     }
 
@@ -2355,6 +2355,7 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Theory]
+    [InlineData(ConfigurationSource.Convention)]
     [InlineData(ConfigurationSource.DataAnnotation)]
     [InlineData(ConfigurationSource.Explicit)]
     public void Removing_base_type_rebinds_index_on_inherited_complex_property(ConfigurationSource configurationSource)
@@ -2382,11 +2383,20 @@ public class InternalEntityTypeBuilderTest
         Assert.NotSame(oldComplexProperty, newComplexProperty);
         var index = Assert.Single(derivedBuilder.Metadata.GetDeclaredIndexes());
         Assert.Same(newComplexProperty, Assert.Single(index.Properties));
-        Assert.NotNull(index.IsDescending);
-        Assert.Empty(index.IsDescending);
-        Assert.True(index.IsUnique);
-        Assert.Equal(configurationSource, index.GetIsDescendingConfigurationSource());
-        Assert.Equal(configurationSource, index.GetIsUniqueConfigurationSource());
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, index.IsUnique);
+        if (configurationSource == ConfigurationSource.Explicit)
+        {
+            Assert.NotNull(index.IsDescending);
+            Assert.Empty(index.IsDescending);
+            Assert.Equal(ConfigurationSource.Explicit, index.GetIsDescendingConfigurationSource());
+            Assert.Equal(ConfigurationSource.Explicit, index.GetIsUniqueConfigurationSource());
+        }
+        else
+        {
+            Assert.Null(index.IsDescending);
+            Assert.Null(index.GetIsDescendingConfigurationSource());
+            Assert.Null(index.GetIsUniqueConfigurationSource());
+        }
 
         Assert.NotNull(derivedBuilder.Ignore(nameof(ComplexForeignKeyInheritedBase.Link), ConfigurationSource.Explicit));
         Assert.Empty(derivedBuilder.Metadata.GetDeclaredIndexes());
@@ -2397,7 +2407,7 @@ public class InternalEntityTypeBuilderTest
     [InlineData(ConfigurationSource.Convention)]
     [InlineData(ConfigurationSource.DataAnnotation)]
     [InlineData(ConfigurationSource.Explicit)]
-    public void Removing_base_type_does_not_copy_convention_value_generation_to_non_key_complex_property(
+    public void Removing_base_type_copies_only_explicit_value_generation_to_non_key_complex_property(
         ConfigurationSource configurationSource)
     {
         var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
@@ -2419,9 +2429,9 @@ public class InternalEntityTypeBuilderTest
         modelBuilder.FinalizeModel();
         Assert.NotSame(baseProperty, derivedProperty);
         Assert.Equal(
-            configurationSource == ConfigurationSource.Convention ? ValueGenerated.Never : ValueGenerated.OnAdd,
+            configurationSource == ConfigurationSource.Explicit ? ValueGenerated.OnAdd : ValueGenerated.Never,
             derivedProperty.ValueGenerated);
-        if (configurationSource != ConfigurationSource.Convention)
+        if (configurationSource == ConfigurationSource.Explicit)
         {
             Assert.Equal(configurationSource, derivedProperty.GetValueGeneratedConfigurationSource());
         }
