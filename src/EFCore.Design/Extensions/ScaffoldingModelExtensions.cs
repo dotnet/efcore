@@ -773,6 +773,16 @@ public static class ScaffoldingModelExtensions
             root = root?.Chain(onDelete) ?? onDelete;
         }
 
+        if (!foreignKey.IsConstrained)
+        {
+            var isConstrained = new FluentApiCodeFragment(nameof(ReferenceReferenceBuilder.IsConstrained))
+            {
+                Arguments = { false }
+            };
+
+            root = root?.Chain(isConstrained) ?? isConstrained;
+        }
+
         var annotationsRoot = GenerateAnnotations(foreignKey, annotations, annotationCodeGenerator);
         if (annotationsRoot is not null)
         {
