@@ -6027,10 +6027,10 @@
           "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues);"
         },
         {
-          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context);"
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
-          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context);"
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ],
       "Properties": [
@@ -9240,6 +9240,9 @@
       "Properties": [
         {
           "Member": "virtual string AliasSeparator { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContext? ConversionContext { get; }"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.QuerySqlGeneratorDependencies Dependencies { get; }"
@@ -16818,6 +16821,9 @@
           "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable = null, System.Data.ParameterDirection direction = System.Data.ParameterDirection.Input);"
         },
         {
+          "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable, System.Data.ParameterDirection direction, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
           "Member": "virtual System.Linq.Expressions.Expression CustomizeDataReaderExpression(System.Linq.Expressions.Expression expression);"
         },
         {
@@ -16828,6 +16834,9 @@
         },
         {
           "Member": "virtual string GenerateSqlLiteral(object? value);"
+        },
+        {
+          "Member": "virtual string GenerateSqlLiteral(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "virtual System.Reflection.MethodInfo GetDataReaderMethod();"
@@ -16857,6 +16866,9 @@
         }
       ],
       "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContext? ConversionContext { get; }"
+        },
         {
           "Member": "virtual System.Data.DbType? DbType { get; }"
         },

@@ -786,9 +786,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
                     return null!;
                 }
 
-                queryExpression = new ContextValueConverterBindingExpressionVisitor(
-                    ((RelationalQueryCompilationContext)QueryCompilationContext).Context).Visit(queryExpression);
-                var relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
+                var relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(
+                    queryExpression, ((RelationalQueryCompilationContext)QueryCompilationContext).Context);
 
                 var liftableConstantContextParameter = Parameter(typeof(RelationalMaterializerLiftableConstantContext), "c");
                 // TODO: Instead of instantiating RelationalCommand directly go through the provider's RelationalCommandBuilder (#33516)

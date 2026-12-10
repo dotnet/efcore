@@ -996,28 +996,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             string? json,
             JsonValueReaderWriter readerWriter,
             bool nullable,
-            string propertyName)
-            => ReadPrimitiveCollectionFromJsonCore(json, readerWriter, nullable, propertyName, null);
-
-        /// <summary>
-        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-        ///     the same compatibility standards as public APIs.
-        /// </summary>
-        [EntityFrameworkInternal]
-        public static object? ReadPrimitiveCollectionFromJson(
-            string? json,
-            JsonValueReaderWriter readerWriter,
-            bool nullable,
             string propertyName,
-            DbContext? context)
-            => ReadPrimitiveCollectionFromJsonCore(json, readerWriter, nullable, propertyName, context);
-
-        private static object? ReadPrimitiveCollectionFromJsonCore(
-            string? json,
-            JsonValueReaderWriter readerWriter,
-            bool nullable,
-            string propertyName,
-            DbContext? context)
+            DbContext? context = null)
         {
             if (json == null)
             {

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -24,6 +25,7 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 public abstract class JsonValueReaderWriter
 {
     private static readonly ConditionalWeakTable<Type, JsonValueReaderWriter?> Instances = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
 
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
@@ -74,6 +76,27 @@ public abstract class JsonValueReaderWriter
     /// <returns>The read value.</returns>
     public abstract object FromJson(
         ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static MethodCallExpression CreateFromJsonExpression(
+        Expression readerWriter, Expression readerManager, Expression context)
+        => Expression.Call(
+            readerWriter,
+            FromJsonTypedMethodCache.GetOrAdd(
+                readerWriter.Type,
+                static type => type.GetMethod(
+                    nameof(JsonValueReaderWriter<object>.FromJsonTyped),
+                    [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])
+                    ?? throw new UnreachableException()),
+            readerManager,
+            context,
+            Expression.Default(typeof(object)));
 
     /// <summary>
     ///     Writes the value to JSON.
