@@ -116,9 +116,17 @@ public class InternalIndexBuilder : AnnotatableBuilder<Index, InternalModelBuild
         newIndexBuilder?.MergeAnnotationsFrom(Metadata);
 
         var isUniqueConfigurationSource = Metadata.GetIsUniqueConfigurationSource();
-        if (isUniqueConfigurationSource.HasValue)
+        if (isUniqueConfigurationSource.HasValue
+            && isUniqueConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newIndexBuilder?.IsUnique(Metadata.IsUnique, isUniqueConfigurationSource.Value);
+        }
+
+        var isDescendingConfigurationSource = Metadata.GetIsDescendingConfigurationSource();
+        if (isDescendingConfigurationSource.HasValue
+            && isDescendingConfigurationSource.Value != ConfigurationSource.Convention)
+        {
+            newIndexBuilder?.IsDescending(Metadata.IsDescending, isDescendingConfigurationSource.Value);
         }
 
         return newIndexBuilder;

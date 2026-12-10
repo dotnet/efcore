@@ -137,13 +137,15 @@ public class ComplexPropertySnapshot
         complexPropertyBuilder.MergeAnnotationsFrom(ComplexProperty);
 
         var oldIsNullableConfigurationSource = ComplexProperty.GetIsNullableConfigurationSource();
-        if (oldIsNullableConfigurationSource.HasValue)
+        if (oldIsNullableConfigurationSource.HasValue
+            && oldIsNullableConfigurationSource.Value != ConfigurationSource.Convention)
         {
             complexPropertyBuilder.IsRequired(!ComplexProperty.IsNullable, oldIsNullableConfigurationSource.Value);
         }
 
         var oldPropertyAccessModeConfigurationSource = ComplexProperty.GetPropertyAccessModeConfigurationSource();
-        if (oldPropertyAccessModeConfigurationSource.HasValue)
+        if (oldPropertyAccessModeConfigurationSource.HasValue
+            && oldPropertyAccessModeConfigurationSource.Value != ConfigurationSource.Convention)
         {
             complexPropertyBuilder.UsePropertyAccessMode(
                 ((IReadOnlyPropertyBase)ComplexProperty).GetPropertyAccessMode(), oldPropertyAccessModeConfigurationSource.Value);
@@ -151,6 +153,7 @@ public class ComplexPropertySnapshot
 
         var oldFieldInfoConfigurationSource = ComplexProperty.GetFieldInfoConfigurationSource();
         if (oldFieldInfoConfigurationSource.HasValue
+            && oldFieldInfoConfigurationSource.Value != ConfigurationSource.Convention
             && complexPropertyBuilder.CanSetField(ComplexProperty.FieldInfo, oldFieldInfoConfigurationSource))
         {
             complexPropertyBuilder.HasField(ComplexProperty.FieldInfo, oldFieldInfoConfigurationSource.Value);
@@ -161,10 +164,15 @@ public class ComplexPropertySnapshot
 
         foreach (var ignoredMember in ComplexType.GetIgnoredMembers())
         {
-            complexTypeBuilder.Ignore(ignoredMember, ComplexType.FindDeclaredIgnoredConfigurationSource(ignoredMember)!.Value);
+            var ignoredConfigurationSource = ComplexType.FindDeclaredIgnoredConfigurationSource(ignoredMember);
+            if (ignoredConfigurationSource.HasValue
+                && ignoredConfigurationSource.Value != ConfigurationSource.Convention)
+            {
+                complexTypeBuilder.Ignore(ignoredMember, ignoredConfigurationSource.Value);
+            }
         }
 
-        if (ComplexType.GetChangeTrackingStrategyConfigurationSource() != null)
+        if (ComplexType.GetChangeTrackingStrategyConfigurationSource() is not (null or ConfigurationSource.Convention))
         {
             complexTypeBuilder.Metadata.SetChangeTrackingStrategy(
                 ComplexType.GetChangeTrackingStrategy(), ComplexType.GetChangeTrackingStrategyConfigurationSource()!.Value);
@@ -173,14 +181,14 @@ public class ComplexPropertySnapshot
         attachment.Add(Properties, complexTypeBuilder);
         Properties.AttachCore(complexTypeBuilder, attachment);
 
-        if (ComplexType.GetConstructorBindingConfigurationSource() != null)
+        if (ComplexType.GetConstructorBindingConfigurationSource() is not (null or ConfigurationSource.Convention))
         {
             complexTypeBuilder.Metadata.SetConstructorBinding(
                 Create(ComplexType.ConstructorBinding, complexTypeBuilder.Metadata),
                 ComplexType.GetConstructorBindingConfigurationSource()!.Value);
         }
 
-        if (ComplexType.GetServiceOnlyConstructorBindingConfigurationSource() != null)
+        if (ComplexType.GetServiceOnlyConstructorBindingConfigurationSource() is not (null or ConfigurationSource.Convention))
         {
             complexTypeBuilder.Metadata.SetServiceOnlyConstructorBinding(
                 Create(ComplexType.ServiceOnlyConstructorBinding, complexTypeBuilder.Metadata),
