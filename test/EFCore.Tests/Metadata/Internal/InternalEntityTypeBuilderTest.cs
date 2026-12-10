@@ -789,8 +789,11 @@ public class InternalEntityTypeBuilderTest
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredIndexes());
     }
 
-    [Fact]
-    public void Can_promote_index_to_base_with_facets()
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Can_promote_index_to_base_with_facets(ConfigurationSource configurationSource)
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
@@ -798,17 +801,20 @@ public class InternalEntityTypeBuilderTest
         derivedEntityBuilder.HasBaseType(entityBuilder.Metadata, ConfigurationSource.Convention);
         derivedEntityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention);
         derivedEntityBuilder.HasIndex([Order.IdProperty.Name], ConfigurationSource.DataAnnotation)
-            !.IsUnique(true, ConfigurationSource.Convention);
+            !.IsUnique(true, configurationSource);
 
         var indexBuilder = entityBuilder.HasIndex([Order.IdProperty.Name], ConfigurationSource.Convention)!;
         Assert.Same(indexBuilder.Metadata.Properties.Single(), entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
         Assert.Same(indexBuilder.Metadata, entityBuilder.Metadata.FindIndex((IReadOnlyProperty)indexBuilder.Metadata.Properties.Single()));
-        Assert.True(indexBuilder.Metadata.IsUnique);
+        Assert.Equal(configurationSource != ConfigurationSource.Convention, indexBuilder.Metadata.IsUnique);
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredIndexes());
     }
 
-    [Fact]
-    public void Can_promote_named_index_to_base_with_facets()
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Can_promote_named_index_to_base_with_facets(ConfigurationSource configurationSource)
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
@@ -816,12 +822,12 @@ public class InternalEntityTypeBuilderTest
         derivedEntityBuilder.HasBaseType(entityBuilder.Metadata, ConfigurationSource.Convention);
         derivedEntityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention);
         derivedEntityBuilder.HasIndex([Order.IdProperty.Name], "IndexToPromote", ConfigurationSource.DataAnnotation)
-            !.IsUnique(true, ConfigurationSource.Convention);
+            !.IsUnique(true, configurationSource);
 
         var indexBuilder = entityBuilder.HasIndex([Order.IdProperty.Name], "IndexToPromote", ConfigurationSource.Convention)!;
         Assert.Same(indexBuilder.Metadata.Properties.Single(), entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
         Assert.Same(indexBuilder.Metadata, entityBuilder.Metadata.FindIndex(indexBuilder.Metadata.Name!));
-        Assert.True(indexBuilder.Metadata.IsUnique);
+        Assert.Equal(configurationSource != ConfigurationSource.Convention, indexBuilder.Metadata.IsUnique);
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredIndexes());
     }
 
@@ -1723,15 +1729,18 @@ public class InternalEntityTypeBuilderTest
                 .Message);
     }
 
-    [Fact]
-    public void Can_promote_property_to_base()
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Can_promote_property_to_base(ConfigurationSource configurationSource)
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
         var derivedEntityBuilder = modelBuilder.Entity(typeof(SpecialOrder), ConfigurationSource.Convention);
         derivedEntityBuilder.HasBaseType(entityBuilder.Metadata, ConfigurationSource.Convention);
         var derivedProperty = derivedEntityBuilder.Property(typeof(int), "byte", ConfigurationSource.DataAnnotation)!;
-        derivedProperty.IsConcurrencyToken(true, ConfigurationSource.Convention);
+        derivedProperty.IsConcurrencyToken(true, configurationSource);
         derivedProperty.HasMaxLength(1, ConfigurationSource.Explicit);
         var derivedEntityBuilder2 = modelBuilder.Entity(typeof(BackOrder), ConfigurationSource.Convention);
         derivedEntityBuilder2.HasBaseType(entityBuilder.Metadata, ConfigurationSource.Convention);
@@ -1744,7 +1753,7 @@ public class InternalEntityTypeBuilderTest
         Assert.Empty(derivedEntityBuilder.Metadata.GetDeclaredProperties());
         Assert.Empty(derivedEntityBuilder2.Metadata.GetDeclaredProperties());
         Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
-        Assert.True(propertyBuilder.Metadata.IsConcurrencyToken);
+        Assert.Equal(configurationSource != ConfigurationSource.Convention, propertyBuilder.Metadata.IsConcurrencyToken);
         Assert.Equal(1, propertyBuilder.Metadata.GetMaxLength());
     }
 
@@ -2345,8 +2354,10 @@ public class InternalEntityTypeBuilderTest
         modelBuilder.FinalizeModel();
     }
 
-    [Fact]
-    public void Removing_base_type_rebinds_index_on_inherited_complex_property()
+    [Theory]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Removing_base_type_rebinds_index_on_inherited_complex_property(ConfigurationSource configurationSource)
     {
         var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
         var baseEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedBase>();
@@ -2359,7 +2370,9 @@ public class InternalEntityTypeBuilderTest
         var oldComplexProperty = ((EntityType)baseEntityType.Metadata)
             .FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!;
         var derivedBuilder = ((EntityType)derivedEntityType.Metadata).Builder;
-        derivedBuilder.HasIndex([oldComplexProperty], ConfigurationSource.Explicit);
+        var oldIndex = derivedBuilder.HasIndex([oldComplexProperty], ConfigurationSource.Explicit)!;
+        oldIndex.IsDescending([], configurationSource);
+        oldIndex.IsUnique(true, configurationSource);
 
         Assert.NotNull(derivedBuilder.HasBaseType((Type?)null, ConfigurationSource.Explicit));
         Assert.NotNull(derivedBuilder.HasKey([nameof(ComplexForeignKeyInheritedBase.Id)], ConfigurationSource.Explicit));
@@ -2367,11 +2380,56 @@ public class InternalEntityTypeBuilderTest
         var newComplexProperty = derivedBuilder.Metadata
             .FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!;
         Assert.NotSame(oldComplexProperty, newComplexProperty);
-        Assert.Same(newComplexProperty, Assert.Single(Assert.Single(derivedBuilder.Metadata.GetDeclaredIndexes()).Properties));
+        var index = Assert.Single(derivedBuilder.Metadata.GetDeclaredIndexes());
+        Assert.Same(newComplexProperty, Assert.Single(index.Properties));
+        Assert.NotNull(index.IsDescending);
+        Assert.Empty(index.IsDescending);
+        Assert.True(index.IsUnique);
+        Assert.Equal(configurationSource, index.GetIsDescendingConfigurationSource());
+        Assert.Equal(configurationSource, index.GetIsUniqueConfigurationSource());
 
         Assert.NotNull(derivedBuilder.Ignore(nameof(ComplexForeignKeyInheritedBase.Link), ConfigurationSource.Explicit));
         Assert.Empty(derivedBuilder.Metadata.GetDeclaredIndexes());
         modelBuilder.FinalizeModel();
+    }
+
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Removing_base_type_does_not_copy_convention_value_generation_to_non_key_complex_property(
+        ConfigurationSource configurationSource)
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var baseEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedBase>();
+        baseEntityType.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        baseEntityType.HasKey("Link.Value");
+        var derivedEntityType = modelBuilder.Entity<ComplexForeignKeyInheritedDerived>();
+        var baseProperty = (Property)baseEntityType.Metadata.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!
+            .ComplexType.FindProperty(nameof(ComplexForeignKeyLink.Value))!;
+        Assert.Equal(ValueGenerated.OnAdd, baseProperty.ValueGenerated);
+        baseProperty.Builder.ValueGenerated(ValueGenerated.OnAdd, configurationSource);
+
+        derivedEntityType.HasBaseType((Type?)null);
+        derivedEntityType.HasKey(e => e.Id);
+
+        var derivedType = (EntityType)derivedEntityType.Metadata;
+        var derivedProperty = (Property)derivedType.FindComplexProperty(nameof(ComplexForeignKeyInheritedBase.Link))!
+            .ComplexType.FindProperty(nameof(ComplexForeignKeyLink.Value))!;
+        modelBuilder.FinalizeModel();
+        Assert.NotSame(baseProperty, derivedProperty);
+        Assert.Equal(
+            configurationSource == ConfigurationSource.Convention ? ValueGenerated.Never : ValueGenerated.OnAdd,
+            derivedProperty.ValueGenerated);
+        if (configurationSource != ConfigurationSource.Convention)
+        {
+            Assert.Equal(configurationSource, derivedProperty.GetValueGeneratedConfigurationSource());
+        }
+
+        Assert.Equal(ValueGenerated.OnAdd, baseProperty.ValueGenerated);
+        Assert.Equal(configurationSource, baseProperty.GetValueGeneratedConfigurationSource());
+        Assert.Same(baseProperty, Assert.Single(baseEntityType.Metadata.FindPrimaryKey()!.Properties));
+        Assert.Equal(nameof(ComplexForeignKeyInheritedBase.Id), Assert.Single(derivedType.FindPrimaryKey()!.Properties).Name);
     }
 
     [Fact]
@@ -2649,10 +2707,12 @@ public class InternalEntityTypeBuilderTest
         dependent.HasAlternateKey("Link.Value", "Link.Inner.Value").HasAnnotation("Test:Snapshot", "key");
         dependent.HasIndex("Link.Value", "Link.Inner.Value").HasAnnotation("Test:Snapshot", "index");
         var entityType = (EntityType)dependent.Metadata;
+        var complexProperty = entityType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
+        entityType.Builder.HasIndex([complexProperty], "Container", ConfigurationSource.Explicit)!
+            .IsDescending([], ConfigurationSource.Explicit);
 
         using (((Model)modelBuilder.Model).DelayConventions())
         {
-            var complexProperty = entityType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link))!;
             var snapshot = Assert.IsType<ComplexPropertySnapshot>(InternalComplexPropertyBuilder.Detach(complexProperty));
             if (batch)
             {
@@ -2674,12 +2734,20 @@ public class InternalEntityTypeBuilderTest
             property => Assert.Same(link.FindProperty(nameof(ComplexForeignKeyLink.Value)), property),
             property => Assert.Same(inner.FindProperty(nameof(ComplexForeignKeyValue.Value)), property));
         Assert.Equal("key", key["Test:Snapshot"]);
-        var index = Assert.Single(entityType.GetDeclaredIndexes());
+        var index = Assert.Single(entityType.GetDeclaredIndexes(), i => i.Name == null);
         Assert.Collection(
             index.Properties,
             property => Assert.Same(link.FindProperty(nameof(ComplexForeignKeyLink.Value)), property),
             property => Assert.Same(inner.FindProperty(nameof(ComplexForeignKeyValue.Value)), property));
         Assert.Equal("index", index["Test:Snapshot"]);
+        var containerIndex = Assert.Single(entityType.GetDeclaredIndexes(), i => i.Name == "Container");
+        Assert.Same(
+            entityType.FindComplexProperty(nameof(ComplexForeignKeyDependent.Link)),
+            Assert.Single(containerIndex.Properties));
+        Assert.NotNull(containerIndex.IsDescending);
+        Assert.Empty(containerIndex.IsDescending);
+        Assert.Equal(ConfigurationSource.Explicit, containerIndex.GetIsDescendingConfigurationSource());
+        Assert.NotNull(entityType.Builder.HasNoIndex(containerIndex, ConfigurationSource.Explicit));
         modelBuilder.FinalizeModel();
     }
 

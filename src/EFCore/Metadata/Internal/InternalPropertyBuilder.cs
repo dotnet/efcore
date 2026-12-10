@@ -904,7 +904,8 @@ public class InternalPropertyBuilder
         newPropertyBuilder.MergeAnnotationsFrom(Metadata);
 
         var oldBeforeSaveBehaviorConfigurationSource = Metadata.GetBeforeSaveBehaviorConfigurationSource();
-        if (oldBeforeSaveBehaviorConfigurationSource.HasValue)
+        if (oldBeforeSaveBehaviorConfigurationSource.HasValue
+            && oldBeforeSaveBehaviorConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.BeforeSave(
                 Metadata.GetBeforeSaveBehavior(),
@@ -912,7 +913,8 @@ public class InternalPropertyBuilder
         }
 
         var oldAfterSaveBehaviorConfigurationSource = Metadata.GetAfterSaveBehaviorConfigurationSource();
-        if (oldAfterSaveBehaviorConfigurationSource.HasValue)
+        if (oldAfterSaveBehaviorConfigurationSource.HasValue
+            && oldAfterSaveBehaviorConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.AfterSave(
                 Metadata.GetAfterSaveBehavior(),
@@ -920,13 +922,15 @@ public class InternalPropertyBuilder
         }
 
         var oldIsNullableConfigurationSource = Metadata.GetIsNullableConfigurationSource();
-        if (oldIsNullableConfigurationSource.HasValue)
+        if (oldIsNullableConfigurationSource.HasValue
+            && oldIsNullableConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.IsRequired(!Metadata.IsNullable, oldIsNullableConfigurationSource.Value);
         }
 
         var oldIsConcurrencyTokenConfigurationSource = Metadata.GetIsConcurrencyTokenConfigurationSource();
-        if (oldIsConcurrencyTokenConfigurationSource.HasValue)
+        if (oldIsConcurrencyTokenConfigurationSource.HasValue
+            && oldIsConcurrencyTokenConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.IsConcurrencyToken(
                 Metadata.IsConcurrencyToken,
@@ -934,7 +938,8 @@ public class InternalPropertyBuilder
         }
 
         var oldIsAutoLoadedConfigurationSource = Metadata.GetIsAutoLoadedConfigurationSource();
-        if (oldIsAutoLoadedConfigurationSource.HasValue)
+        if (oldIsAutoLoadedConfigurationSource.HasValue
+            && oldIsAutoLoadedConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.IsAutoLoaded(
                 Metadata.IsAutoLoaded,
@@ -942,13 +947,15 @@ public class InternalPropertyBuilder
         }
 
         var oldValueGeneratedConfigurationSource = Metadata.GetValueGeneratedConfigurationSource();
-        if (oldValueGeneratedConfigurationSource.HasValue)
+        if (oldValueGeneratedConfigurationSource.HasValue
+            && oldValueGeneratedConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.ValueGenerated(Metadata.ValueGenerated, oldValueGeneratedConfigurationSource.Value);
         }
 
         var oldPropertyAccessModeConfigurationSource = Metadata.GetPropertyAccessModeConfigurationSource();
-        if (oldPropertyAccessModeConfigurationSource.HasValue)
+        if (oldPropertyAccessModeConfigurationSource.HasValue
+            && oldPropertyAccessModeConfigurationSource.Value != ConfigurationSource.Convention)
         {
             newPropertyBuilder.UsePropertyAccessMode(
                 ((IReadOnlyProperty)Metadata).GetPropertyAccessMode(), oldPropertyAccessModeConfigurationSource.Value);
@@ -956,6 +963,7 @@ public class InternalPropertyBuilder
 
         var oldFieldInfoConfigurationSource = Metadata.GetFieldInfoConfigurationSource();
         if (oldFieldInfoConfigurationSource.HasValue
+            && oldFieldInfoConfigurationSource.Value != ConfigurationSource.Convention
             && newPropertyBuilder.CanSetField(Metadata.FieldInfo, oldFieldInfoConfigurationSource))
         {
             newPropertyBuilder.HasField(Metadata.FieldInfo, oldFieldInfoConfigurationSource.Value);
@@ -963,6 +971,7 @@ public class InternalPropertyBuilder
 
         var oldTypeMappingConfigurationSource = Metadata.GetTypeMappingConfigurationSource();
         if (oldTypeMappingConfigurationSource.HasValue
+            && oldTypeMappingConfigurationSource.Value != ConfigurationSource.Convention
             && newPropertyBuilder.CanSetTypeMapping(Metadata.TypeMapping, oldTypeMappingConfigurationSource))
         {
             newPropertyBuilder.HasTypeMapping(Metadata.TypeMapping, oldTypeMappingConfigurationSource.Value);
@@ -979,6 +988,7 @@ public class InternalPropertyBuilder
 
                 var oldElementNullableConfigurationSource = oldElementType.GetIsNullableConfigurationSource();
                 if (oldElementNullableConfigurationSource.HasValue
+                    && oldElementNullableConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetIsRequired(!oldElementType.IsNullable, oldElementNullableConfigurationSource))
                 {
                     newElementTypeBuilder.IsRequired(!oldElementType.IsNullable, oldElementNullableConfigurationSource.Value);
@@ -986,6 +996,7 @@ public class InternalPropertyBuilder
 
                 var oldElementUnicodeConfigurationSource = oldElementType.GetIsUnicodeConfigurationSource();
                 if (oldElementUnicodeConfigurationSource.HasValue
+                    && oldElementUnicodeConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetIsUnicode(oldElementType.IsUnicode(), oldElementUnicodeConfigurationSource))
                 {
                     newElementTypeBuilder.IsUnicode(oldElementType.IsUnicode(), oldElementUnicodeConfigurationSource.Value);
@@ -993,6 +1004,7 @@ public class InternalPropertyBuilder
 
                 var oldElementProviderClrTypeConfigurationSource = oldElementType.GetProviderClrTypeConfigurationSource();
                 if (oldElementProviderClrTypeConfigurationSource.HasValue
+                    && oldElementProviderClrTypeConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetConversion(
                         oldElementType.GetProviderClrType(), oldElementProviderClrTypeConfigurationSource))
                 {
@@ -1002,6 +1014,7 @@ public class InternalPropertyBuilder
 
                 var oldElementConverterConfigurationSource = oldElementType.GetValueConverterConfigurationSource();
                 if (oldElementConverterConfigurationSource.HasValue
+                    && oldElementConverterConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetConverter(
                         oldElementType.GetValueConverter()?.GetType(), oldElementConverterConfigurationSource))
                 {
@@ -1011,6 +1024,7 @@ public class InternalPropertyBuilder
 
                 var oldElementPrecisionConfigurationSource = oldElementType.GetPrecisionConfigurationSource();
                 if (oldElementPrecisionConfigurationSource.HasValue
+                    && oldElementPrecisionConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetPrecision(oldElementType.GetPrecision(), oldElementPrecisionConfigurationSource))
                 {
                     newElementTypeBuilder.HasPrecision(oldElementType.GetPrecision(), oldElementPrecisionConfigurationSource.Value);
@@ -1018,6 +1032,7 @@ public class InternalPropertyBuilder
 
                 var oldElementScaleConfigurationSource = oldElementType.GetScaleConfigurationSource();
                 if (oldElementScaleConfigurationSource.HasValue
+                    && oldElementScaleConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetScale(oldElementType.GetScale(), oldElementScaleConfigurationSource))
                 {
                     newElementTypeBuilder.HasScale(oldElementType.GetScale(), oldElementScaleConfigurationSource.Value);
@@ -1025,6 +1040,7 @@ public class InternalPropertyBuilder
 
                 var oldElementMaxLengthConfigurationSource = oldElementType.GetMaxLengthConfigurationSource();
                 if (oldElementMaxLengthConfigurationSource.HasValue
+                    && oldElementMaxLengthConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetMaxLength(oldElementType.GetMaxLength(), oldElementMaxLengthConfigurationSource))
                 {
                     newElementTypeBuilder.HasMaxLength(oldElementType.GetMaxLength(), oldElementMaxLengthConfigurationSource.Value);
@@ -1032,6 +1048,7 @@ public class InternalPropertyBuilder
 
                 var oldElementTypeMappingConfigurationSource = oldElementType.GetTypeMappingConfigurationSource();
                 if (oldElementTypeMappingConfigurationSource.HasValue
+                    && oldElementTypeMappingConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetTypeMapping(oldElementType.TypeMapping, oldElementTypeMappingConfigurationSource))
                 {
                     newElementTypeBuilder.HasTypeMapping(oldElementType.TypeMapping, oldElementTypeMappingConfigurationSource.Value);
@@ -1039,6 +1056,7 @@ public class InternalPropertyBuilder
 
                 var oldElementComparerConfigurationSource = oldElementType.GetValueComparerConfigurationSource();
                 if (oldElementComparerConfigurationSource.HasValue
+                    && oldElementComparerConfigurationSource.Value != ConfigurationSource.Convention
                     && newElementTypeBuilder.CanSetValueComparer(oldElementType.GetValueComparer(), oldElementComparerConfigurationSource))
                 {
                     newElementTypeBuilder.HasValueComparer(oldElementType.GetValueComparer(), oldElementComparerConfigurationSource.Value);
