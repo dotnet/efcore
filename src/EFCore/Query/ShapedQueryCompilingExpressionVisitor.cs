@@ -593,7 +593,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             {
                 if (primaryKey != null
                     && typeBase is IEntityType ownerlessEntityType
-                    && !ShouldTrackEntity(ownerlessEntityType))
+                    && !ShouldTrackEntity(ownerlessEntityType)
+                    && !shaper.IsNullable)
                 {
                     expressions.Add(
                         MaterializeEntity(
