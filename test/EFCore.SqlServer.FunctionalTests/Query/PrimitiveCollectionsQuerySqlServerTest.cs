@@ -106,26 +106,98 @@ public class PrimitiveCollectionsQuerySqlServerTest : PrimitiveCollectionsQueryR
     }
 
     [Fact] // #33258
-    public virtual async Task Concat_of_column_collections_with_element_facets_that_cannot_be_combined_throws()
+    public virtual async Task Concat_of_column_collections_with_element_facets_that_cannot_be_combined()
     {
         var contextFactory = await InitializeNonSharedTest<TestContext>(
             onModelCreating: mb =>
             {
-                mb.Entity<LowPrecisionEntity>().PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(18, 2);
-                mb.Entity<HighPrecisionEntity>().PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(10, 4);
+                mb.Entity<LowPrecisionEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(18, 2);
+                });
+                mb.Entity<HighPrecisionEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(10, 4);
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new LowPrecisionEntity { Id = 1, Decimals = [1.23m] },
+                    new HighPrecisionEntity { Id = 1, Decimals = [1.2345m] });
+                return context.SaveChangesAsync();
             });
 
         await using var context = contextFactory.CreateDbContext();
 
-        // Neither precision can hold the values of the other
+        var first = context.Set<LowPrecisionEntity>().Select(e => e.Decimals);
+        var second = context.Set<HighPrecisionEntity>().Select(e => e.Decimals);
+
+        // The collections can still be combined and read, including by operators evaluated on the client
+        var results = await first.Concat(second).ToListAsync();
+        Assert.Equal([1.23m, 1.2345m], results.SelectMany(x => x).Order());
+
+        var contains = await first.Concat(second).Select(x => x.Contains(1.2345m)).ToListAsync();
+        Assert.Equal([false, true], contains.Order());
+
+        // Neither precision can hold the values of the other, so they can't be queried over in the database
+        foreach (var query in new[]
+                 {
+                     first.Concat(second),
+                     first.Concat(second).Distinct(),
+                     first.Concat(second).Concat(first),
+                     first.Concat(first.Concat(second))
+                 })
+        {
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => query.Where(x => x.Contains(1m)).ToListAsync());
+
+            Assert.Equal(
+                RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings("decimal(18,2)", "decimal(10,4)"),
+                exception.Message);
+        }
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_different_element_store_types()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<ShortStringsEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Strings);
+                });
+                mb.Entity<LongStringsEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Strings).ElementType().IsUnicode(false);
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new ShortStringsEntity { Id = 1, Strings = ["a"] },
+                    new LongStringsEntity { Id = 1, Strings = ["b"] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var query = context.Set<ShortStringsEntity>().Select(e => e.Strings)
+            .Concat(context.Set<LongStringsEntity>().Select(e => e.Strings));
+
+        var results = await query.ToListAsync();
+        Assert.Equal(["a", "b"], results.SelectMany(x => x).Order());
+
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => context.Set<LowPrecisionEntity>().Select(e => e.Decimals)
-                .Concat(context.Set<HighPrecisionEntity>().Select(e => e.Decimals))
-                .Where(x => x.Contains(1m))
-                .ToListAsync());
+            () => query.Where(x => x.Contains("a")).ToListAsync());
 
         Assert.Equal(
-            RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings("decimal(18,2)", "decimal(10,4)"),
+            RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings("nvarchar(max)", "varchar(max)"),
             exception.Message);
     }
 
