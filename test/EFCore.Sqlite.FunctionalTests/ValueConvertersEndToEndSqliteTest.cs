@@ -165,6 +165,9 @@ public class ValueConvertersEndToEndSqliteTest(ValueConvertersEndToEndSqliteTest
                 b.Property(e => e.ListOfInt).HasDefaultValue(new List<int>());
                 b.Property(e => e.NullableEnumerableOfInt).HasDefaultValue(Enumerable.Empty<int>());
                 b.Property(e => e.EnumerableOfInt).HasDefaultValue(Enumerable.Empty<int>());
+                b.Property(e => e.ListOfEnumToListOfInt).HasDefaultValue(new List<TheExperience>());
+                b.Property(e => e.ListOfEnumToArrayOfInt).HasDefaultValue(new List<TheExperience>());
+                b.Property(e => e.ListOfEnumToListOfString).HasDefaultValue(new List<TheExperience>());
             });
         }
     }

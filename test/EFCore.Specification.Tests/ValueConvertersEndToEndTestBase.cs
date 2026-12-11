@@ -49,6 +49,14 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         { typeof(TimeSpan), [_timeSpan1, _timeSpan2, _timeSpan1, _timeSpan2] },
         { typeof(Uri), [_uri1, _uri2, _uri1, _uri2] },
         {
+            typeof(List<TheExperience>), [
+                new List<TheExperience> { TheExperience.Jimi, TheExperience.Mitch },
+                new List<TheExperience> { TheExperience.Noel },
+                new List<TheExperience>(),
+                new List<TheExperience> { TheExperience.Mitch, TheExperience.Jimi, TheExperience.Noel }
+            ]
+        },
+        {
             typeof(List<int>), [
                 new List<int>
                 {
@@ -196,8 +204,44 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         }
     }
 
+    [Fact]
+    public virtual async Task Can_read_and_project_collections_converted_to_primitive_collections()
+    {
+        Guid id;
+        using (var context = CreateContext())
+        {
+            var entity = new ConvertingEntity();
+            Add(context, entity);
+            SetPropertyValues(context, entity, 1, -1);
+            await context.SaveChangesAsync();
+            id = entity.Id;
+        }
+
+        using (var context = CreateContext())
+        {
+            var entity = await GetAsync(context, id);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfInt);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToArrayOfInt);
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfString);
+        }
+
+        using (var context = CreateContext())
+        {
+            // Unlike loading the entity, projecting a property reads its value using only the property's type mapping.
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfInt));
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToArrayOfInt));
+            Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfString));
+        }
+    }
+
     protected virtual void Add(DbContext context, ConvertingEntity entity)
         => context.Add(entity);
+
+    protected virtual Task<TProperty> ProjectAsync<TProperty>(
+        DbContext context,
+        Guid id,
+        Expression<Func<ConvertingEntity, TProperty>> selector)
+        => context.Set<ConvertingEntity>().Where(e => e.Id == id).Select(selector).SingleAsync();
 
     protected virtual Task<ConvertingEntity> GetAsync(DbContext context, Guid id)
         => context.Set<ConvertingEntity>().SingleAsync(e => e.Id == id);
@@ -669,6 +713,10 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
         public IEnumerable<int>? NullableEnumerableOfInt { get; set; }
         public IEnumerable<int> EnumerableOfInt { get; set; } = null!;
+
+        public List<TheExperience> ListOfEnumToListOfInt { get; set; } = null!;
+        public List<TheExperience> ListOfEnumToArrayOfInt { get; set; } = null!;
+        public List<TheExperience> ListOfEnumToListOfString { get; set; } = null!;
     }
 
     protected DbContext CreateContext()
@@ -683,7 +731,8 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
             => base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(
                 CoreEventId.MappedEntityTypeIgnoredWarning,
                 CoreEventId.MappedPropertyIgnoredWarning,
-                CoreEventId.MappedNavigationIgnoredWarning));
+                CoreEventId.MappedNavigationIgnoredWarning,
+                CoreEventId.CollectionWithoutComparer));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
             => modelBuilder.Entity<ConvertingEntity>(b =>
@@ -885,6 +934,15 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
                 b.Property(e => e.EnumerableOfInt).HasConversion(
                     new EnumerableOfIntToJsonConverter(), new EnumerableOfIntComparer());
+
+                b.Property(e => e.ListOfEnumToListOfInt).HasConversion(
+                    new ListOfEnumToListOfIntConverter(), new ListOfEnumComparer());
+
+                b.Property(e => e.ListOfEnumToArrayOfInt).HasConversion(
+                    new ListOfEnumToArrayOfIntConverter(), new ListOfEnumComparer());
+
+                // No comparer, so that the property uses the default one, as in the issue.
+                b.Property(e => e.ListOfEnumToListOfString).HasConversion(new ListOfEnumToListOfStringConverter());
             });
     }
 
@@ -930,4 +988,22 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         (c1, c2) => (c1 == null && c2 == null) || (c1 != null && c2 != null && c1.SequenceEqual(c2)),
         c => c == null ? 0 : c.Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
         c => c == null ? null : c.ToList());
+
+    // The provider types are primitive collections, so these are composed with the collection's JSON converter.
+    protected class ListOfEnumToListOfIntConverter() : ValueConverter<List<TheExperience>, List<int>>(
+        v => v.Select(e => (int)e).ToList(),
+        v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfEnumToArrayOfIntConverter() : ValueConverter<List<TheExperience>, int[]>(
+        v => v.Select(e => (int)e).ToArray(),
+        v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfEnumToListOfStringConverter() : ValueConverter<List<TheExperience>, List<string>>(
+        v => v.Select(e => e.ToString()).ToList(),
+        v => v.Select(e => Enum.Parse<TheExperience>(e)).ToList());
+
+    protected class ListOfEnumComparer() : ValueComparer<List<TheExperience>>(
+        (c1, c2) => c1!.SequenceEqual(c2!),
+        c => c.Aggregate(0, (a, v) => HashCode.Combine(a, v.GetHashCode())),
+        c => c.ToList());
 }

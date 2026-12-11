@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Json;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Microsoft.SqlServer.Types;
 using Xunit;
 
@@ -60,6 +61,37 @@ public class TypeMappingTests
             SqlServerJsonSqlHierarchyIdReaderWriter.Instance,
             SqlHierarchyId.GetRoot(), SqlHierarchyId.Parse("/1/"), SqlHierarchyId.Parse("/1/3/"),
             """{"Prop1":"/","Prop2":"/1/","Prop3":"/1/3/"}""");
+
+    [Fact]
+    public void Convert_property_converted_to_HierarchyId_to_and_from_JSON()
+    {
+        // The mapping's own converter produces SqlHierarchyId, but its JSON reader/writer handles HierarchyId, so only the
+        // property's converter can be applied on top of the reader/writer.
+        var mapping = SqlServerHierarchyIdTypeMapping.Default.WithComposedConverter(
+            new ValueConverter<string, HierarchyId>(v => HierarchyId.Parse(v), v => v.ToString()));
+
+        var jsonReaderWriter = mapping.JsonValueReaderWriter!;
+
+        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString("/1/3/"));
+        Assert.Equal("/1/3/", jsonReaderWriter.FromJsonString("\"/1/3/\""));
+    }
+
+    [Fact]
+    public void Convert_property_converted_twice_to_HierarchyId_to_and_from_JSON()
+    {
+        // The second composition finds a JSON reader/writer that applies only the first property converter, not the mapping's
+        // composed converter, so the new converter is composed with that one.
+        var mapping = SqlServerHierarchyIdTypeMapping.Default
+            .WithComposedConverter(new ValueConverter<string, HierarchyId>(v => HierarchyId.Parse(v), v => v.ToString()))
+            .WithComposedConverter(new ValueConverter<HierarchyPath, string>(v => v.Path, v => new HierarchyPath(v)));
+
+        var jsonReaderWriter = mapping.JsonValueReaderWriter!;
+
+        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString(new HierarchyPath("/1/3/")));
+        Assert.Equal(new HierarchyPath("/1/3/"), jsonReaderWriter.FromJsonString("\"/1/3/\""));
+    }
+
+    private record HierarchyPath(string Path);
 
     private void Convert_to_and_from_JSON<TValue>(
         JsonValueReaderWriter<TValue> jsonReaderWriter,

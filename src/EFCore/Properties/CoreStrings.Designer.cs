@@ -1010,6 +1010,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 typeOneIn, typeOneOut, typeTwoIn, typeTwoOut);
 
         /// <summary>
+        ///     Cannot compose converter from '{typeOneIn}' to '{typeOneOut}' with converter from '{typeTwoIn}' to '{typeTwoOut}' because the second converter can't create '{typeOneOut}' when reading the collection from JSON. Change the output type of the first converter to '{typeTwoIn}' or '{supportedType}'.
+        /// </summary>
+        public static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut, object? supportedType)
+            => string.Format(
+                GetString("ConvertersCannotBeComposedForJsonCollection", nameof(typeOneIn), nameof(typeOneOut), nameof(typeTwoIn), nameof(typeTwoOut), nameof(supportedType)),
+                typeOneIn, typeOneOut, typeTwoIn, typeTwoOut, supportedType);
+
+        /// <summary>
         ///     Data binding directly to 'DbSet.Local' is not supported since it does not provide a stable ordering. For WPF, bind to 'DbSet.Local.ToObservableCollection'. For WinForms, bind to 'DbSet.Local.ToBindingList'. For ASP.NET WebForms, bind to 'DbSet.ToList' or use Model Binding.
         /// </summary>
         public static string DataBindingToLocalWithIListSource

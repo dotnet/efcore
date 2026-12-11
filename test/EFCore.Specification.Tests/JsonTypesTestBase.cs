@@ -3026,6 +3026,30 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     }
 
     [Fact]
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_list_JSON_values()
+        => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32ListConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(Enum32CollectionType.Enum32),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    [Fact]
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_array_JSON_values()
+        => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32ArrayConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(Enum32CollectionType.Enum32),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    [Fact]
+    public virtual Task Can_read_write_collection_of_int_enum_values_with_converter_to_int_enumerable_JSON_values()
+        => Can_read_and_write_JSON_property_value<Enum32CollectionType, List<Enum32>>(
+            b => b.HasConversion<EnumsToInt32EnumerableConverter, CustomCollectionComparer<List<Enum32>, Enum32>>(),
+            nameof(Enum32CollectionType.Enum32),
+            [Enum32.Min, Enum32.Default, Enum32.One, Enum32.Max],
+            """{"Prop":[-2147483648,0,1,2147483647]}""");
+
+    [Fact]
     public virtual Task Can_read_write_collection_of_int_with_converter_JSON_values()
         => Can_read_and_write_JSON_collection_value<DddIdCollectionType, List<DddId>>(
             b => b.ElementType(b =>
@@ -3917,6 +3941,18 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         c => c.Aggregate(0, (a, v) => HashCode.Combine(a, v!.GetHashCode())),
         c => (T)(object)c.ToList())
         where T : class, IList<TElement>;
+
+    public class EnumsToInt32ListConverter() : ValueConverter<List<Enum32>, List<int>>(
+        v => v.Select(e => (int)e).ToList(),
+        v => v.Select(e => (Enum32)e).ToList());
+
+    public class EnumsToInt32ArrayConverter() : ValueConverter<List<Enum32>, int[]>(
+        v => v.Select(e => (int)e).ToArray(),
+        v => v.Select(e => (Enum32)e).ToList());
+
+    public class EnumsToInt32EnumerableConverter() : ValueConverter<List<Enum32>, IEnumerable<int>>(
+        v => v.Select(e => (int)e),
+        v => v.Select(e => (Enum32)e).ToList());
 
     public sealed class JsonGeoJsonReaderWriter : JsonValueReaderWriter<Geometry>
     {

@@ -426,6 +426,8 @@ public partial class DbContextModel
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase.Columns.Add("EnumU8AsStringCollection", enumU8AsStringCollectionColumnBase);
         var enumU8CollectionColumnBase = new ColumnBase<ColumnMappingBase>("EnumU8Collection", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase.Columns.Add("EnumU8Collection", enumU8CollectionColumnBase);
+        var enumsToInt32ListConverterPropertyColumnBase = new ColumnBase<ColumnMappingBase>("EnumsToInt32ListConverterProperty", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase.Columns.Add("EnumsToInt32ListConverterProperty", enumsToInt32ListConverterPropertyColumnBase);
         var floatColumnBase = new ColumnBase<ColumnMappingBase>("Float", "REAL", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase.Columns.Add("Float", floatColumnBase);
         var floatArrayColumnBase = new ColumnBase<ColumnMappingBase>("FloatArray", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesTableBase);
@@ -1410,6 +1412,7 @@ public partial class DbContextModel
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enumU8AsStringArrayColumnBase, manyTypes.FindProperty("EnumU8AsStringArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enumU8AsStringCollectionColumnBase, manyTypes.FindProperty("EnumU8AsStringCollection")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enumU8CollectionColumnBase, manyTypes.FindProperty("EnumU8Collection")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)enumsToInt32ListConverterPropertyColumnBase, manyTypes.FindProperty("EnumsToInt32ListConverterProperty")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)floatColumnBase, manyTypes.FindProperty("Float")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)floatArrayColumnBase, manyTypes.FindProperty("FloatArray")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)guidColumnBase, manyTypes.FindProperty("Guid")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelTestBaseManyTypesMappingBase);
@@ -1935,6 +1938,9 @@ public partial class DbContextModel
         var enumU8CollectionColumn = new Column("EnumU8Collection", "TEXT", manyTypesTable);
         manyTypesTable.Columns.Add("EnumU8Collection", enumU8CollectionColumn);
         enumU8CollectionColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(enumU8CollectionColumn);
+        var enumsToInt32ListConverterPropertyColumn = new Column("EnumsToInt32ListConverterProperty", "TEXT", manyTypesTable);
+        manyTypesTable.Columns.Add("EnumsToInt32ListConverterProperty", enumsToInt32ListConverterPropertyColumn);
+        enumsToInt32ListConverterPropertyColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(enumsToInt32ListConverterPropertyColumn);
         var floatColumn = new Column("Float", "REAL", manyTypesTable);
         manyTypesTable.Columns.Add("Float", floatColumn);
         floatColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<float>(floatColumn);
@@ -3075,6 +3081,7 @@ public partial class DbContextModel
         RelationalModel.CreateColumnMapping(enumU8AsStringArrayColumn, manyTypes.FindProperty("EnumU8AsStringArray")!, manyTypesTableMapping);
         RelationalModel.CreateColumnMapping(enumU8AsStringCollectionColumn, manyTypes.FindProperty("EnumU8AsStringCollection")!, manyTypesTableMapping);
         RelationalModel.CreateColumnMapping(enumU8CollectionColumn, manyTypes.FindProperty("EnumU8Collection")!, manyTypesTableMapping);
+        RelationalModel.CreateColumnMapping(enumsToInt32ListConverterPropertyColumn, manyTypes.FindProperty("EnumsToInt32ListConverterProperty")!, manyTypesTableMapping);
         RelationalModel.CreateColumnMapping(floatColumn, manyTypes.FindProperty("Float")!, manyTypesTableMapping);
         RelationalModel.CreateColumnMapping(floatArrayColumn, manyTypes.FindProperty("FloatArray")!, manyTypesTableMapping);
         RelationalModel.CreateColumnMapping(guidColumn, manyTypes.FindProperty("Guid")!, manyTypesTableMapping);

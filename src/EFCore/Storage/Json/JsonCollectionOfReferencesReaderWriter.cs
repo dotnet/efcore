@@ -14,7 +14,8 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 /// <typeparam name="TElement">The element type.</typeparam>
 public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> :
     JsonValueReaderWriter<object>,
-    ICompositeJsonValueReaderWriter
+    ICompositeJsonValueReaderWriter,
+    IJsonCollectionReaderWriter
     where TElement : class?
 {
     private readonly JsonValueReaderWriter _elementReaderWriter;
@@ -118,6 +119,9 @@ public class JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElemen
 
     JsonValueReaderWriter ICompositeJsonValueReaderWriter.InnerReaderWriter
         => _elementReaderWriter;
+
+    Type IJsonCollectionReaderWriter.CollectionType
+        => typeof(TConcreteCollection);
 
     private readonly ConstructorInfo _constructorInfo =
         typeof(JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement>).GetConstructor([typeof(JsonValueReaderWriter)])!;

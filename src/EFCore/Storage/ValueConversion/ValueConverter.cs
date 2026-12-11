@@ -215,14 +215,10 @@ public abstract class ValueConverter
             return this;
         }
 
-        if (ProviderClrType.UnwrapNullableType() != secondConverter.ModelClrType.UnwrapNullableType())
+        var typesMatch = ProviderClrType.UnwrapNullableType() == secondConverter.ModelClrType.UnwrapNullableType();
+        if (!typesMatch)
         {
-            throw new ArgumentException(
-                CoreStrings.ConvertersCannotBeComposed(
-                    ModelClrType.ShortDisplayName(),
-                    ProviderClrType.ShortDisplayName(),
-                    secondConverter.ModelClrType.ShortDisplayName(),
-                    secondConverter.ProviderClrType.ShortDisplayName()));
+            secondConverter.ValidateComposedWithMismatchedType(this);
         }
 
         if (!RuntimeFeature.IsDynamicCodeSupported)
@@ -230,9 +226,12 @@ public abstract class ValueConverter
             throw new InvalidOperationException(CoreStrings.NativeAotNoCompiledModel);
         }
 
+        var needsCast = !typesMatch
+            || (ProviderClrType.IsNullableType()
+                && !secondConverter.ModelClrType.IsNullableType());
+
         var firstConverter
-            = ProviderClrType.IsNullableType()
-            && !secondConverter.ModelClrType.IsNullableType()
+            = needsCast
                 ? ComposeWith(
                     (ValueConverter)Activator.CreateInstance(
                         typeof(CastingConverter<,>).MakeGenericType(
@@ -252,6 +251,16 @@ public abstract class ValueConverter
                 ? firstConverter.MappingHints
                 : secondConverter.MappingHints.With(firstConverter.MappingHints))!;
     }
+
+    // Called when the provider type of the first converter is not the model type of this converter. Composing then needs a cast in
+    // both directions, which this converter must be able to support, so by default the converters can't be composed.
+    internal virtual void ValidateComposedWithMismatchedType(ValueConverter firstConverter)
+        => throw new ArgumentException(
+            CoreStrings.ConvertersCannotBeComposed(
+                firstConverter.ModelClrType.ShortDisplayName(),
+                firstConverter.ProviderClrType.ShortDisplayName(),
+                ModelClrType.ShortDisplayName(),
+                ProviderClrType.ShortDisplayName()));
 
     /// <summary>
     ///     The expression representing construction of this object.

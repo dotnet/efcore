@@ -3805,6 +3805,9 @@
           "Member": "static string ConvertersCannotBeComposed(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut);"
         },
         {
+          "Member": "static string ConvertersCannotBeComposedForJsonCollection(object? typeOneIn, object? typeOneOut, object? typeTwoIn, object? typeTwoOut, object? supportedType);"
+        },
+        {
           "Member": "static string DbContextMissingConstructor(object? contextType);"
         },
         {
@@ -16404,7 +16407,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfNullableStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
@@ -16412,7 +16415,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : class?",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfReferencesReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<object>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : class?",
       "Methods": [
         {
           "Member": "JsonCollectionOfReferencesReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter elementReaderWriter);"
@@ -16420,7 +16423,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter where TElement : struct",
+      "Type": "class Microsoft.EntityFrameworkCore.Storage.Json.JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> : Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Storage.Internal.ICompositeJsonValueReaderWriter, Microsoft.EntityFrameworkCore.Storage.Internal.IJsonCollectionReaderWriter where TElement : struct",
       "Methods": [
         {
           "Member": "JsonCollectionOfStructsReaderWriter(Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter<TElement> elementReaderWriter);"
