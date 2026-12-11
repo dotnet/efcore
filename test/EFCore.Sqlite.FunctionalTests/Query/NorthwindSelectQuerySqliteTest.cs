@@ -300,6 +300,11 @@ LIMIT min(@p, @p1)
             SqliteStrings.ApplyNotSupported,
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Reverse_in_SelectMany_with_Take(async))).Message);
 
+    public override async Task TakeLast_in_collection_projection(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.TakeLast_in_collection_projection(async))).Message);
+
     public override Task Member_binding_after_ctor_arguments_fails_with_client_eval(bool async)
         => AssertTranslationFailed(() => base.Member_binding_after_ctor_arguments_fails_with_client_eval(async));
 

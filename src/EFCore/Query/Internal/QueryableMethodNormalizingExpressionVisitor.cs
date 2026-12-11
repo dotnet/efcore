@@ -258,6 +258,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             visitedMethodCall = TryNormalizeMaxByMinBy(visitedMethodCall);
             visitedMethodCall = TryNormalizeJoinWithoutResultSelector(visitedMethodCall);
             visitedMethodCall = TryNormalizeAppendPrepend(visitedMethodCall);
+            visitedMethodCall = TryNormalizeTakeLastSkipLast(visitedMethodCall);
 
             return visitedMethodCall;
         }
@@ -1010,6 +1011,41 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                 concatMethod,
                 Expression.Call(QueryableMethods.AsQueryable.MakeGenericMethod(elementType), elementArray),
                 source);
+    }
+
+    private static MethodCallExpression TryNormalizeTakeLastSkipLast(MethodCallExpression methodCallExpression)
+    {
+        /*
+            TakeLast(count) --> Reverse().Take(count).Reverse()
+            SkipLast(count) --> Reverse().Skip(count).Reverse()
+
+            As with Last, the source must be ordered for providers that translate Reverse by inverting the existing orderings.
+        */
+
+        var genericMethod = methodCallExpression.Method.GetGenericMethodDefinition();
+        MethodInfo rowLimitingMethod;
+        if (genericMethod == QueryableMethods.TakeLast)
+        {
+            rowLimitingMethod = QueryableMethods.Take;
+        }
+        else if (genericMethod == QueryableMethods.SkipLast)
+        {
+            rowLimitingMethod = QueryableMethods.Skip;
+        }
+        else
+        {
+            return methodCallExpression;
+        }
+
+        var elementType = methodCallExpression.Method.GetGenericArguments()[0];
+        var reverseMethod = QueryableMethods.Reverse.MakeGenericMethod(elementType);
+
+        return Expression.Call(
+            reverseMethod,
+            Expression.Call(
+                rowLimitingMethod.MakeGenericMethod(elementType),
+                Expression.Call(reverseMethod, methodCallExpression.Arguments[0]),
+                methodCallExpression.Arguments[1]));
     }
 
     private sealed class GroupJoinConvertingExpressionVisitor : ExpressionVisitor

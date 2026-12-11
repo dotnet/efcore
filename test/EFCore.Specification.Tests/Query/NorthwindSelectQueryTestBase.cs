@@ -932,6 +932,75 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
             assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().OrderBy(e => e.EmployeeID).TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().OrderBy(e => e.EmployeeID).SkipLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_after_OrderByDescending_and_projection(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>()
+                .OrderByDescending(e => e.EmployeeID)
+                .Select(e => e.EmployeeID)
+                .TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast_followed_by_TakeLast(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>()
+                .OrderBy(e => e.EmployeeID)
+                .Select(e => e.EmployeeID)
+                .SkipLast(2)
+                .TakeLast(3),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_without_explicit_ordering(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>().TakeLast(3),
+            elementAsserter: (_, __) =>
+            {
+                /* non-deterministic */
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task TakeLast_in_collection_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("A"))
+                .OrderBy(c => c.CustomerID)
+                .Select(c => new { c.CustomerID, OrderIds = c.Orders.OrderBy(o => o.OrderID).TakeLast(2).Select(o => o.OrderID).ToList() }),
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                AssertCollection(e.OrderIds, a.OrderIds, ordered: true);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task SkipLast_in_scalar_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("A"))
+                .Select(c => new { c.CustomerID, Count = c.Orders.OrderBy(o => o.OrderID).SkipLast(2).Count() }),
+            elementSorter: e => e.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Projection_containing_DateTime_subtraction(bool async)
         => AssertQueryScalar(
             async,
