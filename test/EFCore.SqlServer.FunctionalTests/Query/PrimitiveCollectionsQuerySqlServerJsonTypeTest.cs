@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.SqlClient;
 using Xunit.Sdk;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -23,6 +24,388 @@ public class PrimitiveCollectionsQuerySqlServerJsonTypeTest : PrimitiveCollectio
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    public override async Task Concat_of_column_collections_then_Contains()
+    {
+        await base.Concat_of_column_collections_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], 10) = 1
+""");
+    }
+
+    public override async Task Union_of_column_collections_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION or DISTINCT (UNION ALL is fine)
+        await Assert.ThrowsAsync<SqlException>(() => base.Union_of_column_collections_then_Contains());
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], 10) = 1
+""");
+    }
+
+    public override async Task Concat_of_anonymous_types_with_column_collection_then_Contains()
+    {
+        await base.Concat_of_anonymous_types_with_column_collection_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Id], [u].[Ints]
+FROM (
+    SELECT [p].[Id], [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Id], [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], 10) = 1
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Where_Count()
+    {
+        await base.Concat_of_column_collections_then_Where_Count();
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE (
+    SELECT COUNT(*)
+    FROM OPENJSON([u].[Ints]) WITH ([value] int '$') AS [i]
+    WHERE [i].[value] > 10) = 2
+""");
+    }
+
+    public override async Task Concat_of_string_column_collections_then_Contains()
+    {
+        await base.Concat_of_string_column_collections_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Strings]
+FROM (
+    SELECT [p].[Strings]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Strings]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Strings], N'10') = 1
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Contains_parameter()
+    {
+        await base.Concat_of_column_collections_then_Contains_parameter();
+
+        AssertSql(
+            """
+@value='10'
+
+SELECT [u].[Ints]
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], @value) = 1
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Contains_then_Select_Count()
+    {
+        await base.Concat_of_column_collections_then_Contains_then_Select_Count();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM OPENJSON([u].[Ints]) WITH ([value] int '$') AS [i]
+    WHERE [i].[value] > 1)
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], 10) = 1
+""");
+    }
+
+    public override async Task Distinct_of_column_collection_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION or DISTINCT (UNION ALL is fine)
+        await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_column_collection_then_Contains());
+
+        AssertSql(
+            """
+SELECT DISTINCT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE JSON_CONTAINS([p].[Ints], 10) = 1
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_Contains_with_client_argument()
+    {
+        await base.Concat_of_column_collections_then_Select_Contains_with_client_argument();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        await base.Concat_of_column_collections_then_Select_TakeLast();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
+""");
+    }
+
+    public override async Task Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains()
+    {
+        await base.Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Id]
+FROM (
+    SELECT [p].[Id], [p].[Ints] AS [Ints0]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Id], [p0].[Ints] AS [Ints0]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints0], 10) = 1
+""");
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_null()
+    {
+        await base.Concat_of_nullable_column_collections_then_Contains_null();
+
+        AssertSql(
+            """
+SELECT [u].[NullableInts]
+FROM (
+    SELECT [p].[NullableInts]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[NullableInts]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([u].[NullableInts]) WITH ([value] int '$') AS [n]
+    WHERE [n].[value] IS NULL)
+""");
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_nullable_parameter()
+    {
+        await base.Concat_of_nullable_column_collections_then_Contains_nullable_parameter();
+
+        AssertSql(
+            """
+@value='10' (Nullable = true)
+
+SELECT [u].[NullableInts]
+FROM (
+    SELECT [p].[NullableInts]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[NullableInts]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[NullableInts], @value) = 1
+""");
+    }
+
+    public override async Task Except_of_column_collections_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Except_of_column_collections_then_Contains());
+
+        AssertSql();
+    }
+
+    public override async Task Intersect_of_column_collections_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Intersect_of_column_collections_then_Contains());
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projection_with_parameter_collection_then_Contains());
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Any_with_predicate()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projection_with_parameter_collection_then_Any_with_predicate());
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projection_with_inline_collection_then_Contains());
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains()
+    {
+        await base.DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p].[Id]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN [PrimitiveCollectionsEntity] AS [p] ON 1 = 1
+WHERE [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override async Task GroupBy_result_selector_with_parameter_collection_then_Contains()
+    {
+        await base.GroupBy_result_selector_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p].[Id]
+FROM [PrimitiveCollectionsEntity] AS [p]
+GROUP BY [p].[Id]
+HAVING [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override async Task Concat_of_List_column_collections_then_Contains()
+    {
+        await base.Concat_of_List_column_collections_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [t].[Ints]
+    FROM [TestEntityWithList] AS [t]
+    UNION ALL
+    SELECT [t0].[Ints]
+    FROM [TestEntityWithList] AS [t0]
+) AS [u]
+WHERE JSON_CONTAINS([u].[Ints], 3) = 1
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_same_element_conversion_then_Contains()
+    {
+        await base.Concat_of_column_collections_with_same_element_conversion_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [t].[Ints]
+    FROM [TestEntityWithConvertedInts] AS [t]
+    UNION ALL
+    SELECT [t0].[Ints]
+    FROM [TestEntityWithConvertedInts] AS [t0]
+) AS [u]
+WHERE N'10' IN (
+    SELECT [i].[value]
+    FROM OPENJSON([u].[Ints]) WITH ([value] nvarchar(64) '$') AS [i]
+)
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_different_element_provider_types_throws()
+    {
+        await base.Concat_of_column_collections_with_different_element_provider_types_throws();
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_byte_array_columns_then_Contains()
+    {
+        await base.Concat_of_byte_array_columns_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Bytes]
+FROM (
+    SELECT [t].[Bytes]
+    FROM [TestEntityWithBytes] AS [t]
+    UNION ALL
+    SELECT [t0].[Bytes]
+    FROM [TestEntityWithBytes] AS [t0]
+) AS [u]
+WHERE CHARINDEX(0x03, [u].[Bytes]) > 0
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_different_element_conversions_throws()
+    {
+        await base.Concat_of_column_collections_with_different_element_conversions_throws();
+
+        AssertSql();
+    }
 
     public override async Task Inline_collection_with_single_parameter_element_Contains()
     {

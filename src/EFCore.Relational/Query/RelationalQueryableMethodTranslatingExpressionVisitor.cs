@@ -311,6 +311,19 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         var translated = base.VisitMethodCall(methodCallExpression);
 
+        // AsQueryable over a primitive collection that was projected out of a subquery, e.g. after a set operation or Distinct (#33258).
+        // Unlike a property of an entity, it isn't bound by TranslateMemberAccess, so translate the collection here.
+        if (translated == QueryCompilationContext.NotTranslatedExpression
+            && method.IsGenericMethod
+            && method.GetGenericMethodDefinition() == QueryableMethods.AsQueryable
+            && methodCallExpression.Arguments[0] is not MethodCallExpression // EF.Property etc. are handled by the base class
+            && _sqlTranslator.Visit(methodCallExpression.Arguments[0])
+            is SqlExpression { TypeMapping.ElementTypeMapping: not null } projectedCollection
+            && TranslateProjectedPrimitiveCollection(projectedCollection) is { } projectedCollectionTranslation)
+        {
+            return projectedCollectionTranslation;
+        }
+
         // For Contains over a collection parameter, if the provider hasn't implemented TranslateCollection (e.g. OPENJSON on SQL
         // Server), we need to fall back to the previous IN translation.
         if (translated == QueryCompilationContext.NotTranslatedExpression
@@ -332,6 +345,36 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
 
         return translated;
+    }
+
+    // The collection is either a column, or a parameter or a constant that was projected from the query, in which case it's translated like
+    // the same collection would be as a query root.
+    private ShapedQueryExpression? TranslateProjectedPrimitiveCollection(SqlExpression collection)
+    {
+        var elementType = collection.Type.GetSequenceType();
+
+        switch (collection)
+        {
+            case ColumnExpression { TypeMapping.ElementTypeMapping: IncompatibleElementTypeMapping incompatibleMapping }:
+                throw new InvalidOperationException(
+                    RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings(
+                        incompatibleMapping.StoreType, incompatibleMapping.OtherStoreType));
+
+            case ColumnExpression column:
+                return TranslatePrimitiveCollection(column, property: null, _sqlAliasManager.GenerateTableAlias(column.Name));
+
+            case SqlParameterExpression parameter:
+                return TranslateParameterCollection(parameter, parameter.TranslationMode, elementType);
+
+            case SqlConstantExpression { Value: System.Collections.IEnumerable values }:
+                return TranslateInlineQueryRoot(
+                    new InlineQueryRootExpression(
+                        values.Cast<object?>().Select(value => (Expression)Expression.Constant(value, elementType)).ToList(),
+                        elementType));
+
+            default:
+                return null;
+        }
     }
 
     /// <inheritdoc />
@@ -387,9 +430,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         Check.DebugAssert(sqlParameterExpression is not null);
 
+        return TranslateParameterCollection(
+            sqlParameterExpression, queryParameter.TranslationMode, parameterQueryRootExpression.ElementType);
+    }
+
+    private ShapedQueryExpression? TranslateParameterCollection(
+        SqlParameterExpression sqlParameterExpression,
+        ParameterTranslationMode? translationMode,
+        Type elementType)
+    {
         var tableAlias = _sqlAliasManager.GenerateTableAlias(sqlParameterExpression.Name.TrimStart('_'));
 
-        return (queryParameter.TranslationMode ?? _collectionParameterTranslationMode) switch
+        return (translationMode ?? _collectionParameterTranslationMode) switch
         {
             ParameterTranslationMode.Constant or ParameterTranslationMode.MultipleParameters
                 => CreateShapedQueryExpressionForValuesExpression(
@@ -398,7 +450,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                         sqlParameterExpression,
                         [ValuesOrderingColumnName, ValuesValueColumnName]),
                     tableAlias,
-                    parameterQueryRootExpression.ElementType,
+                    elementType,
                     sqlParameterExpression.TypeMapping,
                     sqlParameterExpression.IsNullable),
 
@@ -421,7 +473,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     /// <param name="sqlExpression">The expression to try to translate as a primitive collection expression.</param>
     /// <param name="property">
     ///     If the primitive collection is a property, contains the <see cref="IProperty" /> for that property. Otherwise, the collection
-    ///     represents a parameter, and this contains <see langword="null" />.
+    ///     represents a parameter, or a collection column projected out of a subquery (for example by a set operation), and this
+    ///     contains <see langword="null" />. In the latter case, <paramref name="sqlExpression" /> is a column with a type mapping that has
+    ///     an <see cref="CoreTypeMapping.ElementTypeMapping" />, unlike for a parameter, whose element type mapping is inferred later.
     /// </param>
     /// <param name="tableAlias">
     ///     Provides an alias to be used for the table returned from translation, which will represent the collection.

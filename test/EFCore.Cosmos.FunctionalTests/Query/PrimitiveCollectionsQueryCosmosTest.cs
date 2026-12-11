@@ -1927,6 +1927,174 @@ WHERE ARRAY_CONTAINS(@ints, c["Int"])
 """);
     }
 
+    public override async Task Concat_of_column_collections_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Union_of_column_collections_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Union_of_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_anonymous_types_with_column_collection_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_anonymous_types_with_column_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_then_Where_Count()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Where_Count);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_string_column_collections_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_string_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_then_Contains_parameter()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Contains_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_then_Contains_then_Select_Count()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Contains_then_Select_Count);
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_column_collection_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Distinct_of_column_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_Contains_with_client_argument()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Select_Contains_with_client_argument);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Select_TakeLast);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_null()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_nullable_column_collections_then_Contains_null);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_nullable_parameter()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_nullable_column_collections_then_Contains_nullable_parameter);
+
+        AssertSql();
+    }
+
+    public override async Task Except_of_column_collections_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Except_of_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Intersect_of_column_collections_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Intersect_of_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Distinct_of_projection_with_parameter_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Any_with_predicate()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Distinct_of_projection_with_parameter_collection_then_Any_with_predicate);
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Distinct_of_projection_with_inline_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_result_selector_with_parameter_collection_then_Contains()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.GroupBy_result_selector_with_parameter_collection_then_Contains);
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_List_column_collections_then_Contains()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_List_column_collections_then_Contains);
+
+        AssertSql();
+    }
+
     public override async Task Column_collection_Distinct()
     {
         // TODO: Subquery pushdown, #33968
