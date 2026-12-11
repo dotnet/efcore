@@ -286,7 +286,9 @@ public abstract class MigrationsCodeGenerator : IMigrationsCodeGenerator
         => items.SelectMany(i => Dependencies.AnnotationCodeGenerator.FilterIgnoredAnnotations(i.GetAnnotations())
             .Where(a => a.Value != null)
             .Select(a => new { Annotatable = i, Annotation = a })
-            .SelectMany(a => GetProviderType(a.Annotatable, a.Annotation.Value!.GetType()).GetNamespaces()));
+            .SelectMany(a => (a.Annotation.Value is Type type
+                ? type
+                : GetProviderType(a.Annotatable, a.Annotation.Value!.GetType())).GetNamespaces()));
 
     private ValueConverter? FindValueConverter(IProperty property)
         => property.GetTypeMapping().Converter;
