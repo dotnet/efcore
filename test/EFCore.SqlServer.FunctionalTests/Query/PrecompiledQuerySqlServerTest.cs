@@ -2799,6 +2799,26 @@ WHERE @value IN (
 """);
     }
 
+    public override async Task Distinct_of_projection_with_captured_collection_then_Contains()
+    {
+        await base.Distinct_of_projection_with_captured_collection_then_Contains();
+
+        AssertSql(
+            """
+@ids='[1,2,3]' (Size = 4000)
+@ids1='1'
+@ids2='2'
+@ids3='3'
+
+SELECT [e0].[Id]
+FROM (
+    SELECT DISTINCT [e].[Id], @ids AS [Ids]
+    FROM [EntitiesWithPrimitiveCollection] AS [e]
+    WHERE [e].[Id] = 1 AND [e].[Id] IN (@ids1, @ids2, @ids3)
+) AS [e0]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

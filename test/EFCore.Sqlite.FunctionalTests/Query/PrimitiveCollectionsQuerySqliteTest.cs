@@ -2520,6 +2520,206 @@ FROM "PrimitiveCollectionsEntity" AS "p0"
 """);
     }
 
+    public override async Task Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains()
+    {
+        await base.Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains();
+
+        AssertSql(
+            """
+SELECT "u"."Id"
+FROM (
+    SELECT "p"."Id", "p"."Ints" AS "Ints0"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    UNION ALL
+    SELECT "p0"."Id", "p0"."Ints" AS "Ints0"
+    FROM "PrimitiveCollectionsEntity" AS "p0"
+) AS "u"
+WHERE 10 IN (
+    SELECT "i"."value"
+    FROM json_each("u"."Ints0") AS "i"
+)
+""");
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_null()
+    {
+        await base.Concat_of_nullable_column_collections_then_Contains_null();
+
+        AssertSql(
+            """
+SELECT "u"."NullableInts"
+FROM (
+    SELECT "p"."NullableInts"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    UNION ALL
+    SELECT "p0"."NullableInts"
+    FROM "PrimitiveCollectionsEntity" AS "p0"
+) AS "u"
+WHERE EXISTS (
+    SELECT 1
+    FROM json_each("u"."NullableInts") AS "n"
+    WHERE "n"."value" IS NULL)
+""");
+    }
+
+    public override async Task Concat_of_nullable_column_collections_then_Contains_nullable_parameter()
+    {
+        await base.Concat_of_nullable_column_collections_then_Contains_nullable_parameter();
+
+        AssertSql(
+            """
+@value='10' (Nullable = true)
+
+SELECT "u"."NullableInts"
+FROM (
+    SELECT "p"."NullableInts"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    UNION ALL
+    SELECT "p0"."NullableInts"
+    FROM "PrimitiveCollectionsEntity" AS "p0"
+) AS "u"
+WHERE @value IN (
+    SELECT "n"."value"
+    FROM json_each("u"."NullableInts") AS "n"
+)
+""");
+    }
+
+    public override async Task Except_of_column_collections_then_Contains()
+    {
+        await base.Except_of_column_collections_then_Contains();
+
+        AssertSql(
+            """
+SELECT "e"."Ints"
+FROM (
+    SELECT "p"."Ints"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    EXCEPT
+    SELECT "p0"."Ints"
+    FROM "PrimitiveCollectionsEntity" AS "p0"
+    WHERE "p0"."Id" = 1
+) AS "e"
+WHERE 10 IN (
+    SELECT "i"."value"
+    FROM json_each("e"."Ints") AS "i"
+)
+""");
+    }
+
+    public override async Task Intersect_of_column_collections_then_Contains()
+    {
+        await base.Intersect_of_column_collections_then_Contains();
+
+        AssertSql(
+            """
+SELECT "i"."Ints"
+FROM (
+    SELECT "p"."Ints"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    INTERSECT
+    SELECT "p0"."Ints"
+    FROM "PrimitiveCollectionsEntity" AS "p0"
+    WHERE "p0"."Id" <> 1
+) AS "i"
+WHERE 10 IN (
+    SELECT "i0"."value"
+    FROM json_each("i"."Ints") AS "i0"
+)
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Contains()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values='[1,2,3]' (Size = 7)
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT "p0"."Id"
+FROM (
+    SELECT DISTINCT "p"."Id", @values AS "Values"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    WHERE "p"."Id" IN (@values1, @values2, @values3)
+) AS "p0"
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Any_with_predicate()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Any_with_predicate();
+
+        AssertSql(
+            """
+@values='[1,2,3]' (Size = 7)
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT "p0"."Id"
+FROM (
+    SELECT DISTINCT "p"."Id", @values AS "Values"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    WHERE "p"."Id" IN (@values1, @values2, @values3)
+) AS "p0"
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
+    {
+        await base.Distinct_of_projection_with_inline_collection_then_Contains();
+
+        AssertSql(
+            """
+SELECT "p0"."Id"
+FROM (
+    SELECT DISTINCT "p"."Id", '[1,2]' AS "Values"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    WHERE "p"."Id" IN (1, 2)
+) AS "p0"
+""");
+    }
+
+    public override async Task DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains()
+    {
+        await base.DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT "p"."Id"
+FROM (
+    SELECT 1
+) AS "e"
+LEFT JOIN "PrimitiveCollectionsEntity" AS "p" ON 1
+WHERE "p"."Id" IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override async Task GroupBy_result_selector_with_parameter_collection_then_Contains()
+    {
+        await base.GroupBy_result_selector_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT "p"."Id"
+FROM "PrimitiveCollectionsEntity" AS "p"
+GROUP BY "p"."Id"
+HAVING "p"."Id" IN (@values1, @values2, @values3)
+""");
+    }
+
     public override async Task Concat_of_List_column_collections_then_Contains()
     {
         await base.Concat_of_List_column_collections_then_Contains();
@@ -2559,6 +2759,31 @@ WHERE '10' IN (
     SELECT "i"."value"
     FROM json_each("u"."Ints") AS "i"
 )
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_different_element_provider_types_throws()
+    {
+        await base.Concat_of_column_collections_with_different_element_provider_types_throws();
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_byte_array_columns_then_Contains()
+    {
+        await base.Concat_of_byte_array_columns_then_Contains();
+
+        AssertSql(
+            """
+SELECT "u"."Bytes"
+FROM (
+    SELECT "t"."Bytes"
+    FROM "TestEntityWithBytes" AS "t"
+    UNION ALL
+    SELECT "t0"."Bytes"
+    FROM "TestEntityWithBytes" AS "t0"
+) AS "u"
+WHERE instr("u"."Bytes", X'03') > 0
 """);
     }
 

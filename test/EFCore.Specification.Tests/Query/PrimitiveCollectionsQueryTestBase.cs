@@ -1506,6 +1506,106 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
                 .Select(x => x.TakeLast(1).Count()));
 
     [Fact] // #33258
+    public virtual Task Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { Entity = c, c.Ints })
+                .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => new { Entity = c, c.Ints }))
+                .Where(x => x.Ints.Contains(10))
+                .Select(x => x.Entity.Id));
+
+    [Fact] // #33258
+    public virtual Task Concat_of_nullable_column_collections_then_Contains_null()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.NullableInts)
+                .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => c.NullableInts))
+                .Where(x => x.Contains(null)),
+            elementSorter: e => string.Join(",", e),
+            elementAsserter: (e, a) => Assert.Equal(e, a));
+
+    [Fact] // #33258
+    public virtual Task Concat_of_nullable_column_collections_then_Contains_nullable_parameter()
+    {
+        int? value = 10;
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.NullableInts)
+                .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => c.NullableInts))
+                .Where(x => x.Contains(value)),
+            elementSorter: e => string.Join(",", e),
+            elementAsserter: (e, a) => Assert.Equal(e, a));
+    }
+
+    [Fact] // #33258
+    public virtual Task Except_of_column_collections_then_Contains()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints)
+                .Except(ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Id == 1).Select(c => c.Ints))
+                .Where(x => x.Contains(10)),
+            elementSorter: e => string.Join(",", e),
+            elementAsserter: (e, a) => Assert.Equal(e, a));
+
+    [Fact] // #33258
+    public virtual Task Intersect_of_column_collections_then_Contains()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints)
+                .Intersect(ss.Set<PrimitiveCollectionsEntity>().Where(c => c.Id != 1).Select(c => c.Ints))
+                .Where(x => x.Contains(10)),
+            elementSorter: e => string.Join(",", e),
+            elementAsserter: (e, a) => Assert.Equal(e, a));
+
+    // The collections below aren't columns, but are projected out of a subquery in the same way, e.g. by Distinct (#33258)
+    [Fact] // #33258
+    public virtual Task Distinct_of_projection_with_parameter_collection_then_Contains()
+    {
+        int[] values = [1, 2, 3];
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = values }).Distinct()
+                .Where(x => x.Values.Contains(x.Id))
+                .Select(x => x.Id));
+    }
+
+    [Fact] // #33258
+    public virtual Task Distinct_of_projection_with_parameter_collection_then_Any_with_predicate()
+    {
+        int[] values = [1, 2, 3];
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = values }).Distinct()
+                .Where(x => x.Values.Any(v => v == x.Id))
+                .Select(x => x.Id));
+    }
+
+    [Fact] // #33258
+    public virtual Task Distinct_of_projection_with_inline_collection_then_Contains()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = new[] { 1, 2 } }).Distinct()
+                .Where(x => x.Values.Contains(x.Id))
+                .Select(x => x.Id));
+
+    [Fact] // #33258
+    public virtual Task DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains()
+    {
+        int[] values = [1, 2, 3];
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = values }).DefaultIfEmpty()
+                .Where(x => x!.Values.Contains(x.Id))
+                .Select(x => x!.Id));
+    }
+
+    [Fact] // #33258
+    public virtual Task GroupBy_result_selector_with_parameter_collection_then_Contains()
+    {
+        int[] values = [1, 2, 3];
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().GroupBy(c => c.Id, (k, g) => new { Key = k, Values = values })
+                .Where(x => x.Values.Contains(x.Key))
+                .Select(x => x.Key));
+    }
+
+    [Fact] // #33258
     public virtual async Task Concat_of_List_column_collections_then_Contains()
     {
         var contextFactory = await InitializeNonSharedTest<TestContext>(

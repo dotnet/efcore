@@ -2400,8 +2400,8 @@ public sealed partial class SelectExpression : TableExpressionBase
             var innerColumn2 = (SqlExpression)expression2;
 
             // The result takes its type mapping from the first operand, so querying over primitive collections whose elements are stored
-            // differently (e.g. one with a value converter and one without) would use the wrong element mapping (#33258). Reading them
-            // isn't affected, so give the result an element mapping which makes only querying over it throw.
+            // differently (e.g. one with a value converter and one without) would use the wrong element mapping (#33258). The collections
+            // are still read using that mapping, as before, so only give the result an element mapping which makes querying over it throw.
             // Facets like the length of a string don't change how the elements are stored, but querying over them with the narrower of
             // the two would truncate or round the values of the other, so the result takes the wider mapping.
             RelationalTypeMapping? resultTypeMapping = null;
@@ -2421,7 +2421,9 @@ public sealed partial class SelectExpression : TableExpressionBase
 
                     if (compatible && !CanHoldValuesOf(elementTypeMapping1, elementTypeMapping2))
                     {
-                        compatible = CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
+                        // The elements of both collections would be read using the second mapping, so it has to convert them the same way
+                        compatible = elementTypeMapping1.Converter?.GetType() == elementTypeMapping2.Converter?.GetType()
+                            && CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
                         resultTypeMapping = innerColumn2.TypeMapping;
                     }
 
