@@ -11,7 +11,8 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 /// </summary>
 /// <remarks>
 ///     The element type mapping of a primitive collection column produced by a set operation over collections whose elements are stored
-///     differently. The collection can still be read, but not queried over, since no single element type mapping applies to it.
+///     differently. Querying over the collection in the database throws, since no single element type mapping applies to it. It is
+///     still read using the type mapping of the first collection, as before.
 /// </remarks>
 public sealed class IncompatibleElementTypeMapping : RelationalTypeMapping
 {
