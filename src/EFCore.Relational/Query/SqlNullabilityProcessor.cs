@@ -21,6 +21,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 /// </summary>
 public class SqlNullabilityProcessor : ExpressionVisitor
 {
+    private static readonly bool DisableBooleanComparisonOptimization =
+        AppContext.TryGetSwitch("Microsoft.EntityFrameworkCore.DisableBooleanComparisonOptimization", out var enabled) && enabled;
+
     private readonly List<ColumnExpression> _nonNullableColumns;
     private readonly List<ColumnExpression> _nullValueColumns;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
@@ -245,6 +248,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         right,
                         leftNullable,
                         rightNullable,
+                        optimize: true,
                         out _);
 
                     return result;
@@ -2035,6 +2039,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             sqlBinaryExpression.Right,
             leftNullable,
             rightNullable,
+            optimize,
             out nullable);
 
         // we assume that NullSemantics rewrite is only needed (on the current level)
@@ -2047,17 +2052,34 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         // (e.g. binary -> unary, or binary -> constant)
         // but we need to pay attention in the future if we introduce more subtle transformations here
         if (optimized.Equals(sqlBinaryExpression)
-            && (leftNullable || rightNullable)
-            && !UseRelationalNulls)
+            && (leftNullable || rightNullable))
         {
-            return RewriteNullSemantics(
-                sqlBinaryExpression,
-                sqlBinaryExpression.Left,
-                sqlBinaryExpression.Right,
-                leftNullable,
-                rightNullable,
-                optimize,
-                out nullable);
+            if (!UseRelationalNulls)
+            {
+                return RewriteNullSemantics(
+                    sqlBinaryExpression,
+                    sqlBinaryExpression.Left,
+                    sqlBinaryExpression.Right,
+                    leftNullable,
+                    rightNullable,
+                    optimize,
+                    out nullable);
+            }
+
+            if (!DisableBooleanComparisonOptimization
+                && optimize
+                && sqlBinaryExpression.Left is ColumnExpression { TypeMapping.Converter: null } leftColumn
+                && sqlBinaryExpression.Right is ColumnExpression { TypeMapping.Converter: null }
+                && leftColumn.Type == typeof(bool))
+            {
+                var comparison = OptimizeBooleanComparison(
+                    sqlBinaryExpression, sqlBinaryExpression.Left, sqlBinaryExpression.Right, optimize);
+                if (!comparison.Equals(sqlBinaryExpression))
+                {
+                    nullable = leftNullable || rightNullable;
+                    return comparison;
+                }
+            }
         }
 
         return optimized;
@@ -2069,6 +2091,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         SqlExpression right,
         bool leftNullable,
         bool rightNullable,
+        bool optimize,
         out bool nullable)
     {
         var leftNullValue = leftNullable && left is SqlConstantExpression or SqlParameterExpression;
@@ -2149,32 +2172,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             && !rightNullable
             && sqlBinaryExpression.OperatorType is ExpressionType.Equal or ExpressionType.NotEqual)
         {
-            var leftUnary = left as SqlUnaryExpression;
-            var rightUnary = right as SqlUnaryExpression;
-
-            var leftNegated = IsLogicalNot(leftUnary);
-            var rightNegated = IsLogicalNot(rightUnary);
-
-            if (leftNegated)
-            {
-                left = leftUnary!.Operand;
-            }
-
-            if (rightNegated)
-            {
-                right = rightUnary!.Operand;
-            }
-
-            // a == b <=> !a == !b -> a == b
-            // !a == b <=> a == !b -> a != b
-            // a != b <=> !a != !b -> a != b
-            // !a != b <=> a != !b -> a == b
-
             nullable = false;
-
-            return sqlBinaryExpression.OperatorType == ExpressionType.Equal ^ leftNegated == rightNegated
-                ? _sqlExpressionFactory.NotEqual(left, right)
-                : _sqlExpressionFactory.Equal(left, right);
+            return OptimizeBooleanComparison(sqlBinaryExpression, left, right, optimize);
         }
 
         nullable = false;
@@ -2182,14 +2181,11 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         return sqlBinaryExpression.Update(left, right);
     }
 
-    private SqlExpression RewriteNullSemantics(
+    private SqlExpression OptimizeBooleanComparison(
         SqlBinaryExpression sqlBinaryExpression,
         SqlExpression left,
         SqlExpression right,
-        bool leftNullable,
-        bool rightNullable,
-        bool optimize,
-        out bool nullable)
+        bool optimize)
     {
         var leftUnary = left as SqlUnaryExpression;
         var rightUnary = right as SqlUnaryExpression;
@@ -2207,22 +2203,59 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             right = rightUnary!.Operand;
         }
 
+        var notEqual = sqlBinaryExpression.OperatorType == ExpressionType.Equal ^ leftNegated == rightNegated;
+
+        // Prefer equality when a column can be used for a lookup.
+        if (!DisableBooleanComparisonOptimization
+            && optimize
+            && notEqual
+            && left.Type == typeof(bool)
+            && left.TypeMapping?.Converter is null
+            && right.TypeMapping?.Converter is null
+            && (left is ColumnExpression || right is ColumnExpression)
+            && (left is not ColumnExpression leftColumn
+                || right is not ColumnExpression rightColumn
+                || leftColumn.TableAlias != rightColumn.TableAlias))
+        {
+            var negateLeft = right is ColumnExpression;
+            if (negateLeft)
+            {
+                left = _sqlExpressionFactory.Not(left);
+            }
+            else
+            {
+                right = _sqlExpressionFactory.Not(right);
+            }
+
+            return _sqlExpressionFactory.Equal(left, right);
+        }
+
+        // a == b <=> !a == !b -> a == b
+        // !a == b <=> a == !b -> a != b
+        // a != b <=> !a != !b -> a != b
+        // !a != b <=> a != !b -> a == b
+
+        return notEqual
+            ? _sqlExpressionFactory.NotEqual(left, right)
+            : _sqlExpressionFactory.Equal(left, right);
+    }
+
+    private SqlExpression RewriteNullSemantics(
+        SqlBinaryExpression sqlBinaryExpression,
+        SqlExpression left,
+        SqlExpression right,
+        bool leftNullable,
+        bool rightNullable,
+        bool optimize,
+        out bool nullable)
+    {
         var leftIsNull = ProcessNullNotNull(_sqlExpressionFactory.IsNull(left), leftNullable);
         var leftIsNotNull = _sqlExpressionFactory.Not(leftIsNull);
 
         var rightIsNull = ProcessNullNotNull(_sqlExpressionFactory.IsNull(right), rightNullable);
         var rightIsNotNull = _sqlExpressionFactory.Not(rightIsNull);
 
-        SqlExpression body;
-        if (leftNegated == rightNegated)
-        {
-            body = _sqlExpressionFactory.Equal(left, right);
-        }
-        else
-        {
-            // a == !b and !a == b in SQL evaluate the same as a != b
-            body = _sqlExpressionFactory.NotEqual(left, right);
-        }
+        var body = OptimizeBooleanComparison(sqlBinaryExpression, left, right, optimize);
 
         // optimized expansion which doesn't distinguish between null and false
         if (optimize && sqlBinaryExpression.OperatorType == ExpressionType.Equal)
@@ -2234,6 +2267,12 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
         // doing a full null semantics rewrite - removing all nulls from truth table
         nullable = false;
+
+        if (sqlBinaryExpression.OperatorType == ExpressionType.NotEqual)
+        {
+            // the factory takes care of simplifying equal <-> not-equal
+            body = _sqlExpressionFactory.Not(body);
+        }
 
         // (a == b && (a != null && b != null)) || (a == null && b == null)
         body = _sqlExpressionFactory.OrElse(
