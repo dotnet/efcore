@@ -6,8 +6,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using Microsoft.Data.Sqlite.Properties;
+using Microsoft.Data.Sqlite.Utilities;
 using SQLitePCL;
-using static Microsoft.Data.Sqlite.Utilities.IsBusyHelper;
 using static SQLitePCL.raw;
 
 namespace Microsoft.Data.Sqlite;
@@ -262,19 +262,11 @@ internal class SqliteConnectionInternal
     private void RetryWhileBusy(Func<int> action, Action reset, int timeout, Stopwatch? timer = null)
     {
         int rc;
-        timer ??= Stopwatch.StartNew();
+        var retry = new BusyRetry(timeout, timer?.Elapsed ?? TimeSpan.Zero);
 
-        while (IsBusy(rc = action()))
+        while (retry.ShouldRetry(rc = action(), _db))
         {
-            if (timeout != 0
-                && timer.ElapsedMilliseconds >= timeout * 1000L)
-            {
-                break;
-            }
-
             reset();
-
-            Thread.Sleep(150);
         }
 
         SqliteException.ThrowExceptionForRC(rc, _db);
