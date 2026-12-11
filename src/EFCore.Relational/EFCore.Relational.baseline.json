@@ -7338,13 +7338,25 @@
           "Stage": "Experimental"
         },
         {
+          "Member": "MergeSourceMemberExpression(System.Collections.Generic.IReadOnlyList<System.Reflection.MemberInfo> members, System.Type type, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping);",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeSourceMemberExpression ApplyTypeMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping);",
+          "Stage": "Experimental"
+        },
+        {
           "Member": "object? GetValue(object? row);",
           "Stage": "Experimental"
         }
       ],
       "Properties": [
         {
-          "Member": "System.Reflection.MemberInfo Member { get; }",
+          "Member": "System.Collections.Generic.IReadOnlyList<System.Reflection.MemberInfo> Members { get; }",
+          "Stage": "Experimental"
+        },
+        {
+          "Member": "System.Type ValueType { get; }",
           "Stage": "Experimental"
         }
       ]
@@ -15688,6 +15700,9 @@
         },
         {
           "Member": "static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType);"
+        },
+        {
+          "Member": "static string ExecuteMergeValueConverterMismatch(object? value, object? property);"
         },
         {
           "Member": "static string ExecuteOperationOnEntitySplitting(object? operation, object? entityType);"

@@ -7,8 +7,9 @@ namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 /// <summary>
 ///     <para>
-///         A placeholder in the template source row of a <see cref="MergeExpression" /> for the value of a member read from each source
-///         row. Since the source rows are a query parameter, the template is expanded into the actual rows when the query is executed.
+///         A placeholder in the template source row of a <see cref="MergeExpression" /> for a value read from each source row, possibly
+///         through nested members (e.g. <c>s.Address.City</c>). Since the source rows are a query parameter, the template is expanded into
+///         the actual rows when the query is executed.
 ///     </para>
 ///     <para>
 ///         This type is typically used by database providers (and other extensions). It is generally not used in application code.
@@ -24,28 +25,69 @@ public sealed class MergeSourceMemberExpression : SqlExpression
     /// <param name="type">The <see cref="System.Type" /> of the expression.</param>
     /// <param name="typeMapping">The <see cref="RelationalTypeMapping" /> associated with the expression.</param>
     public MergeSourceMemberExpression(MemberInfo member, Type type, RelationalTypeMapping? typeMapping)
-        : base(type.UnwrapNullableType(), typeMapping)
+        : this([member], type, typeMapping)
     {
-        Member = member;
     }
 
     /// <summary>
-    ///     The member read from each source row.
+    ///     Creates a new instance of the <see cref="MergeSourceMemberExpression" /> class.
     /// </summary>
-    public MemberInfo Member { get; }
+    /// <param name="members">The chain of members read from each source row, starting with a member of the source row itself.</param>
+    /// <param name="type">The <see cref="System.Type" /> of the expression.</param>
+    /// <param name="typeMapping">The <see cref="RelationalTypeMapping" /> associated with the expression.</param>
+    public MergeSourceMemberExpression(IReadOnlyList<MemberInfo> members, Type type, RelationalTypeMapping? typeMapping)
+        : base(type.UnwrapNullableType(), typeMapping)
+    {
+        Check.NotEmpty(members);
+
+        Members = members;
+    }
 
     /// <summary>
-    ///     Reads the member's value from the given source row.
+    ///     The chain of members read from each source row, starting with a member of the source row itself.
+    /// </summary>
+    public IReadOnlyList<MemberInfo> Members { get; }
+
+    /// <summary>
+    ///     The CLR type of the value read from each source row.
+    /// </summary>
+    public Type ValueType
+        => Members[^1].GetMemberType();
+
+    /// <summary>
+    ///     Reads the value from the given source row. A <see langword="null" /> intermediate member yields <see langword="null" />, as
+    ///     the equivalent SQL would.
     /// </summary>
     /// <param name="row">The source row.</param>
-    /// <returns>The member's value.</returns>
+    /// <returns>The value.</returns>
     public object? GetValue(object? row)
-        => Member switch
+    {
+        var value = row;
+        foreach (var member in Members)
         {
-            PropertyInfo property => property.GetValue(row),
-            FieldInfo field => field.GetValue(row),
-            _ => throw new UnreachableException()
-        };
+            if (value is null)
+            {
+                return null;
+            }
+
+            value = member switch
+            {
+                PropertyInfo property => property.GetValue(value),
+                FieldInfo field => field.GetValue(value),
+                _ => throw new UnreachableException()
+            };
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    ///     Applies supplied type mapping to this expression.
+    /// </summary>
+    /// <param name="typeMapping">A relational type mapping to apply.</param>
+    /// <returns>A new expression which has supplied type mapping.</returns>
+    public MergeSourceMemberExpression ApplyTypeMapping(RelationalTypeMapping? typeMapping)
+        => new(Members, Type, typeMapping);
 
     /// <inheritdoc />
     protected override Expression VisitChildren(ExpressionVisitor visitor)
@@ -57,7 +99,7 @@ public sealed class MergeSourceMemberExpression : SqlExpression
 
     /// <inheritdoc />
     protected override void Print(ExpressionPrinter expressionPrinter)
-        => expressionPrinter.Append($"source.{Member.Name}");
+        => expressionPrinter.Append($"source.{string.Join(".", Members.Select(m => m.Name))}");
 
     /// <inheritdoc />
     public override bool Equals(object? obj)
@@ -68,9 +110,18 @@ public sealed class MergeSourceMemberExpression : SqlExpression
 
     private bool Equals(MergeSourceMemberExpression mergeSourceMemberExpression)
         => base.Equals(mergeSourceMemberExpression)
-            && Member.Equals(mergeSourceMemberExpression.Member);
+            && Members.SequenceEqual(mergeSourceMemberExpression.Members);
 
     /// <inheritdoc />
     public override int GetHashCode()
-        => HashCode.Combine(base.GetHashCode(), Member);
+    {
+        var hash = new HashCode();
+        hash.Add(base.GetHashCode());
+        foreach (var member in Members)
+        {
+            hash.Add(member);
+        }
+
+        return hash.ToHashCode();
+    }
 }

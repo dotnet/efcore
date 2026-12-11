@@ -509,7 +509,7 @@
     <value>The property '{property}' is not mapped to a column on table '{table}'.</value>
   </data>
   <data name="ExecuteMergeReturningUnsupportedExpression" xml:space="preserve">
-    <value>Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only project properties of the target entity.</value>
+    <value>Unsupported expression '{expression}' in an ExecuteMergeReturning selector. The selector can only read properties of the target entity, or expressions over them that can be translated or evaluated on the client.</value>
   </data>
   <data name="ExecuteMergeReturningUnsupportedSelector" xml:space="preserve">
     <value>The ExecuteMergeReturning selector '{selector}' is not supported. The selector must project one or more properties of the target entity, e.g. 't =&gt; t.Id'.</value>
@@ -530,7 +530,10 @@
     <value>Unsupported expression '{expression}' in an ExecuteMerge setter value.</value>
   </data>
   <data name="ExecuteMergeUpdateValueTypeMismatch" xml:space="preserve">
-    <value>The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge WhenMatched setter.</value>
+    <value>The value '{value}' of type '{valueType}' cannot be assigned to the property '{property}' of type '{propertyType}' in an ExecuteMerge setter.</value>
+  </data>
+  <data name="ExecuteMergeValueConverterMismatch" xml:space="preserve">
+    <value>The value '{value}' cannot be assigned to the property '{property}' in ExecuteMerge because it uses a different value converter than the property.</value>
   </data>
   <data name="ExecuteOperationOnEntitySplitting" xml:space="preserve">
     <value>The operation '{operation}' is being applied on entity type '{entityType}', which uses entity splitting. 'ExecuteDelete'/'ExecuteUpdate'/'ExecuteMerge' operations on entity types using entity splitting are not supported.</value>

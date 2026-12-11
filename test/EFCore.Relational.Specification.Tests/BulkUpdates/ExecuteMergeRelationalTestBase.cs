@@ -41,52 +41,415 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             RelationalStrings.ExecuteMergeComputedMatchColumn(nameof(Gadget.Tax)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task When_not_matched_with_computed_value_throws(bool async)
+    public virtual Task When_not_matched_with_computed_values(bool async)
     {
         var prefix = "INS-";
 
-        return AssertMergeThrows(
-            context => Merge(
-                async, context.Blogs,
-                [new Blog { Id = 3, Name = "Blog3" }],
-                merge => merge.WhenNotMatched(insert => insert
-                    .SetProperty(t => t.Id, s => s.Id)
-                    .SetProperty(t => t.Name, s => prefix + s.Name))),
-            RelationalStrings.ExecuteMergeUnsupportedExpression("s => @prefix + s.Name"));
+        return AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [new Blog { Id = 3, Name = "Blog3" }, new Blog { Id = 4, Name = "Blog4", Note = "Note4" }],
+                    merge => merge.WhenNotMatched(insert => insert
+                        .SetProperty(t => t.Id, s => s.Id)
+                        .SetProperty(t => t.Name, s => prefix + s.Name.ToUpper())
+                        .SetProperty(t => t.Note, s => s.Note ?? "none")));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.Where(b => b.Id > 2).OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal(["INS-BLOG3", "INS-BLOG4"], blogs.Select(b => b.Name));
+                Assert.Equal(["none", "Note4"], blogs.Select(b => b.Note));
+            });
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Match_with_computed_source_key_throws(bool async)
+    public virtual Task Match_with_computed_source_key(bool async)
     {
         var offset = 100;
 
-        return AssertMergeThrows(
-            context => Merge(
-                async, context.Accounts,
-                [new Account { Id = 2, ExternalId = 2, Balance = 10 }],
-                merge => merge.Match(t => t.Id, s => s.ExternalId + offset)),
-            RelationalStrings.ExecuteMergeUnsupportedExpression("s => s.ExternalId + @offset"));
+        return AssertMerge(
+            async context =>
+            {
+                // -99 + 100 matches the existing account 1; 2 + 100 doesn't match, so it's inserted with Id 102.
+                var affected = await Merge(
+                    async, context.Accounts,
+                    [new Account { Id = 50, ExternalId = -99, Balance = 7 }, new Account { Id = 60, ExternalId = 2, Balance = 8 }],
+                    merge => merge.Match(t => t.Id, s => s.ExternalId + offset));
+
+                Assert.Equal(1, affected);
+                var accounts = await context.Accounts.OrderBy(a => a.Id).ToListAsync();
+                Assert.Equal([1, 102], accounts.Select(a => a.Id));
+                Assert.Equal([100, 8], accounts.Select(a => a.Balance));
+            });
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task When_matched_unsupported_expression_throws(bool async)
-        => AssertMergeThrows(
-            context => Merge(
-                async, context.Blogs,
-                [new Blog { Id = 1, Name = "x" }],
-                merge => merge.WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => t.Name.ToUpper()))),
-            RelationalStrings.ExecuteMergeUnsupportedExpression("t.Name.ToUpper()"));
+    public virtual Task When_matched_with_function(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [new Blog { Id = 1, Name = "x" }],
+                    merge => merge.WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => t.Name.ToUpper())));
+
+                Assert.Equal(1, affected);
+                Assert.Equal("BLOG1", (await context.Blogs.SingleAsync(b => b.Id == 1)).Name);
+            });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task When_matched_with_operator_throws(bool async)
+    public virtual Task When_matched_with_operator(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Visits,
+                    [new DailyVisit { UserId = 1, Day = "mon", Visits = 3 }, new DailyVisit { UserId = 2, Day = "tue", Visits = 7 }],
+                    merge => merge
+                        .Match(t => new { t.UserId, t.Day }, s => new { s.UserId, s.Day })
+                        .WhenMatched(u => u.SetProperty(t => t.Visits, (t, s) => t.Visits + s.Visits)));
+
+                Assert.Equal(2, affected);
+                var visits = await context.Visits.OrderBy(v => v.UserId).ToListAsync();
+                Assert.Equal([8, 7], visits.Select(v => v.Visits));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_with_captured_variable_in_computed_value(bool async)
+    {
+        var bonus = 5;
+
+        return AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Accounts,
+                    [new Account { Id = 1, ExternalId = 10, Balance = 20 }],
+                    merge => merge.WhenMatched(u => u.SetProperty(t => t.Balance, (t, s) => t.Balance + s.Balance * 2 + bonus)));
+
+                Assert.Equal(1, affected);
+                Assert.Equal(145, (await context.Accounts.SingleAsync()).Balance);
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_source_members(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Accounts,
+                    [
+                        new Account { Id = 1, ExternalId = 10, Details = new AccountDetails { Balance = 5 } },
+                        new Account { Id = 2, ExternalId = 20, Details = new AccountDetails { Balance = 7 } }
+                    ],
+                    merge => merge
+                        .WhenMatched(u => u.SetProperty(t => t.Balance, (t, s) => t.Balance + s.Details.Balance))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.ExternalId, s => s.ExternalId)
+                            .SetProperty(t => t.Balance, s => s.Details.Balance)));
+
+                Assert.Equal(2, affected);
+                var accounts = await context.Accounts.OrderBy(a => a.Id).ToListAsync();
+                Assert.Equal([105, 7], accounts.Select(a => a.Balance));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_source_member_with_null_intermediate_inserts_null(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [
+                        new BlogRowWithDetails { Id = 3, Name = "Blog3" },
+                        new BlogRowWithDetails { Id = 4, Name = "Blog4", Details = new NoteDetails { Note = "n" } }
+                    ],
+                    merge => merge.WhenNotMatched(insert => insert
+                        .SetProperty(t => t.Id, s => s.Id)
+                        .SetProperty(t => t.Name, s => s.Name)
+                        .SetProperty(t => t.Note, s => s.Details!.Note)));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.Where(b => b.Id > 2).OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal([null, "n"], blogs.Select(b => b.Note));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Members_of_source_values(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Visits,
+                    [new VisitRow { UserId = 1, Day = "mon", Visits = 3 }, new VisitRow { UserId = 2, Day = "tue", Visits = 7 }],
+                    merge => merge
+                        .Match(t => new { t.UserId, t.Day }, s => new { s.UserId, s.Day })
+                        .WhenMatched(u => u.SetProperty(t => t.Visits, (t, s) => t.Visits + s.Day.Length))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.UserId, s => s.UserId)
+                            .SetProperty(t => t.Day, s => s.Day)
+                            .SetProperty(t => t.Visits, s => s.Visits!.Value)));
+
+                Assert.Equal(2, affected);
+                var visits = await context.Visits.OrderBy(v => v.UserId).ToListAsync();
+                Assert.Equal([8, 7], visits.Select(v => v.Visits));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Source_member_of_type_mapped_by_value_converter(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                context.Shipments.Add(new Shipment { Id = 1, Code = new TrackingCode("A1"), Weight = 10 });
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+
+                var affected = await Merge(
+                    async, context.Shipments,
+                    [
+                        new Shipment { Id = 5, Code = new TrackingCode("A1"), Weight = 20 },
+                        new Shipment { Id = 2, Code = new TrackingCode("B2"), Weight = 30 }
+                    ],
+                    merge => merge
+                        .Match(t => t.Code, s => s.Code)
+                        .WhenMatched(u => u.SetProperty(t => t.Weight, (t, s) => t.Weight + s.Weight))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Code, s => s.Code)
+                            .SetProperty(t => t.Weight, s => s.Weight)));
+
+                Assert.Equal(2, affected);
+                var shipments = await context.Shipments.OrderBy(s => s.Id).ToListAsync();
+                Assert.Equal([(1, "A1", 30), (2, "B2", 30)], shipments.Select(s => (s.Id, s.Code.Value, s.Weight)));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_uses_csharp_null_semantics(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                // Blog1's Note is null on both sides, which C# considers equal (while SQL's "Note" = NULL wouldn't be true).
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [new Blog { Id = 1, Name = "x" }, new Blog { Id = 2, Name = "y", Note = "Other" }],
+                    merge => merge.WhenMatched(u => u.SetProperty(t => t.Note, (t, s) => t.Note == s.Note ? "same" : "different")));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal(["same", "different"], blogs.Select(b => b.Note));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_equals_calls_compare_through_column_converter(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                await Merge(
+                    async, context.Measurements,
+                    [new Measurement { Id = 1, Value = 1 }],
+                    merge => merge
+                        .WhenMatched(u => u
+                            .SetProperty(t => t.Value, (t, s) => t.ConvertedValue.Equals(s.Value) ? 10 : 20)
+                            .SetProperty(t => t.ConvertedValue, (t, s) => object.Equals(t.ConvertedValue, s.Value) ? 30 : 40))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Value, s => s.Value)
+                            .SetProperty(t => t.ConvertedValue, s => s.Value)));
+
+                var measurement = await context.Measurements.SingleAsync();
+                Assert.Equal((10, 30), (measurement.Value, measurement.ConvertedValue));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_compare_to_compares_through_column_converter(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                await Merge(
+                    async, context.Measurements,
+                    [new Measurement { Id = 1, Value = 1 }],
+                    merge => merge
+                        .WhenMatched(u => u.SetProperty(t => t.Value, (t, s) => t.ConvertedValue.CompareTo(s.Value) == 0 ? 10 : 20))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Value, s => s.Value)
+                            .SetProperty(t => t.ConvertedValue, s => s.Value)));
+
+                Assert.Equal(10, (await context.Measurements.SingleAsync()).Value);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_value_with_other_converter_throws(bool async)
         => AssertMergeThrows(
             context => Merge(
-                async, context.Visits,
-                [new DailyVisit { UserId = 1, Day = "mon", Visits = 3 }],
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(t => t.ConvertedValue, (t, s) => t.Value + 1))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch("t.Value + 1", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? t.Value : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_computed_from_source_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? s.Value + 1 : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch(
+                "t.Id == 1 ? s.Value + 1 : t.ConvertedValue", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? (int)(byte)s.Value : t.ConvertedValue))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch(
+                "t.Id == 1 ? (int)(byte)s.Value : t.ConvertedValue", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Source_values_in_functions_requiring_type_mapping(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var affected = await Merge(
+                    async, context.Blogs,
+                    [new Blog { Id = 1, Name = "Blog1", Note = " n1 " }, new Blog { Id = 3, Name = " Blog3 ", Note = " n3 " }],
+                    merge => merge
+                        .WhenMatched(u => u.SetProperty(t => t.Note, (t, s) => s.Note!.Trim()))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Name, s => s.Name.Trim())
+                            .SetProperty(t => t.Note, s => s.Note)));
+
+                Assert.Equal(2, affected);
+                var blogs = await context.Blogs.Where(b => b.Id != 2).OrderBy(b => b.Id).ToListAsync();
+                Assert.Equal(["Blog1", "Blog3"], blogs.Select(b => b.Name));
+                Assert.Equal(["n1", " n3 "], blogs.Select(b => b.Note));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => EF.Functions.Collate(t.Id == 1 ? t.Value : t.ConvertedValue, "BINARY")))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 1, Value = 5 }],
+                merge => merge.WhenMatched(u => u.SetProperty(
+                    t => t.ConvertedValue, (t, s) => t.Id == 1 ? t.ConvertedValue : t.Value))),
+            RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(nameof(Measurement.Value), nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_not_matched_computed_value_with_other_converter_throws(bool async)
+        => AssertMergeThrows(
+            // The converter would otherwise be applied to each operand, adding '#5' and '#1' in SQL.
+            context => Merge(
+                async, context.Measurements,
+                [new Measurement { Id = 2, Value = 5 }],
+                merge => merge.WhenNotMatched(insert => insert
+                    .SetProperty(t => t.Id, s => s.Id)
+                    .SetProperty(t => t.ConvertedValue, s => s.Value + 1))),
+            RelationalStrings.ExecuteMergeValueConverterMismatch("s.Value + 1", nameof(Measurement.ConvertedValue)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task When_matched_source_member_in_computed_value_not_inserted_unchanged_throws(bool async)
+        => AssertMergeThrows(
+            // WhenMatched can only read source values through the inserted row, and s.Note isn't inserted.
+            context => Merge(
+                async, context.Blogs,
+                [new Blog { Id = 1, Name = "x", Note = "n" }],
                 merge => merge
-                    .Match(t => new { t.UserId, t.Day }, s => new { s.UserId, s.Day })
-                    .WhenMatched(u => u.SetProperty(t => t.Visits, (t, s) => t.Visits + s.Visits))),
-            RelationalStrings.ExecuteMergeUnsupportedExpression("t.Visits + s.Visits"));
+                    .WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => t.Name + s.Note))
+                    .WhenNotMatched(insert => insert
+                        .SetProperty(t => t.Id, s => s.Id)
+                        .SetProperty(t => t.Name, s => s.Name))),
+            RelationalStrings.ExecuteMergeSourceMemberNotInserted("s.Note"));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Shadow_and_indexer_properties(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var document = new Document { Id = 1, Title = "Doc1", Version = 1, ["Tag"] = "draft" };
+                context.Documents.Add(document);
+                context.Entry(document).Property("Revision").CurrentValue = 3;
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+
+                var affected = await Merge(
+                    async, context.Documents,
+                    [new Document { Id = 1, Title = "Doc1" }, new Document { Id = 2, Title = "Doc2" }],
+                    merge => merge
+                        .WhenMatched(u => u
+                            .SetProperty(t => EF.Property<int>(t, "Revision"), (t, s) => EF.Property<int>(t, "Revision") + 1)
+                            .SetProperty(t => t["Tag"], (t, s) => (string)t["Tag"]! + "-updated"))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Title, s => s.Title)
+                            .SetProperty(t => t.Version, s => s.Version)
+                            .SetProperty(t => EF.Property<int>(t, "Revision"), 1)
+                            .SetProperty(t => t["Tag"], "new")));
+
+                Assert.Equal(2, affected);
+                var documents = await context.Documents.OrderBy(d => d.Id)
+                    .Select(d => new { Revision = EF.Property<int>(d, "Revision"), Tag = (string?)d["Tag"] })
+                    .ToListAsync();
+                Assert.Equal([4, 1], documents.Select(d => d.Revision));
+                Assert.Equal(["draft-updated", "new"], documents.Select(d => d.Tag));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concurrency_token_is_not_checked_and_can_be_set_explicitly(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                context.Documents.Add(new Document { Id = 1, Title = "Doc1", Version = 5 });
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+
+                // The source's stale Version doesn't prevent the update: concurrency tokens are only checked by explicit predicates.
+                var affected = await Merge(
+                    async, context.Documents,
+                    [new Document { Id = 1, Title = "Doc1-updated", Version = 1 }],
+                    merge => merge
+                        .WhenMatched(u => u
+                            .SetProperty(t => t.Title, (t, s) => s.Title)
+                            .SetProperty(t => t.Version, (t, s) => t.Version + 1))
+                        .WhenNotMatched(insert => insert
+                            .SetProperty(t => t.Id, s => s.Id)
+                            .SetProperty(t => t.Title, s => s.Title)
+                            .SetProperty(t => t.Version, s => s.Version)
+                            .SetProperty(t => EF.Property<int>(t, "Revision"), 0)));
+
+                Assert.Equal(1, affected);
+                var document = await context.Documents.SingleAsync();
+                Assert.Equal("Doc1-updated", document.Title);
+                Assert.Equal(6, document.Version);
+            });
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task When_matched_constant_of_incompatible_type_is_not_inlined(bool async)
@@ -409,15 +772,83 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             RelationalStrings.ExecuteMergeReturningUnsupportedSelector("t => 1"));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task Returning_selector_with_captured_variable_throws(bool async)
+    public virtual Task Returning_selector_with_captured_variable(bool async)
     {
-        var prefix = "Blog";
+        var prefix = "Prefix-";
 
-        return AssertMergeThrows(
-            context => MergeReturning(
-                async, context.Blogs, [new Blog { Id = 3, Name = "Blog3" }], merge => { }, t => new { t.Id, Prefix = prefix }),
-            RelationalStrings.ExecuteMergeReturningUnsupportedExpression("@prefix"));
+        return AssertMerge(
+            async context =>
+            {
+                var results = await MergeReturning(
+                    async, context.Blogs, [new Blog { Id = 3, Name = "Blog3" }], merge => { },
+                    t => new { t.Id, Prefix = prefix, Label = prefix + t.Name });
+
+                var result = Assert.Single(results);
+                Assert.Equal(3, result.Id);
+                Assert.Equal("Prefix-", result.Prefix);
+                Assert.Equal("Prefix-Blog3", result.Label);
+            });
     }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Returning_with_translated_and_client_evaluated_values(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var results = await MergeReturning(
+                    async, context.Blogs,
+                    [new Blog { Id = 3, Name = "Blog3" }, new Blog { Id = 4, Name = "Blog4", Note = "Note4" }],
+                    merge => { },
+                    t => new
+                    {
+                        t.Id,
+                        Upper = t.Name.ToUpper(),
+                        NextId = t.Id + 1,
+                        HasNote = t.Note != null,
+                        Display = FormatBlog(t.Id, t.Name)
+                    });
+
+                Assert.Equal(
+                    [(3, "BLOG3", 4, false, "3: Blog3"), (4, "BLOG4", 5, true, "4: Blog4")],
+                    results.OrderBy(r => r.Id).Select(r => (r.Id, r.Upper, r.NextId, r.HasNote, r.Display)));
+            });
+
+    private static string FormatBlog(int id, string name)
+        => $"{id}: {name}";
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Returning_length_of_null_string_throws(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var lengths = await MergeReturning(
+                    async, context.Blogs, [new Blog { Id = 3, Name = "Blog3", Note = "Note3" }], merge => { }, t => t.Note!.Length);
+                Assert.Equal([5], lengths);
+
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => MergeReturning(
+                        async, context.Blogs, [new Blog { Id = 4, Name = "Blog4" }], merge => { }, t => t.Note!.Length));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Returning_shadow_and_indexer_properties(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                var results = await MergeReturning(
+                    async, context.Documents,
+                    [new Document { Id = 1, Title = "Doc1", Version = 1 }],
+                    merge => merge.WhenNotMatched(insert => insert
+                        .SetProperty(t => t.Id, s => s.Id)
+                        .SetProperty(t => t.Title, s => s.Title)
+                        .SetProperty(t => t.Version, s => s.Version)
+                        .SetProperty(t => EF.Property<int>(t, "Revision"), 7)
+                        .SetProperty(t => t["Tag"], "tagged")),
+                    t => new { t.Id, Revision = EF.Property<int>(t, "Revision"), Tag = (string?)t["Tag"] });
+
+                var result = Assert.Single(results);
+                Assert.Equal((1, 7, "tagged"), (result.Id, result.Revision, result.Tag));
+            });
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Returning_selector_capturing_instance_throws(bool async)
@@ -538,6 +969,32 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Explicit_source_members_of_entity_source_read_backing_fields(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<TicketContext>(
+            seed: context =>
+            {
+                context.Add(new Ticket { Id = 1, Name = "old" });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        var affected = await Merge(
+            async, context.Set<Ticket>(),
+            [new Ticket { Id = 1, Name = "new" }, new Ticket { Id = 2, Name = "b" }],
+            merge => merge
+                .Match(t => t.Id, s => s.Id)
+                .WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => s.Name))
+                .WhenNotMatched(insert => insert
+                    .SetProperty(t => t.Id, s => s.Id)
+                    .SetProperty(t => t.Name, s => s.Name)));
+
+        Assert.Equal(2, affected);
+        var tickets = await context.Set<Ticket>().OrderBy(t => t.Id).ToListAsync();
+        Assert.Equal(["new", "b"], tickets.Select(t => t.Name));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Nullable_value_type_property(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<StarredContext>(
@@ -555,6 +1012,66 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
             t => t.Stars);
 
         Assert.Equal(new int?[] { null, 5 }, stars.OrderBy(s => s));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Returning_unwrapped_nullable_value(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<StarredContext>(
+            seed: context =>
+            {
+                context.Add(new Starred { Id = 1, Stars = 3 });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        var results = await MergeReturning(
+            async, context.Set<Starred>(),
+            [new Starred { Id = 1, Stars = 5 }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
+            t => new
+            {
+                Unwrapped = (int)t.Stars!,
+                Boxed = (object)(int)t.Stars!,
+                Computed = (int)t.Stars! + 1,
+                Value = t.Stars!.Value,
+                Widened = (long)t.Stars!,
+                IsInt = t.Stars is int
+            });
+
+        var result = Assert.Single(results);
+        Assert.Equal(5, result.Unwrapped);
+        Assert.Equal(5, result.Boxed);
+        Assert.Equal(6, result.Computed);
+        Assert.Equal(5, result.Value);
+        Assert.Equal(5L, result.Widened);
+        Assert.True(result.IsInt);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Returning_unwrapped_null_value_throws(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<StarredContext>(
+            seed: context =>
+            {
+                context.Add(new Starred { Id = 1, Stars = 3 });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        await AssertThrows(t => (int)t.Stars!);
+        await AssertThrows(t => (object)(int)t.Stars!);
+        await AssertThrows(t => (int)t.Stars! + 1);
+        await AssertThrows(t => t.Stars!.Value);
+        await AssertThrows(t => (long)t.Stars!);
+
+        Task AssertThrows<TResult>(Expression<Func<Starred, TResult>> returning)
+            => Assert.ThrowsAsync<InvalidOperationException>(
+                () => MergeReturning(
+                    async, context.Set<Starred>(),
+                    [new Starred { Id = 1, Stars = null }],
+                    merge => merge.WhenMatched(u => u.SetProperty(t => t.Stars, (t, s) => s.Stars)),
+                    returning));
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -595,6 +1112,53 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
 
         Assert.Equal(1, affected);
         Assert.Equal("a", (await context.Set<Widget>().SingleAsync()).Name);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task On_entity_mapped_to_view_with_other_column_names_reads_table_columns(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<RenamedViewWidgetContext>(
+            seed: async context =>
+            {
+                var helper = context.GetService<ISqlGenerationHelper>();
+                await context.Database.ExecuteSqlRawAsync(
+                    $"CREATE VIEW {helper.DelimitIdentifier("WidgetsView")} AS SELECT {helper.DelimitIdentifier("Id")}, "
+                    + $"{helper.DelimitIdentifier("Name")} AS {helper.DelimitIdentifier("ViewName")} FROM {helper.DelimitIdentifier("Widgets")}");
+                context.Add(new Widget { Id = 1, Name = "old" });
+                await context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        // Target references are bound through the view, but must read the table's Name column, not the view's ViewName.
+        var names = await MergeReturning(
+            async, context.Set<Widget>(),
+            [new Widget { Id = 1, Name = "x" }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Name, (t, s) => t.Name + "!")),
+            t => t.Name);
+
+        Assert.Equal(["old!"], names);
+        Assert.Equal("old!", (await context.Set<Widget>().SingleAsync()).Name);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task On_entity_sharing_view_with_entity_in_other_table_reads_own_table_columns(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<SharedViewContext>(
+            seed: context =>
+            {
+                context.Add(new SharedViewOwner { Id = 1, Name = "owner", Detail = new SharedViewDetail { Label = "old" } });
+                return context.SaveChangesAsync();
+            });
+        await using var context = contextFactory.CreateDbContext();
+
+        // The view's Id column is shared with SharedViewOwner, whose Id isn't mapped to the merged table.
+        var ids = await MergeReturning(
+            async, context.Set<SharedViewDetail>(),
+            [new SharedViewDetail { Id = 1, Label = "new" }],
+            merge => merge.WhenMatched(u => u.SetProperty(t => t.Label, (t, s) => s.Label)),
+            t => t.Id);
+
+        Assert.Equal([1], ids);
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
@@ -704,6 +1268,25 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                 Assert.Equal(expectedMessage, exception.InnerException!.Message);
             });
 
+    protected class VisitRow
+    {
+        public int UserId { get; set; }
+        public string Day { get; set; } = null!;
+        public int? Visits { get; set; }
+    }
+
+    protected class BlogRowWithDetails
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+        public NoteDetails? Details { get; set; }
+    }
+
+    protected class NoteDetails
+    {
+        public string? Note { get; set; }
+    }
+
     protected class BlogRowWithStringId
     {
         public string Id { get; set; } = null!;
@@ -737,6 +1320,27 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
         public int Id { get; set; }
         public int? ExternalId { get; set; }
         public int? Balance { get; set; }
+    }
+
+    protected class TicketContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Ticket>(
+                b => b.Property(e => e.Id).HasField("_id").UsePropertyAccessMode(PropertyAccessMode.Field).ValueGeneratedNever());
+    }
+
+    // The getter doesn't return the stored key, so source rows must be read through the backing field.
+    protected class Ticket
+    {
+        private int _id;
+
+        public int Id
+        {
+            get => _id + 100;
+            set => _id = value;
+        }
+
+        public string Name { get; set; } = null!;
     }
 
     protected class TokenContext(DbContextOptions options) : DbContext(options)
@@ -782,6 +1386,46 @@ public abstract class ExecuteMergeRelationalTestBase<TFixture>(TFixture fixture)
                     b.Property(e => e.Id).ValueGeneratedNever();
                     b.ToTable("Widgets").ToView("WidgetsView");
                 });
+    }
+
+    protected class RenamedViewWidgetContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Widget>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.ToTable("Widgets").ToView("WidgetsView", v => v.Property(e => e.Name).HasColumnName("ViewName"));
+                });
+    }
+
+    protected class SharedViewContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SharedViewOwner>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.ToTable("SharedViewOwners").ToView("SharedView");
+                    b.HasOne(e => e.Detail).WithOne().HasForeignKey<SharedViewDetail>(e => e.Id);
+                    b.Navigation(e => e.Detail).IsRequired();
+                });
+            modelBuilder.Entity<SharedViewDetail>(b => b.ToTable("SharedViewDetails").ToView("SharedView"));
+        }
+    }
+
+    protected class SharedViewOwner
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+        public SharedViewDetail Detail { get; set; } = null!;
+    }
+
+    protected class SharedViewDetail
+    {
+        public int Id { get; set; }
+        public string Label { get; set; } = null!;
     }
 
     protected class Widget

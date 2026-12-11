@@ -462,21 +462,20 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         var parameterCounter = 0;
         foreach (var row in rows)
         {
-            var values = new SqlExpression[template.Count];
-            for (var i = 0; i < template.Count; i++)
-            {
-                if (template[i] is MergeSourceMemberExpression sourceMember)
+            // Source values can also be nested in a computed value (e.g. s.Price * 2).
+            var expander = new MergeSourceMemberExpander(
+                sourceMember =>
                 {
                     var parameterName = Uniquifier.Uniquify(
                         sourceParameterName, parameters, maxLength: int.MaxValue, uniquifier: ++parameterCounter);
                     parameters.Add(parameterName, sourceMember.GetValue(row));
-                    values[i] = new SqlParameterExpression(
-                        parameterName, sourceMember.Member.GetMemberType(), sourceMember.TypeMapping);
-                }
-                else
-                {
-                    values[i] = template[i];
-                }
+                    return new SqlParameterExpression(parameterName, sourceMember.ValueType, sourceMember.TypeMapping);
+                });
+
+            var values = new SqlExpression[template.Count];
+            for (var i = 0; i < template.Count; i++)
+            {
+                values[i] = (SqlExpression)expander.Visit(template[i]);
             }
 
             sourceRows.Add(new RowValueExpression(values));
@@ -495,6 +494,15 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         parameterValue.GetType().ShortDisplayName(), columnName, typeMapping.ClrType.ShortDisplayName()));
             }
         }
+    }
+
+    private sealed class MergeSourceMemberExpander(Func<MergeSourceMemberExpression, SqlParameterExpression> expand)
+        : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+            => node is MergeSourceMemberExpression sourceMember
+                ? expand(sourceMember)
+                : base.VisitExtension(node);
     }
 
     /// <summary>
