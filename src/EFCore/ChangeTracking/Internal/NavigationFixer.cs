@@ -746,18 +746,27 @@ public class NavigationFixer : INavigationFixer
 
         var fixupIndex = 0;
         var cascadeIndex = 0;
+        Stack<InternalEntityEntry>? pendingEntries = null;
         // Finish queued navigation fixup before running captured automatic cascades.
         while (true)
         {
-            for (; fixupIndex < _deleteFixupEntries.Count; fixupIndex++)
+            while (fixupIndex < _deleteFixupEntries.Count || pendingEntries is { Count: > 0 })
             {
-                var pendingEntry = _deleteFixupEntries[fixupIndex];
+                // Process new branches first to avoid accumulating an entire level of detached-principal references.
+                while (fixupIndex < _deleteFixupEntries.Count - 1)
+                {
+                    (pendingEntries ??= new Stack<InternalEntityEntry>()).Push(_deleteFixupEntries[fixupIndex++]);
+                }
+
+                var pendingEntry = fixupIndex < _deleteFixupEntries.Count
+                    ? _deleteFixupEntries[fixupIndex++]
+                    : pendingEntries!.Pop();
                 if (!IsCurrentDeleteFixupEntry(pendingEntry))
                 {
                     throw new InvalidOperationException(CoreStrings.EntityReactivatedDuringCascade);
                 }
 
-                DeleteFixupCore(pendingEntry, fromQueue: fixupIndex != 0);
+                DeleteFixupCore(pendingEntry, fromQueue: !ReferenceEquals(pendingEntry, entry));
 
                 if (!IsCurrentDeleteFixupEntry(pendingEntry))
                 {

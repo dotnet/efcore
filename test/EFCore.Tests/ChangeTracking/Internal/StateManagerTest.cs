@@ -458,6 +458,44 @@ public class StateManagerTest
     }
 
     [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    public void Delete_fixup_keeps_recorded_references_bounded_in_a_balanced_added_tree(CascadeTiming timing)
+    {
+        const int depth = 10;
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, (1 << depth) - 1)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id / 2 })
+            .ToArray();
+        context.AddRange(nodes);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+        var stateManager = GetStateManager(context);
+        var maxRecordedReferrers = 0;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState == EntityState.Detached)
+            {
+                maxRecordedReferrers = Math.Max(
+                    maxRecordedReferrers,
+                    nodes.Sum(node => stateManager.GetRecordedReferrers(node, clear: false).Count()));
+            }
+        };
+
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.All(nodes, node => Assert.Null(node.Parent));
+        Assert.All(nodes, node => Assert.Empty(stateManager.GetRecordedReferrers(node, clear: false)));
+        Assert.InRange(maxRecordedReferrers, 1, depth * 2);
+    }
+
+    [Theory]
     [InlineData(2)]
     [InlineData(80)]
     public void Delete_fixup_handles_an_added_required_cycle(int count)
