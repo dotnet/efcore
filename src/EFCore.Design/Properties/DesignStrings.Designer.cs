@@ -564,6 +564,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 name);
 
         /// <summary>
+        ///     The model snapshot class '{snapshotName}' is declared in more than one file: {files}. Remove the stale ones manually.
+        /// </summary>
+        public static string MultipleExistingSnapshotFiles(object? snapshotName, object? files)
+            => string.Format(
+                GetString("MultipleExistingSnapshotFiles", nameof(snapshotName), nameof(files)),
+                snapshotName, files);
+
+        /// <summary>
         ///     Could not find symbol for anonymous object creation initializer:
         /// </summary>
         public static string NoAnonymousSymbol
@@ -776,6 +784,22 @@ namespace Microsoft.EntityFrameworkCore.Internal
                 outputDirectoryName, readOnlyFiles);
 
         /// <summary>
+        ///     Neither the migration file '{migrationFile}' nor the model snapshot file '{snapshotFile}' was found under the project directory or the output directory, so nothing was removed. If the files are in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell).
+        /// </summary>
+        public static string RemoveMigrationFilesNotFound(object? migrationFile, object? snapshotFile)
+            => string.Format(
+                GetString("RemoveMigrationFilesNotFound", nameof(migrationFile), nameof(snapshotFile)),
+                migrationFile, snapshotFile);
+
+        /// <summary>
+        ///     The model snapshot differs from the target model of the last migration, so the last migration was presumably deleted manually and only the model snapshot needs to be reverted. However, the model snapshot file '{snapshotFile}' was not found under the project directory or the output directory, so nothing was changed. If the file is in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell).
+        /// </summary>
+        public static string RemoveMigrationSnapshotFileNotFound(object? snapshotFile)
+            => string.Format(
+                GetString("RemoveMigrationSnapshotFileNotFound", nameof(snapshotFile)),
+                snapshotFile);
+
+        /// <summary>
         ///     Removing migration '{name}'.
         /// </summary>
         public static string RemovingMigration(object? name)
@@ -854,6 +878,14 @@ namespace Microsoft.EntityFrameworkCore.Internal
             => string.Format(
                 GetString("SnapshotFileBelongsToAnotherType", nameof(file), nameof(snapshotName)),
                 file, snapshotName);
+
+        /// <summary>
+        ///     No file named '{file}' was found. A new model snapshot is being written to '{newFile}'. If the existing snapshot is in another directory, specify it with the '--output-dir' option ('-OutputDir' in PowerShell), and remove the stale model snapshot class manually.
+        /// </summary>
+        public static string SnapshotFileNotFoundCreatingNew(object? file, object? newFile)
+            => string.Format(
+                GetString("SnapshotFileNotFoundCreatingNew", nameof(file), nameof(newFile)),
+                file, newFile);
 
         /// <summary>
         ///     Unable to generate entity type for table '{tableName}' since its primary key could not be scaffolded.
