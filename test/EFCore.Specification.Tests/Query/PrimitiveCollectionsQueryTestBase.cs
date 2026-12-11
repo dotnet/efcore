@@ -1496,7 +1496,14 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
         => AssertQuery(
             ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints)
                 .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints))
-                .Select(x => x.Contains(ClientValue(10))));
+                .Select(x => x.Contains(ClientValue(x.Length))));
+
+    [Fact] // #33258
+    public virtual Task Concat_of_column_collections_then_Select_TakeLast()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints)
+                .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints))
+                .Select(x => x.TakeLast(1).Count()));
 
     [Fact] // #33258
     public virtual async Task Concat_of_List_column_collections_then_Contains()

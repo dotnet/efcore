@@ -2401,18 +2401,29 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             // The result takes its type mapping from the first operand, so primitive collections whose elements are stored differently
             // (e.g. one with a value converter and one without) would be read, and queried over, using the wrong element mapping (#33258).
-            // Facets that don't change how the elements are stored, like the length of a string, or the case of the store type name, are
-            // ignored.
+            // Facets like the length of a string don't change how the elements are stored, but querying over them with the narrower of
+            // the two would truncate or round the values of the other, so the result takes the wider mapping.
+            RelationalTypeMapping? widerTypeMapping = null;
             if (innerColumn1.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping1
-                && innerColumn2.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping2
-                && (!string.Equals(
-                        elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
-                    || (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
-                    != (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType)))
+                && innerColumn2.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping2)
             {
-                throw new InvalidOperationException(
-                    RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings(
-                        elementTypeMapping1.StoreType, elementTypeMapping2.StoreType));
+                var compatible = string.Equals(
+                        elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
+                    && (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
+                    == (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType);
+
+                if (compatible && !CanHoldValuesOf(elementTypeMapping1, elementTypeMapping2))
+                {
+                    compatible = CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
+                    widerTypeMapping = innerColumn2.TypeMapping;
+                }
+
+                if (!compatible)
+                {
+                    throw new InvalidOperationException(
+                        RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings(
+                            elementTypeMapping1.StoreType, elementTypeMapping2.StoreType));
+                }
             }
 
             var projectionAlias = GenerateUniqueColumnAlias(
@@ -2432,6 +2443,11 @@ public sealed partial class SelectExpression : TableExpressionBase
                 && innerProjection2.Expression.TypeMapping is { } typeMapping2)
             {
                 outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(typeMapping2);
+            }
+
+            if (widerTypeMapping is not null)
+            {
+                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(widerTypeMapping);
             }
 
             if (IsNullableProjection(innerProjection1)
@@ -2743,6 +2759,15 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             return currentAlias;
         }
+
+        // Whether elements stored with the other mapping are read unchanged with the given one, i.e. without truncating or rounding them
+        static bool CanHoldValuesOf(RelationalTypeMapping typeMapping, RelationalTypeMapping other)
+            => string.Equals(typeMapping.StoreType, other.StoreType, StringComparison.OrdinalIgnoreCase)
+                // No size, or -1, means unlimited
+                || (typeMapping.Size is null or < 0 || other.Size > 0 && typeMapping.Size >= other.Size)
+                && (typeMapping.Precision is null
+                    || (typeMapping.Scale ?? 0) >= (other.Scale ?? 0)
+                    && typeMapping.Precision - (typeMapping.Scale ?? 0) >= other.Precision - (other.Scale ?? 0));
 
         static bool IsNullableProjection(ProjectionExpression projectionExpression)
             => projectionExpression.Expression switch

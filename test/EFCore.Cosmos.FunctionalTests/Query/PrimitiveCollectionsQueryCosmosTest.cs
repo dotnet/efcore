@@ -1999,6 +1999,14 @@ WHERE ARRAY_CONTAINS(@ints, c["Int"])
         AssertSql();
     }
 
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Select_TakeLast);
+
+        AssertSql();
+    }
+
     public override async Task Concat_of_List_column_collections_then_Contains()
     {
         // Set operations and DISTINCT over whole documents aren't supported

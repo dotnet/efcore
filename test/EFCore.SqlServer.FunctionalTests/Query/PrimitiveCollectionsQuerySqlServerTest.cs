@@ -41,7 +41,8 @@ public class PrimitiveCollectionsQuerySqlServerTest : PrimitiveCollectionsQueryR
             {
                 context.AddRange(
                     new ShortStringsEntity { Id = 1, Strings = ["a", "b"] },
-                    new LongStringsEntity { Id = 1, Strings = ["b", "c"] });
+                    new LongStringsEntity { Id = 1, Strings = ["b", "c"] },
+                    new LongStringsEntity { Id = 2, Strings = [new string('x', 150)] });
                 return context.SaveChangesAsync();
             });
 
@@ -54,6 +55,78 @@ public class PrimitiveCollectionsQuerySqlServerTest : PrimitiveCollectionsQueryR
             .ToListAsync();
 
         Assert.Equal(2, results.Count);
+
+        // The longer elements must not be truncated, whichever side of the set operation they come from
+        var longValue = new string('x', 150);
+        var shortStrings = context.Set<ShortStringsEntity>().Select(e => e.Strings);
+        var longStrings = context.Set<LongStringsEntity>().Select(e => e.Strings);
+
+        foreach (var query in new[] { shortStrings.Concat(longStrings), longStrings.Concat(shortStrings) })
+        {
+            Assert.Single(await query.Where(x => x.Contains(longValue)).ToListAsync());
+            Assert.Single(await query.Where(x => x.Count(s => s.Length > 100) == 1).ToListAsync());
+        }
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_different_element_precision_then_Contains()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<LowPrecisionEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(10, 2);
+                });
+                mb.Entity<HighPrecisionEntity>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(18, 4);
+                });
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new LowPrecisionEntity { Id = 1, Decimals = [1.23m] },
+                    new HighPrecisionEntity { Id = 1, Decimals = [1.2345m] });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var low = context.Set<LowPrecisionEntity>().Select(e => e.Decimals);
+        var high = context.Set<HighPrecisionEntity>().Select(e => e.Decimals);
+
+        // The more precise elements must not be rounded, whichever side of the set operation they come from
+        foreach (var query in new[] { low.Concat(high), high.Concat(low) })
+        {
+            Assert.Single(await query.Where(x => x.Count(d => d == 1.2345m) == 1).ToListAsync());
+        }
+    }
+
+    [Fact] // #33258
+    public virtual async Task Concat_of_column_collections_with_element_facets_that_cannot_be_combined_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<TestContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<LowPrecisionEntity>().PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(18, 2);
+                mb.Entity<HighPrecisionEntity>().PrimitiveCollection(e => e.Decimals).ElementType().HasPrecision(10, 4);
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // Neither precision can hold the values of the other
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => context.Set<LowPrecisionEntity>().Select(e => e.Decimals)
+                .Concat(context.Set<HighPrecisionEntity>().Select(e => e.Decimals))
+                .Where(x => x.Contains(1m))
+                .ToListAsync());
+
+        Assert.Equal(
+            RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings("decimal(18,2)", "decimal(10,4)"),
+            exception.Message);
     }
 
     private class ShortStringsEntity
@@ -66,6 +139,18 @@ public class PrimitiveCollectionsQuerySqlServerTest : PrimitiveCollectionsQueryR
     {
         public int Id { get; set; }
         public string[] Strings { get; set; } = null!;
+    }
+
+    private class LowPrecisionEntity
+    {
+        public int Id { get; set; }
+        public decimal[] Decimals { get; set; } = null!;
+    }
+
+    private class HighPrecisionEntity
+    {
+        public int Id { get; set; }
+        public decimal[] Decimals { get; set; } = null!;
     }
 
     public override async Task Inline_collection_of_ints_Contains()
@@ -3330,40 +3415,28 @@ WHERE 10 IN (
     {
         await base.Concat_of_column_collections_then_Select_Contains_with_client_argument();
 
-        if (SqlServerTestEnvironment.IsJsonTypeSupported)
-        {
-            AssertSql(
-                """
-SELECT ~CAST(JSON_CONTAINS([u].[Ints], 10) ^ 1 AS bit)
-FROM (
-    SELECT [p].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p]
-    UNION ALL
-    SELECT [p0].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p0]
-) AS [u]
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
 """);
-        }
-        else
-        {
-            AssertSql(
-                """
-SELECT CASE
-    WHEN 10 IN (
-        SELECT [i].[value]
-        FROM OPENJSON([u].[Ints]) WITH ([value] int '$') AS [i]
-    ) THEN CAST(1 AS bit)
-    ELSE CAST(0 AS bit)
-END
-FROM (
-    SELECT [p].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p]
-    UNION ALL
-    SELECT [p0].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p0]
-) AS [u]
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        await base.Concat_of_column_collections_then_Select_TakeLast();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
 """);
-        }
     }
 
     public override async Task Concat_of_List_column_collections_then_Contains()

@@ -2224,7 +2224,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("SelectExpressionUpdateNotSupportedWhileMutable");
 
         /// <summary>
-        ///     The primitive collections combined by the set operation have element type mappings that aren't compatible ('{storeType1}' and '{storeType2}'). Use the same element conversion for both collections, or perform the set operation on the elements instead.
+        ///     The primitive collections combined by the set operation have element type mappings that aren't compatible ('{storeType1}' and '{storeType2}'). Use the same element conversion and facets for both collections, or perform the set operation on the elements instead.
         /// </summary>
         public static string SetOperationOverCollectionsWithIncompatibleElementMappings(object? storeType1, object? storeType2)
             => string.Format(

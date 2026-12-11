@@ -2498,17 +2498,25 @@ WHERE 10 IN (
 
         AssertSql(
             """
-SELECT 10 IN (
-    SELECT "i"."value"
-    FROM json_each("u"."Ints") AS "i"
-)
-FROM (
-    SELECT "p"."Ints"
-    FROM "PrimitiveCollectionsEntity" AS "p"
-    UNION ALL
-    SELECT "p0"."Ints"
-    FROM "PrimitiveCollectionsEntity" AS "p0"
-) AS "u"
+SELECT "p"."Ints"
+FROM "PrimitiveCollectionsEntity" AS "p"
+UNION ALL
+SELECT "p0"."Ints"
+FROM "PrimitiveCollectionsEntity" AS "p0"
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        await base.Concat_of_column_collections_then_Select_TakeLast();
+
+        AssertSql(
+            """
+SELECT "p"."Ints"
+FROM "PrimitiveCollectionsEntity" AS "p"
+UNION ALL
+SELECT "p0"."Ints"
+FROM "PrimitiveCollectionsEntity" AS "p0"
 """);
     }
 

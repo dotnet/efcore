@@ -179,14 +179,25 @@ WHERE JSON_CONTAINS([p].[Ints], 10) = 1
 
         AssertSql(
             """
-SELECT ~CAST(JSON_CONTAINS([u].[Ints], 10) ^ 1 AS bit)
-FROM (
-    SELECT [p].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p]
-    UNION ALL
-    SELECT [p0].[Ints]
-    FROM [PrimitiveCollectionsEntity] AS [p0]
-) AS [u]
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        await base.Concat_of_column_collections_then_Select_TakeLast();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
 """);
     }
 
