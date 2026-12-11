@@ -516,7 +516,13 @@ public class ChangeDetector : IChangeDetector
                                 || currentNulls.Contains(originalEntry.Ordinal)
                                 || added.Contains(originalEntry.Ordinal),
                                 $"Expected the entry that was previously at {originalEntry.Ordinal} to have been encountered at an ordinal before {i}.");
-                            entry.MoveComplexCollectionEntry(complexProperty, originalEntry.Ordinal, i);
+                            var previousOrdinal = originalEntry.Ordinal;
+                            entry.MoveComplexCollectionEntry(complexProperty, previousOrdinal, i);
+                            if (previousOrdinal < i - 1)
+                            {
+                                // Swap with the earlier unmatched slot without shifting entries already matched in between.
+                                entry.MoveComplexCollectionEntry(complexProperty, i - 1, previousOrdinal);
+                            }
 
                             changesFound = true;
                         }

@@ -628,6 +628,73 @@ public class RelationalConnectionTest
         Assert.Equal(0, connection.DbConnections.Count);
     }
 
+    [Theory, InlineData(false, false, false), InlineData(false, false, true), InlineData(false, true, false),
+     InlineData(false, true, true), InlineData(true, false, false), InlineData(true, false, true),
+     InlineData(true, true, false), InlineData(true, true, true)]
+    public async Task Reset_connection_clears_open_state(bool async, bool owned, bool startsOpen)
+    {
+        var dbConnection = new FakeDbConnection(
+            "Database=FrodoLives", state: startsOpen ? ConnectionState.Open : ConnectionState.Closed);
+        using var connection = new FakeRelationalConnection(
+            CreateOptions(new FakeRelationalOptionsExtension().WithConnection(dbConnection, owned)));
+
+        if (async)
+        {
+            await connection.OpenAsync(default);
+            await connection.OpenAsync(default);
+            await ((IResettableService)connection).ResetStateAsync();
+        }
+        else
+        {
+            connection.Open();
+            connection.Open();
+            ((IResettableService)connection).ResetState();
+        }
+
+        Assert.Equal(owned ? ConnectionState.Closed : ConnectionState.Open, dbConnection.State);
+        Assert.Equal(0, dbConnection.DisposeCount);
+        Assert.Same(dbConnection, connection.DbConnection);
+
+        for (var i = 0; i < 2; i++)
+        {
+            if (async)
+            {
+                await connection.OpenAsync(default);
+                Assert.Equal(owned, await connection.CloseAsync());
+            }
+            else
+            {
+                connection.Open();
+                Assert.Equal(owned, connection.Close());
+            }
+
+            Assert.Equal(owned ? ConnectionState.Closed : ConnectionState.Open, dbConnection.State);
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Replacing_external_connection_clears_open_state(bool startsOpen)
+    {
+        var dbConnection = new FakeDbConnection("Database=FrodoLives");
+        using var connection = new FakeRelationalConnection(
+            CreateOptions(new FakeRelationalOptionsExtension().WithConnection(dbConnection)));
+
+        connection.Open();
+        connection.Open();
+        connection.SetDbConnection(null, contextOwnsConnection: true);
+
+        var replacement = new FakeDbConnection(
+            "Database=SamLives", state: startsOpen ? ConnectionState.Open : ConnectionState.Closed);
+        connection.SetDbConnection(replacement, contextOwnsConnection: false);
+
+        Assert.Equal(ConnectionState.Open, dbConnection.State);
+        Assert.Equal(0, dbConnection.DisposeCount);
+
+        connection.Open();
+        Assert.Equal(!startsOpen, connection.Close());
+        Assert.Equal(startsOpen ? ConnectionState.Open : ConnectionState.Closed, replacement.State);
+    }
+
     [Fact]
     public void Existing_connection_is_disposed_if_owned_and_replaced()
     {

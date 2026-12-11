@@ -185,6 +185,10 @@ public class RelationalStructuralTypeShaperExpression : StructuralTypeShaperExpr
                 _ => ValueBufferExpression
             };
         }
+        else if (StructuralType is IComplexType && ValueBufferExpression is JsonQueryExpression jsonQueryExpression)
+        {
+            newValueBufferExpression = jsonQueryExpression.MakeNullable();
+        }
 
         // Marking nullable requires re-computation of Discriminator condition
         return new RelationalStructuralTypeShaperExpression(

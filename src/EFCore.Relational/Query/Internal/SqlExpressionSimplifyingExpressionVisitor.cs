@@ -34,6 +34,25 @@ public class SqlExpressionSimplifyingExpressionVisitor(
                 return shapedQueryExpression.Update(newQueryExpression, newShaperExpression);
             }
 
+            case ProjectionExpression projectionExpression:
+            {
+                var expression = ConvertProjectedConstant((SqlExpression)Visit(projectionExpression.Expression));
+
+                // Preserve the projection's converter semantics when simplification strips a no-op CAST.
+                if (expression.TypeMapping?.Converter != projectionExpression.Expression.TypeMapping?.Converter)
+                {
+                    expression = _sqlExpressionFactory.Convert(
+                        expression, projectionExpression.Expression.Type, projectionExpression.Expression.TypeMapping);
+                }
+                else if (expression.Type != projectionExpression.Expression.Type)
+                {
+                    expression = new ClrTypeChangeExpression(
+                        expression, projectionExpression.Expression.Type, projectionExpression.Expression.TypeMapping);
+                }
+
+                return projectionExpression.Update(expression);
+            }
+
             // Strip no-op SQL CASTs: when the Convert's store type matches the operand's store type,
             // the CAST would be a no-op in SQL (e.g. CAST(column AS nvarchar(max)) when column is already nvarchar(max)).
             // This can occur in various situations, e.g. when a C# implicit conversion exists for a value-converted type
@@ -59,9 +78,6 @@ public class SqlExpressionSimplifyingExpressionVisitor(
 
             // Some providers render literals of these types as plain strings (e.g. '0001-01-01T00:00:00.0000000'), which the
             // database returns as text when projected; an explicit CAST makes it return the mapped store type instead.
-            case ProjectionExpression projectionExpression:
-                return projectionExpression.Update(ConvertProjectedConstant((SqlExpression)Visit(projectionExpression.Expression)));
-
             case SqlBinaryExpression sqlBinaryExpression:
                 return SimplifySqlBinary(sqlBinaryExpression);
 

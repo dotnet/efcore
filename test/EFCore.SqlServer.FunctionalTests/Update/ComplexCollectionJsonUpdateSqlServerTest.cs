@@ -27,6 +27,27 @@ WHERE [Id] = @p1;
 """);
     }
 
+    public override async Task Prepend_and_evict_json_complex_collection_element_after_detect_changes()
+    {
+        await base.Prepend_and_evict_json_complex_collection_element_after_detect_changes().ConfigureAwait(false);
+
+        AssertSql(
+            """
+@p0='[{"Name":"new","PhoneNumbers":[]},{"Name":"t0","PhoneNumbers":[]},{"Name":"t1","PhoneNumbers":[]},{"Name":"t2","PhoneNumbers":[]}]' (Nullable = false) (Size = 4000)
+@p1='1'
+@p2='{"Mid":{"Items":[{"Title":"new","Inner":[],"Others":[]},{"Title":"t0","Inner":[],"Others":[]},{"Title":"t1","Inner":[],"Others":[]},{"Title":"t2","Inner":[],"Others":[]}]}}' (Nullable = false) (Size = 4000)
+@p3='1'
+
+SET NOCOUNT ON;
+UPDATE [Companies] SET [Contacts] = @p0
+OUTPUT 1
+WHERE [Id] = @p1;
+UPDATE [Widgets] SET [Deep] = @p2
+OUTPUT 1
+WHERE [Id] = @p3;
+""");
+    }
+
     public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
     {
         await base.Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(async);
