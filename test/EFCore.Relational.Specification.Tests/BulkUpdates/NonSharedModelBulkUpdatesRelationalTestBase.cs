@@ -768,6 +768,95 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
             rowsAffectedCount: 1);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PoolableDbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<NestedComplexCustomer>();
+                entity.Property(e => e.Id).ValueGeneratedNever();
+                entity.ComplexProperty(
+                    e => e.Billing, bb => bb.ComplexProperty(d => d.Address, ab => ab.ComplexProperty(a => a.Region)));
+            },
+            seed: context =>
+            {
+                context.AddRange(
+                    new NestedComplexCustomer
+                    {
+                        Id = 1,
+                        Billing = new NestedComplexDetails
+                        {
+                            Recipient = "First",
+                            Address = new NestedComplexAddress { City = "Sydney", Region = new NestedComplexRegion { State = "NSW" } }
+                        }
+                    },
+                    new NestedComplexCustomer
+                    {
+                        Id = 2,
+                        Billing = new NestedComplexDetails
+                        {
+                            Recipient = "Second",
+                            Address = new NestedComplexAddress { City = "Sydney", Region = new NestedComplexRegion { State = "NSW" } }
+                        }
+                    });
+                return context.SaveChangesAsync();
+            });
+        await using var context = factory.CreateDbContext();
+        var query = context.Set<NestedComplexCustomer>().Where(c => c.Id == 2);
+        var details = new NestedComplexDetails
+        {
+            Recipient = "Updated",
+            Address = new NestedComplexAddress { City = "Perth", Region = new NestedComplexRegion { State = "WA" } }
+        };
+        ClearLog();
+
+        Assert.Equal(
+            1, async
+                ? await query.ExecuteUpdateAsync(s => s.SetProperty(c => c.Billing, details))
+                : query.ExecuteUpdate(s => s.SetProperty(c => c.Billing, details)));
+
+        var results = context.Set<NestedComplexCustomer>().AsNoTracking().OrderBy(c => c.Id);
+        var customers = async ? await results.ToListAsync() : results.ToList();
+        Assert.Collection(
+            customers,
+            c =>
+            {
+                Assert.Equal("First", c.Billing.Recipient);
+                Assert.Equal("Sydney", c.Billing.Address.City);
+                Assert.Equal("NSW", c.Billing.Address.Region.State);
+            },
+            c =>
+            {
+                Assert.Equal("Updated", c.Billing.Recipient);
+                Assert.Equal("Perth", c.Billing.Address.City);
+                Assert.Equal("WA", c.Billing.Address.Region.State);
+            });
+    }
+
+    protected class NestedComplexCustomer
+    {
+        public int Id { get; set; }
+        public NestedComplexDetails Billing { get; set; } = null!;
+    }
+
+    protected class NestedComplexDetails
+    {
+        public string Recipient { get; set; } = "";
+        public NestedComplexAddress Address { get; set; } = null!;
+    }
+
+    protected class NestedComplexAddress
+    {
+        public string City { get; set; } = "";
+        public NestedComplexRegion Region { get; set; } = null!;
+    }
+
+    protected class NestedComplexRegion
+    {
+        public string State { get; set; } = "";
+    }
+
     [Fact]
     public virtual async Task ExecuteUpdate_complex_property_of_json_owned_reference()
     {

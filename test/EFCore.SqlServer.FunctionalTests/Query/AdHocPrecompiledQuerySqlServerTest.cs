@@ -103,6 +103,35 @@ WHERE [c].[Id] = 2
 """);
     }
 
+    public override async Task ExecuteUpdate_table_split_complex_property_to_captured_value(bool async)
+    {
+        await base.ExecuteUpdate_table_split_complex_property_to_captured_value(async);
+        AssertSql(
+            """
+@complex_type_details_Recipient='Updated' (Size = 4000)
+@complex_type_details_Address_City='Perth' (Size = 4000)
+@complex_type_details_Address_Street='3 Main Road' (Size = 4000)
+@complex_type_details_Address_District_State='West' (Size = 4000)
+@complex_type_details_Address_Region_State='WA' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[Billing_Recipient] = @complex_type_details_Recipient,
+    [c].[Billing_Address_City] = @complex_type_details_Address_City,
+    [c].[Billing_Address_Street] = @complex_type_details_Address_Street,
+    [c].[Billing_Address_District_State] = @complex_type_details_Address_District_State,
+    [c].[Billing_Address_Region_State] = @complex_type_details_Address_Region_State
+FROM [Customers] AS [c]
+WHERE [c].[Id] = 2
+""",
+            //
+            """
+SELECT [c].[Id], [c].[Billing_Recipient], [c].[Billing_Address_City], [c].[Billing_Address_Street], [c].[Billing_Address_District_State], [c].[Billing_Address_Region_State]
+FROM [Customers] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
     protected override bool AlwaysPrintGeneratedSources
         => false;
 

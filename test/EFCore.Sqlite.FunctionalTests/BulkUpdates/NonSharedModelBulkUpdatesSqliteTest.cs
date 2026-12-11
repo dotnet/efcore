@@ -450,6 +450,30 @@ SET "ComplexThing_Prop1" = @p
 """);
     }
 
+    public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
+    {
+        await base.Update_complex_type_with_nested_complex_types_to_parameter(async);
+
+        AssertSql(
+            """
+@complex_type_p_Recipient='Updated' (Size = 7)
+@complex_type_p_Address_City='Perth' (Size = 5)
+@complex_type_p_Address_Region_State='WA' (Size = 2)
+
+UPDATE "NestedComplexCustomer" AS "n"
+SET "Billing_Recipient" = @complex_type_p_Recipient,
+    "Billing_Address_City" = @complex_type_p_Address_City,
+    "Billing_Address_Region_State" = @complex_type_p_Address_Region_State
+WHERE "n"."Id" = 2
+""",
+            //
+            """
+SELECT "n"."Id", "n"."Billing_Recipient", "n"."Billing_Address_City", "n"."Billing_Address_Region_State"
+FROM "NestedComplexCustomer" AS "n"
+ORDER BY "n"."Id"
+""");
+    }
+
     protected override DbContextOptionsBuilder AddNonSharedOptions(DbContextOptionsBuilder builder)
         => base.AddNonSharedOptions(builder).ConfigureWarnings(wcb => wcb.Log(SqliteEventId.CompositeKeyWithValueGeneration));
 

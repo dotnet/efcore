@@ -17,8 +17,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     private const string ExecuteUpdateRuntimeParameterPrefix = "complex_type_";
     private const string JsonRuntimeParameterPrefix = "json_";
 
+    // The extractor must be public, since precompiled queries call it from generated code.
     private static readonly MethodInfo ParameterValueExtractorMethod =
-        typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterValueExtractor))!;
+        typeof(RelationalSqlTranslatingExpressionVisitor).GetTypeInfo()
+            .GetDeclaredMethod(nameof(RelationalSqlTranslatingExpressionVisitor.ParameterValueExtractor))!;
 
     private static readonly MethodInfo ParameterJsonSerializerMethod =
         typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ParameterJsonSerializer))!;
@@ -655,7 +657,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                 complexProperty.ClrType.MakeNullable()),
 
                             SqlParameterExpression parameter
-                                => new ParameterBasedComplexPropertyChainExpression(parameter, complexProperty),
+                                => new ParameterBasedComplexPropertyChainExpression(parameter, [complexProperty]),
+
+                            // Copy the chain rather than appending to it, since sibling complex properties extend the same chain
+                            ParameterBasedComplexPropertyChainExpression chain
+                                => new ParameterBasedComplexPropertyChainExpression(
+                                    chain.ParameterExpression, [.. chain.ComplexPropertyChain, complexProperty]),
 
                             StructuralTypeShaperExpression
                             {
@@ -1064,36 +1071,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
         => SerializeJson(context.Parameters[parameterName], readerWriter, context.Context);
 
-    private static T? ParameterValueExtractor<T>(
-        QueryContext context,
-        string baseParameterName,
-        List<IComplexProperty>? complexPropertyChain,
-        IProperty property)
-    {
-        var baseValue = context.Parameters[baseParameterName];
-
-        if (complexPropertyChain is not null)
-        {
-            foreach (var complexProperty in complexPropertyChain)
-            {
-                if (baseValue is null)
-                {
-                    break;
-                }
-
-                baseValue = complexProperty.GetGetter().GetClrValue(baseValue);
-            }
-        }
-
-        return baseValue == null ? (T?)(object?)null : (T?)property.GetGetter().GetClrValue(baseValue);
-    }
-
     private sealed class ParameterBasedComplexPropertyChainExpression(
         SqlParameterExpression parameterExpression,
-        IComplexProperty firstComplexProperty)
+        List<IComplexProperty> complexPropertyChain)
         : Expression
     {
         public SqlParameterExpression ParameterExpression { get; } = parameterExpression;
-        public List<IComplexProperty> ComplexPropertyChain { get; } = [firstComplexProperty];
+        public List<IComplexProperty> ComplexPropertyChain { get; } = complexPropertyChain;
     }
 }

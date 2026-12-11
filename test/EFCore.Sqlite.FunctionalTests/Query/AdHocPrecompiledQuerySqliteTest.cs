@@ -105,6 +105,33 @@ LIMIT 2
 """);
     }
 
+    public override async Task ExecuteUpdate_table_split_complex_property_to_captured_value(bool async)
+    {
+        await base.ExecuteUpdate_table_split_complex_property_to_captured_value(async);
+        AssertSql(
+            """
+@complex_type_details_Recipient='Updated' (Size = 7)
+@complex_type_details_Address_City='Perth' (Size = 5)
+@complex_type_details_Address_Street='3 Main Road' (Size = 11)
+@complex_type_details_Address_District_State='West' (Size = 4)
+@complex_type_details_Address_Region_State='WA' (Size = 2)
+
+UPDATE "Customers" AS "c"
+SET "Billing_Recipient" = @complex_type_details_Recipient,
+    "Billing_Address_City" = @complex_type_details_Address_City,
+    "Billing_Address_Street" = @complex_type_details_Address_Street,
+    "Billing_Address_District_State" = @complex_type_details_Address_District_State,
+    "Billing_Address_Region_State" = @complex_type_details_Address_Region_State
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing_Recipient", "c"."Billing_Address_City", "c"."Billing_Address_Street", "c"."Billing_Address_District_State", "c"."Billing_Address_Region_State"
+FROM "Customers" AS "c"
+ORDER BY "c"."Id"
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
     {

@@ -478,6 +478,32 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
+    {
+        await base.Update_complex_type_with_nested_complex_types_to_parameter(async);
+
+        AssertSql(
+            """
+@complex_type_p_Recipient='Updated' (Size = 4000)
+@complex_type_p_Address_City='Perth' (Size = 4000)
+@complex_type_p_Address_Region_State='WA' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [n]
+SET [n].[Billing_Recipient] = @complex_type_p_Recipient,
+    [n].[Billing_Address_City] = @complex_type_p_Address_City,
+    [n].[Billing_Address_Region_State] = @complex_type_p_Address_Region_State
+FROM [NestedComplexCustomer] AS [n]
+WHERE [n].[Id] = 2
+""",
+            //
+            """
+SELECT [n].[Id], [n].[Billing_Recipient], [n].[Billing_Address_City], [n].[Billing_Address_Region_State]
+FROM [NestedComplexCustomer] AS [n]
+ORDER BY [n].[Id]
+""");
+    }
+
     public override async Task ExecuteUpdate_complex_property_of_owned_reference()
     {
         await base.ExecuteUpdate_complex_property_of_owned_reference();
