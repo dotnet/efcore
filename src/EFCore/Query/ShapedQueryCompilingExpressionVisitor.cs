@@ -43,12 +43,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     private bool _ownedEntitiesWithoutOwnerWarningReported;
 
     /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    ///     Logs the warning when a tracking query projects an owned entity without its owner.
+    ///     The warning is logged at most once during query compilation.
     /// </summary>
-    [EntityFrameworkInternal]
     protected void ReportOwnedEntitiesWithoutOwner()
     {
         if (!_ownedEntitiesWithoutOwnerWarningReported)
@@ -59,11 +56,13 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     }
 
     /// <summary>
-    ///     Prepares owned-entity tracking based on the structural types present in the complete shaper.
+    ///     Classifies owned entity types according to whether their owners are present in the complete shaper.
     /// </summary>
     /// <param name="shaperExpression">The complete shaper expression.</param>
-    /// <param name="canResolveOwnerlessEntities">Whether keys are available for identity resolution of ownerless entities.</param>
-    [EntityFrameworkInternal]
+    /// <param name="canResolveOwnerlessEntities">
+    ///     Whether ownerless entities have usable keys for identity resolution in
+    ///     <see cref="QueryTrackingBehavior.NoTrackingWithIdentityResolution" /> queries.
+    /// </param>
     protected void PrepareOwnedEntityTracking(Expression shaperExpression, bool canResolveOwnerlessEntities = true)
     {
         _structuralTypeMaterializerInjector.CanResolveOwnerlessEntities = canResolveOwnerlessEntities;
@@ -71,11 +70,13 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     }
 
     /// <summary>
-    ///     Determines whether the entity type can use the query's state manager.
+    ///     Determines whether the entity type's ownership classification permits it to participate in state-manager processing.
     /// </summary>
     /// <param name="entityType">The entity type.</param>
-    /// <returns><see langword="true" /> if the entity type can use the state manager.</returns>
-    [EntityFrameworkInternal]
+    /// <returns>
+    ///     <see langword="true" /> if the ownership classification does not mark the entity as ownerless, or
+    ///     ownerless-entity identity resolution is enabled for this query.
+    /// </returns>
     protected bool ShouldTrackEntity(IEntityType entityType)
         => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
 
