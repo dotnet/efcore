@@ -9,9 +9,6 @@ namespace Microsoft.EntityFrameworkCore.Query;
 
 public class OwnedQueryCosmosTest : OwnedQueryTestBase<OwnedQueryCosmosTest.OwnedQueryCosmosFixture>
 {
-    protected override QueryTrackingBehavior OwnedProjectionTrackingBehavior
-        => QueryTrackingBehavior.NoTracking;
-
     public OwnedQueryCosmosTest(OwnedQueryCosmosFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
     {
