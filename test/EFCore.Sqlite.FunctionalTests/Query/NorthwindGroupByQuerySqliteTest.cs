@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
@@ -244,6 +245,12 @@ GROUP BY "o"."CustomerID"
 
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
+
+    // The COUNT subquery repeats the FirstOrDefault() subquery, which reads the outer MAX() two levels down. SQLite
+    // doesn't allow an outer aggregate that deep.
+    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+        => Assert.ThrowsAsync<SqliteException>(
+            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
 
     public override Task GroupBy_composite_key_member_in_projected_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.GroupBy_composite_key_member_in_projected_First_ordered(async));

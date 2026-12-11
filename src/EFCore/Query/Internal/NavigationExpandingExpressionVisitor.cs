@@ -1839,10 +1839,23 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         var groupingParameter = Expression.Parameter(groupByCall.Type.GetSequenceType(), GetParameterName("g"));
         var originalElementType = selector.Parameters[0].Type.GetGenericArguments()[1];
 
+        var groupingKey = Expression.MakeMemberAccess(
+            groupingParameter, groupingParameter.Type.GetProperty(nameof(IGrouping<object, object>.Key))!);
+
         // The aggregates are swapped into the result selector whole, so a g.Key read inside one of their lambdas
         // (g.Where(o => o.Value == g.Key)) is bound to the new grouping here.
-        var keyRebinder = new LiftedResultSelectorRebinder(selector.Parameters[0], groupingParameter, []);
-        var aggregateReplacements = new Dictionary<Expression, Expression>(ReferenceEqualityComparer.Instance);
+        var keyRebinder = new LiftedResultSelectorRebinder(selector.Parameters[0], groupingKey, []);
+
+        // The rest of the result selector (anything besides g.Key and the lifted aggregates, e.g. a subquery
+        // over another entity type) still needs navigation expansion, which applies query filters and expands
+        // navigations (#39690). Stand placeholders in for g.Key and the aggregates, so that expansion never
+        // sees the grouping, expand the remainder as ProcessSelect does when nothing is lifted, then
+        // substitute the rebuilt aggregates.
+        var keyPlaceholder = Expression.Parameter(groupingParameter.Type.GetGenericArguments()[0], GetParameterName("k"));
+        var placeholders = new List<Expression> { keyPlaceholder };
+        var replacements = new List<Expression> { groupingKey };
+
+        var aggregatePlaceholders = new Dictionary<Expression, Expression>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < scanner.Aggregates.Count; i++)
         {
             var aggregate = scanner.Aggregates[i];
@@ -1854,18 +1867,31 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             var guard = aggregateGuardBodies[i] == null
                 ? null
                 : GenerateLambda(aggregateGuardBodies[i]!, parent.CurrentParameter);
-            aggregateReplacements[aggregate.Call] = RebuildLiftedAggregate(
-                aggregate, groupingParameter, originalElementType, elementType, newLambdas, guard);
+
+            var placeholder = Expression.Parameter(aggregate.Call.Type, GetParameterName("a"));
+            aggregatePlaceholders[aggregate.Call] = placeholder;
+            placeholders.Add(placeholder);
+            replacements.Add(
+                RebuildLiftedAggregate(aggregate, groupingParameter, originalElementType, elementType, newLambdas, guard));
         }
 
-        var resultBody = new LiftedResultSelectorRebinder(selector.Parameters[0], groupingParameter, aggregateReplacements)
+        var resultBody = new LiftedResultSelectorRebinder(selector.Parameters[0], keyPlaceholder, aggregatePlaceholders)
             .Visit(selector.Body);
+        resultBody = Visit(resultBody);
+        resultBody = new PendingSelectorExpandingExpressionVisitor(this, _extensibilityHelper, applyIncludes: true).Visit(resultBody);
+
+        // As in ProcessSelect, snapshot the structure before reducing, so that navigations accessed on the result
+        // afterwards can still be expanded. The placeholders are plain parameters, which the snapshot turns into defaults.
+        var newStructure = SnapshotSelectorStructure(resultBody);
+
+        resultBody = Reduce(resultBody);
+        resultBody = new ReplacingExpressionVisitor(placeholders, replacements).Visit(resultBody);
         var result = Expression.Call(
             QueryableMethods.Select.MakeGenericMethod(groupingParameter.Type, resultBody.Type),
             groupByCall,
             Expression.Quote(Expression.Lambda(resultBody, groupingParameter)));
 
-        var navigationTree = new NavigationTreeExpression(Expression.Default(result.Type.GetSequenceType()));
+        var navigationTree = new NavigationTreeExpression(newStructure);
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, GetParameterName("e"));
     }
@@ -2297,7 +2323,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
     private sealed class LiftedResultSelectorRebinder(
         ParameterExpression originalParameter,
-        ParameterExpression newParameter,
+        Expression keyReplacement,
         Dictionary<Expression, Expression> aggregateReplacements)
         : ExpressionVisitor
     {
@@ -2310,8 +2336,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         protected override Expression VisitMember(MemberExpression node)
             => node.Expression == originalParameter
                 && node.Member.Name == nameof(IGrouping<object, object>.Key)
-                    ? Expression.MakeMemberAccess(
-                        newParameter, newParameter.Type.GetProperty(nameof(IGrouping<object, object>.Key))!)
+                    ? keyReplacement
                     : base.VisitMember(node);
     }
 
