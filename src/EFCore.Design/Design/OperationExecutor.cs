@@ -23,6 +23,7 @@ public class OperationExecutor : MarshalByRefObject
     private readonly string? _rootNamespace;
     private readonly string? _language;
     private readonly bool _nullable;
+    private readonly string? _targetFramework;
     private readonly string[]? _designArgs;
     private readonly OperationReporter _reporter;
 
@@ -42,6 +43,7 @@ public class OperationExecutor : MarshalByRefObject
     ///     <para><c>rootNamespace</c>--The target project's root namespace.</para>
     ///     <para><c>language</c>--The programming language to be used to generate classes.</para>
     ///     <para><c>nullable</c>--A value indicating whether nullable reference types are enabled.</para>
+    ///     <para><c>targetFramework</c>--The target framework of the project.</para>
     ///     <para><c>remainingArguments</c>--Extra arguments passed into the operation.</para>
     /// </remarks>
     /// <param name="reportHandler">The <see cref="IOperationReportHandler" />.</param>
@@ -59,6 +61,7 @@ public class OperationExecutor : MarshalByRefObject
         _rootNamespace = (string?)args["rootNamespace"];
         _language = (string?)args["language"];
         _nullable = (bool)(args["nullable"] ?? false);
+        _targetFramework = args.Contains("targetFramework") ? (string?)args["targetFramework"] : null;
         _designArgs = (string[]?)args["remainingArguments"];
 
         var toolsVersion = (string?)args["toolsVersion"];
@@ -127,7 +130,7 @@ public class OperationExecutor : MarshalByRefObject
                 _rootNamespace,
                 _language,
                 _nullable,
-                _designArgs);
+                _designArgs) { TargetFramework = _targetFramework };
 
     /// <summary>
     ///     Exposes the underlying operations for testing.

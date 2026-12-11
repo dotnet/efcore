@@ -303,6 +303,57 @@ public class DbContextOperationsTest
         Assert.DoesNotContain("Compiled Models", code);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("net12.0", true)]
+    public void CreateMSBuildWorkspaceProperties_includes_TargetFramework_when_specified(
+        string? targetFramework,
+        bool expectTargetFramework)
+    {
+        var properties = DbContextOperations.CreateMSBuildWorkspaceProperties(targetFramework);
+
+        Assert.Equal("build", properties["_EFGenerationStage"]);
+        if (expectTargetFramework)
+        {
+            Assert.Equal(targetFramework, properties["TargetFramework"]);
+        }
+        else
+        {
+            Assert.False(properties.ContainsKey("TargetFramework"));
+        }
+    }
+
+    [Fact]
+    public void OperationExecutor_forwards_targetFramework_to_ContextOperations()
+    {
+        var assemblyName = typeof(DbContextOperationsTest).Assembly.GetName().Name!;
+        var executor = new OperationExecutor(
+            new OperationReportHandler(),
+            new Dictionary<string, object?>
+            {
+                ["targetName"] = assemblyName,
+                ["startupTargetName"] = assemblyName,
+                ["project"] = "MyApp.csproj",
+                ["projectDir"] = Directory.GetCurrentDirectory(),
+                ["targetFramework"] = "net12.0"
+            });
+
+        Assert.Equal("net12.0", executor.ContextOperations.TargetFramework);
+
+        var legacyExecutor = new OperationExecutor(
+            new OperationReportHandler(),
+            new Dictionary<string, object?>
+            {
+                ["targetName"] = assemblyName,
+                ["startupTargetName"] = assemblyName,
+                ["project"] = "MyApp.csproj",
+                ["projectDir"] = Directory.GetCurrentDirectory()
+            });
+
+        Assert.Null(legacyExecutor.ContextOperations.TargetFramework);
+    }
+
     [Fact]
     public void GetContextInfo_returns_correct_info()
     {
