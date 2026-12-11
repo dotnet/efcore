@@ -2399,30 +2399,43 @@ public sealed partial class SelectExpression : TableExpressionBase
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
 
-            // The result takes its type mapping from the first operand, so primitive collections whose elements are stored differently
-            // (e.g. one with a value converter and one without) would be read, and queried over, using the wrong element mapping (#33258).
+            // The result takes its type mapping from the first operand, so querying over primitive collections whose elements are stored
+            // differently (e.g. one with a value converter and one without) would use the wrong element mapping (#33258). Reading them
+            // isn't affected, so give the result an element mapping which makes only querying over it throw.
             // Facets like the length of a string don't change how the elements are stored, but querying over them with the narrower of
             // the two would truncate or round the values of the other, so the result takes the wider mapping.
-            RelationalTypeMapping? widerTypeMapping = null;
+            RelationalTypeMapping? resultTypeMapping = null;
             if (innerColumn1.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping1
                 && innerColumn2.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping2)
             {
-                var compatible = string.Equals(
-                        elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
-                    && (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
-                    == (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType);
+                var incompatibleMapping = elementTypeMapping1 as IncompatibleElementTypeMapping
+                    ?? elementTypeMapping2 as IncompatibleElementTypeMapping;
 
-                if (compatible && !CanHoldValuesOf(elementTypeMapping1, elementTypeMapping2))
+                if (incompatibleMapping is null)
                 {
-                    compatible = CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
-                    widerTypeMapping = innerColumn2.TypeMapping;
+                    var compatible = string.Equals(
+                            elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase,
+                            StringComparison.OrdinalIgnoreCase)
+                        && (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
+                        == (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType);
+
+                    if (compatible && !CanHoldValuesOf(elementTypeMapping1, elementTypeMapping2))
+                    {
+                        compatible = CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
+                        resultTypeMapping = innerColumn2.TypeMapping;
+                    }
+
+                    if (!compatible)
+                    {
+                        incompatibleMapping = new IncompatibleElementTypeMapping(
+                            elementTypeMapping1.ClrType, elementTypeMapping1.StoreType, elementTypeMapping2.StoreType);
+                    }
                 }
 
-                if (!compatible)
+                if (incompatibleMapping is not null)
                 {
-                    throw new InvalidOperationException(
-                        RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings(
-                            elementTypeMapping1.StoreType, elementTypeMapping2.StoreType));
+                    resultTypeMapping = (RelationalTypeMapping)innerColumn1.TypeMapping.WithComposedConverter(
+                        converter: null, elementMapping: incompatibleMapping);
                 }
             }
 
@@ -2445,9 +2458,9 @@ public sealed partial class SelectExpression : TableExpressionBase
                 outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(typeMapping2);
             }
 
-            if (widerTypeMapping is not null)
+            if (resultTypeMapping is not null)
             {
-                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(widerTypeMapping);
+                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(resultTypeMapping);
             }
 
             if (IsNullableProjection(innerProjection1)

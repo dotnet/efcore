@@ -317,11 +317,20 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             && method.IsGenericMethod
             && method.GetGenericMethodDefinition() == QueryableMethods.AsQueryable
             && methodCallExpression.Arguments[0] is not MethodCallExpression // EF.Property etc. are handled by the base class
-            && _sqlTranslator.Visit(methodCallExpression.Arguments[0]) is ColumnExpression { TypeMapping.ElementTypeMapping: not null } column
-            && TranslatePrimitiveCollection(column, property: null, _sqlAliasManager.GenerateTableAlias(column.Name))
-            is { } columnCollection)
+            && _sqlTranslator.Visit(methodCallExpression.Arguments[0]) is ColumnExpression { TypeMapping.ElementTypeMapping: not null } column)
         {
-            return columnCollection;
+            if (column.TypeMapping.ElementTypeMapping is IncompatibleElementTypeMapping incompatibleMapping)
+            {
+                throw new InvalidOperationException(
+                    RelationalStrings.SetOperationOverCollectionsWithIncompatibleElementMappings(
+                        incompatibleMapping.StoreType, incompatibleMapping.OtherStoreType));
+            }
+
+            if (TranslatePrimitiveCollection(column, property: null, _sqlAliasManager.GenerateTableAlias(column.Name))
+                is { } columnCollection)
+            {
+                return columnCollection;
+            }
         }
 
         // For Contains over a collection parameter, if the provider hasn't implemented TranslateCollection (e.g. OPENJSON on SQL
