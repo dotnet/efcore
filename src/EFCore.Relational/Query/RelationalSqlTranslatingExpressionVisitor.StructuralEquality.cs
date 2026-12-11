@@ -504,7 +504,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                         Expression.Call(
                                             RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
                                             Expression.Constant(lastComplexProperty.ComplexType),
-                                            extractComplexPropertyClrType,
+                                            // Box struct complex types, which are extracted as Nullable<T>
+                                            Expression.Convert(extractComplexPropertyClrType, typeof(object)),
                                             Expression.Constant(lastComplexProperty.IsCollection),
                                             Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                                         QueryCompilationContext.QueryContextParameter);

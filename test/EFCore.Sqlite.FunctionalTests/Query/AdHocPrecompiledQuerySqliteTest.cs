@@ -50,6 +50,61 @@ LIMIT 2
 """);
     }
 
+    public override async Task JSON_complex_collection_contains_captured_element_with_nested_struct(bool async)
+    {
+        await base.JSON_complex_collection_contains_captured_element_with_nested_struct(async);
+        AssertSql(
+            """
+@entity_equality_item_Number='1' (Nullable = true)
+@entity_equality_item_Details='{"City":"Kingstown"}' (Size = 20)
+
+SELECT "r"."Id"
+FROM "Roots" AS "r"
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT "i"."value" ->> 'Number' AS "Number", "i"."value" ->> 'Details' AS "Details"
+        FROM json_each("r"."Items", '$') AS "i"
+    ) AS "i0"
+    WHERE "i0"."Number" = @entity_equality_item_Number AND "i0"."Details" = @entity_equality_item_Details)
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_property_compared_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_compared_to_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"City":"Kingstown","Street":"1 Bay Street"}' (Size = 44)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Billing" = @entity_equality_details
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_property_set_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_set_to_captured_value(async);
+        AssertSql(
+            """
+@details='{"City":"Kingstown","Street":"2 Main Road"}' (Size = 43)
+
+UPDATE "Customers" AS "c"
+SET "Billing" = @details
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing"
+FROM "Customers" AS "c"
+WHERE "c"."Id" = 2
+LIMIT 2
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
     {

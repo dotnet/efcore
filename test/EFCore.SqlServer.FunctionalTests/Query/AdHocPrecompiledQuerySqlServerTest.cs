@@ -49,6 +49,60 @@ WHERE CAST(JSON_VALUE([i].[Data], '$.Timestamp') AS datetime2) = @timestamp
 """);
     }
 
+    public override async Task JSON_complex_collection_contains_captured_element_with_nested_struct(bool async)
+    {
+        await base.JSON_complex_collection_contains_captured_element_with_nested_struct(async);
+        AssertSql(
+            """
+@entity_equality_item_Number='1' (Nullable = true)
+@entity_equality_item_Details='{"City":"Kingstown"}' (Size = 4000)
+
+SELECT TOP(2) [r].[Id]
+FROM [Roots] AS [r]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([r].[Items], '$') WITH (
+        [Number] int '$.Number',
+        [Details] nvarchar(max) '$.Details' AS JSON
+    ) AS [i]
+    WHERE [i].[Number] = @entity_equality_item_Number AND [i].[Details] = @entity_equality_item_Details)
+""");
+    }
+
+    public override async Task JSON_complex_property_compared_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_compared_to_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"City":"Kingstown","Street":"1 Bay Street"}' (Size = 4000)
+
+SELECT TOP(2) [c].[Id]
+FROM [Customers] AS [c]
+WHERE [c].[Billing] = @entity_equality_details
+""");
+    }
+
+    public override async Task JSON_complex_property_set_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_set_to_captured_value(async);
+        AssertSql(
+            """
+@details='{"City":"Kingstown","Street":"2 Main Road"}' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[Billing] = @details
+FROM [Customers] AS [c]
+WHERE [c].[Id] = 2
+""",
+            //
+            """
+SELECT TOP(2) [c].[Id], [c].[Billing]
+FROM [Customers] AS [c]
+WHERE [c].[Id] = 2
+""");
+    }
+
     protected override bool AlwaysPrintGeneratedSources
         => false;
 
