@@ -486,8 +486,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         }
 
         public bool ShouldTrackEntity(IEntityType entityType)
-            => queryTrackingBehavior != QueryTrackingBehavior.TrackAll
-                || !_ownedEntityTypesWithoutOwner.Contains(entityType);
+            => !_ownedEntityTypesWithoutOwner.Contains(entityType);
 
         protected override Expression VisitExtension(Expression node)
             => node is StructuralTypeShaperExpression shaper

@@ -83,7 +83,7 @@ public class CosmosQueryTranslationPostprocessor(
         var visitor = new NoTrackingIdentityResolutionProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
         visitor.Visit(shaperExpression);
 
-        if (!visitor.ContainsOwnedEntityShaper)
+        if (!visitor.ContainsOwnedEntityShaper || !visitor.ContainsRootEntityShaper)
         {
             return;
         }
@@ -109,13 +109,9 @@ public class CosmosQueryTranslationPostprocessor(
     {
         public bool ContainsOwnedEntityShaper { get; private set; }
 
-        public HashSet<IProperty> ProjectedKeyProperties { get; } = [];
+        public bool ContainsRootEntityShaper { get; private set; }
 
-        public override Expression? Visit(Expression? node)
-            => ContainsOwnedEntityShaper
-                && ProjectedKeyProperties.Count == primaryKeyProperties.Count
-                    ? node
-                    : base.Visit(node);
+        public HashSet<IProperty> ProjectedKeyProperties { get; } = [];
 
         protected override Expression VisitExtension(Expression node)
         {
@@ -125,6 +121,10 @@ public class CosmosQueryTranslationPostprocessor(
                     if (entityType.IsOwned())
                     {
                         ContainsOwnedEntityShaper = true;
+                    }
+                    else if (IsRootEntityType(entityType))
+                    {
+                        ContainsRootEntityShaper = true;
                     }
 
                     return node;

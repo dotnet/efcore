@@ -16,10 +16,6 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 - `ETag` for optimistic concurrency
 - No cross-container joins
 
-## Owned Query Projections
-
-- Separately projected owned shapers can need the root document's key to fill non-persisted key properties. The owner-key snapshot is initialized from scalar projections of all root primary-key properties, not from an owner entity in the result. Preserve key-first projection ordering.
-
 ## Azure Cosmos DB Emulator for Tests
 
 - `TestEnvironment.InitializeAsync()` auto-starts a `Testcontainers.CosmosDb` container when `Test__Cosmos__DefaultConnection` is not set. Set the env var to use an existing emulator instead.
