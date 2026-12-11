@@ -61,7 +61,7 @@ public abstract class OwnedEntityQueryTestBase(NonSharedFixture fixture) : NonSh
         Assert.Equal("Best movie ever made", result.Details.Info);
         Assert.Equal("Alicia Vikander", result.Actor.Name);
         Assert.Equal(EntityState.Unchanged, context.Entry(result.Actor).State);
-        Assert.Contains(context.ChangeTracker.Entries(), e => ReferenceEquals(e.Entity, result.Details));
+        Assert.DoesNotContain(context.ChangeTracker.Entries(), e => ReferenceEquals(e.Entity, result.Details));
         if (behavior == WarningBehavior.Log)
         {
             Assert.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, Assert.Single(messages));

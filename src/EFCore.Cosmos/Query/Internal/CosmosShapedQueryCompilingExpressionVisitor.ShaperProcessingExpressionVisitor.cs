@@ -132,7 +132,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private readonly ParameterExpression _bytesConsumedParameter;
 
         private readonly bool _queryStateManager;
-        private bool _ownerKeySnapshotRequired;
 
         public ShaperProcessingExpressionVisitor(
             CosmosShapedQueryCompilingExpressionVisitor parentVisitor,
@@ -154,8 +153,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
+            _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
             var processedShaperExpression = Visit(shaperExpression);
-            var ownerKeySnapshotInitialized = false;
 
             if (_deferredProjectionBindings.Count == 0)
             {
@@ -167,6 +166,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             }
             else
             {
+                var ownerKeySnapshotInitialized = false;
+
                 // We read the projections in the order they are defined in from the data and pass the sub data to the shaper
                 var jsonReaderVariable = Parameter(typeof(Utf8JsonReader), "jsonReader");
                 var afterStartObjectReaderStateVariable = Parameter(typeof(JsonReaderState), "afterStartObjectReaderState");
@@ -305,17 +306,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 shaperBlockExpressions.Add(processedShaperExpression);
                 processedShaperExpression = Block(shaperBlockVariables, shaperBlockExpressions);
-            }
-
-            if (_ownerKeySnapshotRequired
-                && !ownerKeySnapshotInitialized
-                && _parentVisitor.QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.TrackAll)
-            {
-                var missingKeyProperties = _ownerKeyProperties.Where(p => !_ownerKeyProjectionVariables.ContainsKey(p));
-                throw new InvalidOperationException(
-                    CosmosStrings.TrackingOwnedEntityProjectionMissingOwnerKey(
-                        string.Join(", ", missingKeyProperties.Select(p => p.Name)),
-                        ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).RootEntityType!.DisplayName()));
             }
 
             Expression[] AddBytesConsumedExpressions(Expression bytesConsumedExpression)
@@ -550,8 +540,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         continue;
                     }
 
-                    _ownerKeySnapshotRequired = true;
-
                     var propertyValueExpression = ConvertIfNotMatch(
                         Call(
                             _ownerKeySnapshotParameter,
@@ -611,9 +599,11 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             instanceVariable.Type)),
                     Block(
                         ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)),
-                        Call(
-                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
-                            shadowSnapshotVariable))));
+                        _parentVisitor.ShouldTrackEntity(entityType)
+                            ? Call(
+                                QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
+                                shadowSnapshotVariable)
+                            : Empty())));
 
             // return instance
             shaperExpressions.Add(instanceVariable);
@@ -745,10 +735,16 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 // For non tracking, we simply find the materialization block and rewrite it to a json deserializer.
                 if (structuralType is IEntityType et && et.FindPrimaryKey() != null)
                 {
-                    var nullKeyCheck = materializerBlock.Expressions.OfType<ConditionalExpression>().Single();
-                    var readValuesBlock = (BlockExpression)nullKeyCheck.IfTrue;
-
-                    materializerBlock = (BlockExpression)Visit(readValuesBlock);
+                    if (materializerBlock.Expressions.OfType<ConditionalExpression>().SingleOrDefault() is { } nullKeyCheck)
+                    {
+                        var readValuesBlock = (BlockExpression)nullKeyCheck.IfTrue;
+                        materializerBlock = (BlockExpression)Visit(readValuesBlock);
+                    }
+                    else
+                    {
+                        materializerBlock = materializerBlock.Expressions.OfType<BlockExpression>().Single();
+                        materializerBlock = (BlockExpression)Visit(materializerBlock);
+                    }
                 }
                 else
                 {
@@ -1264,10 +1260,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                                     ListForEach(
                                                         nestedTrackingActionsVariable,
                                                         nestedTrackingAction => Invoke(nestedTrackingAction)),
-                                                    // queryContext.StartTracking(nestedEntityType, nestedInstance, nestedShadowSnapshot)
-                                                    Call(
-                                                        QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo,
-                                                        nestedEntityTypeVariable, nestedInstanceVariable, nestedShadowSnapshotVariable)
+                                                    _parentVisitor.ShouldTrackEntity(nestedEntityType)
+                                                        ? Call(
+                                                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo,
+                                                            nestedEntityTypeVariable, nestedInstanceVariable,
+                                                            nestedShadowSnapshotVariable)
+                                                        : Empty()
                                                 ])))))));
 
                         Expression GetPropertyValue(IProperty property)
@@ -1503,7 +1501,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private bool IsTracking(ITypeBase structuralType, [NotNullWhen(true)] out IEntityType? entityType)
         {
             entityType = structuralType as IEntityType;
-            return _queryStateManager && entityType != null && entityType.FindPrimaryKey() != null;
+            return _queryStateManager
+                && entityType != null
+                && entityType.FindPrimaryKey() != null
+                && _parentVisitor.ShouldTrackEntity(entityType);
         }
 
         private bool TryGetOwnerKeyProperty(

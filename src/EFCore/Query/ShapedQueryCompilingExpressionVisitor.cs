@@ -59,6 +59,23 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     }
 
     /// <summary>
+    ///     Prepares owned-entity tracking based on the structural types present in the complete shaper.
+    /// </summary>
+    /// <param name="shaperExpression">The complete shaper expression.</param>
+    [EntityFrameworkInternal]
+    protected void PrepareOwnedEntityTracking(Expression shaperExpression)
+        => _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression);
+
+    /// <summary>
+    ///     Determines whether the entity type should be tracked.
+    /// </summary>
+    /// <param name="entityType">The entity type.</param>
+    /// <returns><see langword="true" /> if the entity type should be tracked.</returns>
+    [EntityFrameworkInternal]
+    protected bool ShouldTrackEntity(IEntityType entityType)
+        => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
+
+    /// <summary>
     ///     Creates a new instance of the <see cref="ShapedQueryCompilingExpressionVisitor" /> class.
     /// </summary>
     /// <param name="dependencies">Parameter object containing dependencies for this class.</param>
@@ -412,32 +429,65 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             queryTrackingBehavior is QueryTrackingBehavior.TrackAll or QueryTrackingBehavior.NoTrackingWithIdentityResolution;
 
         private readonly ISet<IEntityType> _visitedEntityTypes = new HashSet<IEntityType>();
+        private readonly ISet<IEntityType> _ownedEntityTypesWithoutOwner = new HashSet<IEntityType>();
         private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter = new(liftableConstantFactory);
         private int _currentEntityIndex;
 
         public Expression Inject(Expression expression)
         {
-            var result = Visit(expression);
+            PrepareOwnedEntityTracking(expression);
 
-            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll
-                && !shapedQueryCompiler._ownedEntitiesWithoutOwnerWarningReported)
+            return Visit(expression);
+        }
+
+        public void PrepareOwnedEntityTracking(Expression expression)
+        {
+            var visitor = new StructuralTypeShaperFindingExpressionVisitor();
+            visitor.Visit(expression);
+
+            foreach (var entityType in visitor.EntityTypes)
             {
-                foreach (var entityType in _visitedEntityTypes)
+                foreach (var type in entityType.GetAllBaseTypes().Concat(entityType.GetDerivedTypesInclusive()))
                 {
-                    if (entityType.FindOwnership() is { } ownership
-                        && !ContainsOwner(ownership.PrincipalEntityType))
-                    {
-                        shapedQueryCompiler.ReportOwnedEntitiesWithoutOwner();
-                        break;
-                    }
+                    _visitedEntityTypes.Add(type);
                 }
-
-                bool ContainsOwner(IEntityType? owner)
-                    => owner != null && (_visitedEntityTypes.Contains(owner) || ContainsOwner(owner.BaseType));
             }
 
-            return result;
+            foreach (var entityType in _visitedEntityTypes)
+            {
+                if (entityType.FindOwnership() is { } ownership
+                    && !HasTrackedOwner(ownership.PrincipalEntityType))
+                {
+                    _ownedEntityTypesWithoutOwner.Add(entityType);
+                }
+            }
+
+            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll
+                && _ownedEntityTypesWithoutOwner.Count > 0)
+            {
+                shapedQueryCompiler.ReportOwnedEntitiesWithoutOwner();
+            }
+
+            bool HasTrackedOwner(IEntityType? owner)
+            {
+                if (owner == null)
+                {
+                    return false;
+                }
+
+                if (!_visitedEntityTypes.Contains(owner))
+                {
+                    return HasTrackedOwner(owner.BaseType);
+                }
+
+                return owner.FindOwnership() is not { } ownerOwnership
+                    || HasTrackedOwner(ownerOwnership.PrincipalEntityType);
+            }
         }
+
+        public bool ShouldTrackEntity(IEntityType entityType)
+            => queryTrackingBehavior != QueryTrackingBehavior.TrackAll
+                || !_ownedEntityTypesWithoutOwner.Contains(entityType);
 
         protected override Expression VisitExtension(Expression node)
             => node is StructuralTypeShaperExpression shaper
@@ -480,6 +530,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             expressions.Add(Assign(instanceVariable, Default(clrType)));
 
             if (_queryStateManager
+                && (typeBase is not IEntityType trackedEntityType || ShouldTrackEntity(trackedEntityType))
                 && primaryKey != null)
             {
                 var entryVariable = Variable(typeof(InternalEntityEntry), "entry" + _currentEntityIndex);
@@ -533,7 +584,16 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             }
             else
             {
-                if (primaryKey != null)
+                if (primaryKey != null
+                    && typeBase is IEntityType ownerlessEntityType
+                    && !ShouldTrackEntity(ownerlessEntityType))
+                {
+                    expressions.Add(
+                        MaterializeEntity(
+                            shaper, materializationContextVariable, concreteEntityTypeVariable, instanceVariable,
+                            null));
+                }
+                else if (primaryKey != null)
                 {
                     if (shaper.IsNullable)
                     {
@@ -677,7 +737,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             shapedQueryCompiler.AddStructuralTypeInitialization(shaper, instanceVariable, variables, expressions);
 
-            if (_queryStateManager && primaryKey is not null)
+            if (_queryStateManager && entryVariable is not null && primaryKey is not null)
             {
                 if (structuralType is IEntityType entityType2)
                 {
@@ -687,18 +747,23 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                     }
                 }
 
+                var shouldTrackEntity = structuralType is not IEntityType trackedEntityType
+                    || trackedEntityType.GetConcreteDerivedTypesInclusive().All(ShouldTrackEntity);
+
                 expressions.Add(
                     Assign(
                         entryVariable!,
                         Condition(
                             Equal(concreteEntityTypeVariable, Default(typeof(IEntityType))),
                             Default(typeof(InternalEntityEntry)),
-                            Call(
-                                QueryCompilationContext.QueryContextParameter,
-                                StartTrackingMethodInfo,
-                                concreteEntityTypeVariable,
-                                instanceVariable,
-                                shadowValuesVariable))));
+                            shouldTrackEntity
+                                ? Call(
+                                    QueryCompilationContext.QueryContextParameter,
+                                    StartTrackingMethodInfo,
+                                    concreteEntityTypeVariable,
+                                    instanceVariable,
+                                    shadowValuesVariable)
+                                : Default(typeof(InternalEntityEntry)))));
             }
 
             expressions.Add(instanceVariable);
@@ -707,6 +772,21 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 returnType,
                 variables,
                 expressions);
+        }
+
+        private sealed class StructuralTypeShaperFindingExpressionVisitor : ExpressionVisitor
+        {
+            public HashSet<IEntityType> EntityTypes { get; } = [];
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                if (node is StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
+                {
+                    EntityTypes.Add(entityType);
+                }
+
+                return base.VisitExtension(node);
+            }
         }
 
         private BlockExpression CreateFullMaterializeExpression(
@@ -725,10 +805,15 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             var blockExpressions = new List<Expression>(2);
 
+            var materializerQueryTrackingBehavior = concreteStructuralType is IEntityType trackedEntityType
+                && !ShouldTrackEntity(trackedEntityType)
+                    ? QueryTrackingBehavior.NoTracking
+                    : queryTrackingBehavior;
+
             var materializer = materializerSource
                 .CreateMaterializeExpression(
                     new StructuralTypeMaterializerSourceParameters(
-                        concreteStructuralType, "instance", returnType, nullable, queryTrackingBehavior), materializationContextVariable);
+                        concreteStructuralType, "instance", returnType, nullable, materializerQueryTrackingBehavior), materializationContextVariable);
 
             if (_queryStateManager
                 && concreteStructuralType is IRuntimeEntityType { ShadowPropertyCount: > 0 } runtimeEntityType)

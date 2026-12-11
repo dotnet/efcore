@@ -24,20 +24,13 @@ public class CosmosOwnedProjectionTest
     }
 
     [Fact]
-    public void Owned_projection_with_warning_ignored_still_needs_owner_key_for_tracking()
+    public void Owned_projection_with_warning_ignored_does_not_require_owner_key()
     {
         using var context = CreateContext(ignoreWarning: true);
 
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => context.Set<Owner>().Select(e => e.Reference).ToQueryString());
-
-        Assert.Equal(
-            CosmosStrings.TrackingOwnedEntityProjectionMissingOwnerKey(nameof(Owner.Id), nameof(Owner)),
-            exception.Message);
-
         Assert.Contains(
             """c["Reference"]""",
-            context.Set<Owner>().Select(e => new { e.Reference, e.Id }).ToQueryString());
+            context.Set<Owner>().Select(e => e.Reference).ToQueryString());
     }
 
     private static ProjectionContext CreateContext(bool ignoreWarning)

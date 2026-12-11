@@ -353,6 +353,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 relatedDataLoaders = null;
                 _collectionId = collectionId;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
+#pragma warning restore EF1001
 
                 if (_indexMapParameter != null)
                 {
@@ -961,7 +964,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                         LiftableConstantExpressionHelpers.BuildClrCollectionAccessorLambda(navigation),
                                         navigation.Name + "NavigationCollectionAccessor",
                                         typeof(IClrCollectionAccessor)),
-                                Constant(_isTracking),
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType)),
 #pragma warning disable EF1001 // Internal EF Core API usage.
                                 Constant(includeExpression.SetLoaded)));
 #pragma warning restore EF1001 // Internal EF Core API usage.
@@ -1019,7 +1022,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                     typeof(INavigationBase)),
                                 GenerateFixup(includingEntityClrType, relatedEntityClrType, navigation, inverseNavigation),
-                                Constant(_isTracking)));
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType))));
                     }
                     else if (includeExpression.NavigationExpression is RelationalSplitCollectionShaperExpression
                              relationalSplitCollectionShaperExpression)
@@ -1097,7 +1100,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     LiftableConstantExpressionHelpers.BuildClrCollectionAccessorLambda(navigation),
                                     navigation.Name + "NavigationCollectionAccessor",
                                     typeof(IClrCollectionAccessor)),
-                                Constant(_isTracking),
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType)),
 #pragma warning disable EF1001 // Internal EF Core API usage.
                                 Constant(includeExpression.SetLoaded)));
 #pragma warning restore EF1001 // Internal EF Core API usage.
@@ -1141,7 +1144,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                     typeof(INavigationBase)),
                                 GenerateFixup(includingEntityClrType, relatedEntityClrType, navigation, inverseNavigation),
-                                Constant(_isTracking)));
+                                Constant(ShouldTrackEntity(navigation.DeclaringEntityType))));
                     }
                     else
                     {
@@ -1204,7 +1207,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 (inverseNavigation?.Name ?? "null") + "InverseNavigation",
                                 typeof(INavigation)),
                             GenerateFixup(includingType, relatedEntityType, navigation, inverseNavigation),
-                            Constant(_isTracking));
+                            Constant(ShouldTrackEntity(navigation.DeclaringEntityType)));
 
                         _includeExpressions.Add(updatedExpression);
                     }
@@ -1605,6 +1608,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
         }
 
+        private bool ShouldTrackEntity(IEntityType entityType)
+        {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            return _isTracking && _parentVisitor.ShouldTrackEntity(entityType);
+#pragma warning restore EF1001
+        }
+
         private Expression CreateJsonShapers(
             ITypeBase structuralType,
             Type clrType,
@@ -1633,6 +1643,15 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             var structuralTypeShaperMaterializer =
                 (BlockExpression)_parentVisitor.InjectStructuralTypeMaterializers(structuralTypeShaperExpression);
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            var entityTracking = _isTracking
+                && structuralType is IEntityType ownerEntityType
+                && _parentVisitor.ShouldTrackEntity(ownerEntityType);
+            var queryStateManager = _queryStateManager
+                && (structuralType is not IEntityType stateManagedEntityType
+                    || _parentVisitor.ShouldTrackEntity(stateManagedEntityType));
+#pragma warning restore EF1001
 
             var innerShapersMap = new Dictionary<string, Expression>();
             var innerFixupMap = new Dictionary<string, LambdaExpression>();
@@ -1791,7 +1810,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
             var rewrittenEntityShaperMaterializer = new JsonEntityMaterializerRewriter(
                 structuralType,
-                _queryStateManager,
+                queryStateManager,
                 jsonReaderDataShaperLambdaParameter,
                 innerShapersMap,
                 innerFixupMap,
@@ -1861,7 +1880,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             fixup,
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                            Constant(!_isTracking || structuralType is IComplexType),
+                            Constant(!entityTracking || structuralType is IComplexType),
                             // A nullable collection distinguishes a stored null from an empty collection
                             Constant(structuralProperty is INavigation { IsNullable: true } && !structuralProperty.IsShadowProperty()));
 
@@ -1883,7 +1902,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         fixup,
                         // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                         // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                        Constant(!_isTracking || structuralType is IComplexType));
+                        Constant(!entityTracking || structuralType is IComplexType));
 
                 return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                     ? includeJsonEntityReferenceMethodCall

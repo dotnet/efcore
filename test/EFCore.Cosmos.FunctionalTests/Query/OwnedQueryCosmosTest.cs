@@ -1148,22 +1148,26 @@ WHERE (c["Terminator"] = "Star")
             async, async a =>
             {
                 using var context = CreateContext();
-                var result = await context.Set<OwnedPerson>()
+                var query = context.Set<OwnedPerson>()
                     .AsTracking()
-                    .Select(e => new { e.Id, e.PersonAddress })
-                    .ToListAsync();
+                    .Select(e => e.PersonAddress!);
+                var result = a
+                    ? await query.ToListAsync()
+                    : query.ToList();
 
-                Assert.Collection(
-                    result.OrderBy(e => e.Id),
-                    element => AssertProjectedPersonAddress(1, element.Id, element.PersonAddress!),
-                    element => AssertProjectedPersonAddress(2, element.Id, element.PersonAddress!),
-                    element => AssertProjectedPersonAddress(3, element.Id, element.PersonAddress!),
-                    element => AssertProjectedPersonAddress(4, element.Id, element.PersonAddress!));
-                Assert.All(result, element => Assert.Equal(EntityState.Unchanged, context.Entry(element.PersonAddress!).State));
+                Assert.Equal(4, result.Count);
+                Assert.All(
+                    result,
+                    address =>
+                    {
+                        Assert.Equal("Land", address.PlaceType);
+                        Assert.Equal("USA", address.Country!.Name);
+                        Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, address));
+                    });
 
                 AssertSql(
                     """
-SELECT c["Id"], c["PersonAddress"]
+SELECT VALUE c["PersonAddress"]
 FROM root c
 WHERE c["Terminator"] IN ("OwnedPerson", "Branch", "LeafB", "LeafA")
 """);
