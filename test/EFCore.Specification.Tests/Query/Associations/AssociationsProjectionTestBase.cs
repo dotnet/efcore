@@ -196,14 +196,7 @@ public abstract class AssociationsProjectionTestBase<TFixture>(TFixture fixture)
                 {
                     if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
                     {
-                        if (Fixture.IgnoresOwnedEntitiesWithoutOwnerWarning)
-                        {
-                            Assert.NotSame(a.First, a.Second);
-                        }
-                        else
-                        {
-                            Assert.Same(a.First, a.Second);
-                        }
+                        Assert.NotSame(a.First, a.Second);
                     }
                     else
                     {

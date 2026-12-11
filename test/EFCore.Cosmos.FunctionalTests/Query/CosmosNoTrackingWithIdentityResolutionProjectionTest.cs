@@ -76,6 +76,22 @@ FROM root c
     }
 
     [Fact]
+    public void Owned_reference_without_owner_key_throws_configurable_warning_by_default()
+    {
+        using var context = CreateContext();
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => context.Owners.Select(owner => owner.OwnedReference).AsTracking().ToQueryString());
+
+        Assert.Equal(
+            CoreStrings.WarningAsErrorTemplate(
+                CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
+            exception.Message);
+    }
+
+    [Fact]
     public async Task Owned_collection_without_owner_key_is_not_tracked()
     {
         await AssertQuery(
