@@ -1309,6 +1309,56 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     }
 
     [Fact]
+    public void Temporal_default_period_property_must_be_non_nullable_datetime_when_CLR_property_has_the_same_name()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.ToTable(tb => tb.IsTemporal());
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
+                nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)), modelBuilder);
+    }
+
+    [Fact]
+    public void Temporal_default_period_property_is_not_found_when_CLR_property_with_the_same_name_is_ignored()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.Ignore(e => e.PeriodStart);
+            b.ToTable(tb => tb.IsTemporal());
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalExpectedPeriodPropertyNotFound(nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Temporal_period_property_explicitly_mapped_to_non_DateTime_CLR_property_throws()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.Ignore(e => e.Owned);
+            b.ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("PeriodStart");
+                ttb.HasPeriodEnd("ValidTo");
+            }));
+        });
+
+        VerifyError(
+            SqlServerStrings.TemporalPeriodPropertyMustBeNonNullableDateTime(
+                nameof(OwnerWithDateOnlyPeriodNames), "PeriodStart", nameof(DateTime)), modelBuilder);
+    }
+
+    [Fact]
     public void Temporal_period_property_must_be_mapped_to_datetime2()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -1421,6 +1471,55 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         Assert.Equal(2, ownerEntity.FindProperty("End")!.GetPrecision());
         Assert.Equal(2, ownedEntity.FindProperty("Start")!.GetPrecision());
         Assert.Equal(2, ownedEntity.FindProperty("End")!.GetPrecision());
+    }
+
+    [Fact]
+    public void Temporal_table_with_owned_type_with_non_DateTime_CLR_properties_named_like_default_periods_passes_validation()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<OwnerWithDateOnlyPeriodNames>(b =>
+        {
+            b.ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+            b.OwnsOne(x => x.Owned).ToTable(tb => tb.IsTemporal(ttb =>
+            {
+                ttb.HasPeriodStart("ValidFrom").HasColumnName("ValidFrom");
+                ttb.HasPeriodEnd("ValidTo").HasColumnName("ValidTo");
+            }));
+        });
+
+        Validate(modelBuilder);
+
+        foreach (var entityType in new[]
+                 {
+                     modelBuilder.Model.FindEntityType(typeof(OwnerWithDateOnlyPeriodNames))!,
+                     modelBuilder.Model.FindEntityType(typeof(OwnedWithDateOnlyPeriodNames))!
+                 })
+        {
+            Assert.True(entityType.IsTemporal());
+            Assert.Equal("ValidFrom", entityType.GetPeriodStartPropertyName());
+            Assert.Equal("ValidTo", entityType.GetPeriodEndPropertyName());
+
+            foreach (var periodName in new[] { "ValidFrom", "ValidTo" })
+            {
+                var periodProperty = entityType.FindProperty(periodName)!;
+                Assert.True(periodProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateTime), periodProperty.ClrType);
+                Assert.Equal(ValueGenerated.OnAddOrUpdate, periodProperty.ValueGenerated);
+                Assert.Equal(periodName, periodProperty.GetColumnName());
+            }
+
+            foreach (var clrName in new[] { "PeriodStart", "PeriodEnd" })
+            {
+                var clrProperty = entityType.FindProperty(clrName)!;
+                Assert.False(clrProperty.IsShadowProperty());
+                Assert.Equal(typeof(DateOnly), clrProperty.ClrType);
+                Assert.Equal(ValueGenerated.Never, clrProperty.ValueGenerated);
+            }
+        }
     }
 
     #endregion Temporal tables
@@ -1776,6 +1875,21 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     {
         public int Id { get; set; }
         public DateTime DateOfBirth { get; set; }
+    }
+
+    public class OwnerWithDateOnlyPeriodNames
+    {
+        public int Id { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
+        public OwnedWithDateOnlyPeriodNames? Owned { get; set; }
+    }
+
+    public class OwnedWithDateOnlyPeriodNames
+    {
+        public string? Note { get; set; }
+        public DateOnly PeriodStart { get; set; }
+        public DateOnly PeriodEnd { get; set; }
     }
 
     public class Splitting1
