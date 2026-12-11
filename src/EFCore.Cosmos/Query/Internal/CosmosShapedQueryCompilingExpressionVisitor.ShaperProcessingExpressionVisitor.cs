@@ -154,6 +154,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
+            // Cosmos uses a separate shaper pipeline, so prepare tracking from the whole shaper before visiting it.
             _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
             var processedShaperExpression = Visit(shaperExpression);
 
