@@ -3,6 +3,7 @@
 
 using System.Data;
 using System.Linq.Expressions;
+using Microsoft.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Design.Internal;
@@ -667,6 +668,20 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     }
 
     #region Vector
+
+    [Fact]
+    public virtual void Vector_null_parameter_is_sent_as_a_typed_null_with_configured_dimensions()
+    {
+        var mapping = GetMapping("vector(1536)");
+
+        using var command = CreateTestCommand();
+        var parameter = (SqlParameter)mapping.CreateParameter(command, "foo", null, nullable: true);
+
+        Assert.Equal(SqlDbTypeExtensions.Vector, parameter.SqlDbType);
+        var value = Assert.IsType<SqlVector<float>>(parameter.Value);
+        Assert.True(value.IsNull);
+        Assert.Equal(1536, value.Length);
+    }
 
     [Fact]
     public virtual void Vector_comparer_compares_Memory()

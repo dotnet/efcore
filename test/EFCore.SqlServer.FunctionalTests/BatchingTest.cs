@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
@@ -336,6 +338,33 @@ public class BatchingTest : IClassFixture<BatchingTest.BatchingTestFixture>
             }, context => AssertDatabaseState(context, false, expectedBlogs));
     }
 
+    [ConditionalFact(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsVectorTypeSupported))]
+    public Task Batched_insert_persists_null_and_non_null_vectors()
+    {
+        var values = Enumerable.Repeat(0.1234567f, 1536).ToArray();
+        return ExecuteWithStrategyInTransactionAsync(
+            async context =>
+            {
+                context.AddRange(
+                    new Document { Title = "Populated", Embedding = new SqlVector<float>(values) },
+                    new Document { Title = "Empty" });
+
+                Fixture.TestSqlLoggerFactory.Clear();
+                await context.SaveChangesAsync();
+
+                Assert.Contains("MERGE ", Assert.Single(Fixture.TestSqlLoggerFactory.SqlStatements), StringComparison.Ordinal);
+            },
+            async context =>
+            {
+                var embeddings = await context.Database.SqlQueryRaw<string?>(
+                    "SELECT CAST([Embedding] AS nvarchar(max)) AS [Value] FROM [Documents] ORDER BY [Title]").ToListAsync();
+                Assert.Collection(
+                    embeddings,
+                    Assert.Null,
+                    embedding => Assert.Equal(values, JsonSerializer.Deserialize<float[]>(embedding!)));
+            });
+    }
+
     private async Task AssertDatabaseState(DbContext context, bool clientOrder, List<Blog> expectedBlogs)
     {
         expectedBlogs = clientOrder
@@ -387,6 +416,15 @@ public class BatchingTest : IClassFixture<BatchingTest.BatchingTestFixture>
                 b.Property(e => e.Id).HasDefaultValueSql("NEWID()");
                 b.Property(e => e.Version).IsConcurrencyToken().ValueGeneratedOnAddOrUpdate();
             });
+
+            if (SqlServerTestEnvironment.IsVectorTypeSupported)
+            {
+                modelBuilder.Entity<Document>(b =>
+                {
+                    b.ToTable("Documents");
+                    b.Property(e => e.Embedding).HasColumnType("vector(1536)");
+                });
+            }
         }
 
         // ReSharper disable once UnusedMember.Local
@@ -427,6 +465,13 @@ public class BatchingTest : IClassFixture<BatchingTest.BatchingTestFixture>
         public Post Post { get; set; } = null!;
     }
 
+    private class Document
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = null!;
+        public SqlVector<float>? Embedding { get; set; }
+    }
+
     public class BatchingTestFixture : SharedStoreFixtureBase<PoolableDbContext>
     {
         protected override string StoreName
@@ -441,7 +486,8 @@ public class BatchingTest : IClassFixture<BatchingTest.BatchingTestFixture>
         protected override Type ContextType { get; } = typeof(BloggingContext);
 
         protected override bool ShouldLogCategory(string logCategory)
-            => logCategory == DbLoggerCategory.Update.Name;
+            => logCategory == DbLoggerCategory.Update.Name
+                || logCategory == DbLoggerCategory.Database.Command.Name;
 
         protected override async Task SeedAsync(PoolableDbContext context)
         {
