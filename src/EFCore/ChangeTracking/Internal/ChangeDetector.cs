@@ -226,62 +226,6 @@ public class ChangeDetector : IChangeDetector
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual void DetectRelationshipChanges(InternalEntityEntry entry, IForeignKey foreignKey)
-    {
-        if (GetType() != typeof(ChangeDetector)
-            || DetectingEntityChanges != null
-            || DetectedEntityChanges != null)
-        {
-            DetectChanges(entry);
-            return;
-        }
-
-        if (_inCascadeDelete)
-        {
-            return;
-        }
-
-        Check.DebugAssert(
-            foreignKey.DeclaringEntityType.IsAssignableFrom(entry.EntityType),
-            "The foreign key must be declared on the entry's entity type.");
-
-        try
-        {
-            _inCascadeDelete = true;
-            if (entry.EntityState != EntityState.Detached)
-            {
-                HashSet<InternalEntityEntry>? visited = null;
-                var principalEntry = entry.StateManager.FindPrincipal(entry, foreignKey);
-                if (principalEntry != null && principalEntry != entry)
-                {
-                    visited = [entry, principalEntry];
-                    DetectChangesIterative(principalEntry, visited);
-                }
-
-                // Principal detection can register observers before this entry is processed.
-                if (DetectingEntityChanges != null
-                    || DetectedEntityChanges != null)
-                {
-                    DetectChanges(entry, visited);
-                }
-                else
-                {
-                    LocalDetectRelationshipChanges(entry, foreignKey);
-                }
-            }
-        }
-        finally
-        {
-            _inCascadeDelete = false;
-        }
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
     public virtual void DetectChanges(InternalComplexEntry entry)
     {
         if (entry.EntityState == EntityState.Detached)
@@ -392,7 +336,29 @@ public class ChangeDetector : IChangeDetector
         var changesFound = false;
         foreach (var property in entry.StructuralType.GetFlattenedProperties())
         {
-            changesFound |= DetectPropertyChange(entry, property);
+            if (!entry.IsLoaded(property))
+            {
+                if (!property.GetValueComparer().Equals(entry[property], property.Sentinel))
+                {
+                    entry.SetPropertyModified(property);
+                    changesFound = true;
+                }
+
+                continue;
+            }
+
+            if (property.GetOriginalValueIndex() >= 0
+                && !entry.IsModified(property)
+                && !entry.IsConceptualNull(property)
+                && DetectValueChange(entry, property))
+            {
+                changesFound = true;
+            }
+
+            if (DetectKeyChange(entry, property))
+            {
+                changesFound = true;
+            }
         }
 
         foreach (var complexProperty in entry.StructuralType.GetFlattenedComplexProperties())
@@ -413,66 +379,6 @@ public class ChangeDetector : IChangeDetector
             }
         }
 
-        return changesFound;
-    }
-
-    private bool DetectPropertyChange(InternalEntryBase entry, IProperty property)
-    {
-        if (!entry.IsLoaded(property))
-        {
-            if (!property.GetValueComparer().Equals(entry[property], property.Sentinel))
-            {
-                entry.SetPropertyModified(property);
-                return true;
-            }
-
-            return false;
-        }
-
-        var changesFound = false;
-        if (property.GetOriginalValueIndex() >= 0
-            && !entry.IsModified(property)
-            && !entry.IsConceptualNull(property))
-        {
-            changesFound = DetectValueChange(entry, property);
-        }
-
-        changesFound |= DetectKeyChange(entry, property);
-        return changesFound;
-    }
-
-    private bool LocalDetectRelationshipChanges(InternalEntityEntry entry, IForeignKey foreignKey)
-    {
-        if (entry.EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot)
-        {
-            return false;
-        }
-
-        OnDetectingEntityChanges(entry);
-        var changesFound = false;
-        var properties = foreignKey.Properties;
-        if (properties.Count == 1)
-        {
-            changesFound = DetectPropertyChange(entry, properties[0]);
-        }
-        else
-        {
-            foreach (var property in entry.EntityType.GetProperties())
-            {
-                if (properties.Contains(property))
-                {
-                    changesFound |= DetectPropertyChange(entry, property);
-                }
-            }
-        }
-
-        if (entry.HasRelationshipSnapshot
-            && foreignKey.DependentToPrincipal is { } navigation)
-        {
-            changesFound |= DetectNavigationChange(entry, navigation);
-        }
-
-        OnDetectedEntityChanges(entry, changesFound);
         return changesFound;
     }
 

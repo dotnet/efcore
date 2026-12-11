@@ -4792,6 +4792,9 @@
           "Member": "static string EmptyJsonString { get; }"
         },
         {
+          "Member": "static string EntityReactivatedDuringCascade { get; }"
+        },
+        {
           "Member": "static string EnumerableResetNotSupported { get; }"
         },
         {
