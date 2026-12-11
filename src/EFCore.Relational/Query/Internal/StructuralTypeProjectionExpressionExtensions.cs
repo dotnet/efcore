@@ -22,8 +22,8 @@ public static class StructuralTypeProjectionExpressionExtensions
     public static ColumnExpression BindColumn(this StructuralTypeProjectionExpression projection, IPropertyBase property)
         => property switch
         {
-            IProperty p => projection.BindProperty(p),
-            IComplexProperty complexProperty => projection.BindComplexProperty(complexProperty) switch
+            IProperty p => GetDeclaringProjection(projection, p).BindProperty(p),
+            IComplexProperty complexProperty => GetDeclaringProjection(projection, complexProperty).BindComplexProperty(complexProperty) switch
             {
                 StructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression jsonQuery } => jsonQuery.JsonColumn,
                 CollectionResultExpression { QueryExpression: JsonQueryExpression jsonQuery } => jsonQuery.JsonColumn,
@@ -31,4 +31,16 @@ public static class StructuralTypeProjectionExpressionExtensions
             },
             _ => throw new UnreachableException()
         };
+
+    // A property or a JSON complex property can be nested in complex properties mapped to columns (table splitting)
+    private static StructuralTypeProjectionExpression GetDeclaringProjection(
+        StructuralTypeProjectionExpression projection,
+        IPropertyBase property)
+        => property.DeclaringType is IComplexType { ComplexProperty: var containingProperty } declaringComplexType
+            && !declaringComplexType.IsMappedToJson()
+            && declaringComplexType != projection.StructuralType
+            && GetDeclaringProjection(projection, containingProperty).BindComplexProperty(containingProperty) is
+                StructuralTypeShaperExpression { ValueBufferExpression: StructuralTypeProjectionExpression containingProjection }
+                ? containingProjection
+                : projection;
 }

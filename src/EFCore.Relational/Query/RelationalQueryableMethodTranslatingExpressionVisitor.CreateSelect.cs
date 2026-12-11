@@ -708,7 +708,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             var allNonSharedNonPkProperties = entityType.GetNonPrincipalSharedNonPkProperties(table);
             // We don't need condition for nullable property if there exist at least one required property which is non shared.
             if (allNonSharedNonPkProperties.Count != 0
-                && allNonSharedNonPkProperties.All(p => p.IsNullable()))
+                && !allNonSharedNonPkProperties.Any(requiredNonPkProperties.Contains))
             {
                 var atLeastOneNonNullValueInNullablePropertyCondition = allNonSharedNonPkProperties
                     .Select(p => IsNotNull(p, projection))
