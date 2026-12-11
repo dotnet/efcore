@@ -1162,8 +1162,8 @@ WHERE (c["Terminator"] = "Star")
                     {
                         Assert.Equal("Land", address.PlaceType);
                         Assert.Equal("USA", address.Country!.Name);
-                        Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, address));
                     });
+                Assert.Empty(context.ChangeTracker.Entries());
 
                 AssertSql(
                     """

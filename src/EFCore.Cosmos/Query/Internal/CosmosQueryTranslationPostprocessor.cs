@@ -83,20 +83,20 @@ public class CosmosQueryTranslationPostprocessor(
         var visitor = new NoTrackingIdentityResolutionProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
         visitor.Visit(shaperExpression);
 
-        if (!visitor.ContainsOwnedEntityShaper || !visitor.ContainsRootEntityShaper)
+        if (!visitor.ContainsOwnedEntityShaper)
         {
             return;
         }
 
-        var missingKeyProperties = primaryKeyProperties
-            .Where(property => !visitor.ProjectedKeyProperties.Contains(property))
-            .ToArray();
+        queryCompilationContext.HasProjectedRootKey = visitor.ProjectedKeyProperties.Count == primaryKeyProperties.Length;
 
-        if (missingKeyProperties.Length > 0)
+        if (!queryCompilationContext.HasProjectedRootKey && visitor.ContainsRootEntityShaper)
         {
             throw new InvalidOperationException(
                 CosmosStrings.NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(
-                    string.Join(", ", missingKeyProperties.Select(property => property.Name)),
+                    string.Join(", ", primaryKeyProperties
+                        .Where(property => !visitor.ProjectedKeyProperties.Contains(property))
+                        .Select(property => property.Name)),
                     rootEntityType.DisplayName()));
         }
     }
