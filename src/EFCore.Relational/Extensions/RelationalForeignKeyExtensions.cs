@@ -74,6 +74,29 @@ public static class RelationalForeignKeyExtensions
             return null;
         }
 
+        if (foreignKey.DeclaringEntityType.GetMappingFragments(StoreObjectType.Table).Any()
+            || foreignKey.PrincipalEntityType.GetMappingFragments(StoreObjectType.Table).Any())
+        {
+            // With entity splitting, use the name of the constraint when the foreign key is mapped to a single one
+            var fkTable = StoreObjectIdentifier.Table(tableName, foreignKey.DeclaringEntityType.GetSchema());
+            string? tableSpecificName = null;
+            var constraintCount = 0;
+            foreach (var dependentTable in foreignKey.GetMappedStoreObjects(fkTable))
+            {
+                if (foreignKey.FindPrincipalStoreObject(dependentTable) is { } principalTable
+                    && foreignKey.GetDefaultName(dependentTable, principalTable) is { } constraintName)
+                {
+                    tableSpecificName = constraintName;
+                    constraintCount++;
+                }
+            }
+
+            if (constraintCount == 1)
+            {
+                return tableSpecificName;
+            }
+        }
+
         var name = new StringBuilder()
             .Append("FK_")
             .Append(tableName)
@@ -163,14 +186,12 @@ public static class RelationalForeignKeyExtensions
         this IReadOnlyForeignKey foreignKey,
         in StoreObjectIdentifier storeObject)
     {
-        if (foreignKey.PrincipalEntityType.GetTableName() is not { } principalTableName)
+        if (FindPrincipalTable(foreignKey, storeObject) is not { } principalTable)
         {
             return null;
         }
 
-        var foreignKeyName = foreignKey.GetConstraintName(
-            storeObject,
-            StoreObjectIdentifier.Table(principalTableName, foreignKey.PrincipalEntityType.GetSchema()));
+        var foreignKeyName = foreignKey.GetConstraintName(storeObject, principalTable);
         var rootForeignKey = foreignKey;
 
         // Limit traversal to avoid getting stuck in a cycle (validation will throw for these later)
@@ -182,17 +203,12 @@ public static class RelationalForeignKeyExtensions
                          .FindRowInternalForeignKeys(storeObject)
                          .SelectMany(fk => fk.PrincipalEntityType.GetForeignKeys()))
             {
-                principalTableName = otherForeignKey.PrincipalEntityType.GetTableName();
-
-                if (principalTableName is null)
+                if (FindPrincipalTable(otherForeignKey, storeObject) is not { } otherPrincipalTable)
                 {
                     return null;
                 }
 
-                if (otherForeignKey.GetConstraintName(
-                        storeObject,
-                        StoreObjectIdentifier.Table(principalTableName, otherForeignKey.PrincipalEntityType.GetSchema()))
-                    == foreignKeyName)
+                if (otherForeignKey.GetConstraintName(storeObject, otherPrincipalTable) == foreignKeyName)
                 {
                     linkedForeignKey = otherForeignKey;
                     break;
@@ -208,6 +224,12 @@ public static class RelationalForeignKeyExtensions
         }
 
         return rootForeignKey == foreignKey ? null : rootForeignKey;
+
+        // The principal key can be on an entity splitting fragment of the principal table
+        static StoreObjectIdentifier? FindPrincipalTable(IReadOnlyForeignKey foreignKey, in StoreObjectIdentifier storeObject)
+            => storeObject.StoreObjectType == StoreObjectType.Table
+                ? foreignKey.FindPrincipalStoreObject(storeObject)
+                : StoreObjectIdentifier.Create(foreignKey.PrincipalEntityType, StoreObjectType.Table);
     }
 
     /// <summary>
