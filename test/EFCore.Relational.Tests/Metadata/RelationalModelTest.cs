@@ -3619,8 +3619,10 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.DoesNotContain(childView.Columns, c => c.Name == nameof(TptBaseEntityWithComplexProperty.ComplexProperty));
         }
 
-        [Fact]
-        public void Json_element_tree_is_built_for_owned_entity_json_columns()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Json_element_tree_is_built_for_owned_entity_json_columns(bool required)
         {
             var modelBuilder = CreateConventionModelBuilder();
 
@@ -3632,6 +3634,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata
 
                 cb.OwnsOne(c => c.DateDetails, o => o.ToJson("date_details"));
                 cb.OwnsMany(c => c.Addresses, o => o.ToJson("addresses"));
+                cb.Navigation(c => c.Addresses).IsRequired(required);
             });
 
             var model = Finalize(modelBuilder);
@@ -3670,7 +3673,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata
             Assert.IsType<RelationalJsonArray>(addressesRoot);
             var addressesArray = (IRelationalJsonArray)addressesRoot;
             Assert.Null(addressesRoot.PropertyName);
-            Assert.True(addressesRoot.IsNullable);
+            Assert.Equal(!required, addressesRoot.IsNullable);
             Assert.Null(addressesRoot.ParentElement);
             Assert.Empty(addressesRoot.Path);
 

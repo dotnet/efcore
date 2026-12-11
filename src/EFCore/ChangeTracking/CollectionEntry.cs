@@ -106,7 +106,7 @@ public class CollectionEntry : NavigationEntry
         {
             var stateManager = InternalEntry.StateManager;
 
-            if (Metadata is INavigation { IsNullable: true } nullableNavigation
+            if (Metadata is INavigation nullableNavigation && nullableNavigation.IsNullableCollection()
                 && InternalEntityEntry.IsModified(nullableNavigation))
             {
                 return true;
@@ -165,7 +165,7 @@ public class CollectionEntry : NavigationEntry
         {
             var stateManager = InternalEntry.StateManager;
 
-            if (Metadata is INavigation { IsNullable: true } nullableNavigation)
+            if (Metadata is INavigation nullableNavigation && nullableNavigation.IsNullableCollection())
             {
                 InternalEntityEntry.SetNavigationModified(nullableNavigation, value);
             }
@@ -316,7 +316,7 @@ public class CollectionEntry : NavigationEntry
     private void EnsureInitialized()
     {
         // A null value of a nullable collection navigation is meaningful, so it must not be replaced with an empty collection.
-        if (Metadata is INavigation { IsNullable: true }
+        if (Metadata.IsNullableCollection()
             && CurrentValue == null)
         {
             return;

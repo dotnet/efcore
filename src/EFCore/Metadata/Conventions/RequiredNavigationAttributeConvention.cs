@@ -8,7 +8,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// <summary>
 ///     A convention that configures the principal side of the relationship as required if the
 ///     <see cref="RequiredAttribute" /> is applied on the navigation property to the principal entity type, and configures an owned
-///     collection navigation with the <see cref="RequiredAttribute" /> as not nullable, see <see cref="IReadOnlyNavigation.IsNullable" />.
+///     collection navigation with the <see cref="RequiredAttribute" /> as required, see <see cref="IReadOnlyForeignKey.IsRequiredDependent" />.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see> for more information and examples.
@@ -16,6 +16,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 public class RequiredNavigationAttributeConvention :
     NavigationAttributeConventionBase<RequiredAttribute>,
     INavigationAddedConvention,
+    INavigationFieldChangedConvention,
     ISkipNavigationAddedConvention,
     IForeignKeyPrincipalEndChangedConvention,
     IModelFinalizingConvention
@@ -38,6 +39,13 @@ public class RequiredNavigationAttributeConvention :
         ProcessNavigation(navigationBuilder);
         context.StopProcessingIfChanged(navigationBuilder.Metadata.Builder);
     }
+
+    /// <inheritdoc />
+    public override void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        RequiredAttribute attribute,
+        IConventionContext<FieldInfo> context)
+        => ProcessNavigation(navigationBuilder);
 
     /// <inheritdoc />
     public override void ProcessForeignKeyPrincipalEndChanged(

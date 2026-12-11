@@ -178,7 +178,7 @@ public class RelationalModelValidator(
     {
         base.ValidateNavigation(navigation, logger);
 
-        if (navigation.IsNullable
+        if (navigation is { IsCollection: true, ForeignKey: { IsOwnership: true, IsRequiredDependent: false } }
             && !navigation.TargetEntityType.IsMappedToJson())
         {
             throw new InvalidOperationException(

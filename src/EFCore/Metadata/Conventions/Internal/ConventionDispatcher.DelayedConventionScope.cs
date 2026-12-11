@@ -267,6 +267,15 @@ public partial class ConventionDispatcher
             return navigationBuilder;
         }
 
+        public override FieldInfo? OnNavigationFieldChanged(
+            IConventionNavigationBuilder navigationBuilder,
+            FieldInfo? newFieldInfo,
+            FieldInfo? oldFieldInfo)
+        {
+            Add(new OnNavigationFieldChangedNode(navigationBuilder, newFieldInfo, oldFieldInfo));
+            return newFieldInfo;
+        }
+
         public override IConventionAnnotation? OnNavigationAnnotationChanged(
             IConventionForeignKeyBuilder relationshipBuilder,
             IConventionNavigation navigation,
@@ -1018,6 +1027,20 @@ public partial class ConventionDispatcher
 
         public override void Run(ConventionDispatcher dispatcher)
             => dispatcher._immediateConventionScope.OnElementTypeNullabilityChanged(ElementTypeBuilder);
+    }
+
+    private sealed class OnNavigationFieldChangedNode(
+        IConventionNavigationBuilder navigationBuilder,
+        FieldInfo? newFieldInfo,
+        FieldInfo? oldFieldInfo)
+        : ConventionNode
+    {
+        public IConventionNavigationBuilder NavigationBuilder { get; } = navigationBuilder;
+        public FieldInfo? NewFieldInfo { get; } = newFieldInfo;
+        public FieldInfo? OldFieldInfo { get; } = oldFieldInfo;
+
+        public override void Run(ConventionDispatcher dispatcher)
+            => dispatcher._immediateConventionScope.OnNavigationFieldChanged(NavigationBuilder, NewFieldInfo, OldFieldInfo);
     }
 
     private sealed class OnPropertyFieldChangedNode(

@@ -67,8 +67,8 @@ public interface IConventionNavigationBuilder : IConventionPropertyBaseBuilder<I
     /// </summary>
     /// <remarks>
     ///     For an owned collection navigation, this configures whether the collection can be <see langword="null" /> as distinct
-    ///     from empty, see <see cref="IReadOnlyNavigation.IsNullable" />. This is only supported for owned collections that are
-    ///     stored with their owner, for example as a JSON array, and model validation fails for collection navigations that are
+    ///     from empty, see <see cref="IReadOnlyForeignKey.IsRequiredDependent" />. This is only supported for owned collections that are
+    ///     stored with their owner, for example as a JSON array, and cannot be configured for collection navigations that are
     ///     not owned. To configure whether a relationship is required, use the relationship builder instead.
     /// </remarks>
     /// <param name="required">
@@ -87,7 +87,7 @@ public interface IConventionNavigationBuilder : IConventionPropertyBaseBuilder<I
     /// </summary>
     /// <remarks>
     ///     For a collection navigation, this can only be configured by conventions or data annotations if the collection is owned,
-    ///     see <see cref="IReadOnlyNavigation.IsNullable" />.
+    ///     see <see cref="IReadOnlyForeignKey.IsRequiredDependent" />.
     /// </remarks>
     /// <param name="required">A value indicating whether the navigation should be required.</param>
     /// <param name="fromDataAnnotation">Indicates whether the configuration was specified using a data annotation.</param>

@@ -173,6 +173,11 @@ public class ConventionSet
     public virtual List<INavigationAddedConvention> NavigationAddedConventions { get; } = [];
 
     /// <summary>
+    ///     Conventions to run when the backing field for a navigation is changed.
+    /// </summary>
+    public virtual List<INavigationFieldChangedConvention> NavigationFieldChangedConventions { get; } = [];
+
+    /// <summary>
     ///     Conventions to run when an annotation is changed on a navigation property.
     /// </summary>
     public virtual List<INavigationAnnotationChangedConvention> NavigationAnnotationChangedConventions { get; } = [];
@@ -498,6 +503,12 @@ public class ConventionSet
             && !Replace(NavigationAddedConventions, navigationAddedConvention, oldConventionType))
         {
             NavigationAddedConventions.Add(navigationAddedConvention);
+        }
+
+        if (newConvention is INavigationFieldChangedConvention navigationFieldChangedConvention
+            && !Replace(NavigationFieldChangedConventions, navigationFieldChangedConvention, oldConventionType))
+        {
+            NavigationFieldChangedConventions.Add(navigationFieldChangedConvention);
         }
 
         if (newConvention is INavigationAnnotationChangedConvention navigationAnnotationChangedConvention
@@ -858,6 +869,11 @@ public class ConventionSet
             NavigationAddedConventions.Add(navigationAddedConvention);
         }
 
+        if (convention is INavigationFieldChangedConvention navigationFieldChangedConvention)
+        {
+            NavigationFieldChangedConventions.Add(navigationFieldChangedConvention);
+        }
+
         if (convention is INavigationAnnotationChangedConvention navigationAnnotationChangedConvention)
         {
             NavigationAnnotationChangedConventions.Add(navigationAnnotationChangedConvention);
@@ -1204,6 +1220,11 @@ public class ConventionSet
         if (typeof(INavigationAddedConvention).IsAssignableFrom(conventionType))
         {
             Remove(NavigationAddedConventions, conventionType);
+        }
+
+        if (typeof(INavigationFieldChangedConvention).IsAssignableFrom(conventionType))
+        {
+            Remove(NavigationFieldChangedConventions, conventionType);
         }
 
         if (typeof(INavigationAnnotationChangedConvention).IsAssignableFrom(conventionType))

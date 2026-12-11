@@ -1996,7 +1996,7 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
             var navigation = model.GetEntityTypes().Single(e => e.FindOwnership() == null)
                 .FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
-            Assert.Equal(expectedNullable, navigation.IsNullable);
+            Assert.Equal(!expectedNullable, navigation.ForeignKey.IsRequiredDependent);
 
             void Configure<TOwner>(TestEntityTypeBuilder<TOwner> builder, Expression<Func<TOwner, IEnumerable<JsonItem>?>> items)
                 where TOwner : class
@@ -2034,11 +2034,11 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var model = modelBuilder.FinalizeModel();
 
             var reference = model.FindEntityType(typeof(JsonItemsReferenceOwner))!.FindNavigation(nameof(JsonItemsReferenceOwner.Reference))!;
-            Assert.False(reference.IsNullable);
-            Assert.True(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.NullableItems))!.IsNullable);
-            Assert.False(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.Items))!.IsNullable);
-            Assert.True(
-                model.FindEntityType(typeof(JsonItemsDerivedOwner))!.FindNavigation(nameof(JsonItemsDerivedOwner.Items))!.IsNullable);
+            Assert.False(reference.IsCollection);
+            Assert.False(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.NullableItems))!.ForeignKey.IsRequiredDependent);
+            Assert.True(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.Items))!.ForeignKey.IsRequiredDependent);
+            Assert.False(
+                model.FindEntityType(typeof(JsonItemsDerivedOwner))!.FindNavigation(nameof(JsonItemsDerivedOwner.Items))!.ForeignKey.IsRequiredDependent);
         }
 
         [Fact]
@@ -2051,9 +2051,10 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var model = modelBuilder.FinalizeModel();
 
             // Conventions can only configure owned collections, which can be stored inline with their owner
-            Assert.False(
-                model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!.FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!
-                    .IsNullable);
+            var navigation = model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!
+                .FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!;
+            Assert.False(navigation.ForeignKey.IsOwnership);
+            Assert.Null(((IConventionForeignKey)navigation.ForeignKey).GetIsRequiredDependentConfigurationSource());
         }
 
         [Fact]
@@ -2076,8 +2077,8 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
             var reference = model.FindEntityType(typeof(JsonItemsReferenceOwner))!
                 .FindNavigation(nameof(JsonItemsReferenceOwner.Reference))!.TargetEntityType;
-            Assert.True(reference.FindNavigation(nameof(JsonItemsReference.Items))!.IsNullable);
-            Assert.False(reference.FindNavigation(nameof(JsonItemsReference.NullableItems))!.IsNullable);
+            Assert.False(reference.FindNavigation(nameof(JsonItemsReference.Items))!.ForeignKey.IsRequiredDependent);
+            Assert.True(reference.FindNavigation(nameof(JsonItemsReference.NullableItems))!.ForeignKey.IsRequiredDependent);
         }
 
         [Fact]
@@ -2090,9 +2091,9 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var model = modelBuilder.FinalizeModel();
 
             var navigation = model.FindEntityType(typeof(RequiredJsonItemsOwner))!.FindNavigation(nameof(RequiredJsonItemsOwner.Items))!;
-            Assert.False(navigation.IsNullable);
+            Assert.True(navigation.ForeignKey.IsRequiredDependent);
             Assert.Equal(
-                ConfigurationSource.DataAnnotation, ((IConventionNavigation)navigation).GetIsNullableConfigurationSource());
+                ConfigurationSource.DataAnnotation, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
             Assert.DoesNotContain(
                 modelBuilder.ModelLoggerFactory.Log, l => l.Id == CoreEventId.RequiredAttributeOnCollection);
         }
@@ -2137,7 +2138,7 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var model = modelBuilder.FinalizeModel();
 
             var navigation = model.FindEntityType(typeof(NullableJsonItemsOwner))!.FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
-            Assert.False(navigation.IsNullable);
+            Assert.True(navigation.ForeignKey.IsRequiredDependent);
         }
 
         [Theory]
@@ -2148,25 +2149,21 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var modelBuilder = CreateModelBuilder();
 
             modelBuilder.Entity<JsonItemsForeignKeyOwner>().HasMany(e => e.Children).WithOne();
-            modelBuilder.Entity<JsonItemsForeignKeyOwner>().Navigation(e => e.Children).IsRequired(required);
-
             // It doesn't configure the relationship, so it is an error rather than being ignored
             Assert.Equal(
                 CoreStrings.NonOwnedCollectionNavigationIsRequired(
                     nameof(JsonItemsForeignKeyOwner.Children), nameof(JsonItemsForeignKeyOwner)),
-                Assert.Throws<InvalidOperationException>(() => modelBuilder.FinalizeModel()).Message);
+                Assert.Throws<InvalidOperationException>(
+                    () => modelBuilder.Entity<JsonItemsForeignKeyOwner>().Navigation(e => e.Children).IsRequired(required)).Message);
         }
 
         [Fact]
-        public virtual void Optional_collection_configured_before_it_is_owned_stays_optional()
+        public virtual void Owned_collection_configured_as_optional_stays_optional_when_reconfigured()
         {
             var modelBuilder = CreateModelBuilder();
 
-            // The relationship is found by convention, so it can still become an ownership
-            modelBuilder.Entity<JsonItemsForeignKeyOwner>();
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().OwnsMany(e => e.Children);
             modelBuilder.Entity<JsonItemsForeignKeyOwner>().Navigation(e => e.Children).IsRequired(false);
-            Assert.False(modelBuilder.Model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!
-                .FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!.ForeignKey.IsOwnership);
             modelBuilder.Entity<JsonItemsForeignKeyOwner>().OwnsMany(e => e.Children, b => b.ToJson());
 
             var model = modelBuilder.FinalizeModel();
@@ -2174,8 +2171,8 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var navigation = model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!
                 .FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!;
             Assert.True(navigation.ForeignKey.IsOwnership);
-            Assert.True(navigation.IsNullable);
-            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).GetIsNullableConfigurationSource());
+            Assert.False(navigation.ForeignKey.IsRequiredDependent);
+            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
             Assert.Contains("Collection Nullable", navigation.ToDebugString());
         }
 
@@ -2193,8 +2190,8 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             var model = modelBuilder.FinalizeModel();
 
             var navigation = model.FindEntityType(typeof(NullableJsonItemsOwner))!.FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
-            Assert.Equal(requiredFirst, navigation.IsNullable);
-            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).GetIsNullableConfigurationSource());
+            Assert.Equal(!requiredFirst, navigation.ForeignKey.IsRequiredDependent);
+            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
             Assert.Equal(requiredFirst, navigation.ToDebugString().Contains("Collection Nullable"));
         }
 

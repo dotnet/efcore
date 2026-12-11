@@ -244,6 +244,7 @@ public class NonNullableNavigationConventionTest
         [ForeignKey("PrincipalId, PrincipalFk")]
         public Principal? CompositePrincipal { get; set; }
     }
+
     // ReSharper restore ClassNeverInstantiated.Local
     // ReSharper restore UnusedMember.Local
 #pragma warning restore CS8618

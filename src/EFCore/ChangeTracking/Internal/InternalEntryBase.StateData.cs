@@ -76,7 +76,7 @@ public partial class InternalEntryBase
 
         /// <summary>
         ///     Tracks whether the null-ness of a collection navigation (<see langword="null" /> versus a non-null collection) has been
-        ///     modified, for navigations with <see cref="IReadOnlyNavigation.IsNullable" /> equal to <see langword="true" />.
+        ///     modified, for nullable owned collection navigations.
         ///     Used only in navigation slots, which are indexed by navigation index.
         /// </summary>
         /// <remarks>

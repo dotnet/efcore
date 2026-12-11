@@ -163,7 +163,7 @@ public abstract class QueryContext
         {
             foreach (var navigation in entityType.GetNavigations())
             {
-                if (navigation.IsNullable)
+                if (navigation.IsNullableCollection())
                 {
                     (_pendingCollectionNullness ??= []).Add((entry, navigation));
                 }
@@ -241,14 +241,12 @@ public abstract class QueryContext
         }
 
         // The collection of an entity that uses notifications can have been created by the query after the entity started being
-        // tracked, in which case nothing has subscribed to it. Unsubscribing first avoids subscribing twice to a collection that
-        // was already subscribed to.
+        // tracked, in which case nothing has subscribed to it. Subscribing is idempotent.
         if (!storedAsNull
             && entry.EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot
             && navigation.GetGetter().GetClrValue(entity) != null)
         {
             var subscriber = entry.StateManager.Dependencies.InternalEntityEntrySubscriber;
-            subscriber.UnsubscribeCollectionChanged(entry, navigation);
             subscriber.SubscribeCollectionChanged(entry, navigation);
         }
 

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
@@ -44,7 +45,11 @@ public class NonNullableNavigationConvention(ProviderConventionSetBuilderDepende
         context.StopProcessingIfChanged(relationshipBuilder.Metadata.Builder);
     }
 
-    private void ProcessNavigation(IConventionNavigationBuilder navigationBuilder)
+    /// <summary>
+    ///     Configures the navigation based on its nullability.
+    /// </summary>
+    /// <param name="navigationBuilder">The builder for the navigation.</param>
+    protected virtual void ProcessNavigation(IConventionNavigationBuilder navigationBuilder)
     {
         var navigation = navigationBuilder.Metadata;
         var foreignKey = navigation.ForeignKey;
@@ -73,7 +78,7 @@ public class NonNullableNavigationConvention(ProviderConventionSetBuilderDepende
     }
 
     private bool IsNonNullable(IConventionModelBuilder modelBuilder, IConventionNavigation navigation)
-        => navigation.DeclaringEntityType.GetRuntimeProperties().Find(navigation.Name) is { } propertyInfo
-            && TryGetNullabilityInfo(modelBuilder, propertyInfo, out var nullabilityInfo)
+        => navigation.GetIdentifyingMemberInfo() is { } memberInfo
+            && TryGetNullabilityInfo(modelBuilder, memberInfo, out var nullabilityInfo)
             && nullabilityInfo.ReadState == NullabilityState.NotNull;
 }

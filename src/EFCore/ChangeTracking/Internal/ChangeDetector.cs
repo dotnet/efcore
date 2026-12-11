@@ -83,7 +83,7 @@ public class ChangeDetector : IChangeDetector
                 // ChangingAndChangedNotifications: no original value is kept, so, like for properties, any change notification
                 // marks a nullable collection navigation as modified.
                 if (setModified
-                    && navigation is INavigation { IsNullable: true } nullableCollection
+                    && navigation is INavigation nullableCollection && nullableCollection.IsNullableCollection()
                     && nullableCollection.GetOriginalValueIndex() < 0
                     && entry.EntityState is EntityState.Unchanged or EntityState.Modified)
                 {
@@ -124,7 +124,7 @@ public class ChangeDetector : IChangeDetector
             {
                 entry.EnsureOriginalValues();
             }
-            else if (propertyBase is INavigation { IsNullable: true } nullableCollection
+            else if (propertyBase is INavigation nullableCollection && nullableCollection.IsNullableCollection()
                      && nullableCollection.GetOriginalValueIndex() != -1)
             {
                 // The null-ness of a nullable collection is compared with its original value, so, like for properties, the
@@ -995,7 +995,7 @@ public class ChangeDetector : IChangeDetector
 
                 stateManager.InternalEntityEntryNotifier.NavigationCollectionChanged(entry, navigationBase, added, removed);
 
-                if (navigationBase is INavigation { IsNullable: true } changedNullableCollection)
+                if (navigationBase is INavigation changedNullableCollection && changedNullableCollection.IsNullableCollection())
                 {
                     DetectCollectionNullnessChange(entry, changedNullableCollection);
                 }
@@ -1003,7 +1003,7 @@ public class ChangeDetector : IChangeDetector
                 return true;
             }
 
-            return navigationBase is INavigation { IsNullable: true } nullableCollection
+            return navigationBase is INavigation nullableCollection && nullableCollection.IsNullableCollection()
                 && DetectCollectionNullnessChange(entry, nullableCollection);
         }
 
@@ -1037,9 +1037,9 @@ public class ChangeDetector : IChangeDetector
     /// </summary>
     public virtual bool DetectCollectionNullnessChange(InternalEntityEntry entry, INavigation navigation)
     {
-        // For navigations with IsNullable, a change between null and a non-null collection is tracked against the
+        // For nullable collections, a change between null and a non-null collection is tracked against the
         // original value, like other properties. Added entries write the whole collection anyway.
-        if (!navigation.IsNullable
+        if (!navigation.IsNullableCollection()
             || navigation.GetOriginalValueIndex() < 0
             || entry.EntityState is not (EntityState.Unchanged or EntityState.Modified)
             || !entry.HasOriginalValuesSnapshot)

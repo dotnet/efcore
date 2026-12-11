@@ -44,8 +44,7 @@ public class CosmosModelValidator(ModelValidatorDependencies dependencies) : Mod
         IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
     {
         // The other checks don't matter for an owned collection when it isn't supported at all
-        if (navigation is { IsNullable: true, IsCollection: true }
-            && navigation.ForeignKey.IsOwnership)
+        if (navigation is { IsCollection: true, ForeignKey: { IsOwnership: true, IsRequiredDependent: false } })
         {
             throw new InvalidOperationException(
                 CosmosStrings.NullableCollectionNavigationNotSupported(navigation.Name, navigation.DeclaringEntityType.DisplayName()));

@@ -192,6 +192,11 @@ public partial class ConventionDispatcher
 
         public abstract IConventionNavigationBuilder? OnNavigationAdded(IConventionNavigationBuilder navigationBuilder);
 
+        public abstract FieldInfo? OnNavigationFieldChanged(
+            IConventionNavigationBuilder navigationBuilder,
+            FieldInfo? newFieldInfo,
+            FieldInfo? oldFieldInfo);
+
         public abstract string? OnNavigationRemoved(
             IConventionEntityTypeBuilder sourceEntityTypeBuilder,
             IConventionEntityTypeBuilder targetEntityTypeBuilder,

@@ -4,7 +4,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Microsoft.EntityFrameworkCore.TestUtilities;
+namespace Microsoft.EntityFrameworkCore.TestModels;
 
 // A small model with a collection navigation that can be null as distinct from empty, used by the change tracking tests.
 // The in-memory provider rejects nullable collection navigations, but change tracking is what these tests exercise.

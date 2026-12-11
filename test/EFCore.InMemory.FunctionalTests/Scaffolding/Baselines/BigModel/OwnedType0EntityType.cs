@@ -560,6 +560,7 @@ public partial class OwnedType0EntityType
             principalEntityType,
             deleteBehavior: DeleteBehavior.Cascade,
             required: true,
+            requiredDependent: true,
             ownership: true);
 
         var manyOwned = principalEntityType.AddNavigation("ManyOwned",

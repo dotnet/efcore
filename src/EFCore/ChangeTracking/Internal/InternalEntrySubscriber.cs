@@ -200,7 +200,7 @@ public class InternalEntrySubscriber : IInternalEntrySubscriber
         IEntityType entityType,
         ChangeTrackingStrategy changeTrackingStrategy)
     {
-        if (navigation is INavigation { IsNullable: true }
+        if (navigation.IsNullableCollection()
             && entry.GetCurrentValue(navigation) == null)
         {
             // A null value of a nullable collection navigation is meaningful, so it must not be replaced with an empty collection.

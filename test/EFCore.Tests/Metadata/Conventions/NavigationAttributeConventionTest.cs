@@ -160,7 +160,7 @@ public class NavigationAttributeConventionTest
             new ConventionContext<IConventionModelBuilder>(principalEntityTypeBuilder.Metadata.Model.ConventionDispatcher));
 
         Assert.False(relationshipBuilder.Metadata.IsRequired);
-        Assert.False(((IReadOnlyNavigation)navigation!).IsNullable);
+        Assert.False(navigation!.ForeignKey.IsRequiredDependent);
 
         var logEntry = ListLoggerFactory.Log.Single();
         Assert.Equal(LogLevel.Debug, logEntry.Level);
@@ -205,6 +205,25 @@ public class NavigationAttributeConventionTest
         Assert.True(
             model.FindEntityType(typeof(BlogDetails))!.GetForeignKeys().Single(fk => fk.PrincipalEntityType?.ClrType == typeof(Blog))
                 .IsRequired);
+    }
+
+    [Fact]
+    public void RequiredAttribute_on_navigation_field_is_applied_when_backing_field_changes()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var relationship = modelBuilder.Entity<RequiredFieldDependent>()
+            .HasOne<FieldPrincipal>("_principal")
+            .WithMany();
+        var foreignKey = (ForeignKey)relationship.Metadata;
+        var navigation = (Navigation)foreignKey.DependentToPrincipal!;
+
+        foreignKey.Builder.IsRequired(false, ConfigurationSource.Convention);
+        foreignKey.DeclaringEntityType.Model.ConventionDispatcher.OnNavigationFieldChanged(
+            navigation.Builder,
+            navigation.FieldInfo,
+            oldFieldInfo: null);
+
+        Assert.True(relationship.Metadata.IsRequired);
     }
 
     [Fact]
@@ -622,6 +641,28 @@ public class NavigationAttributeConventionTest
         Assert.Equal("_principalFieldAnotherFk", relationshipBuilder.Metadata.Properties.First().Name);
     }
 
+    [Fact]
+    public void ForeignKeyAttribute_on_navigation_field_is_applied_when_backing_field_changes()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var relationship = modelBuilder.Entity<ForeignKeyFieldDependent>()
+            .HasOne<FieldPrincipal>("_principal")
+            .WithMany();
+        var foreignKey = (ForeignKey)relationship.Metadata;
+        var navigation = (Navigation)foreignKey.DependentToPrincipal!;
+
+        foreignKey.Builder.HasForeignKey(
+            [nameof(ForeignKeyFieldDependent.AlternateId)], ConfigurationSource.Convention);
+        foreignKey.DeclaringEntityType.Model.ConventionDispatcher.OnNavigationFieldChanged(
+            navigation.Builder,
+            navigation.FieldInfo,
+            oldFieldInfo: null);
+
+        Assert.Equal(
+            nameof(ForeignKeyFieldDependent.PrincipalId),
+            Assert.Single(relationship.Metadata.Properties).Name);
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void ForeignKeyAttribute_sets_foreign_key_properties_after_inverting_when_applied_on_property_on_principal_side(
         bool useNavigation)
@@ -926,7 +967,7 @@ public class NavigationAttributeConventionTest
         IConventionNavigationBuilder navigationBuilder = relationshipBuilder.Metadata.DependentToPrincipal!.Builder;
         RunNavigationBackingFieldAttributeConvention(relationshipBuilder, navigationBuilder);
 
-        Assert.Equal("_backingFieldFromAttribute", navigationBuilder.Metadata.GetFieldName());
+        Assert.Equal("_backingFieldFromAttribute", ((IConventionNavigation)navigationBuilder.Metadata).GetFieldName());
     }
 
     [Fact]
@@ -1311,5 +1352,34 @@ public class NavigationAttributeConventionTest
 
         [BackingField(nameof(_backingFieldFromAttribute))]
         public PrincipalForNavWithBackingField PrincipalForNavWithBackingField { get; set; } = null!;
+    }
+
+    private class RequiredFieldDependent
+    {
+        public int Id { get; set; }
+
+#pragma warning disable CS0169, CS0649 // Field is not used or assigned to outside of EF
+        [Required]
+        private FieldPrincipal? _principal;
+#pragma warning restore CS0169, CS0649 // Field is not used or assigned to outside of EF
+    }
+
+    private class ForeignKeyFieldDependent
+    {
+        public int Id { get; set; }
+
+        public int PrincipalId { get; set; }
+
+        public int AlternateId { get; set; }
+
+#pragma warning disable CS0169, CS0649 // Field is not used or assigned to outside of EF
+        [ForeignKey(nameof(PrincipalId))]
+        private FieldPrincipal? _principal;
+#pragma warning restore CS0169, CS0649 // Field is not used or assigned to outside of EF
+    }
+
+    private class FieldPrincipal
+    {
+        public int Id { get; set; }
     }
 }
