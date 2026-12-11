@@ -154,7 +154,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
-            // Cosmos uses a separate shaper pipeline, so prepare tracking from the whole shaper before visiting it.
+            // Classify owned types using the complete shaper to determine whether their owners are present.
             _parentVisitor.PrepareOwnedEntityTracking(
                 shaperExpression,
                 canResolveOwnerlessEntities: ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).HasProjectedRootKey);
