@@ -140,10 +140,13 @@ FROM root c
         protected override ITestStoreFactory NonSharedTestStoreFactory
             => CosmosTestStoreFactory.Instance;
 
-        [Fact]
-        public async Task Double_owned_reference_returns_values()
+        [Theory]
+        [InlineData(QueryTrackingBehavior.TrackAll)]
+        [InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public async Task Double_owned_reference_with_owner_key(QueryTrackingBehavior trackingBehavior)
         {
-            var contextFactory = await InitializeNonSharedTest<ValidationContext>();
+            var contextFactory = await InitializeNonSharedTest<ValidationContext>(
+                onConfiguring: options => options.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)));
 
             await using (var context = contextFactory.CreateDbContext())
             {
@@ -163,7 +166,7 @@ FROM root c
 
             await using (var context = contextFactory.CreateDbContext())
             {
-                var results = await context.Owners.AsNoTrackingWithIdentityResolution()
+                var results = await context.Owners.AsTracking(trackingBehavior)
                     .Select(owner => new
                     {
                         owner.Id,
@@ -178,17 +181,28 @@ FROM root c
                 {
                     var result = results[i];
                     AssertOwnedReference(result.first, result.second);
+                    if (trackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
+                    {
+                        Assert.Same(result.first, result.second);
+                    }
+                    else
+                    {
+                        Assert.NotSame(result.first, result.second);
+                    }
+
                     if (i > 0)
                     {
                         var otherResult = results[i - 1];
                         Assert.NotSame(otherResult.first, result.first);
                     }
                 }
+
+                Assert.Empty(context.ChangeTracker.Entries());
             }
         }
 
         [Fact]
-        public async Task Owned_collection_with_duplicate_returns_values()
+        public async Task Owned_collection_with_duplicate_returns_same()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -227,8 +241,7 @@ FROM root c
                 {
                     var result = results[i];
                     Assert.Equal(2, result.OwnedCollection.Count);
-                    Assert.Equal(result.OwnedCollection[0].Id, result.OwnedCollection[1].Id);
-                    Assert.Equal(result.OwnedCollection[0].Name, result.OwnedCollection[1].Name);
+                    Assert.Same(result.OwnedCollection[0], result.OwnedCollection[1]);
                     if (i > 0)
                     {
                         var otherResult = results[i - 1];
@@ -240,7 +253,7 @@ FROM root c
         }
 
         [Fact]
-        public async Task Owned_collection_concat_returns_values()
+        public async Task Owned_collection_concat_returns_same()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -282,8 +295,7 @@ FROM root c
                     Assert.Equal(4, result.OwnedCollection.Count);
                     for (var j = 0; j < result.OwnedCollection.Count / 2; j++)
                     {
-                        Assert.Equal(result.OwnedCollection[j].Id, result.OwnedCollection[j + 2].Id);
-                        Assert.Equal(result.OwnedCollection[j].Name, result.OwnedCollection[j + 2].Name);
+                        Assert.Same(result.OwnedCollection[j], result.OwnedCollection[j + 2]);
                         if (j > 0)
                         {
                             Assert.NotSame(result.OwnedCollection[j], result.OwnedCollection[j - 1]);

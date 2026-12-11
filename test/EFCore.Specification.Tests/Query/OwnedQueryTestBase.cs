@@ -341,7 +341,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual async Task Owned_entity_without_owner_does_not_throw_for_identity_resolution(bool async, bool useAsTracking)
     {
         using var context = CreateContext();
-        var query = context.Set<OwnedPerson>().Select(e => e.PersonAddress!);
+        var query = context.Set<OwnedPerson>().Select(e => new { First = e.PersonAddress!, Second = e.PersonAddress! });
 
         query = useAsTracking
             ? query.AsTracking(QueryTrackingBehavior.NoTrackingWithIdentityResolution)
@@ -352,6 +352,11 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             : query.ToList();
 
         Assert.Equal(4, result.Count);
+        Assert.All(result, e =>
+        {
+            Assert.NotNull(e.First);
+            Assert.Same(e.First, e.Second);
+        });
         Assert.Empty(context.ChangeTracker.Entries());
     }
 

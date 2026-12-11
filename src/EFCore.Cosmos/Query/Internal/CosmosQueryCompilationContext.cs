@@ -14,6 +14,8 @@ public class CosmosQueryCompilationContext(QueryCompilationContextDependencies d
 {
     internal bool IsMinMaxBy { get; set; }
 
+    internal bool HasProjectedRootKey { get; set; }
+
     /// <summary>
     ///     The root entity type being queried.
     /// </summary>

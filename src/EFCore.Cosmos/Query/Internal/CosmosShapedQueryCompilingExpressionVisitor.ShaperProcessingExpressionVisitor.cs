@@ -155,7 +155,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
             // Cosmos uses a separate shaper pipeline, so prepare tracking from the whole shaper before visiting it.
-            _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
+            _parentVisitor.PrepareOwnedEntityTracking(
+                shaperExpression,
+                canResolveOwnerlessEntities: ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).HasProjectedRootKey);
             var processedShaperExpression = Visit(shaperExpression);
 
             if (_deferredProjectionBindings.Count == 0)
@@ -230,7 +232,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             // variable = innerShaper
                             Assign(variable, innerShaper));
 
-                        if (TryGetOwnerKeyProperty(projectionBindingExpression, out var ownerKeyProperty))
+                        if (_ownerKeySnapshotRequired && TryGetOwnerKeyProperty(projectionBindingExpression, out var ownerKeyProperty))
                         {
                             _ownerKeyProjectionVariables[ownerKeyProperty] = variable;
                         }
@@ -604,11 +606,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             instanceVariable.Type)),
                     Block(
                         ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)),
-                        _parentVisitor.ShouldTrackEntity(entityType)
-                            ? Call(
-                                QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
-                                shadowSnapshotVariable)
-                            : Empty())));
+                        Call(
+                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
+                            shadowSnapshotVariable))));
 
             // return instance
             shaperExpressions.Add(instanceVariable);
@@ -1265,12 +1265,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                                     ListForEach(
                                                         nestedTrackingActionsVariable,
                                                         nestedTrackingAction => Invoke(nestedTrackingAction)),
-                                                    _parentVisitor.ShouldTrackEntity(nestedEntityType)
-                                                        ? Call(
-                                                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo,
-                                                            nestedEntityTypeVariable, nestedInstanceVariable,
-                                                            nestedShadowSnapshotVariable)
-                                                        : Empty()
+                                                    Call(
+                                                        QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo,
+                                                        nestedEntityTypeVariable, nestedInstanceVariable, nestedShadowSnapshotVariable)
                                                 ])))))));
 
                         Expression GetPropertyValue(IProperty property)
@@ -1518,18 +1515,14 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         {
             property = null;
 
-            if (projectionBindingExpression.QueryExpression != _selectExpression)
-            {
-                return false;
-            }
-
-            var projection = GetProjection(projectionBindingExpression);
-            if (projection.Expression is not ScalarAccessExpression
+            if (projectionBindingExpression.QueryExpression != _selectExpression
+                || GetProjection(projectionBindingExpression).Expression is not ScalarAccessExpression
                 {
                     Object: ObjectReferenceExpression { StructuralType: IEntityType entityType },
                     PropertyName: var propertyName
                 }
-                || entityType.IsOwned())
+                || entityType.GetRootType()
+                != ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).RootEntityType?.GetRootType())
             {
                 return false;
             }

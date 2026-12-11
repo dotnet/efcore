@@ -62,15 +62,19 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     ///     Prepares owned-entity tracking based on the structural types present in the complete shaper.
     /// </summary>
     /// <param name="shaperExpression">The complete shaper expression.</param>
+    /// <param name="canResolveOwnerlessEntities">Whether keys are available for identity resolution of ownerless entities.</param>
     [EntityFrameworkInternal]
-    protected void PrepareOwnedEntityTracking(Expression shaperExpression)
-        => _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression);
+    protected void PrepareOwnedEntityTracking(Expression shaperExpression, bool canResolveOwnerlessEntities = true)
+    {
+        _structuralTypeMaterializerInjector.CanResolveOwnerlessEntities = canResolveOwnerlessEntities;
+        _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression);
+    }
 
     /// <summary>
-    ///     Determines whether the entity type should be tracked.
+    ///     Determines whether the entity type can use the query's state manager.
     /// </summary>
     /// <param name="entityType">The entity type.</param>
-    /// <returns><see langword="true" /> if the entity type should be tracked.</returns>
+    /// <returns><see langword="true" /> if the entity type can use the state manager.</returns>
     [EntityFrameworkInternal]
     protected bool ShouldTrackEntity(IEntityType entityType)
         => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
@@ -433,6 +437,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter = new(liftableConstantFactory);
         private int _currentEntityIndex;
 
+        public bool CanResolveOwnerlessEntities { get; set; } = true;
+
         public Expression Inject(Expression expression)
         {
             PrepareOwnedEntityTracking(expression);
@@ -486,7 +492,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         }
 
         public bool ShouldTrackEntity(IEntityType entityType)
-            => !_ownedEntityTypesWithoutOwner.Contains(entityType);
+            => (queryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution && CanResolveOwnerlessEntities)
+                || !_ownedEntityTypesWithoutOwner.Contains(entityType);
 
         protected override Expression VisitExtension(Expression node)
             => node is StructuralTypeShaperExpression shaper
