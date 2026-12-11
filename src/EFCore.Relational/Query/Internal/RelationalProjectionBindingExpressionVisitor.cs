@@ -114,6 +114,7 @@ public class RelationalProjectionBindingExpressionVisitor : ExpressionVisitor
     {
         _selectExpression = selectExpression;
         _indexBasedBinding = false;
+        expression = new ProjectedCollectionClientEvaluationVisitor().Visit(expression);
 
         // #30915: a projection whose root is a TransparentIdentifier New is an intermediate join-result projection that EF Core
         // will compose further (e.g. a subsequent Where/Join member-accesses its parts). The recorded non-entity object can appear
@@ -978,6 +979,50 @@ public class RelationalProjectionBindingExpressionVisitor : ExpressionVisitor
     /// </summary>
     public static T GetParameterValue<T>(QueryContext queryContext, string parameterName)
         => (T)queryContext.Parameters[parameterName]!;
+
+    // A primitive collection projected out of a subquery, e.g. by a set operation, keeps its AsQueryable so that it can be queried in the
+    // database (#33258). In a projection, operators without lambdas can also be evaluated on the client, including ones that can't be
+    // translated (e.g. because an argument calls a client method), so turn those back into Enumerable operators.
+    private sealed class ProjectedCollectionClientEvaluationVisitor : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            var hasLambda = false;
+            Expression source = node;
+            while (source is MethodCallExpression { Arguments: [var first, ..] arguments } call
+                   && call.Method.DeclaringType == typeof(Queryable)
+                   && !IsAsQueryable(call))
+            {
+                hasLambda |= arguments.Any(a => a is UnaryExpression { NodeType: ExpressionType.Quote });
+                source = first;
+            }
+
+            if (source == node
+                || source is not MethodCallExpression { Arguments: [ProjectionBindingExpression] } root
+                || !IsAsQueryable(root))
+            {
+                return base.VisitMethodCall(node);
+            }
+
+            return hasLambda ? node : ConvertChain(node);
+        }
+
+        // Some of these can't be visited. Subqueries in them are projected, and so come through here, when they are translated.
+        protected override Expression VisitExtension(Expression node)
+            => node;
+
+        private Expression ConvertChain(MethodCallExpression node)
+            => IsAsQueryable(node)
+                ? node.Arguments[0]
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                : NavigationExpandingExpressionVisitor.ConvertToEnumerable(
+                    node.Method,
+                    node.Arguments.Select((a, i) => i == 0 ? ConvertChain((MethodCallExpression)a) : Visit(a)));
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
+        private static bool IsAsQueryable(MethodCallExpression node)
+            => node.Method.IsGenericMethod && node.Method.GetGenericMethodDefinition() == QueryableMethods.AsQueryable;
+    }
 
     private sealed class IncludeFindingExpressionVisitor : ExpressionVisitor
     {
