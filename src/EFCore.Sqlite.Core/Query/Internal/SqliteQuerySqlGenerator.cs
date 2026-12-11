@@ -16,6 +16,24 @@ namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
 public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : QuerySqlGenerator(dependencies)
 {
     /// <inheritdoc />
+    protected override Expression VisitSqlFunction(SqlFunctionExpression sqlFunctionExpression)
+    {
+        if (sqlFunctionExpression is
+            {
+                IsBuiltIn: true, Name: "json_extract", Arguments: [_, _], TypeMapping.StoreType: var storeType
+            })
+        {
+            // A single path can return any storage class; normalize it before typed SQL composition.
+            Sql.Append("CAST(");
+            base.VisitSqlFunction(sqlFunctionExpression);
+            Sql.Append(" AS ").Append(storeType).Append(")");
+            return sqlFunctionExpression;
+        }
+
+        return base.VisitSqlFunction(sqlFunctionExpression);
+    }
+
+    /// <inheritdoc />
     protected override void GenerateExists(ExistsExpression existsExpression, bool negated)
     {
         // Two singleton projections intersect exactly when the values compare equal, including two nulls.

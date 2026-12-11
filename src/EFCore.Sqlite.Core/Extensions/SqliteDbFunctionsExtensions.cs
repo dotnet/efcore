@@ -31,6 +31,48 @@ public static class SqliteDbFunctionsExtensions
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(Glob)));
 
     /// <summary>
+    ///     Extracts a single value from well-formed JSON using SQLite's <c>json_extract</c> function and converts it to the requested type.
+    /// </summary>
+    /// <remarks>
+    ///     SQLite <c>CAST</c> conversion rules apply before the value is read as <typeparamref name="T" />.
+    ///     Use a nullable result type to allow a missing path or JSON null.
+    ///     See <see href="https://aka.ms/efcore-docs-database-functions">Database functions</see>, and
+    ///     <see href="https://aka.ms/efcore-docs-sqlite">Accessing SQLite databases with EF Core</see> for more information and examples.
+    /// </remarks>
+    /// <typeparam name="T">The result type, which must be a scalar type mapped by the SQLite provider.</typeparam>
+    /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
+    /// <param name="expression">The JSON value to search.</param>
+    /// <param name="path">The JSON path to extract. Paths derived from value-converted properties are not translated.</param>
+    /// <returns>
+    ///     The extracted value converted to <typeparamref name="T" />, or <see langword="null" /> for a missing path or JSON null
+    ///     when the result type is nullable.
+    /// </returns>
+    /// <seealso href="https://www.sqlite.org/json1.html#the_json_extract_function">SQLite documentation for <c>json_extract</c>.</seealso>
+    public static T JsonExtract<T>(this DbFunctions _, object expression, string path)
+        => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonExtract)));
+
+    /// <summary>
+    ///     Extracts values from well-formed JSON using SQLite's <c>json_extract</c> function.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-database-functions">Database functions</see>, and
+    ///     <see href="https://aka.ms/efcore-docs-sqlite">Accessing SQLite databases with EF Core</see> for more information and examples.
+    /// </remarks>
+    /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
+    /// <param name="expression">The JSON value to search.</param>
+    /// <param name="paths">
+    ///     The JSON paths to extract. The number of paths must be known at query compilation time; captured arrays are embedded as constants
+    ///     and cannot be used in precompiled queries. Paths derived from value-converted properties are not translated.
+    /// </param>
+    /// <returns>
+    ///     A JSON array if multiple paths are provided, the extracted value as text for one path, or <see langword="null" />
+    ///     if no paths are provided, the JSON argument is null, or a path is null.
+    /// </returns>
+    /// <seealso href="https://www.sqlite.org/json1.html#the_json_extract_function">SQLite documentation for <c>json_extract</c>.</seealso>
+    public static string? JsonExtract(this DbFunctions _, object expression, [NotParameterized] params string[] paths)
+        => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonExtract)));
+
+    /// <summary>
     ///     Maps to the SQLite <c>hex</c> function which returns a hexadecimal string representing the specified value.
     /// </summary>
     /// <remarks>
