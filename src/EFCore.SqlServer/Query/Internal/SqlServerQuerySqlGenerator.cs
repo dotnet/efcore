@@ -505,6 +505,29 @@ public class SqlServerQuerySqlGenerator(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override Expression VisitSqlUnary(SqlUnaryExpression sqlUnaryExpression)
+    {
+        // CAST(x AS int) on a character fails unless it's a digit, so use its code point instead
+        if (sqlUnaryExpression is { OperatorType: ExpressionType.Convert, Operand.Type: var operandType, Type: var type }
+            && operandType == typeof(char)
+            && type == typeof(int))
+        {
+            Sql.Append("UNICODE(");
+            Visit(sqlUnaryExpression.Operand);
+            Sql.Append(")");
+
+            return sqlUnaryExpression;
+        }
+
+        return base.VisitSqlUnary(sqlUnaryExpression);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override void GenerateValues(ValuesExpression valuesExpression)
     {
         if (valuesExpression.RowValues is null)

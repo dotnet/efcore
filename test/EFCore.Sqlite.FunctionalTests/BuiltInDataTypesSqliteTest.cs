@@ -1896,6 +1896,35 @@ WHERE "b"."Id" = 291
     }
 
     [Fact]
+    public virtual void Character_arithmetic()
+    {
+        using var context = CreateContext();
+
+        context.Add(
+            new BuiltInDataTypes { Id = 292, TestCharacter = 'a' });
+
+        context.SaveChanges();
+
+        Fixture.ListLoggerFactory.Clear();
+
+        var query = context.Set<BuiltInDataTypes>()
+            .Where(e => e.Id == 292 && e.TestCharacter + 1 == 98)
+            .Select(b => new { Add = b.TestCharacter + 1, Subtract = b.TestCharacter - 'A' })
+            .ToList();
+
+        var actual = Assert.Single(query);
+        Assert.Equal(98, actual.Add);
+        Assert.Equal(32, actual.Subtract);
+
+        AssertSql(
+            """
+SELECT unicode("b"."TestCharacter") + 1 AS "Add", unicode("b"."TestCharacter") - 65 AS "Subtract"
+FROM "BuiltInDataTypes" AS "b"
+WHERE "b"."Id" = 292 AND unicode("b"."TestCharacter") + 1 = 98
+""");
+    }
+
+    [Fact]
     public virtual void Projecting_arithmetic_operations_on_decimals()
     {
         using var context = CreateContext();

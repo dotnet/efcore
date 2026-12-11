@@ -315,8 +315,16 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             }
         }
 
-        var left = TryRemoveImplicitConvert(node.Left);
-        var right = TryRemoveImplicitConvert(node.Right);
+        // A char operand can be used without its conversion to int only when it's compared, not in arithmetic
+        var removeCharConvert = node.NodeType is ExpressionType.Equal
+            or ExpressionType.NotEqual
+            or ExpressionType.LessThan
+            or ExpressionType.LessThanOrEqual
+            or ExpressionType.GreaterThan
+            or ExpressionType.GreaterThanOrEqual;
+
+        var left = TryRemoveImplicitConvert(node.Left, removeCharConvert);
+        var right = TryRemoveImplicitConvert(node.Right, removeCharConvert);
 
         // Remove convert-to-object nodes if both sides have them, or if the other side is null constant
         var isLeftConvertToObject = TryUnwrapConvertToObject(left, out var leftOperand);
@@ -2190,7 +2198,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             ? enumerableExpression.ApplyPredicate(predicate)
             : null;
 
-    private static Expression TryRemoveImplicitConvert(Expression expression)
+    private static Expression TryRemoveImplicitConvert(Expression expression, bool removeCharConvert)
     {
         if (expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unaryExpression)
         {
@@ -2206,11 +2214,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 || (convertedType == typeof(int)
                     && (innerType == typeof(byte)
                         || innerType == typeof(sbyte)
-                        || innerType == typeof(char)
+                        || (innerType == typeof(char) && removeCharConvert)
                         || innerType == typeof(short)
                         || innerType == typeof(ushort))))
             {
-                return TryRemoveImplicitConvert(unaryExpression.Operand);
+                return TryRemoveImplicitConvert(unaryExpression.Operand, removeCharConvert);
             }
         }
 
