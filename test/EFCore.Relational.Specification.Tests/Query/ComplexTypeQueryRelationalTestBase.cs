@@ -515,6 +515,138 @@ public abstract class ComplexTypeQueryRelationalTestBase<TFixture>(TFixture fixt
 
     #endregion SiblingJsonColumn
 
+    #region JsonPropertyNames
+
+    [Fact]
+    public virtual async Task Json_complex_properties_with_different_json_property_names_compared_to_same_parameter()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextJsonPropertyNames>(seed: ContextJsonPropertyNames.SeedAsync);
+
+        await using var context = contextFactory.CreateDbContext();
+        var details = new ContextJsonPropertyNames.Details { City = "Kingstown" };
+
+        var ids = await context.Set<ContextJsonPropertyNames.Customer>()
+            .Where(c => c.Billing == details && c.Shipping == details)
+            .Select(c => c.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], ids);
+    }
+
+    [Fact]
+    public virtual async Task Json_complex_properties_compared_to_same_parameter_with_captured_variable_named_like_runtime_parameter()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextJsonPropertyNames>(seed: ContextJsonPropertyNames.SeedAsync);
+
+        await using var context = contextFactory.CreateDbContext();
+        var details = new ContextJsonPropertyNames.Details { City = "Kingstown" };
+
+        // Named like the runtime parameter for the second JSON comparison below would be
+        var entity_equality_details1 = 1;
+
+        var ids = await context.Set<ContextJsonPropertyNames.Customer>()
+            .Where(c => c.Billing == details && c.Shipping == details)
+            .Where(c => c.Id == entity_equality_details1)
+            .Select(c => c.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], ids);
+    }
+
+    [Fact]
+    public virtual async Task Json_complex_properties_compared_to_same_parameter_with_discarded_captured_variable_named_like_runtime_parameter()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextJsonPropertyNames>(seed: ContextJsonPropertyNames.SeedAsync);
+
+        await using var context = contextFactory.CreateDbContext();
+        var details = new ContextJsonPropertyNames.Details { City = "Kingstown" };
+
+        // Named like the runtime parameter for the second JSON comparison below would be. Its value is extracted, but the
+        // comparison using it is removed, since skipId is true.
+        var entity_equality_details1 = 2;
+        var skipId = true;
+
+        var ids = await context.Set<ContextJsonPropertyNames.Customer>()
+            .Where(c => c.Id == entity_equality_details1 || skipId)
+            .Where(c => c.Billing == details && c.Shipping == details)
+            .Select(c => c.Id)
+            .ToListAsync();
+
+        Assert.Equal([1], ids);
+    }
+
+    [Fact]
+    public virtual async Task Json_complex_properties_compared_to_same_parameter_in_compiled_query_with_discarded_argument()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextJsonPropertyNames>(seed: ContextJsonPropertyNames.SeedAsync);
+
+        await using var context = contextFactory.CreateDbContext();
+
+        // The argument is named like the runtime parameter for the second JSON comparison, and the comparison using it is removed
+        var query = EF.CompileQuery(
+            (ContextJsonPropertyNames ctx, ContextJsonPropertyNames.Details details, int entity_equality_details1)
+                => ctx.Set<ContextJsonPropertyNames.Customer>()
+                    .Where(c => c.Id == entity_equality_details1 || true)
+                    .Where(c => c.Billing == details && c.Shipping == details)
+                    .Select(c => c.Id));
+
+        Assert.Equal([1], query(context, new ContextJsonPropertyNames.Details { City = "Kingstown" }, 2).ToList());
+    }
+
+    private class ContextJsonPropertyNames(DbContextOptions options) : DbContext(options)
+    {
+        public class Customer
+        {
+            public int Id { get; set; }
+            public required Details Billing { get; set; }
+            public required Details Shipping { get; set; }
+        }
+
+        public class Details
+        {
+            public required string City { get; set; }
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Customer>(b =>
+            {
+                b.Property(c => c.Id).ValueGeneratedNever();
+                b.ComplexProperty(
+                    c => c.Billing, d =>
+                    {
+                        d.ToJson();
+                        d.Property(x => x.City).HasJsonPropertyName("billingCity");
+                    });
+                b.ComplexProperty(
+                    c => c.Shipping, d =>
+                    {
+                        d.ToJson();
+                        d.Property(x => x.City).HasJsonPropertyName("shippingCity");
+                    });
+            });
+
+        public static Task SeedAsync(ContextJsonPropertyNames context)
+        {
+            context.AddRange(
+                new Customer
+                {
+                    Id = 1,
+                    Billing = new Details { City = "Kingstown" },
+                    Shipping = new Details { City = "Kingstown" }
+                },
+                new Customer
+                {
+                    Id = 2,
+                    Billing = new Details { City = "Kingstown" },
+                    Shipping = new Details { City = "Calliaqua" }
+                });
+
+            return context.SaveChangesAsync();
+        }
+    }
+
+    #endregion JsonPropertyNames
+
     #region Key on complex property
 
     [Fact]

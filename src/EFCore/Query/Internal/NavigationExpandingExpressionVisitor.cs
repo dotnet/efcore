@@ -58,6 +58,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private readonly Dictionary<QueryFiltersCacheKey, LambdaExpression> _parameterizedQueryFilterPredicateCache = [];
 
     private readonly Dictionary<string, object?> _parameters = [];
+    private bool _queryParameterNamesReserved;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -178,13 +179,19 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 dbContextOnQueryContextPropertyAccess,
                 lambda.Body);
 
-            _queryCompilationContext.RegisterRuntimeParameter(
+            var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
                 key,
                 Expression.Lambda(
                     remappedLambdaBody.Type.IsValueType
                         ? Expression.Convert(remappedLambdaBody, typeof(object))
                         : remappedLambdaBody,
                     QueryCompilationContext.QueryContextParameter));
+
+            // The query filter refers to the parameter by this name, which no parameter of the query has (see ExtractParameters)
+            if (queryParameter.Name != key)
+            {
+                throw new UnreachableException($"Query filter parameter '{key}' was registered as '{queryParameter.Name}'.");
+            }
         }
 
         return result;
@@ -211,9 +218,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 {
                     // TODO: #33509: merge NRT information (nonNullableReferenceTypeParameters) for parameters introduced by the query
                     // TODO: filter into the QueryCompilationContext.NonNullableReferenceTypeParameters
-                    var processedDefiningQueryBody = _funcletizer.ExtractParameters(
-                        definingQuery.Body, _parameters, parameterize: false, clearParameterizedValues: false,
-                        _queryCompilationContext.IsPrecompiling);
+                    var processedDefiningQueryBody = ExtractParameters(definingQuery.Body);
                     processedDefiningQueryBody = _queryTranslationPreprocessor.NormalizeQueryableMethod(processedDefiningQueryBody);
                     processedDefiningQueryBody = _nullCheckRemovingExpressionVisitor.Visit(processedDefiningQueryBody);
                     processedDefiningQueryBody =
@@ -2479,6 +2484,19 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         }
     }
 
+    private Expression ExtractParameters(Expression expression)
+    {
+        if (!_queryParameterNamesReserved)
+        {
+            // These parameters are added to the same dictionary as the query's own parameters when the query is executed
+            _funcletizer.ReserveParameterNames(_queryCompilationContext.QueryParameterNames);
+            _queryParameterNamesReserved = true;
+        }
+
+        return _funcletizer.ExtractParameters(
+            expression, _parameters, parameterize: false, clearParameterizedValues: false, _queryCompilationContext.IsPrecompiling);
+    }
+
     private IReadOnlyCollection<IQueryFilter> GetApplicableQueryFilters(IEntityType entityType)
         => _queryCompilationContext.IgnoreQueryFilters ? [] : _queryCompilationContext.IgnoredQueryFilters == null ? entityType.GetDeclaredQueryFilters() : [ .. entityType.GetDeclaredQueryFilters() .Where(filter => filter != null && (filter.IsAnonymous || !_queryCompilationContext.IgnoredQueryFilters.Contains(filter.Key))) ];
 
@@ -2504,9 +2522,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 var tempFilterPredicate = queryFilter.Expression;
                 // TODO: #33509: merge NRT information (nonNullableReferenceTypeParameters) for parameters introduced by the query
                 // TODO: filter into the QueryCompilationContext.NonNullableReferenceTypeParameters
-                tempFilterPredicate = (LambdaExpression)_funcletizer.ExtractParameters(
-                    tempFilterPredicate, _parameters, parameterize: false, clearParameterizedValues: false,
-                    _queryCompilationContext.IsPrecompiling);
+                tempFilterPredicate = (LambdaExpression)ExtractParameters(tempFilterPredicate);
 
                 if (queryFilters.Count > 1)
                 {

@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 /// <summary>
@@ -48,7 +50,10 @@ public class QueryCompilationContext
     private readonly ExpressionPrinter _expressionPrinter = new();
     private readonly RuntimeParameterConstantLifter _runtimeParameterConstantLifter;
 
-    private Dictionary<string, LambdaExpression>? _runtimeParameters;
+    private Dictionary<string, (LambdaExpression ValueExtractor, LambdaExpression OriginalValueExtractor)>? _runtimeParameters;
+    // The query being compiled, after interceptors (see QueryParameterNames)
+    private Expression? _query;
+    private HashSet<string>? _queryParameterNames;
 
     /// <summary>
     ///     Creates a new instance of the <see cref="QueryCompilationContext" /> class.
@@ -205,6 +210,7 @@ public class QueryCompilationContext
     {
         var queryAndEventData = Logger.QueryCompilationStarting(Dependencies.Context, _expressionPrinter, query);
         var interceptedQuery = queryAndEventData.Query;
+        _query = interceptedQuery;
 
         var preprocessedQuery = _queryTranslationPreprocessorFactory.Create(this).Process(interceptedQuery);
         var translatedQuery = _queryableMethodTranslatingExpressionVisitorFactory.Create(this).Translate(preprocessedQuery);
@@ -226,16 +232,17 @@ public class QueryCompilationContext
     ///     A lambda must be provided, which will extract the parameter's value from the QueryContext every time
     ///     the query is executed.
     /// </summary>
+    /// <param name="name">The name of the runtime parameter.</param>
+    /// <param name="valueExtractor">A lambda which extracts the parameter's value from the QueryContext.</param>
+    /// <returns>A <see cref="QueryParameterExpression" /> referencing the registered runtime parameter.</returns>
+    /// <remarks>
+    ///     If a runtime parameter with the same name and an equal value extractor has already been registered, it is reused.
+    ///     If one with the same name but a different value extractor has been registered, or a parameter of the query has
+    ///     the same name, the new runtime parameter is registered under a unique name instead; use the name of the returned
+    ///     <see cref="QueryParameterExpression" />.
+    /// </remarks>
     public virtual QueryParameterExpression RegisterRuntimeParameter(string name, LambdaExpression valueExtractor)
     {
-        var valueExtractorBody = valueExtractor.Body;
-        if (SupportsPrecompiledQuery)
-        {
-            valueExtractorBody = _runtimeParameterConstantLifter.Visit(valueExtractorBody);
-        }
-
-        valueExtractor = Expression.Lambda(valueExtractorBody, valueExtractor.Parameters);
-
         if (valueExtractor.Parameters.Count != 1
             || valueExtractor.Parameters[0] != QueryContextParameter)
         {
@@ -244,30 +251,83 @@ public class QueryCompilationContext
 
         _runtimeParameters ??= [];
 
-        _runtimeParameters[name] = valueExtractor;
-        return new QueryParameterExpression(name, valueExtractor.ReturnType);
+        // The same runtime parameter can be registered more than once, e.g. when the same captured variable is compared more
+        // than once in a query; reuse it if its value extractor is the same. Otherwise, a different value is extracted under
+        // the same name (e.g. a captured variable serialized to JSON for two complex properties with different JSON property
+        // names), so give the new runtime parameter a unique name instead of replacing the existing one.
+        // Value extractors are compared before their constants are lifted for precompiled queries, since lifted constants
+        // are only equal by reference.
+        var uniqueName = name;
+        for (var uniquifier = 1;; uniqueName = name + uniquifier++)
+        {
+            if (_runtimeParameters.TryGetValue(uniqueName, out var existing))
+            {
+                if (AreEquivalent(existing.OriginalValueExtractor, valueExtractor))
+                {
+                    return new QueryParameterExpression(uniqueName, existing.ValueExtractor.ReturnType);
+                }
+            }
+            else if (!QueryParameterNames.Contains(uniqueName))
+            {
+                break;
+            }
+        }
+
+        var originalValueExtractor = valueExtractor;
+        if (SupportsPrecompiledQuery)
+        {
+            valueExtractor = Expression.Lambda(
+                _runtimeParameterConstantLifter.Visit(valueExtractor.Body), valueExtractor.Parameters);
+        }
+
+        _runtimeParameters.Add(uniqueName, (valueExtractor, originalValueExtractor));
+        return new QueryParameterExpression(uniqueName, valueExtractor.ReturnType);
     }
 
+    /// <summary>
+    ///     The names of the query's own parameters (e.g. captured variables). Parameters added while compiling the query, such as
+    ///     runtime parameters and the parameters of query filters, are added to the same dictionary when the query is executed, so
+    ///     they must not take these names.
+    /// </summary>
+    internal IReadOnlySet<string> QueryParameterNames
+    {
+        get
+        {
+            if (_queryParameterNames is null)
+            {
+                _queryParameterNames = [];
+                new QueryParameterNameCollectingExpressionVisitor(_queryParameterNames).Visit(_query);
+            }
+
+            return _queryParameterNames;
+        }
+    }
+
+    // A runtime parameter can have the name of a value already in the parameter dictionary, when no part of the query refers to
+    // that value anymore (e.g. a captured variable in a comparison that was removed while parameters were extracted, or an
+    // argument of a compiled query that isn't used), so assign it rather than add it. The names of values the query refers to
+    // are never taken (see QueryParameterNames).
     private Expression InsertRuntimeParameters(Expression query)
         => _runtimeParameters == null
             ? query
             : Expression.Block(
                 _runtimeParameters
                     .Select(kv =>
-                        Expression.Call(
-                            Expression.Property(
-                                QueryContextParameter,
-                                QueryContextParametersProperty),
-                            ParameterDictionaryAddMethod,
-                            Expression.Constant(kv.Key),
-                            Expression.Convert(Expression.Invoke(kv.Value, QueryContextParameter), typeof(object))))
+                        Expression.Assign(
+                            Expression.MakeIndex(
+                                Expression.Property(
+                                    QueryContextParameter,
+                                    QueryContextParametersProperty),
+                                ParameterDictionaryIndexer,
+                                [Expression.Constant(kv.Key)]),
+                            Expression.Convert(Expression.Invoke(kv.Value.ValueExtractor, QueryContextParameter), typeof(object))))
                     .Append(query));
 
     private static readonly PropertyInfo QueryContextParametersProperty
         = typeof(QueryContext).GetProperty(nameof(QueryContext.Parameters))!;
 
-    private static readonly MethodInfo ParameterDictionaryAddMethod
-        = typeof(Dictionary<string, object?>).GetMethod(nameof(Dictionary<,>.Add))!;
+    private static readonly PropertyInfo ParameterDictionaryIndexer
+        = typeof(Dictionary<string, object?>).GetProperty("Item", [typeof(string)])!;
 
     [DebuggerDisplay("{Microsoft.EntityFrameworkCore.Query.ExpressionPrinter.Print(this), nq}")]
     private sealed class NotTranslatedExpressionType : Expression, IPrintableExpression
@@ -280,6 +340,99 @@ public class QueryCompilationContext
 
         void IPrintableExpression.Print(ExpressionPrinter expressionPrinter)
             => expressionPrinter.Append("!!! NotTranslated !!!");
+    }
+
+    // ExpressionEqualityComparer compares constants with Equals or structurally, which can ignore part of what a value extractor
+    // observes (e.g. the offset of a DateTimeOffset, or the comparer of a set), and compares collections by enumerating them, which
+    // can run code. It also compares the parameters of nested lambdas by name, so different unnamed parameters are equal, and it
+    // throws for DebugInfo and Dynamic nodes. So value extractors are only equivalent if all their constants have exact equality,
+    // and they have no other parameters and no such nodes.
+    private static bool AreEquivalent(LambdaExpression valueExtractor1, LambdaExpression valueExtractor2)
+        => ExactlyComparableExpressionVisitor.IsExactlyComparable(valueExtractor1)
+            && ExactlyComparableExpressionVisitor.IsExactlyComparable(valueExtractor2)
+            && ExpressionEqualityComparer.Instance.Equals(valueExtractor1, valueExtractor2);
+
+    private sealed class ExactlyComparableExpressionVisitor : ExpressionVisitor
+    {
+        private bool _comparable = true;
+
+        public static bool IsExactlyComparable(LambdaExpression valueExtractor)
+        {
+            var visitor = new ExactlyComparableExpressionVisitor();
+            visitor.Visit(valueExtractor);
+            return visitor._comparable;
+        }
+
+        protected override Expression VisitConstant(ConstantExpression node)
+        {
+            _comparable &= HasExactEquality(node.Value);
+            return node;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            _comparable &= node == QueryContextParameter;
+            return node;
+        }
+
+        // ExpressionEqualityComparer throws for these
+        protected override Expression VisitDebugInfo(DebugInfoExpression node)
+        {
+            _comparable = false;
+            return node;
+        }
+
+        protected override Expression VisitDynamic(DynamicExpression node)
+        {
+            _comparable = false;
+            return node;
+        }
+
+        /// <summary>
+        ///     Whether <see cref="ExpressionEqualityComparer" /> can only find <paramref name="value" /> equal to values that a value
+        ///     extractor can't tell apart from it, without running code to compare them (e.g. enumerating a collection). Equal value
+        ///     extractors whose constants all pass this check always extract the same value. That's the case for values that are only
+        ///     equal to themselves, and for values whose equal values have the same state (e.g. strings and integers).
+        /// </summary>
+        private static bool HasExactEquality(object? value)
+            => value switch
+            {
+                // Primitive types
+                null or string or bool or Enum or Type => true,
+                _ when value.GetType().IsInteger() => true,
+
+                // floating point equality: brittle, ignore
+                float or double or Half or decimal => false,
+
+                // A chain of complex properties is created for each value extractor, and its elements describe it
+                List<IComplexProperty> => true,
+
+                // Other collections aren't: ExpressionEqualityComparer compares them by enumerating them, which can run code (e.g. a
+                // deferred sequence), and by their elements, which doesn't account for how they behave (e.g. the comparer of a set).
+                // Structurally equatable values are compared by their own rules, which can likewise ignore part of the value.
+                IEnumerable or IStructuralEquatable => false,
+
+                // Model metadata is only equal to itself
+                IReadOnlyPropertyBase or IReadOnlyTypeBase => true,
+
+                // As are other objects that don't override Equals (e.g. a provider's serializer)
+                _ => !value.GetType().IsValueType
+                    && value.GetType().GetMethod(nameof(Equals), [typeof(object)])!.DeclaringType == typeof(object)
+            };
+    }
+
+    private sealed class QueryParameterNameCollectingExpressionVisitor(HashSet<string> parameterNames) : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is QueryParameterExpression queryParameter)
+            {
+                parameterNames.Add(queryParameter.Name);
+                return queryParameter;
+            }
+
+            return base.VisitExtension(node);
+        }
     }
 
     private sealed class RuntimeParameterConstantLifter(ILiftableConstantFactory liftableConstantFactory) : ExpressionVisitor

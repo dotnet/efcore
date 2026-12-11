@@ -548,6 +548,68 @@ Assert.Equal("Hobart", address.JsonOwnedCity);
     }
 
     [Fact]
+    public virtual async Task Complex_property_compared_to_same_parameter_twice()
+    {
+        var contextFactory = await InitializeNonSharedTest<RuntimeParameterContext>(seed: RuntimeParameterContext.SeedAsync);
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.RuntimeParameterContext(dbContextOptions);
+
+var details = new AdHocPrecompiledQueryRelationalTestBase.RuntimeParameterDetails { City = "Kingstown" };
+var ids = await context.Customers
+    .Where(c => c.Home == details)
+    .Where(c => c.Home == details)
+    .Select(c => c.Id)
+    .ToListAsync();
+Assert.Equal([1], ids);
+""",
+            typeof(RuntimeParameterContext),
+            options);
+    }
+
+    public class RuntimeParameterContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<RuntimeParameterCustomer> Customers { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RuntimeParameterCustomer>(b =>
+            {
+                b.Property(c => c.Id).ValueGeneratedNever();
+                b.ComplexProperty(c => c.Home);
+            });
+
+        public static Task SeedAsync(RuntimeParameterContext context)
+        {
+            context.Customers.AddRange(
+                new RuntimeParameterCustomer
+                {
+                    Id = 1,
+                    Home = new RuntimeParameterDetails { City = "Kingstown" }
+                },
+                new RuntimeParameterCustomer
+                {
+                    Id = 2,
+                    Home = new RuntimeParameterDetails { City = "Calliaqua" }
+                });
+
+            return context.SaveChangesAsync();
+        }
+    }
+
+    public class RuntimeParameterCustomer
+    {
+        public int Id { get; set; }
+        public RuntimeParameterDetails Home { get; set; } = null!;
+    }
+
+    public class RuntimeParameterDetails
+    {
+        public string City { get; set; } = null!;
+    }
+
+    [Fact]
     public virtual async Task Materialize_sealed_entity()
     {
         var contextFactory = await InitializeNonSharedTest<SealedContext>(
