@@ -123,6 +123,84 @@ Assert.Equal(timestamp, item.Data.Timestamp);
         public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task JSON_complex_property_compared_to_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonComplexParameterContext>(seed: JsonComplexParameterContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext.BillingDetails
+{
+    Street = "1 Bay Street",
+    City = "Kingstown"
+};
+var id = {{(async ? "await " : "")}}context.Customers.Where(c => c.Billing == details)
+    .Select(c => c.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+""",
+            typeof(JsonComplexParameterContext),
+            factory.GetOptions());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task JSON_complex_property_set_to_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonComplexParameterContext>(seed: JsonComplexParameterContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext.BillingDetails
+{
+    Street = "2 Main Road",
+    City = "Kingstown"
+};
+var count = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2)
+    .{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(setters => setters.SetProperty(c => c.Billing, details));
+Assert.Equal(1, count);
+var customer = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal("2 Main Road", customer.Billing.Street);
+Assert.Equal("Kingstown", customer.Billing.City);
+""",
+            typeof(JsonComplexParameterContext),
+            factory.GetOptions());
+    }
+
+    public class JsonComplexParameterContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>().Property(c => c.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Customer>().ComplexProperty(c => c.Billing, b => b.ToJson());
+        }
+
+        public static Task SeedAsync(JsonComplexParameterContext context)
+        {
+            context.AddRange(
+                new Customer { Id = 1, Billing = new BillingDetails { Street = "1 Bay Street", City = "Kingstown" } },
+                new Customer { Id = 2, Billing = new BillingDetails { Street = "2 Main Road", City = "Calliaqua" } });
+            return context.SaveChangesAsync();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public BillingDetails Billing { get; set; } = null!;
+        }
+
+        public class BillingDetails
+        {
+            public string Street { get; set; } = "";
+            public string City { get; set; } = "";
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]
