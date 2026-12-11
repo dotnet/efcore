@@ -132,6 +132,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private readonly ParameterExpression _bytesConsumedParameter;
 
         private readonly bool _queryStateManager;
+        private bool _ownerKeySnapshotRequired;
 
         public ShaperProcessingExpressionVisitor(
             CosmosShapedQueryCompilingExpressionVisitor parentVisitor,
@@ -252,7 +253,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     // After we have read all the primary key properties of the root document entity type (always come first: see CosmosQueryTranslationPostprocessor),
                     // We initialize the snapshot variable so it can be used in the structural type shapers that need it.
                     // This is needed for owned entity projections that use a state manager.
-                    if (!ownerKeySnapshotInitialized
+                    if (_ownerKeySnapshotRequired
+                        && !ownerKeySnapshotInitialized
                         && _ownerKeyProperties.Count > 0
                         && _ownerKeyProjectionVariables.Count == _ownerKeyProperties.Count)
                     {
@@ -539,6 +541,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     {
                         continue;
                     }
+
+                    _ownerKeySnapshotRequired = true;
 
                     var propertyValueExpression = ConvertIfNotMatch(
                         Call(
