@@ -33,6 +33,32 @@ LIMIT 2
 """);
     }
 
+    public override async Task Query_filter_parameter_name_collision(bool async)
+    {
+        await base.Query_filter_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@ef_filter__Tenant1='1'
+@ef_filter__Tenant='2'
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."Tenant" = @ef_filter__Tenant1 AND "i"."Tenant" <> @ef_filter__Tenant
+LIMIT 2
+""",
+            //
+            """
+@ef_filter__Tenant1='2'
+@ef_filter__Tenant='1'
+
+SELECT "i"."Id"
+FROM "Items" AS "i"
+WHERE "i"."Tenant" = @ef_filter__Tenant1 AND "i"."Tenant" <> @ef_filter__Tenant
+LIMIT 2
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);

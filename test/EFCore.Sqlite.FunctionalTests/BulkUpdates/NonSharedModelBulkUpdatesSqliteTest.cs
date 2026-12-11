@@ -145,6 +145,27 @@ ORDER BY "j"."Id"
 """);
     }
 
+    public override async Task Update_complex_type_with_flattened_parameter_name_collision(bool async)
+    {
+        await base.Update_complex_type_with_flattened_parameter_name_collision(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_City='Kingstown' (Size = 9)
+@complex_type_p_Address_City1='Calliaqua' (Size = 9)
+
+UPDATE "FlattenedNameCustomer" AS "f"
+SET "LegacyCity" = @complex_type_p_Address_City,
+    "Billing_Address_City" = @complex_type_p_Address_City1
+""",
+            //
+            """
+SELECT "f"."Id", "f"."LegacyCity", "f"."Billing_Address_City"
+FROM "FlattenedNameCustomer" AS "f"
+LIMIT 2
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
