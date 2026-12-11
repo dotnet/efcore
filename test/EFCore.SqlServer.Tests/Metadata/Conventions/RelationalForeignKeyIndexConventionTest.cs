@@ -65,6 +65,287 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Empty(dependentEntityBuilder.Metadata.GetForeignKeys());
     }
 
+    // The filter that SQL Server adds excludes the rows where PeriodId is null, which a lookup on PeriodId doesn't need.
+    [Fact]
+    public void Filter_added_by_SQL_Server_convention_still_covers_foreign_key_index_if_only_foreign_key_columns_are_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique();
+
+        var index = Assert.Single(modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
+        Assert.Equal(["PeriodId", "RequiredId"], index.Properties.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Explicit_filter_with_the_same_value_as_the_SQL_Server_convention_filter_covers_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique()
+            .HasFilter("[PeriodId] IS NOT NULL");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+    }
+
+    [Fact]
+    public void Filter_with_the_same_value_as_the_SQL_Server_convention_filter_does_not_cover_foreign_key_index_if_not_unique()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId })
+            .HasFilter("[PeriodId] IS NOT NULL");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+    }
+
+    [Fact]
+    public void Required_property_of_derived_type_with_nullable_column_makes_the_convention_filtered_index_partial()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexBase>();
+        modelBuilder.Entity<FilteredIndexDerived>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexDerived>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var entityType = model.FindEntityType(typeof(FilteredIndexDerived))!;
+        Assert.Equal(2, entityType.GetIndexes().Count());
+        Assert.Equal(
+            "[PeriodId] IS NOT NULL AND [RequiredId] IS NOT NULL",
+            Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
+    }
+
+    // The filter that SQL Server adds also excludes the rows where CompanyId is null, which a lookup on PeriodId needs.
+    [Fact]
+    public void Filter_added_by_SQL_Server_convention_to_unique_index_does_not_cover_foreign_key_index_if_another_column_is_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        var indexes = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+
+        var foreignKeyIndex = Assert.Single(indexes, i => i.Properties.Count == 1);
+        Assert.Equal(["PeriodId"], foreignKeyIndex.Properties.Select(p => p.Name));
+
+        var compositeIndex = Assert.Single(indexes, i => i.Properties.Count == 2);
+        Assert.Equal("[PeriodId] IS NOT NULL AND [CompanyId] IS NOT NULL", compositeIndex.GetFilter());
+    }
+
+    // Making CompanyId required regenerates the convention filter without it. The remaining filter doesn't exclude any rows that
+    // a lookup on PeriodId needs.
+    [Fact]
+    public void Making_the_other_nullable_column_required_makes_the_convention_filtered_index_cover_the_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        Assert.Equal(2, modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal(["PeriodId", "CompanyId"], index.Properties.Select(p => p.Name));
+        Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
+    }
+
+    // A filter that another convention configured isn't one that the SQL Server convention generated, so it isn't regenerated.
+    [Fact]
+    public void Making_a_column_required_does_not_replace_a_filter_set_by_another_convention()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.Conventions.Add(_ => new SoftDeleteFilterConvention()));
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!;
+        Assert.Equal("[IsDeleted] = 0", Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
+
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes(), i => i.Properties.Count == 2);
+        Assert.Equal("[IsDeleted] = 0", index.GetFilter());
+    }
+
+    private class SoftDeleteFilterConvention : IIndexAddedConvention
+    {
+        public void ProcessIndexAdded(IConventionIndexBuilder indexBuilder, IConventionContext<IConventionIndexBuilder> context)
+            => indexBuilder.HasFilter("[IsDeleted] = 0");
+    }
+
+    // The filter of a SQL Server index is returned from the database, and so scaffolded, with parentheses around it.
+    [Fact]
+    public void Scaffolded_form_of_the_SQL_Server_convention_filter_covers_foreign_key_index_if_only_foreign_key_columns_are_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.RequiredId }).IsUnique()
+            .HasFilter("([PeriodId] IS NOT NULL)");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+    }
+
+    [Fact]
+    public void Scaffolded_form_of_the_SQL_Server_convention_filter_does_not_cover_foreign_key_index_if_another_column_is_nullable()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique()
+            .HasFilter("([PeriodId] IS NOT NULL AND [CompanyId] IS NOT NULL)");
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+    }
+
+    [Fact]
+    public void Making_the_other_column_nullable_after_configuring_the_index_creates_the_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        var entityType = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!;
+        var index = Assert.Single(entityType.GetIndexes());
+        Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
+
+        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired(false);
+
+        var model = modelBuilder.FinalizeModel();
+
+        Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
+    }
+
+    [Fact]
+    public void Removing_the_convention_stops_the_filter_added_by_SQL_Server_convention_from_creating_foreign_key_indexes()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.Conventions.Remove<ForeignKeyIndexConvention>());
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal(["PeriodId", "CompanyId"], index.Properties.Select(p => p.Name));
+    }
+
+    // What `dotnet ef dbcontext scaffold` generates for the index that migrations create for an optional one-to-one relationship.
+    [Fact]
+    public void Named_explicitly_filtered_unique_index_on_the_foreign_key_columns_is_not_duplicated_and_keeps_its_name()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>()
+            .HasIndex(i => i.PeriodId, "IX_FilteredIndexInvoice_PeriodId").IsUnique().HasFilter("([PeriodId] IS NOT NULL)");
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne().HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal("IX_FilteredIndexInvoice_PeriodId", index.GetDatabaseName());
+        Assert.Equal("([PeriodId] IS NOT NULL)", index.GetFilter());
+    }
+
+    // The filter excludes rows that a lookup on PeriodId needs, so the index isn't the foreign key's index even though it has the same
+    // columns. The model can hold both because one of them is named.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Named_index_on_the_foreign_key_columns_with_a_filter_that_excludes_other_rows_does_not_cover_foreign_key_index(
+        bool filterFirst)
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        if (filterFirst)
+        {
+            modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Active").HasFilter("[CompanyId] > 0");
+            modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        }
+        else
+        {
+            modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+            modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Active").HasFilter("[CompanyId] > 0");
+        }
+
+        var model = modelBuilder.FinalizeModel();
+
+        var indexes = model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+        Assert.Equal("[CompanyId] > 0", Assert.Single(indexes, i => i.Name == "IX_Active").GetFilter());
+        var foreignKeyIndex = Assert.Single(indexes, i => i.Name == null);
+        Assert.Null(foreignKeyIndex.GetFilter());
+        Assert.NotEqual("IX_Active", foreignKeyIndex.GetDatabaseName());
+    }
+
+    // A filter that only excludes the rows where the foreign key is null doesn't exclude any that a lookup needs.
+    [Theory]
+    [InlineData("[PeriodId] IS NOT NULL")]
+    [InlineData("([PeriodId] IS NOT NULL)")]
+    public void Named_unique_index_on_the_foreign_key_columns_that_only_excludes_null_foreign_keys_is_the_foreign_key_index(
+        string filter)
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Named").IsUnique().HasFilter(filter);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne().HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+
+        var model = modelBuilder.FinalizeModel();
+
+        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal("IX_Named", index.GetDatabaseName());
+    }
+
+    [Fact]
+    public void Filter_explicitly_set_on_unique_index_does_not_cover_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique().HasFilter("[CompanyId] > 0");
+
+        var indexes = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes();
+
+        Assert.Equal([["PeriodId"], ["PeriodId", "CompanyId"]], indexes.Select(i => i.Properties.Select(p => p.Name).ToArray()));
+    }
+
+    private class FilteredIndexPeriod
+    {
+        public int Id { get; set; }
+    }
+
+    private class FilteredIndexBase
+    {
+        public int Id { get; set; }
+        public int? PeriodId { get; set; }
+    }
+
+    private class FilteredIndexDerived : FilteredIndexBase
+    {
+        public int RequiredId { get; set; }
+        public FilteredIndexPeriod? Period { get; set; }
+    }
+
+    private class FilteredIndexInvoice
+    {
+        public int Id { get; set; }
+        public int? PeriodId { get; set; }
+        public int? CompanyId { get; set; }
+        public int RequiredId { get; set; }
+        public FilteredIndexPeriod? Period { get; set; }
+    }
+
     private static TestLogger<DbLoggerCategory.Model, TestLoggingDefinitions> CreateTestLogger()
         => new() { EnabledFor = LogLevel.Warning };
 
