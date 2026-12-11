@@ -633,6 +633,9 @@
   <data name="EntityEqualityOnKeylessEntityNotSupported" xml:space="preserve">
     <value>Cannot translate the '{comparisonOperator}' on an expression of entity type '{entityType}' because it is a keyless entity. Consider using entity properties instead. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
+  <data name="EntityReactivatedDuringCascade" xml:space="preserve">
+    <value>An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.</value>
+  </data>
   <data name="EntityRequiresKey" xml:space="preserve">
     <value>The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
