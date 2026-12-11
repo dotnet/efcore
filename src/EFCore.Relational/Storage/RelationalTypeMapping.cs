@@ -443,6 +443,9 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     public virtual bool IsJson
         => Parameters.Json;
 
+    private bool UsesJsonSerialization
+        => IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+
     /// <summary>
     ///     Gets the string format to be used to generate SQL literals of this type.
     /// </summary>
@@ -607,18 +610,20 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     /// <param name="value">The value to be assigned to the parameter.</param>
     /// <param name="nullable">A value indicating whether the parameter should be a nullable type.</param>
     /// <param name="direction">The direction of the parameter.</param>
+    /// <param name="context">The context to use for value conversion, if available.</param>
     /// <returns>The newly created parameter.</returns>
     public virtual DbParameter CreateParameter(
         DbCommand command,
         string name,
         object? value,
         bool? nullable = null,
-        ParameterDirection direction = ParameterDirection.Input)
+        ParameterDirection direction = ParameterDirection.Input,
+        DbContext? context = null)
     {
-        var json = IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);
+        var json = UsesJsonSerialization;
         if (json)
         {
-            value = SerializeJson(value);
+            value = SerializeJson(value, context);
         }
 
         var parameter = command.CreateParameter();
@@ -633,7 +638,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
                 if (Converter != null)
                 {
-                    value = Converter.ConvertToProvider(value);
+                    value = Converter.ConvertToProvider(value, context);
                 }
             }
 
@@ -698,14 +703,13 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     ///     Generates the SQL representation of a literal value.
     /// </summary>
     /// <param name="value">The literal value.</param>
-    /// <returns>
-    ///     The generated string.
-    /// </returns>
-    public virtual string GenerateSqlLiteral(object? value)
+    /// <param name="context">The context to use for value conversion, if available.</param>
+    /// <returns>The generated string.</returns>
+    public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
     {
-        if (IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]))
+        if (UsesJsonSerialization)
         {
-            var scalar = SerializeJson(value);
+            var scalar = SerializeJson(value, context);
             return scalar switch
             {
                 null => "NULL",
@@ -721,13 +725,13 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
 
         if (Converter != null)
         {
-            value = Converter.ConvertToProvider(value);
+            value = Converter.ConvertToProvider(value, context);
         }
 
         return GenerateProviderValueSqlLiteral(value);
     }
 
-    private object? SerializeJson(object? value)
+    private object? SerializeJson(object? value, DbContext? context)
     {
         var readerWriter = JsonValueReaderWriter!;
         if (value is null && !readerWriter.HandlesNullWrites)
@@ -750,7 +754,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 : Convert.ChangeType(value, ClrType.UnwrapNullableType(), CultureInfo.InvariantCulture);
         }
 
-        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value));
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, context));
         var element = document.RootElement;
         return element.ValueKind switch
         {

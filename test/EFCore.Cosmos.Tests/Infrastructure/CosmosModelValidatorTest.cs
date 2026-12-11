@@ -82,7 +82,7 @@ public class CosmosModelValidatorTest : ModelValidatorTestBase
 
         var model = Validate(builder);
         var readerWriter = model.FindEntityType(typeof(A))!.FindProperty(nameof(A.P0))!.GetTypeMapping().JsonValueReaderWriter!;
-        Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", readerWriter.ToJsonString(42, context: null));
         Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
     }
 

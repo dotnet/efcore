@@ -26,10 +26,10 @@ public class CosmosJsonQueryRawJsonReaderWriter : JsonValueReaderWriter<ReadOnly
         => Expression.Property(null, InstanceProperty);
 
     /// <inheritdoc />
-    public override ReadOnlyMemory<byte> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override ReadOnlyMemory<byte> FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => throw new UnreachableException("Query json is only serialized.");
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, ReadOnlyMemory<byte> value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, ReadOnlyMemory<byte> value, DbContext? context = null)
         => writer.WriteRawValue(value.Span, skipInputValidation: true);
 }

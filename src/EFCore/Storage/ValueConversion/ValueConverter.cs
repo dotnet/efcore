@@ -26,14 +26,12 @@ public abstract class ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     /// <param name="convertToProviderExpression">
-    ///     The expression to convert objects when writing data to the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     The expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </param>
     /// <param name="convertFromProviderExpression">
-    ///     The expression to convert objects when reading data from the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     The expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </param>
     /// <param name="mappingHints">
     ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
@@ -62,14 +60,12 @@ public abstract class ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     /// <param name="convertToProviderExpression">
-    ///     The expression to convert objects when writing data to the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     The expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </param>
     /// <param name="convertFromProviderExpression">
-    ///     The expression to convert objects when reading data from the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     The expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </param>
     /// <param name="convertsNulls">
     ///     If <see langword="true" />, then the nulls will be passed to the converter for conversion. Otherwise null
@@ -89,10 +85,36 @@ public abstract class ValueConverter
         Check.NotNull(convertToProviderExpression);
         Check.NotNull(convertFromProviderExpression);
 
-        ConvertToProviderExpression = convertToProviderExpression;
-        ConvertFromProviderExpression = convertFromProviderExpression;
+        ConvertToProviderExpression = EnsureContextParameter(convertToProviderExpression);
+        ConvertFromProviderExpression = EnsureContextParameter(convertFromProviderExpression);
         ConvertsNulls = convertsNulls;
         MappingHints = mappingHints;
+    }
+
+    private static LambdaExpression EnsureContextParameter(LambdaExpression expression)
+    {
+        if (expression.Parameters.Count == 2)
+        {
+            if (expression.Parameters[1].Type != typeof(DbContext))
+            {
+                throw new ArgumentException(CoreStrings.InvalidValueConverterExpression, nameof(expression));
+            }
+
+            return expression;
+        }
+
+        if (expression.Parameters.Count != 1)
+        {
+            throw new ArgumentException(CoreStrings.InvalidValueConverterExpression, nameof(expression));
+        }
+
+        var context = Expression.Parameter(typeof(DbContext), "context");
+        var delegateType = typeof(Func<,,>).MakeGenericType(
+            expression.Parameters[0].Type,
+            typeof(DbContext),
+            expression.ReturnType);
+
+        return Expression.Lambda(delegateType, expression.Body, expression.Parameters[0], context);
     }
 
     /// <summary>
@@ -102,7 +124,7 @@ public abstract class ValueConverter
     /// <remarks>
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
-    public abstract Func<object?, object?> ConvertToProvider { get; }
+    public abstract Func<object?, DbContext?, object?> ConvertToProvider { get; }
 
     /// <summary>
     ///     Gets the function to convert objects when reading data from the store,
@@ -111,24 +133,24 @@ public abstract class ValueConverter
     /// <remarks>
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
-    public abstract Func<object?, object?> ConvertFromProvider { get; }
+    public abstract Func<object?, DbContext?, object?> ConvertFromProvider { get; }
 
     /// <summary>
-    ///     Gets the expression to convert objects when writing data to the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     Gets the expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </summary>
     /// <remarks>
+    ///     An unused <see cref="DbContext" /> parameter is added if the supplied expression does not have one.
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     public virtual LambdaExpression ConvertToProviderExpression { get; }
 
     /// <summary>
-    ///     Gets the expression to convert objects when reading data from the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     Gets the expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </summary>
     /// <remarks>
+    ///     An unused <see cref="DbContext" /> parameter is added if the supplied expression does not have one.
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     public virtual LambdaExpression ConvertFromProviderExpression { get; }
@@ -241,6 +263,10 @@ public abstract class ValueConverter
                         MappingHints)!)
                 : this;
 
+        var mappingHints = secondConverter.MappingHints == null
+            ? firstConverter.MappingHints
+            : secondConverter.MappingHints.With(firstConverter.MappingHints);
+
         return (ValueConverter)Activator.CreateInstance(
             typeof(CompositeValueConverter<,,>).MakeGenericType(
                 firstConverter.ModelClrType,
@@ -248,9 +274,7 @@ public abstract class ValueConverter
                 secondConverter.ProviderClrType),
             firstConverter,
             secondConverter,
-            secondConverter.MappingHints == null
-                ? firstConverter.MappingHints
-                : secondConverter.MappingHints.With(firstConverter.MappingHints))!;
+            mappingHints)!;
     }
 
     /// <summary>

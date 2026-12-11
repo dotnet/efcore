@@ -25,10 +25,10 @@ public class JsonDateTimeReaderWriterTest
     {
         Assert.Equal(
             "\"2026-01-01T00:00:00.0000000Z\"",
-            JsonDateTimeReaderWriter.Instance.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+            JsonDateTimeReaderWriter.Instance.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), null));
         Assert.Equal(
             "\"2026-01-01T00:00:00.1200000\"",
-            JsonDateTimeReaderWriter.Instance.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, 120)));
+            JsonDateTimeReaderWriter.Instance.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, 120), null));
     }
 
     [Theory, MemberData(nameof(Values))]
@@ -42,7 +42,7 @@ public class JsonDateTimeReaderWriterTest
 
         Assert.Equal(
             Encoding.UTF8.GetString(stream.ToArray()),
-            new JsonDateTimeReaderWriter(PreviousFormat).ToJsonString(value));
+            new JsonDateTimeReaderWriter(PreviousFormat).ToJsonString(value, null));
     }
 
     [Theory, MemberData(nameof(Values))]
@@ -50,7 +50,7 @@ public class JsonDateTimeReaderWriterTest
     {
         foreach (var readerWriter in new[] { JsonDateTimeReaderWriter.Instance, new JsonDateTimeReaderWriter(PreviousFormat) })
         {
-            var actual = (DateTime)readerWriter.FromJsonString(readerWriter.ToJsonString(value));
+            var actual = (DateTime)readerWriter.FromJsonString(readerWriter.ToJsonString(value, null));
 
             Assert.Equal(value, actual);
             Assert.Equal(value.Kind, actual.Kind);
@@ -67,6 +67,6 @@ public class JsonDateTimeReaderWriterTest
         var custom = Expression.Lambda<Func<JsonDateTimeReaderWriter>>(
             new JsonDateTimeReaderWriter(PreviousFormat).ConstructorExpression).Compile()();
 
-        Assert.Equal("\"2026-01-01T00:00:00Z\"", custom.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal("\"2026-01-01T00:00:00Z\"", custom.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), null));
     }
 }

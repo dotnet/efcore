@@ -59,9 +59,9 @@ public class PartitionKeyBuilderExtensionsTest
     {
         public static NullSentinelReaderWriter Instance { get; } = new();
         public override bool HandlesNullWrites => true;
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value ?? "sentinel");
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(NullSentinelReaderWriter), nameof(Instance));
@@ -142,10 +142,10 @@ public class PartitionKeyBuilderExtensionsTest
     {
         public static Int32AsStringReaderWriter Instance { get; } = new();
 
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression
@@ -236,11 +236,25 @@ public class PartitionKeyBuilderExtensionsTest
                 "1", FindProperty(context, typeof(Customer1), nameof(Customer1.Int)))).Message);
     }
 
+    [Fact]
+    public void Converted_partition_keys_use_executing_context()
+    {
+        using var first = new PartitionKeyContext { Marker = "A" };
+        using var second = new PartitionKeyContext { Marker = "B" };
+        var property = FindProperty(first, typeof(Customer5), nameof(Customer5.Partition));
+
+        Assert.Equal(new PartitionKey("x:A"), new PartitionKeyBuilder().Add("x", property, first).Build());
+        Assert.Equal(new PartitionKey("x:B"), new PartitionKeyBuilder().Add("x", property, second).Build());
+        Assert.Equal(new PartitionKey("x:null"), new PartitionKeyBuilder().Add("x", property).Build());
+    }
+
     private static IProperty FindProperty(PartitionKeyContext context, Type type, string name)
         => context.Model.FindEntityType(type)!.FindProperty(name)!;
 
     private class PartitionKeyContext : DbContext
     {
+        public string Marker { get; set; } = "";
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Customer1>(cb =>
@@ -281,6 +295,15 @@ public class PartitionKeyBuilderExtensionsTest
                 cb.ToContainer("C4");
                 cb.HasPartitionKey(c => new { PartitionKey7 = c.NullableGuid });
             });
+
+            modelBuilder.Entity<Customer5>(cb =>
+            {
+                cb.ToContainer("C5");
+                cb.HasPartitionKey(c => c.Partition);
+                cb.Property(c => c.Partition).HasConversion<string>(
+                    (value, context) => value + ":" + (context == null ? "null" : ((PartitionKeyContext)context).Marker),
+                    (value, context) => value + ":" + (context == null ? "null" : ((PartitionKeyContext)context).Marker));
+            });
         }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
@@ -319,5 +342,11 @@ public class PartitionKeyBuilderExtensionsTest
         public Guid? NullableGuid { get; set; }
         public long Long { get; set; }
         public long? NullableLong { get; set; }
+    }
+
+    public class Customer5
+    {
+        public int Id { get; set; }
+        public string Partition { get; set; } = "";
     }
 }

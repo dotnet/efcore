@@ -49,7 +49,7 @@ public static class RelationalExpressionQuotingUtilities
                 nameof(RelationalTypeMappingSource.FindMapping),
                 [
                     typeof(Type), typeof(IModel), typeof(CoreTypeMapping), typeof(string), typeof(bool), typeof(bool?), typeof(int?),
-                    typeof(bool?), typeof(bool?), typeof(int?), typeof(int?), typeof(bool)
+                    typeof(bool?), typeof(bool?), typeof(int?), typeof(int?), typeof(bool?)
                 ])!;
 
     private static readonly MethodInfo CoreTypeMappingWithJsonValueReaderWriterMethod
@@ -201,7 +201,7 @@ public static class RelationalExpressionQuotingUtilities
             Constant(typeMapping.IsFixedLength, typeof(bool?)),
             Constant(typeMapping.Precision, typeof(int?)),
             Constant(typeMapping.Scale, typeof(int?)),
-            Constant(typeMapping.IsJson && !IsJsonStringValue(typeMapping, clrType)));
+            Constant(typeMapping.IsJson && !IsJsonStringValue(typeMapping, clrType), typeof(bool?)));
 
     /// <summary>
     ///     Quotes an <see cref="ITableBase" />.

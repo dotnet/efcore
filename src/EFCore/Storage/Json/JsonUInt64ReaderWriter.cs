@@ -22,11 +22,11 @@ public sealed class JsonUInt64ReaderWriter : JsonValueReaderWriter<ulong>
     }
 
     /// <inheritdoc />
-    public override ulong FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override ulong FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetUInt64();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, ulong value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, ulong value, DbContext? context = null)
         => writer.WriteNumberValue(value);
 
     /// <inheritdoc />

@@ -23,7 +23,8 @@ public static class PartitionKeyBuilderExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static PartitionKeyBuilder Add(this PartitionKeyBuilder builder, object? value, IProperty? property)
+    public static PartitionKeyBuilder Add(
+        this PartitionKeyBuilder builder, object? value, IProperty? property, DbContext? context = null)
     {
         if (value is not null && value.GetType() is var clrType && clrType.IsInteger() && property is not null)
         {
@@ -40,7 +41,7 @@ public static class PartitionKeyBuilderExtensions
         var writeNull = value is not null || mapping?.JsonValueReaderWriter?.HandlesNullWrites == true;
         if (converter != null)
         {
-            value = converter.ConvertToProvider(value);
+            value = converter.ConvertToProvider(value, context);
         }
 
         if (value != null)
@@ -94,7 +95,7 @@ public static class PartitionKeyBuilderExtensions
                 value = Convert.ChangeType(value, readerWriter.ValueType, CultureInfo.InvariantCulture);
             }
 
-            using var document = JsonDocument.Parse(readerWriter.ToJsonString(value));
+            using var document = JsonDocument.Parse(readerWriter.ToJsonString(value, context));
             value = document.RootElement.ValueKind switch
             {
                 JsonValueKind.Null => null,

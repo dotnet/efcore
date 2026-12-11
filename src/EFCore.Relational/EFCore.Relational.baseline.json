@@ -6025,6 +6025,12 @@
         },
         {
           "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ],
       "Properties": [
@@ -6125,10 +6131,10 @@
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
@@ -9234,6 +9240,9 @@
       "Properties": [
         {
           "Member": "virtual string AliasSeparator { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContext? ConversionContext { get; }"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.QuerySqlGeneratorDependencies Dependencies { get; }"
@@ -14554,6 +14563,9 @@
           "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled);"
         },
         {
+          "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping GetRelationalTypeMapping(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty property);"
         },
         {
@@ -16806,7 +16818,7 @@
           "Member": "virtual void ConfigureParameter(System.Data.Common.DbParameter parameter);"
         },
         {
-          "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable = null, System.Data.ParameterDirection direction = System.Data.ParameterDirection.Input);"
+          "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable = null, System.Data.ParameterDirection direction = System.Data.ParameterDirection.Input, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression CustomizeDataReaderExpression(System.Linq.Expressions.Expression expression);"
@@ -16818,7 +16830,7 @@
           "Member": "virtual string GenerateProviderValueSqlLiteral(object? value);"
         },
         {
-          "Member": "virtual string GenerateSqlLiteral(object? value);"
+          "Member": "virtual string GenerateSqlLiteral(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "virtual System.Reflection.MethodInfo GetDataReaderMethod();"
@@ -17137,10 +17149,10 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"

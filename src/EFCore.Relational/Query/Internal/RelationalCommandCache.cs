@@ -50,7 +50,8 @@ public class RelationalCommandCache : IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IRelationalCommandTemplate GetRelationalCommandTemplate(Dictionary<string, object?> parameters)
+    public virtual IRelationalCommandTemplate GetRelationalCommandTemplate(
+        Dictionary<string, object?> parameters, DbContext? context = null)
     {
         var cacheKey = new CommandCacheKey(_queryExpression, parameters);
 
@@ -72,7 +73,8 @@ public class RelationalCommandCache : IPrintableExpression
                 {
                     var queryExpression = _relationalParameterBasedSqlProcessor.Process(
                         _queryExpression, parameters, out var canCache);
-                    relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
+                    // Converted and serialized constants are expected to be stable across contexts, so the generated command can be cached.
+                    relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression, context);
 
                     if (canCache)
                     {

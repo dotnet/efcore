@@ -34,7 +34,10 @@ public class JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> 
         => _elementReaderWriter = elementReaderWriter;
 
     /// <inheritdoc />
-    public override IEnumerable<TElement> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override IEnumerable<TElement> FromJsonTyped(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null)
     {
         IList<TElement> collection;
         if (IsReadOnly)
@@ -69,7 +72,7 @@ public class JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> 
                 case JsonTokenType.Number:
                 case JsonTokenType.True:
                 case JsonTokenType.False:
-                    collection.Add(_elementReaderWriter.FromJsonTyped(ref manager));
+                    collection.Add(_elementReaderWriter.FromJsonTyped(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(default);
@@ -96,12 +99,12 @@ public class JsonCollectionOfStructsReaderWriter<TConcreteCollection, TElement> 
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement> value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement> value, DbContext? context = null)
     {
         writer.WriteStartArray();
         foreach (var element in value)
         {
-            _elementReaderWriter.ToJsonTyped(writer, element);
+            _elementReaderWriter.ToJsonTyped(writer, element, context);
         }
 
         writer.WriteEndArray();

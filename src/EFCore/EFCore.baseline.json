@@ -4816,6 +4816,9 @@
           "Member": "static string InvalidPoolSize { get; }"
         },
         {
+          "Member": "static string InvalidValueConverterExpression { get; }"
+        },
+        {
           "Member": "static string IQueryableProviderNotAsync { get; }"
         },
         {
@@ -16632,19 +16635,39 @@
           "Member": "static Microsoft.EntityFrameworkCore.Storage.Json.JsonValueReaderWriter? CreateFromType(System.Type? readerWriterType);"
         },
         {
-          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject = null);"
+          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "object FromJsonString(string json, object? existingObject = null);"
+          "Member": "abstract object FromJson(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
         },
         {
-          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);"
+          "Member": "object FromJsonString(string json, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "virtual string ToJsonObjectString(string propertyName, object? value);"
+          "Member": "object FromJsonString(string json, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
         },
         {
-          "Member": "string ToJsonString(object? value);"
+          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "virtual string ToJsonObjectString(string propertyName, object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "virtual string ToJsonObjectString(string propertyName, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "string ToJsonString(object? value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "string ToJsonString(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ],
       "Properties": [
@@ -16667,10 +16690,18 @@
           "Member": "JsonValueReaderWriter();"
         },
         {
-          "Member": "abstract TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject = null);"
+          "Member": "virtual TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, object? existingObject);",
+          "Stage": "Obsolete"
         },
         {
-          "Member": "abstract void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value);"
+          "Member": "abstract TValue FromJsonTyped(ref Microsoft.EntityFrameworkCore.Storage.Json.Utf8JsonReaderManager manager, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
+        },
+        {
+          "Member": "virtual void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value);",
+          "Stage": "Obsolete"
+        },
+        {
+          "Member": "abstract void ToJsonTyped(System.Text.Json.Utf8JsonWriter writer, TValue value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ]
     },
@@ -19750,6 +19781,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TProperty>> convertFromProviderExpression);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(System.Linq.Expressions.Expression<System.Func<TProperty, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TProperty>> convertFromProviderExpression);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<TProperty> HasConversion<TProvider>(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<TProperty, TProvider>? converter);"
@@ -23833,7 +23867,7 @@
           "Stage": "Experimental"
         },
         {
-          "Member": "abstract System.Func<object?, object?> ConvertFromProvider { get; }"
+          "Member": "abstract System.Func<object?, Microsoft.EntityFrameworkCore.DbContext?, object?> ConvertFromProvider { get; }"
         },
         {
           "Member": "virtual System.Linq.Expressions.LambdaExpression ConvertFromProviderExpression { get; }"
@@ -23842,7 +23876,7 @@
           "Member": "virtual bool ConvertsNulls { get; }"
         },
         {
-          "Member": "abstract System.Func<object?, object?> ConvertToProvider { get; }"
+          "Member": "abstract System.Func<object?, Microsoft.EntityFrameworkCore.DbContext?, object?> ConvertToProvider { get; }"
         },
         {
           "Member": "virtual System.Linq.Expressions.LambdaExpression ConvertToProviderExpression { get; }"
@@ -23866,20 +23900,26 @@
         },
         {
           "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
+        },
+        {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression);"
+        },
+        {
+          "Member": "ValueConverter(System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> convertToProviderExpression, System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints);"
         }
       ],
       "Properties": [
         {
-          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TProvider, TModel>> ConvertFromProviderExpression { get; }"
+          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel>> ConvertFromProviderExpression { get; }"
         },
         {
-          "Member": "virtual System.Func<TProvider, TModel> ConvertFromProviderTyped { get; }"
+          "Member": "virtual System.Func<TProvider, Microsoft.EntityFrameworkCore.DbContext?, TModel> ConvertFromProviderTyped { get; }"
         },
         {
-          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TModel, TProvider>> ConvertToProviderExpression { get; }"
+          "Member": "virtual System.Linq.Expressions.Expression<System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider>> ConvertToProviderExpression { get; }"
         },
         {
-          "Member": "virtual System.Func<TModel, TProvider> ConvertToProviderTyped { get; }"
+          "Member": "virtual System.Func<TModel, Microsoft.EntityFrameworkCore.DbContext?, TProvider> ConvertToProviderTyped { get; }"
         }
       ]
     },

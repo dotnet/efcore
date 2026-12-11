@@ -327,6 +327,158 @@ FROM [NonPublicEntities] AS [n]
 """);
     }
 
+    public override async Task Context_value_converter_uses_executing_context_in_precompiled_queries()
+    {
+        await base.Context_value_converter_uses_executing_context_in_precompiled_queries();
+
+        AssertSql(
+            """
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1 AND [e].[ConstantValue] = N'x:shared'
+""",
+            //
+            """
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2 AND [e].[ConstantValue] = N'x:shared'
+""",
+            //
+            """
+SELECT TOP(2) [e].[Values]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', N'00000000-0000-0000-0000-00000000000a')
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', N'00000000-0000-0000-0000-00000000000a')
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""",
+            //
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Entities] AS [e]
+        WHERE [e].[Id] = 1 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Entities] AS [e]
+        WHERE [e].[Id] = 2 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT TOP(2) CAST(JSON_VALUE([e].[Document], '$.Value') AS uniqueidentifier)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SELECT TOP(2) CAST(JSON_VALUE([e].[Document], '$.Value') AS uniqueidentifier)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""");
+    }
+
+    public override async Task Context_value_converter_parameters_in_precompiled_queries()
+    {
+        await base.Context_value_converter_parameters_in_precompiled_queries();
+
+        AssertSql(
+            """
+@value='xA' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@value='xB' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@values='["xA"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@values='["xB"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000a' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000b' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""");
+    }
+
     public override async Task Projecting_property_requiring_converter_with_closure_is_not_supported()
     {
         await base.Projecting_property_requiring_converter_with_closure_is_not_supported();

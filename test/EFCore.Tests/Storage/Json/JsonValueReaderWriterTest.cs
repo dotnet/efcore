@@ -29,7 +29,7 @@ public class JsonValueReaderWriterTest
         Assert.Equal(
             "value", Assert.Throws<ArgumentNullException>(() => JsonStringReaderWriter.Instance.ToJsonBytes(null)).ParamName);
         Assert.Equal(
-            "value", Assert.Throws<ArgumentNullException>(() => JsonStringReaderWriter.Instance.ToJsonString(null)).ParamName);
+            "value", Assert.Throws<ArgumentNullException>(() => JsonStringReaderWriter.Instance.ToJsonString(null, context: null)).ParamName);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public class JsonValueReaderWriterTest
         var readerWriter = new NullHandlingReaderWriter();
 
         Assert.Equal("\"sentinel\"", Encoding.UTF8.GetString(readerWriter.ToJsonBytes(null).Span));
-        Assert.Equal("\"sentinel\"", readerWriter.ToJsonString(null));
+        Assert.Equal("\"sentinel\"", readerWriter.ToJsonString(null, context: null));
     }
 
     private sealed class NullHandlingReaderWriter : JsonValueReaderWriter<string>
@@ -46,10 +46,10 @@ public class JsonValueReaderWriterTest
         public override bool HandlesNullWrites
             => true;
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value ?? "sentinel");
 
         public override Expression ConstructorExpression

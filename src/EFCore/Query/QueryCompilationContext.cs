@@ -260,7 +260,7 @@ public class QueryCompilationContext
                                 QueryContextParametersProperty),
                             ParameterDictionaryAddMethod,
                             Expression.Constant(kv.Key),
-                            Expression.Convert(Expression.Invoke(kv.Value, QueryContextParameter), typeof(object))))
+                            Expression.Convert(kv.Value.Body, typeof(object))))
                     .Append(query));
 
     private static readonly PropertyInfo QueryContextParametersProperty

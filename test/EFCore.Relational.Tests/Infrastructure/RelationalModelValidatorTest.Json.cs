@@ -54,12 +54,12 @@ public partial class RelationalModelValidatorTest
             .GetTypeMapping().JsonValueReaderWriter!;
         if (collection)
         {
-            Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }));
+            Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }, context: null));
             Assert.Equal(new List<int?> { 42, null }, Assert.IsAssignableFrom<IEnumerable<int?>>(readerWriter.FromJsonString("[\"42\",null]")));
         }
         else
         {
-            Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+            Assert.Equal("\"42\"", readerWriter.ToJsonString(42, context: null));
             Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
         }
     }
@@ -116,11 +116,11 @@ public partial class RelationalModelValidatorTest
 
         public static IntListReaderWriter Instance { get; } = new();
 
-        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => (List<int>)ReaderWriter.FromJsonTyped(ref manager, existingObject);
+        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => (List<int>)ReaderWriter.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value)
-            => ReaderWriter.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(IntListReaderWriter), nameof(Instance));
@@ -151,7 +151,7 @@ public partial class RelationalModelValidatorTest
         var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
             .TargetEntityType.FindProperty("Day")!;
         var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
-        Assert.Equal("\"1\"", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal("\"1\"", readerWriter.ToJsonString(DayOfWeek.Monday, context: null));
         Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("\"1\""));
     }
 
@@ -215,7 +215,7 @@ public partial class RelationalModelValidatorTest
         var readerWriter = model.FindEntityType(property.DeclaringType.Name)!.FindProperty(property.Name)!.GetTypeMapping()
             .JsonValueReaderWriter!;
         Assert.Same(JsonWarningEnumReaderWriter<DayOfWeek>.Instance, readerWriter);
-        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday, context: null));
         Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("1"));
     }
 
@@ -235,7 +235,7 @@ public partial class RelationalModelValidatorTest
         var mapping = model.FindEntityType(property.DeclaringType.Name)!.FindProperty(property.Name)!.GetTypeMapping();
         Assert.Equal(providerType, mapping.Converter!.ProviderClrType);
         var readerWriter = Assert.IsType<JsonWarningEnumReaderWriter<DayOfWeek>>(mapping.JsonValueReaderWriter);
-        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday, context: null));
         Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("1"));
     }
 
@@ -252,7 +252,7 @@ public partial class RelationalModelValidatorTest
         var model = Validate(builder);
         var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
             .TargetEntityType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
-        Assert.Equal("\"42\"", property.GetTypeMapping().JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal("\"42\"", property.GetTypeMapping().JsonValueReaderWriter!.ToJsonString(42, context: null));
         Assert.Equal(42, property.GetTypeMapping().JsonValueReaderWriter!.FromJsonString("\"42\""));
     }
 
@@ -272,7 +272,7 @@ public partial class RelationalModelValidatorTest
         {
             var property = complexProperty.ComplexType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
             var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
-            Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+            Assert.Equal("\"42\"", readerWriter.ToJsonString(42, context: null));
             Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
         }
     }
@@ -288,7 +288,7 @@ public partial class RelationalModelValidatorTest
         var property = model.FindEntityType(typeof(JsonCollectionReaderWriterOwner))!
             .FindProperty(nameof(JsonCollectionReaderWriterOwner.Numbers))!;
         var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
-        Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }));
+        Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }, context: null));
         Assert.Equal(new List<int?> { 42, null }, Assert.IsAssignableFrom<IEnumerable<int?>>(readerWriter.FromJsonString("[\"42\",null]")));
     }
 
@@ -363,7 +363,7 @@ public partial class RelationalModelValidatorTest
         var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
             .TargetEntityType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
         var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
-        Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", readerWriter.ToJsonString(42, context: null));
         Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
     }
 

@@ -23,11 +23,11 @@ public sealed class JsonTimeOnlyReaderWriter : JsonValueReaderWriter<TimeOnly>
     }
 
     /// <inheritdoc />
-    public override TimeOnly FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override TimeOnly FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => TimeOnly.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, TimeOnly value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, TimeOnly value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString("o", CultureInfo.InvariantCulture));
 
     /// <inheritdoc />

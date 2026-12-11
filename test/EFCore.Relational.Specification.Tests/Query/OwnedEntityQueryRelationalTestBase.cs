@@ -336,11 +336,11 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         private static readonly JsonCollectionOfStructsReaderWriter<DateTime[], DateTime> ReaderWriter
             = new(new LegacyDateTimeJsonReaderWriter());
 
-        public override DateTime[] FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => (DateTime[])ReaderWriter.FromJsonTyped(ref manager, existingObject);
+        public override DateTime[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => (DateTime[])ReaderWriter.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime[] value)
-            => ReaderWriter.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime[] value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.New(typeof(LegacyDateTimeArrayJsonReaderWriter));
@@ -352,11 +352,11 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
         public static LegacyDateTimeJsonReaderWriter Instance { get; } = new();
 
-        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => ReaderWriter.FromJsonTyped(ref manager, existingObject);
+        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => ReaderWriter.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value)
-            => ReaderWriter.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(LegacyDateTimeJsonReaderWriter), nameof(Instance));
@@ -2539,10 +2539,10 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         public override Expression ConstructorExpression
             => Expression.New(Constructor);
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!.TrimStart('#');
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue("#" + value);
     }
 

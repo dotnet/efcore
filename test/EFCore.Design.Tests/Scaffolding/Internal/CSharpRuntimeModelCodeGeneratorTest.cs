@@ -49,7 +49,7 @@ public class CSharpRuntimeModelCodeGeneratorTest
         var reader = mapping.JsonValueReaderWriter;
         Assert.NotNull(reader);
         Assert.Equal(readerWriterType, reader.GetType());
-        Assert.Equal("\"value\"", reader.ToJsonString("value"));
+        Assert.Equal("\"value\"", reader.ToJsonString("value", context: null));
         Assert.Equal("value", reader.FromJsonString("\"value\""));
 
         if (readerWriterType == typeof(SingletonReaderWriter))
@@ -87,20 +87,20 @@ public class CSharpRuntimeModelCodeGeneratorTest
         var mapping = compiledProperty.GetTypeMapping();
         Assert.IsType<Int32AsStringReaderWriter>(element.GetTypeMapping().JsonValueReaderWriter);
         var elementReader = Assert.IsType<Int32AsStringReaderWriter>(element.GetJsonValueReaderWriter());
-        Assert.Equal("\"42\"", elementReader.ToJsonString(42));
+        Assert.Equal("\"42\"", elementReader.ToJsonString(42, context: null));
         using var command = new Microsoft.Data.Sqlite.SqliteCommand();
         Assert.Equal(
             "42",
             ((RelationalTypeMapping)element.GetTypeMapping()).CreateParameter(command, "p", 42).Value);
         var readerWriter = mapping.JsonValueReaderWriter!;
-        Assert.Equal("[\"42\",\"43\"]", readerWriter.ToJsonString(new List<int> { 42, 43 }));
+        Assert.Equal("[\"42\",\"43\"]", readerWriter.ToJsonString(new List<int> { 42, 43 }, context: null));
         Assert.Equal(new List<int> { 42, 43 }, Assert.IsAssignableFrom<IEnumerable<int>>(readerWriter.FromJsonString("[\"42\",\"43\"]")));
         if (typeMappingDefault)
         {
             Assert.IsType<Int32AsStringReaderWriter>(
                 compiledModel.FindEntityType(typeof(CollectionOwner))!.FindProperty(nameof(CollectionOwner.Id))!.GetTypeMapping()
                     .JsonValueReaderWriter);
-            Assert.Equal("\"42\"", mapping.ElementTypeMapping!.JsonValueReaderWriter!.ToJsonString(42));
+            Assert.Equal("\"42\"", mapping.ElementTypeMapping!.JsonValueReaderWriter!.ToJsonString(42, context: null));
         }
     }
 
@@ -142,10 +142,10 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         public static Int32AsStringReaderWriter Instance { get; } = new();
 
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression
@@ -154,10 +154,10 @@ public class CSharpRuntimeModelCodeGeneratorTest
 
     public sealed class ConstructorOnlyReaderWriter : JsonValueReaderWriter<string>
     {
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         public override Expression ConstructorExpression
@@ -172,10 +172,10 @@ public class CSharpRuntimeModelCodeGeneratorTest
 
         public static SingletonReaderWriter Instance { get; } = new();
 
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         public override Expression ConstructorExpression

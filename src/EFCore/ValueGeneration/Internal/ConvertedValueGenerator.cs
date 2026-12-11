@@ -35,7 +35,7 @@ public class ConvertedValueGenerator : ValueGenerator
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override object? NextValue(EntityEntry entry)
-        => _converter.ConvertFromProvider(_providerGenerator.Next(entry));
+        => _converter.ConvertFromProvider(_providerGenerator.Next(entry), entry.Context);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -44,7 +44,8 @@ public class ConvertedValueGenerator : ValueGenerator
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public override async ValueTask<object?> NextAsync(EntityEntry entry, CancellationToken cancellationToken = default)
-        => _converter.ConvertFromProvider(await _providerGenerator.NextAsync(entry, cancellationToken).ConfigureAwait(false));
+        => _converter.ConvertFromProvider(
+            await _providerGenerator.NextAsync(entry, cancellationToken).ConfigureAwait(false), entry.Context);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

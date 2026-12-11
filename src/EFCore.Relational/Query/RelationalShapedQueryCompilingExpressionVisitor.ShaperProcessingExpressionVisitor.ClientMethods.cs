@@ -83,7 +83,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(MaterializeJsonEntityCollection))!;
 
         private static readonly MethodInfo ReadPrimitiveCollectionFromJsonMethodInfo
-            = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ReadPrimitiveCollectionFromJson))!;
+            = typeof(ShaperProcessingExpressionVisitor).GetMethod(
+                nameof(ReadPrimitiveCollectionFromJson),
+                [typeof(string), typeof(JsonValueReaderWriter), typeof(bool), typeof(string), typeof(DbContext)])!;
 
         private static readonly MethodInfo InverseCollectionFixupMethod
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(InverseCollectionFixup))!;
@@ -994,7 +996,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             string? json,
             JsonValueReaderWriter readerWriter,
             bool nullable,
-            string propertyName)
+            string propertyName,
+            DbContext? context = null)
         {
             if (json == null)
             {
@@ -1019,7 +1022,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 ? nullable
                     ? null
                     : throw new InvalidOperationException(RelationalStrings.NullValueInRequiredJsonProperty(propertyName))
-                : readerWriter.FromJson(ref manager);
+                : readerWriter.FromJson(ref manager, context);
         }
 
         /// <summary>

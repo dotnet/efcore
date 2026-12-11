@@ -19,9 +19,9 @@ public abstract class RelationalTypeMappingTest
         Assert.NotSame(mapping, replacement);
         Assert.Same(mapping.Converter, replacement.Converter);
         Assert.Equal(typeof(int), replacement.JsonValueReaderWriter!.ValueType);
-        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42, context: null));
         Assert.Equal(42, replacement.JsonValueReaderWriter.FromJsonString("\"42\""));
-        Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal("\"42\"", mapping.JsonValueReaderWriter!.ToJsonString(42, context: null));
     }
 
     [Fact]
@@ -35,9 +35,9 @@ public abstract class RelationalTypeMappingTest
 
         Assert.Same(mapping.Converter, replacement.Converter);
         Assert.Equal(typeof(long), replacement.JsonValueReaderWriter!.ValueType);
-        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42L));
+        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42L, context: null));
         Assert.Equal(42L, replacement.JsonValueReaderWriter.FromJsonString("\"42\""));
-        Assert.Equal("42", mapping.JsonValueReaderWriter!.ToJsonString(42L));
+        Assert.Equal("42", mapping.JsonValueReaderWriter!.ToJsonString(42L, context: null));
     }
 
     [Fact]
@@ -51,10 +51,10 @@ public abstract class RelationalTypeMappingTest
 
         Assert.NotSame(mapping, replacement);
         Assert.Same(readerWriter, replacement.JsonValueReaderWriter);
-        Assert.Equal("\"2026-01-01T00:00:00.123Z\"", replacement.JsonValueReaderWriter!.ToJsonString(timestamp));
+        Assert.Equal("\"2026-01-01T00:00:00.123Z\"", replacement.JsonValueReaderWriter!.ToJsonString(timestamp, context: null));
         Assert.Equal(timestamp, replacement.JsonValueReaderWriter.FromJsonString("\"2026-01-01T00:00:00.123Z\""));
         Assert.Same(JsonDateTimeReaderWriter.Instance, mapping.JsonValueReaderWriter);
-        Assert.Equal("\"2026-01-01T00:00:00.1230000Z\"", mapping.JsonValueReaderWriter!.ToJsonString(timestamp));
+        Assert.Equal("\"2026-01-01T00:00:00.1230000Z\"", mapping.JsonValueReaderWriter!.ToJsonString(timestamp, context: null));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -66,7 +66,7 @@ public abstract class RelationalTypeMappingTest
         var readerWriter = mapping.JsonValueReaderWriter!;
 
         Assert.Same(mapping, mapping.WithJsonValueReaderWriter(readerWriter));
-        Assert.Equal(converted ? "\"42\"" : "42", readerWriter.ToJsonString(42));
+        Assert.Equal(converted ? "\"42\"" : "42", readerWriter.ToJsonString(42, context: null));
         Assert.Equal(42, readerWriter.FromJsonString(converted ? "\"42\"" : "42"));
     }
 
@@ -81,7 +81,7 @@ public abstract class RelationalTypeMappingTest
         Assert.NotSame(mapping, replacement);
         Assert.Same(mapping.Converter, replacement.Converter);
         Assert.Equal(typeof(int), replacement.JsonValueReaderWriter!.ValueType);
-        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42));
+        Assert.Equal("\"42\"", replacement.JsonValueReaderWriter.ToJsonString(42, context: null));
         Assert.Equal(42, replacement.JsonValueReaderWriter.FromJsonString("\"42\""));
     }
 
@@ -94,7 +94,7 @@ public abstract class RelationalTypeMappingTest
 
         Assert.Same(mapping, mapping.WithJsonValueReaderWriter(readerWriter));
         Assert.Same(readerWriter, mapping.JsonValueReaderWriter);
-        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday, context: null));
         Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("1"));
     }
 

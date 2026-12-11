@@ -25,13 +25,13 @@ public static class RelationalJsonUtilities
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
 #pragma warning disable EF1001 // Internal EF Core API usage.
-    public static object? ReadJsonScalar(JsonElement element, object? value, JsonValueReaderWriter readerWriter)
+    public static object? ReadJsonScalar(JsonElement element, object? value, JsonValueReaderWriter readerWriter, DbContext? context = null)
         => element.ValueKind switch
         {
             JsonValueKind.Null => null,
             JsonValueKind.String => element.GetString(),
             JsonValueKind.Number => (readerWriter is IJsonConvertedValueReaderWriter converted
-                ? converted.Converter.ConvertToProvider(value)
+                ? converted.Converter.ConvertToProvider(value, context)
                 : value is Enum
                     ? Convert.ToDecimal(value, CultureInfo.InvariantCulture)
                     : value) ?? ReadNumber(element, readerWriter),
@@ -68,7 +68,8 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string? SerializeComplexTypeToJson(IComplexType complexType, object? value, bool collection)
+    public static string? SerializeComplexTypeToJson(
+        IComplexType complexType, object? value, bool collection, DbContext? context = null)
     {
         // Note that we treat toplevel null differently: we return a relational NULL for that case. For nested nulls,
         // we return JSON null string (so you get { "foo": null })
@@ -142,7 +143,7 @@ public static class RelationalJsonUtilities
                 else
                 {
                     Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                    jsonValueReaderWriter.ToJson(writer, propertyValue);
+                    jsonValueReaderWriter.ToJson(writer, propertyValue, context);
                 }
             }
 
@@ -165,4 +166,5 @@ public static class RelationalJsonUtilities
             writer.WriteEndObject();
         }
     }
+
 }

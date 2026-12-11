@@ -189,6 +189,127 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         }
     }
 
+    [Theory]
+    [InlineData("Text", false)]
+    [InlineData("Text", true)]
+    [InlineData("Flag", false)]
+    [InlineData("Flag", true)]
+    [InlineData("Identifier", false)]
+    [InlineData("Identifier", true)]
+    [InlineData("Values", false)]
+    [InlineData("Values", true)]
+    public virtual async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonConverterContext>();
+        await using (var context = factory.CreateDbContext())
+        {
+            context.Marker = "A";
+            context.Add(new JsonConverterEntity { Document = new JsonConverterDocument() });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = factory.CreateDbContext())
+        {
+            context.Marker = "B";
+            var entity = await context.Set<JsonConverterEntity>().SingleAsync();
+            switch (property)
+            {
+                case "Text":
+                    entity.Document.Text = "updated";
+                    break;
+                case "Flag":
+                    entity.Document.Flag = "updated";
+                    break;
+                case "Identifier":
+                    entity.Document.Identifier = "updated";
+                    break;
+                case "Values":
+                    entity.Document.Values = ["updated"];
+                    break;
+            }
+
+            TestSqlLoggerFactory.Clear();
+            if (async)
+            {
+                await context.SaveChangesAsync();
+            }
+            else
+            {
+                context.SaveChanges();
+            }
+
+            Assert.Contains("$." + property, TestSqlLoggerFactory.SqlStatements.Single());
+        }
+
+        await using (var context = factory.CreateDbContext())
+        {
+            context.Marker = "C";
+            var document = (await context.Set<JsonConverterEntity>().SingleAsync()).Document;
+            Assert.Equal(property == "Text" ? "updated" : "initial", document.Text);
+            Assert.Equal(property == "Flag" ? "updated" : "initial", document.Flag);
+            Assert.Equal(property == "Identifier" ? "updated" : "initial", document.Identifier);
+            Assert.Equal(property == "Values" ? ["updated"] : ["initial"], document.Values);
+
+            var sql = context.GetService<ISqlGenerationHelper>();
+            var json = await context.Database.SqlQueryRaw<string>(
+                $"SELECT {sql.DelimitIdentifier("Document")} AS {sql.DelimitIdentifier("Value")} FROM {sql.DelimitIdentifier(nameof(JsonConverterEntity))}")
+                .SingleAsync();
+            using var stored = System.Text.Json.JsonDocument.Parse(json);
+            Assert.Equal(property == "Text" ? "updated:B" : "initial:A", stored.RootElement.GetProperty("Text").GetString());
+            Assert.Equal(property == "Flag", stored.RootElement.GetProperty("Flag").GetBoolean());
+            Assert.Equal(
+                property == "Identifier"
+                    ? "00000000-0000-0000-0000-00000000000b"
+                    : "00000000-0000-0000-0000-00000000000a",
+                stored.RootElement.GetProperty("Identifier").GetString(),
+                ignoreCase: true);
+            Assert.Equal(
+                property == "Values" ? "updated:B" : "initial:A",
+                stored.RootElement.GetProperty("Values")[0].GetString());
+        }
+    }
+
+    protected class JsonConverterContext(DbContextOptions options) : DbContext(options)
+    {
+        public string Marker { get; set; } = "";
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<JsonConverterEntity>().OwnsOne(
+                e => e.Document, b =>
+                {
+                    b.ToJson();
+                    b.Property(e => e.Text).HasConversion(new ValueConverter<string, string>(
+                        (value, context) => value + ":" + ((JsonConverterContext)context!).Marker,
+                        (value, context) => value.Substring(0, value.Length - 2)));
+                    b.Property(e => e.Flag).HasConversion(new ValueConverter<string, bool>(
+                        (value, context) => ((JsonConverterContext)context!).Marker == "B",
+                        (value, context) => value ? "updated" : "initial"));
+                    b.Property(e => e.Identifier).HasConversion(new ValueConverter<string, Guid>(
+                        (value, context) => ((JsonConverterContext)context!).Marker == "B"
+                            ? new Guid("00000000-0000-0000-0000-00000000000b")
+                            : new Guid("00000000-0000-0000-0000-00000000000a"),
+                        (value, context) => value == new Guid("00000000-0000-0000-0000-00000000000b") ? "updated" : "initial"));
+                    b.PrimitiveCollection(e => e.Values).ElementType().HasConversion(
+                        new ValueConverter<string, string>(
+                            (value, context) => value + ":" + ((JsonConverterContext)context!).Marker,
+                            (value, context) => value.Substring(0, value.Length - 2)));
+                });
+    }
+
+    protected class JsonConverterEntity
+    {
+        public int Id { get; set; }
+        public JsonConverterDocument Document { get; set; } = new();
+    }
+
+    protected class JsonConverterDocument
+    {
+        public string Text { get; set; } = "initial";
+        public string Flag { get; set; } = "initial";
+        public string Identifier { get; set; } = "initial";
+        public List<string> Values { get; set; } = ["initial"];
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))] // Issue #39596
     public virtual async Task Optional_complex_properties_on_sibling_types_sharing_columns_can_be_set_to_null(bool async)
     {

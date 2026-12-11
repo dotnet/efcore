@@ -1928,7 +1928,7 @@ public class SqlServerMigrationsSqlGenerator : MigrationsSqlGenerator
         builder
             .Append("IF EXISTS (SELECT * FROM [sys].[identity_columns] WHERE")
             .Append(" [name] IN (")
-            .Append(string.Join(", ", operation.Columns.Select(stringTypeMapping.GenerateSqlLiteral)))
+            .Append(string.Join(", ", operation.Columns.Select(column => stringTypeMapping.GenerateSqlLiteral(column))))
             .Append(") AND [object_id] = OBJECT_ID(")
             .Append(
                 stringTypeMapping.GenerateSqlLiteral(

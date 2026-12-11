@@ -155,13 +155,21 @@ public class EntityFrameworkMetricsTest
     [Theory, InlineData(false), InlineData(true)]
     public async Task Validate_query_cache_hits(bool async)
     {
+        using var serviceProvider = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .BuildServiceProvider(validateScopes: true);
+        var options = new DbContextOptionsBuilder<SomeDbContext>()
+            .UseInMemoryDatabase(nameof(EntityFrameworkMetricsTest))
+            .UseInternalServiceProvider(serviceProvider)
+            .Options;
+
         var (initial, _, _) = EntityFrameworkMetricsData.GetCompiledQueryCacheHitRate();
         var (metricsProvider, exportedItems) = Setup();
         using (metricsProvider)
         {
             for (var i = 0; i < 3; i++)
             {
-                using var context = new SomeDbContext();
+                using var context = new SomeDbContext(options);
 
                 var query = context.Foos.Where(e => e.Id == new Guid("BB833808-1ADC-4FC2-ACB2-AA6EA31A7DBF"));
 
@@ -179,13 +187,21 @@ public class EntityFrameworkMetricsTest
     [Theory, InlineData(false), InlineData(true)]
     public async Task Validate_query_cache_misses(bool async)
     {
+        using var serviceProvider = new ServiceCollection()
+            .AddEntityFrameworkInMemoryDatabase()
+            .BuildServiceProvider(validateScopes: true);
+        var options = new DbContextOptionsBuilder<SomeDbContext>()
+            .UseInMemoryDatabase(nameof(EntityFrameworkMetricsTest))
+            .UseInternalServiceProvider(serviceProvider)
+            .Options;
+
         var (_, initial, _) = EntityFrameworkMetricsData.GetCompiledQueryCacheHitRate();
         var (metricsProvider, exportedItems) = Setup();
         using (metricsProvider)
         {
             for (var i = 0; i < 3; i++)
             {
-                using var context = new SomeDbContext();
+                using var context = new SomeDbContext(options);
 
                 var query = i switch
                 {

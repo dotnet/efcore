@@ -24,11 +24,32 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     private readonly ISqlGenerationHelper _sqlGenerationHelper = dependencies.SqlGenerationHelper;
     private readonly HashSet<string> _parameterNames = [];
     private IRelationalCommandBuilder _relationalCommandBuilder = default!;
+    private DbContext? _conversionContext;
 
     /// <summary>
     ///     Relational provider-specific dependencies for this service.
     /// </summary>
     protected virtual QuerySqlGeneratorDependencies Dependencies { get; } = dependencies;
+
+    /// <summary>
+    ///     Gets the context to use for value conversion while generating SQL, if available.
+    /// </summary>
+    protected virtual DbContext? ConversionContext
+        => _conversionContext;
+
+    internal IRelationalCommand GetCommand(Expression queryExpression, DbContext? context = null)
+    {
+        var previousContext = _conversionContext;
+        _conversionContext = context;
+        try
+        {
+            return GetCommand(queryExpression);
+        }
+        finally
+        {
+            _conversionContext = previousContext;
+        }
+    }
 
     /// <summary>
     ///     Gets a relational command for a query expression.
@@ -582,7 +603,8 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
                             _relationalCommandBuilder.AddParameter(rawRelationalParameter);
                             break;
                         case SqlConstantExpression sqlConstantExpression:
-                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(sqlConstantExpression.Value);
+                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(
+                                sqlConstantExpression.Value, ConversionContext);
                             break;
                     }
                 }
@@ -744,7 +766,9 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         }
 
         _relationalCommandBuilder
-            .Append(sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value), sqlConstantExpression.IsSensitive);
+            .Append(
+                sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value, ConversionContext),
+                sqlConstantExpression.IsSensitive);
 
         return sqlConstantExpression;
     }
