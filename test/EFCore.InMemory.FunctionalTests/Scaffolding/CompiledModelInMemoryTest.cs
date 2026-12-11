@@ -455,6 +455,20 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                 addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, FullyQualifiedCSharpHelper>());
 
         [Fact]
+        public virtual Task Globally_qualified_type_names()
+            => Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<TypeNameCollisions.Object>();
+                    modelBuilder.Entity<TypeNameCollisions.Version>();
+                    modelBuilder.Entity<TypeNameCollisions.Guid>();
+                    modelBuilder.Entity<TypeNameCollisions.RuntimeEntityType>();
+                },
+                model => Assert.Equal(4, model.GetEntityTypes().Count()),
+                options: new CompiledModelCodeGenerationOptions { ForNativeAot = true },
+                addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>());
+
+        [Fact]
         public virtual Task RelationshipCycles()
             => Test(
                 BuildCyclesModel,
@@ -543,5 +557,32 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
             build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.InMemory"));
             return build;
         }
+    }
+}
+
+namespace Microsoft.EntityFrameworkCore.Scaffolding.TypeNameCollisions
+{
+    public class Object
+    {
+        public System.Guid Id { get; set; }
+        public System.DateTime Created { get; set; }
+        public Version? Version { get; set; }
+    }
+
+    public class Version
+    {
+        public int Id { get; set; }
+        public System.TimeSpan Duration { get; set; }
+    }
+
+    public class Guid
+    {
+        public int Id { get; set; }
+        public System.Guid Value { get; set; }
+    }
+
+    public class RuntimeEntityType
+    {
+        public int Id { get; set; }
     }
 }

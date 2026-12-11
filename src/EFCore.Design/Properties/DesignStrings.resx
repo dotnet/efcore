@@ -286,6 +286,9 @@ Consider changing your target project to the DbContext project by using the Pack
   <data name="FoundDbContext" xml:space="preserve">
     <value>Found DbContext '{contextType}'.</value>
   </data>
+  <data name="FullyQualifyTypesReplacesCSharpHelper" xml:space="preserve">
+    <value>The ICSharpHelper '{helperType}' from the design-time services is replaced, because the option to fully qualify types was specified.</value>
+  </data>
   <data name="InvokeCreateHostBuilderFailed" xml:space="preserve">
     <value>An error occurred while accessing the Microsoft.Extensions.Hosting services. Continuing without the application service provider. Error: {error}</value>
   </data>
