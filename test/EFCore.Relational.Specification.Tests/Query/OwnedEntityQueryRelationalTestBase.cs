@@ -748,7 +748,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             {
                 Assert.Equal(1, t!.ServiceType);
                 Assert.Equal("1", t.ApartmentNo);
-                Assert.Equal(EntityState.Unchanged, context.Entry(t).State);
+                Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, t));
             });
     }
 

@@ -858,29 +858,17 @@ public class QueryFixupTest
     }
 
     [Fact]
-    public void Query_subowned()
+    public void Query_subowned_does_not_track_without_owner()
     {
         Seed(ignoreOwnedWarning: true);
 
         using var context = new QueryFixupContext(ignoreOwnedWarning: true);
         var address = context.Set<Order>()
-            .Include(a => a.OrderDetails.BillingAddress.OrderDetails.Order)
             .Select(o => o.OrderDetails.BillingAddress)
             .Single();
 
-        AssertFixup(
-            context,
-            () =>
-            {
-                Assert.Equal("BillMe", address.Street);
-                var details = address.OrderDetails;
-                Assert.Same(address, details.BillingAddress);
-                Assert.Same(details, details.Order.OrderDetails);
-                Assert.Equal("ShipMe", details.ShippingAddress.Street);
-                var entry = context.Entry(address);
-                Assert.Equal(details.Order.Id, entry.Property("OrderDetailsId").CurrentValue);
-                Assert.Equal(EntityState.Unchanged, entry.State);
-            });
+        Assert.Equal("BillMe", address.Street);
+        Assert.Empty(context.ChangeTracker.Entries());
     }
 
     private static void Seed(bool ignoreOwnedWarning = false)

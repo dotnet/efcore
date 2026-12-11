@@ -332,7 +332,9 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
 
         var tracked = async ? await asTrackingQuery.ToListAsync() : asTrackingQuery.ToList();
         AssertCollection(result, tracked, ordered: true);
-        Assert.All(tracked, address => Assert.Equal(EntityState.Unchanged, context.Entry(address).State));
+        Assert.All(
+            tracked,
+            address => Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, address)));
     }
 
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]

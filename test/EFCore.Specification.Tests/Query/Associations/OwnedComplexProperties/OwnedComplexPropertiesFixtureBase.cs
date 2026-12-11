@@ -50,7 +50,7 @@ public abstract class OwnedComplexPropertiesFixtureBase : AssociationsQueryFixtu
         return data;
     }
 
-    protected override bool SupportsTrackingOwnerlessProjections
+    public override bool IgnoresOwnedEntitiesWithoutOwnerWarning
         => true;
 
     public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)

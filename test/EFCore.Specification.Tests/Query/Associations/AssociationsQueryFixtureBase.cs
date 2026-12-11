@@ -5,17 +5,17 @@ namespace Microsoft.EntityFrameworkCore.Query.Associations;
 
 public abstract class AssociationsQueryFixtureBase : QueryFixtureBase<PoolableDbContext>
 {
-    protected virtual bool SupportsTrackingOwnerlessProjections
+    public virtual bool IgnoresOwnedEntitiesWithoutOwnerWarning
         => false;
 
     public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-        => SupportsTrackingOwnerlessProjections
+        => IgnoresOwnedEntitiesWithoutOwnerWarning
             ? base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning))
             : base.AddOptions(builder);
 
     public async Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
     {
-        if (!SupportsTrackingOwnerlessProjections && queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
+        if (!IgnoresOwnedEntitiesWithoutOwnerWarning && queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
         {
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(test);
             Assert.Equal(

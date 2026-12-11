@@ -430,9 +430,6 @@
   <data name="VectorIndexOnNonVector" xml:space="preserve">
     <value>A vector index is defined for `{entityType}.{property}`, but this property has not been configured as a vector. Use 'IsVectorProperty()' in 'OnModelCreating' to configure the property as a vector.</value>
   </data>
-  <data name="TrackingOwnedEntityProjectionMissingOwnerKey" xml:space="preserve">
-    <value>A tracking query projects owned entities, but the projection does not include the primary key properties '{properties}' of the root document entity type '{entityType}'. Include those properties in the projection or use 'AsNoTracking'.</value>
-  </data>
   <data name="VectorSearchRequiresVector" xml:space="preserve">
     <value>The 'VectorDistance' function can only be used with a property mapped as a vector. Use 'IsVectorProperty()' in 'OnModelCreating' to configure the property as a vector.</value>
   </data>

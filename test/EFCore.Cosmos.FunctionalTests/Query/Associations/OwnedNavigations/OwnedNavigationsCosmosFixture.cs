@@ -5,9 +5,6 @@ namespace Microsoft.EntityFrameworkCore.Query.Associations.OwnedNavigations;
 
 public class OwnedNavigationsCosmosFixture : OwnedNavigationsFixtureBase
 {
-    protected override bool SupportsTrackingOwnerlessProjections
-        => false;
-
     public TestSqlLoggerFactory TestSqlLoggerFactory
         => (TestSqlLoggerFactory)ListLoggerFactory;
 
