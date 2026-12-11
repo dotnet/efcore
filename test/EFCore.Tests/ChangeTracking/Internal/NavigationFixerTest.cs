@@ -12,6 +12,106 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 public class NavigationFixerTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void Notifier_forwards_cascade_deferral_to_the_navigation_fixer(bool defer)
+    {
+        var services = CreateContextServices();
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(new Category { Id = 11 });
+        var fixer = new CascadeDeferringNavigationFixer(services, defer);
+        IInternalEntityEntryNotifier notifier = new InternalEntityEntryNotifier(
+            services.GetRequiredService<ILocalViewListener>(), services.GetRequiredService<IChangeDetector>(), fixer);
+
+        Assert.Equal(defer, notifier.TryDeferCascadeDelete(entry));
+        Assert.Same(entry, Assert.Single(fixer.Requests));
+    }
+
+    [Fact]
+    public void Custom_notifier_and_navigation_fixer_default_to_synchronous_cascades()
+    {
+        var services = CreateContextServices();
+        var entry = services.GetRequiredService<IStateManager>().GetOrCreateEntry(new Category { Id = 11 });
+        var legacy = new LegacyNotifierAndNavigationFixer();
+
+        Assert.False(((IInternalEntityEntryNotifier)legacy).TryDeferCascadeDelete(entry));
+        Assert.False(((INavigationFixer)legacy).TryDeferCascadeDelete(entry));
+    }
+
+    private class CascadeDeferringNavigationFixer(IServiceProvider services, bool defer)
+        : NavigationFixer(
+            services.GetRequiredService<IEntityGraphAttacher>(), services.GetRequiredService<IStructuralTypeMaterializerSource>())
+    {
+        public List<InternalEntityEntry> Requests { get; } = [];
+
+        public override bool TryDeferCascadeDelete(InternalEntityEntry entry)
+        {
+            Requests.Add(entry);
+            return defer;
+        }
+    }
+
+    private class LegacyNotifierAndNavigationFixer : IInternalEntityEntryNotifier, INavigationFixer
+    {
+        public bool BeginDelayedFixup()
+            => false;
+
+        public void CompleteDelayedFixup()
+        {
+        }
+
+        public void AbortDelayedFixup()
+        {
+        }
+
+        public void StateChanging(InternalEntityEntry entry, EntityState newState)
+        {
+        }
+
+        public void StateChanged(InternalEntityEntry entry, EntityState oldState, bool fromQuery)
+        {
+        }
+
+        public void FixupResolved(InternalEntityEntry entry, InternalEntityEntry duplicateEntry)
+        {
+        }
+
+        public void TrackedFromQuery(InternalEntityEntry entry)
+        {
+        }
+
+        public void NavigationReferenceChanged(
+            InternalEntityEntry entry, INavigation navigation, object? oldValue, object? newValue)
+        {
+        }
+
+        public void NavigationReferenceChanged(
+            InternalEntityEntry entry, INavigationBase navigationBase, object? oldValue, object? newValue)
+        {
+        }
+
+        public void NavigationCollectionChanged(
+            InternalEntityEntry entry, INavigationBase navigationBase, IEnumerable<object> added, IEnumerable<object> removed)
+        {
+        }
+
+        public void KeyPropertyChanged(
+            InternalEntityEntry entry,
+            IProperty property,
+            IEnumerable<IKey> keys,
+            IEnumerable<IForeignKey> foreignKeys,
+            object? oldValue,
+            object? newValue)
+        {
+        }
+
+        public void PropertyChanged(IInternalEntry entry, IPropertyBase property, bool setModified)
+        {
+        }
+
+        public void PropertyChanging(IInternalEntry entry, IPropertyBase property)
+        {
+        }
+    }
+
     [Fact]
     public void Does_not_throw_if_Add_during_fixup()
     {

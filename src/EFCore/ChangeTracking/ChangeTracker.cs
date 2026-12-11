@@ -512,6 +512,10 @@ public class ChangeTracker : IResettableService
     /// </summary>
     /// <remarks>
     ///     <para>
+    ///         Event handlers must not remove or reattach entities, modify relationships, or change <see cref="CascadeDeleteTiming" />
+    ///         while a state change or cascade operation is in progress. The notification order for different entities is not guaranteed.
+    ///     </para>
+    ///     <para>
     ///         Note that this event does not fire for entities when they are first tracked by the context.
     ///         Use the <see cref="Tracked" /> event to get notified when the context begins tracking an entity.
     ///     </para>
