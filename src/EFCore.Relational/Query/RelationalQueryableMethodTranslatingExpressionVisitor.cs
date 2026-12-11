@@ -38,6 +38,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     private Expression? _rootExpression;
     private bool _isRootOperator;
 
+    // An operator's sources, translated ahead of the operator itself, in the order its translation visits them; see
+    // TranslateSourcesAhead.
+    private Queue<(Expression Source, Expression Translation)>? _translatedSources;
+
     // The query the next TranslateExpression call's SQL goes into, when its caller knows; see TranslateExpressionInScope.
     private SelectExpression? _translationScope;
 
@@ -112,6 +116,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         _collectionParameterTranslationMode = RelationalOptionsExtension.Extract(parentVisitor._queryCompilationContext.ContextOptions)
             .ParameterizedCollectionMode;
     }
+
+    /// <inheritdoc />
+    [return: NotNullIfNotNull(nameof(node))]
+    public override Expression? Visit(Expression? node)
+        // A source translated ahead of its operator is taken here, before any provider-specific handling of the node (e.g. a SQL
+        // Server temporal query root) could translate it again; see TranslateSourcesAhead.
+        => node is not null && TryTakeTranslatedSource(node, out var translatedSource)
+            ? translatedSource
+            : base.Visit(node);
 
     /// <inheritdoc />
     protected override Expression VisitExtension(Expression node)
@@ -309,7 +322,17 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return source.UpdateShaperExpression(MarkShaperNullable(source.ShaperExpression));
         }
 
-        var translated = base.VisitMethodCall(methodCallExpression);
+        TranslateSourcesAhead();
+
+        Expression translated;
+        try
+        {
+            translated = base.VisitMethodCall(methodCallExpression);
+        }
+        finally
+        {
+            _translatedSources = null;
+        }
 
         // For Contains over a collection parameter, if the provider hasn't implemented TranslateCollection (e.g. OPENJSON on SQL
         // Server), we need to fall back to the previous IN translation.
@@ -332,6 +355,105 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
 
         return translated;
+
+        // The operator's lambdas read the elements of its sources (e.g. both inputs of a Join). Translate the sources first, in the
+        // order the operator's own translation visits them, so that a single-result subquery whose element the lambdas read can be
+        // lowered into its source beforehand, and every member is read from the same row (#39933). The translations are queued in
+        // _translatedSources, for Visit to return when the operator's translation visits each source.
+        void TranslateSourcesAhead()
+        {
+            if (method.DeclaringType != typeof(Queryable)
+                || !method.IsGenericMethod)
+            {
+                return;
+            }
+
+            // Sources and lambda parameters are matched through the generic method definition (TSource, TOuter, TInner), since
+            // e.g. both inputs of a Join may have the same element type.
+            var arguments = methodCallExpression.Arguments;
+            var parameterTypes = method.GetGenericMethodDefinition().GetParameters().Select(p => p.ParameterType).ToArray();
+            var lambdas = new List<(LambdaExpression Lambda, Type[] ParameterTypes)>();
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                if (arguments[i].TryGetLambdaExpression(out var lambda))
+                {
+                    // Expression<Func<T1, ..., TResult>>
+                    lambdas.Add((lambda, parameterTypes[i].GetGenericArguments()[0].GetGenericArguments()[..^1]));
+                }
+            }
+
+            // A source is an IQueryable<T>, IOrderedQueryable<T> (ThenBy) or IEnumerable<T> argument whose element type a lambda
+            // parameter binds to. One per element type: an IEnumerable<TSource> after the IQueryable<TSource> (e.g. UnionBy) isn't
+            // an input the lambdas read separately.
+            var sources = new List<(Expression Source, Type ElementType)>();
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                if (parameterTypes[i] is { IsGenericType: true } sourceType
+                    && (sourceType.GetGenericTypeDefinition() == typeof(IQueryable<>)
+                        || sourceType.GetGenericTypeDefinition() == typeof(IOrderedQueryable<>)
+                        || sourceType.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                    && sourceType.GetGenericArguments()[0] is { IsGenericParameter: true } elementType
+                    && lambdas.Any(l => l.ParameterTypes.Contains(elementType))
+                    && sources.All(s => s.ElementType != elementType))
+                {
+                    sources.Add((arguments[i], elementType));
+                }
+            }
+
+            // The operator's translation visits its first argument first.
+            if (sources is not [var (firstSource, _), ..]
+                || !ReferenceEquals(firstSource, arguments[0]))
+            {
+                return;
+            }
+
+            var translatedSources = new Queue<(Expression Source, Expression Translation)>();
+            foreach (var (source, elementType) in sources)
+            {
+                var translatedSource = Visit(source);
+                if (translatedSource is ShapedQueryExpression
+                    {
+                        QueryExpression: SelectExpression selectExpression,
+                        ShaperExpression: not RelationalGroupByShaperExpression
+                    } shapedQueryExpression)
+                {
+                    var shaperExpression = shapedQueryExpression.ShaperExpression;
+                    var reads = lambdas.SelectMany(l => l.Lambda.Parameters
+                        .Where((p, i) => l.ParameterTypes[i] == elementType && p.Type == shaperExpression.Type)
+                        .Select(p => ReplacingExpressionVisitor.Replace(p, shaperExpression, l.Lambda.Body)));
+
+                    translatedSource = shapedQueryExpression.UpdateShaperExpression(
+                        selectExpression.LowerSingleResultSubqueriesReadBy(shaperExpression, reads));
+                }
+
+                translatedSources.Enqueue((source, translatedSource));
+
+                // The operator's translation stops at a source that doesn't translate, without visiting the ones after it.
+                if (translatedSource is not ShapedQueryExpression)
+                {
+                    break;
+                }
+            }
+
+            _translatedSources = translatedSources;
+        }
+    }
+
+    // Takes the translation of a source that TranslateSourcesAhead translated ahead of its operator, when the operator's translation
+    // visits it.
+    private bool TryTakeTranslatedSource(Expression node, [NotNullWhen(true)] out Expression? translation)
+    {
+        if (_translatedSources is { Count: > 0 } translatedSources
+            && ReferenceEquals(translatedSources.Peek().Source, node))
+        {
+            translation = translatedSources.Dequeue().Translation;
+
+            return true;
+        }
+
+        translation = null;
+
+        return false;
     }
 
     /// <inheritdoc />

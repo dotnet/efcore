@@ -58,9 +58,9 @@ public sealed partial class SelectExpression : TableExpressionBase
     // This is transient build-time state, consumed within the same join-building -> projection-binding window on this same
     // instance (the binder receives the identical New/MemberInit node and this SelectExpression instance). It is keyed on shaper
     // nodes that live on the ShapedQueryExpression (outside the SQL graph the cloning visitor traverses) and its values are
-    // ProjectionBindingExpressions bound to "this"; neither would survive a meaningful remap through Clone. So, like
-    // _aliasForClientProjections, it is deliberately NOT carried through Clone() - a clone simply starts with no markers (the
-    // worst case being the later gate not firing, never an incorrect binding).
+    // ProjectionBindingExpressions bound to "this"; neither would survive a meaningful remap through Clone. So it is deliberately
+    // NOT carried through Clone() - a clone simply starts with no markers (the worst case being the later gate not firing, never
+    // an incorrect binding).
     private Dictionary<Expression, Expression>? _nonEntityNullabilityMarkers;
 
     // We need to remember identifiers before GroupBy in case it is final GroupBy and element selector has a collection
@@ -4246,15 +4246,10 @@ public sealed partial class SelectExpression : TableExpressionBase
         ShapedQueryExpression shapedQueryExpression,
         List<Expression> clientProjectionList)
     {
-        // A join is about to be added; contain any shape-altering state first, as ApplyProjection does.
         // Any expressions the projection binder has already collected reference the pre-pushdown
         // tables, so they must be remapped alongside this SelectExpression's own state.
-        if (Limit != null
-            || Offset != null
-            || IsDistinct
-            || GroupBy.Count > 0)
+        if (PushdownBeforeSingleResultJoin() is { } remappingVisitor)
         {
-            var remappingVisitor = PushdownIntoSubqueryInternal();
             for (var i = 0; i < clientProjectionList.Count; i++)
             {
                 clientProjectionList[i] = remappingVisitor.Visit(clientProjectionList[i]);
@@ -4276,6 +4271,90 @@ public sealed partial class SelectExpression : TableExpressionBase
             },
             new EntityShaperNullableMarkingExpressionVisitor());
     }
+
+    // Lowers the single-result subqueries held as client projections that the given expressions read (e.g. the group element of
+    // GroupBy(k).Select(g => g.First()), read by a following Where(e => e.First != e.Second)) into this SelectExpression as to-one
+    // joins, and returns the shaper rebound to the lowered projections. Translated over the subquery, each member read would be a
+    // scalar subquery of its own, picking its row independently of the others: when the ordering doesn't single out one row, a
+    // predicate could match one row while the projection reads another (#39933). A subquery is only lowered when its correlation
+    // turns the join into a regular one, as it does for a group element, since not every provider can translate OUTER APPLY.
+    // Internal infrastructure: only called from RelationalQueryableMethodTranslatingExpressionVisitor.
+    internal Expression LowerSingleResultSubqueriesReadBy(Expression shaperExpression, IEnumerable<Expression> expressions)
+    {
+        if (!_clientProjections.Any(IsSingleResultStructuralSubquery))
+        {
+            return shaperExpression;
+        }
+
+        var finder = new ClientProjectionReadFindingExpressionVisitor(this);
+        foreach (var expression in expressions)
+        {
+            finder.Visit(expression);
+        }
+
+        var indexes = finder.Indexes
+            .Where(i => IsSingleResultStructuralSubquery(_clientProjections[i]) && LowersToRegularJoin(i))
+            .ToHashSet();
+        if (indexes.Count == 0)
+        {
+            return shaperExpression;
+        }
+
+        PushdownBeforeSingleResultJoin();
+
+        var clientProjections = _clientProjections.ToList();
+        var aliases = _aliasForClientProjections.ToList();
+        _clientProjections.Clear();
+        _aliasForClientProjections.Clear();
+
+        var bindings = new Expression[clientProjections.Count];
+        for (var i = 0; i < clientProjections.Count; i++)
+        {
+            bindings[i] = indexes.Contains(i)
+                ? LowerSingleResultSubqueryCore(
+                    (ShapedQueryExpression)clientProjections[i],
+                    AddClientProjection,
+                    new EntityShaperNullableMarkingExpressionVisitor())
+                : Constant(AddClientProjection(clientProjections[i], aliases[i]));
+        }
+
+        return new ClientProjectionRebindingExpressionVisitor(this, bindings).Visit(shaperExpression);
+
+        int AddClientProjection(Expression projection, string? alias)
+        {
+            _clientProjections.Add(projection);
+            _aliasForClientProjections.Add(alias);
+
+            return _clientProjections.Count - 1;
+        }
+
+        // Whether lowering the single-result subquery at the given client projection adds a regular join rather than OUTER APPLY.
+        // AddJoin decides that while rewriting the subquery, so it's tried on a clone.
+        bool LowersToRegularJoin(int clientProjectionIndex)
+        {
+            var clone = Clone();
+            clone.PushdownBeforeSingleResultJoin();
+            clone.LowerSingleResultSubqueryCore(
+                (ShapedQueryExpression)clone._clientProjections[clientProjectionIndex],
+                (_, _) => 0,
+                new EntityShaperNullableMarkingExpressionVisitor());
+
+            return clone._tables[^1] is not OuterApplyExpression;
+        }
+
+        static bool IsSingleResultStructuralSubquery(Expression clientProjection)
+            => clientProjection is ShapedQueryExpression
+                {
+                    ResultCardinality: ResultCardinality.Single or ResultCardinality.SingleOrDefault
+                } shapedQueryExpression
+                && shapedQueryExpression.ShaperExpression.UnwrapTypeConversion(out _) is StructuralTypeShaperExpression;
+    }
+
+    // A join is about to be added; contain any shape-altering state first, as ApplyProjection does.
+    private SqlRemappingVisitor? PushdownBeforeSingleResultJoin()
+        => Limit != null || Offset != null || IsDistinct || GroupBy.Count > 0
+            ? PushdownIntoSubqueryInternal()
+            : null;
 
     // Shared core of the single-result (to-one) subquery lowering, used both by ApplyProjection
     // (deferred, at the end of translation) and by the projection binder through
@@ -4791,6 +4870,12 @@ public sealed partial class SelectExpression : TableExpressionBase
             _projectionMapping = newProjectionMappings,
             _clientProjections = newClientProjections,
         };
+
+        // The aliases are index-aligned with the client projections, which a pushdown of the clone reads them by.
+        if (cloneClientProjections)
+        {
+            newSelectExpression._aliasForClientProjections.AddRange(_aliasForClientProjections);
+        }
 
         foreach (var (column, comparer) in _identifier)
         {

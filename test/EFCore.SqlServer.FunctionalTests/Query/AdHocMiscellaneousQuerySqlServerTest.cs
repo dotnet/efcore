@@ -2845,6 +2845,72 @@ ORDER BY [p0].[Id]
 """);
     }
 
+    [Fact]
+    public virtual void Members_of_single_result_subquery_used_in_temporal_join_are_read_from_one_row()
+    {
+        using var context = new TemporalJoinContext39933(
+            new DbContextOptionsBuilder().UseSqlServer().Options);
+
+        var grouped = context.Rows
+            .GroupBy(e => e.Category)
+            .Select(g => g.OrderBy(e => e.Category).First(e => e.Id > 0));
+
+        var query = context.Set<TemporalJoinContext39933.TemporalRow>()
+            .TemporalAsOf(new DateTime(2020, 1, 1))
+            .Join(
+                grouped,
+                outer => new { outer.First, outer.Second },
+                inner => new { inner.First, inner.Second },
+                (outer, inner) => outer.Id);
+
+        var sql = query.ToQueryString();
+
+        Assert.Contains("FOR SYSTEM_TIME AS OF", sql);
+        Assert.DoesNotContain("SELECT TOP(1)", sql);
+        Assert.Contains("ROW_NUMBER() OVER(PARTITION BY", sql);
+    }
+
+    private sealed class TemporalJoinContext39933(DbContextOptions options) : Context39933(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<TemporalRow>().ToTable("TemporalRows", table => table.IsTemporal());
+        }
+
+        public class TemporalRow
+        {
+            public int Id { get; set; }
+            public int First { get; set; }
+            public int Second { get; set; }
+        }
+    }
+
+    public override async Task Members_of_single_result_subquery_element_are_read_from_one_row(bool async)
+    {
+        await base.Members_of_single_result_subquery_element_are_read_from_one_row(async);
+
+        AssertSql(
+            """
+SELECT [r3].[Id]
+FROM (
+    SELECT [r].[Category]
+    FROM [Rows] AS [r]
+    GROUP BY [r].[Category]
+) AS [r1]
+LEFT JOIN (
+    SELECT [r2].[Id], [r2].[Category], [r2].[First], [r2].[Second]
+    FROM (
+        SELECT [r0].[Id], [r0].[Category], [r0].[First], [r0].[Second], ROW_NUMBER() OVER(PARTITION BY [r0].[Category] ORDER BY [r0].[Category]) AS [row]
+        FROM [Rows] AS [r0]
+        WHERE [r0].[Id] > 0
+    ) AS [r2]
+    WHERE [r2].[row] <= 1
+) AS [r3] ON [r1].[Category] = [r3].[Category]
+WHERE ([r3].[First] <> [r3].[Second] OR [r3].[First] IS NULL OR [r3].[Second] IS NULL) AND ([r3].[First] IS NOT NULL OR [r3].[Second] IS NOT NULL)
+""");
+    }
+
     public override async Task Like_on_value_converted_string_column_does_not_produce_cast(bool async)
     {
         await base.Like_on_value_converted_string_column_does_not_produce_cast(async);
