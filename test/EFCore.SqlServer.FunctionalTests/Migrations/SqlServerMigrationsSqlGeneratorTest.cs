@@ -259,7 +259,7 @@ ALTER TABLE [CustomersHistory] ADD [Number] int NOT NULL DEFAULT 0;
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -325,7 +325,7 @@ ALTER TABLE [CustomersHistory] ALTER COLUMN [Number] int NOT NULL;
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -399,7 +399,7 @@ ALTER TABLE [CustomersHistory] ADD DEFAULT 0 FOR [Number];
 GO
 
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
