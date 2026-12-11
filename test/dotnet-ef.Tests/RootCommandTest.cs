@@ -60,6 +60,14 @@ public class RootCommandTest
             RootCommand.ValidateCommand("dotnet ef", "Entity Framework Core .NET Command-line Tools", args, help));
 
     [Theory]
+    [InlineData("migrations", "add", "--bogus")]
+    [InlineData("migrations", "add", "Initial", "--context")]
+    [InlineData("--bogus")]
+    public void ValidateCommand_ignores_options_when_showing_help(params string[] args)
+        => Assert.False(
+            RootCommand.ValidateCommand("dotnet ef", "Entity Framework Core .NET Command-line Tools", args, help: true));
+
+    [Theory]
     [InlineData("migrations", "add", "Initial")]
     [InlineData("database", "update")]
     [InlineData("database", "update", "-c", "MyContext")]
@@ -88,5 +96,14 @@ public class RootCommandTest
         new RootCommand().Configure(app);
 
         Assert.Equal(0, app.Execute("-p", "nonexistent.csproj", "migrations", "add", "--help"));
+    }
+
+    [Fact]
+    public void RootCommand_shows_help_when_unrecognized_option_follows_help()
+    {
+        var app = new CommandLineApplication(throwOnUnexpectedArg: false) { Name = "dotnet ef" };
+        new RootCommand().Configure(app);
+
+        Assert.Equal(0, app.Execute("migrations", "add", "--help", "--bogus"));
     }
 }

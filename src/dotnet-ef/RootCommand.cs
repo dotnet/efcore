@@ -518,8 +518,9 @@ internal class RootCommand : CommandBase
             }
         }
 
+        // Help only needs the command path; anything after it isn't validated, so `--help` still wins over bad options.
         var args = help
-            ? [.. remainingArgs, "--help"]
+            ? [.. remainingArgs.TakeWhile(a => !a.StartsWith("-", StringComparison.Ordinal)), "--help"]
             : remainingArgs.ToArray();
 
         app.Execute(args);
