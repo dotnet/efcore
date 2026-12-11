@@ -333,30 +333,39 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         Open();
 
-        EnsureNoTransactions();
+        try
+        {
+            EnsureNoTransactions();
 
-        var transactionId = Guid.NewGuid();
-        var startTime = DateTimeOffset.UtcNow;
-        var stopwatch = SharedStopwatch.StartNew();
+            var transactionId = Guid.NewGuid();
+            var startTime = DateTimeOffset.UtcNow;
+            var stopwatch = SharedStopwatch.StartNew();
 
-        var interceptionResult = Dependencies.TransactionLogger.TransactionStarting(
-            this,
-            isolationLevel,
-            transactionId,
-            startTime);
+            var interceptionResult = Dependencies.TransactionLogger.TransactionStarting(
+                this,
+                isolationLevel,
+                transactionId,
+                startTime);
 
-        var dbTransaction = interceptionResult.HasResult
-            ? interceptionResult.Result
-            : ConnectionBeginTransaction(isolationLevel);
+            var dbTransaction = interceptionResult.HasResult
+                ? interceptionResult.Result
+                : ConnectionBeginTransaction(isolationLevel);
 
-        dbTransaction = Dependencies.TransactionLogger.TransactionStarted(
-            this,
-            dbTransaction,
-            transactionId,
-            startTime,
-            stopwatch.Elapsed);
+            dbTransaction = Dependencies.TransactionLogger.TransactionStarted(
+                this,
+                dbTransaction,
+                transactionId,
+                startTime,
+                stopwatch.Elapsed);
 
-        return CreateRelationalTransaction(dbTransaction, transactionId, true);
+            return CreateRelationalTransaction(dbTransaction, transactionId, true);
+        }
+        catch
+        {
+            Close();
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -384,34 +393,43 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         await OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        EnsureNoTransactions();
+        try
+        {
+            EnsureNoTransactions();
 
-        var transactionId = Guid.NewGuid();
-        var startTime = DateTimeOffset.UtcNow;
-        var stopwatch = SharedStopwatch.StartNew();
+            var transactionId = Guid.NewGuid();
+            var startTime = DateTimeOffset.UtcNow;
+            var stopwatch = SharedStopwatch.StartNew();
 
-        var interceptionResult = await Dependencies.TransactionLogger.TransactionStartingAsync(
-                this,
-                isolationLevel,
-                transactionId,
-                startTime,
-                cancellationToken)
-            .ConfigureAwait(false);
+            var interceptionResult = await Dependencies.TransactionLogger.TransactionStartingAsync(
+                    this,
+                    isolationLevel,
+                    transactionId,
+                    startTime,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        var dbTransaction = interceptionResult.HasResult
-            ? interceptionResult.Result
-            : await ConnectionBeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
+            var dbTransaction = interceptionResult.HasResult
+                ? interceptionResult.Result
+                : await ConnectionBeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
 
-        dbTransaction = await Dependencies.TransactionLogger.TransactionStartedAsync(
-                this,
-                dbTransaction,
-                transactionId,
-                startTime,
-                stopwatch.Elapsed,
-                cancellationToken)
-            .ConfigureAwait(false);
+            dbTransaction = await Dependencies.TransactionLogger.TransactionStartedAsync(
+                    this,
+                    dbTransaction,
+                    transactionId,
+                    startTime,
+                    stopwatch.Elapsed,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
-        return CreateRelationalTransaction(dbTransaction, transactionId, true);
+            return CreateRelationalTransaction(dbTransaction, transactionId, true);
+        }
+        catch
+        {
+            await CloseAsync().ConfigureAwait(false);
+
+            throw;
+        }
     }
 
     /// <summary>
@@ -483,13 +501,22 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             Open();
 
-            transaction = Dependencies.TransactionLogger.TransactionUsed(
-                this,
-                transaction,
-                transactionId,
-                DateTimeOffset.UtcNow);
+            try
+            {
+                transaction = Dependencies.TransactionLogger.TransactionUsed(
+                    this,
+                    transaction,
+                    transactionId,
+                    DateTimeOffset.UtcNow);
 
-            CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+                CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+            }
+            catch
+            {
+                Close();
+
+                throw;
+            }
         }
 
         return CurrentTransaction;
@@ -524,15 +551,24 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             await OpenAsync(cancellationToken).ConfigureAwait(false);
 
-            transaction = await Dependencies.TransactionLogger.TransactionUsedAsync(
-                    this,
-                    transaction,
-                    transactionId,
-                    DateTimeOffset.UtcNow,
-                    cancellationToken)
-                .ConfigureAwait(false);
+            try
+            {
+                transaction = await Dependencies.TransactionLogger.TransactionUsedAsync(
+                        this,
+                        transaction,
+                        transactionId,
+                        DateTimeOffset.UtcNow,
+                        cancellationToken)
+                    .ConfigureAwait(false);
 
-            CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+                CurrentTransaction = CreateRelationalTransaction(transaction, transactionId, transactionOwned: false);
+            }
+            catch
+            {
+                await CloseAsync().ConfigureAwait(false);
+
+                throw;
+            }
         }
 
         return CurrentTransaction;
