@@ -39,6 +39,47 @@ INSERT INTO ZeroKey VALUES (NULL)
         await context.SaveChangesAsync();
     }
 
+    public override async Task Projection_with_nullable_and_converted_values(bool async)
+    {
+        await base.Projection_with_nullable_and_converted_values(async);
+
+        AssertSql(
+            """
+SELECT "r"."Id", "r"."Name", "r"."Number", "r"."Status"
+FROM "Rows" AS "r"
+ORDER BY "r"."Id"
+""");
+    }
+
+    public override async Task FromSql_with_reordered_columns(bool async)
+    {
+        await base.FromSql_with_reordered_columns(async);
+
+        AssertSql(
+            """
+SELECT "Status", "Number", "Name", "Id" FROM "Rows"
+""");
+    }
+
+    public override async Task Split_query_with_collection(bool async)
+    {
+        await base.Split_query_with_collection(async);
+
+        AssertSql(
+            """
+SELECT "r"."Id", "r"."Name", "r"."Number", "r"."Status"
+FROM "Rows" AS "r"
+ORDER BY "r"."Id"
+""",
+            //
+            """
+SELECT "b"."Id", "b"."BufferedRowId", "b"."Name", "r"."Id"
+FROM "Rows" AS "r"
+INNER JOIN "BufferedChild" AS "b" ON "r"."Id" = "b"."BufferedRowId"
+ORDER BY "r"."Id"
+""");
+    }
+
     public override async Task Average_with_cast()
     {
         await base.Average_with_cast();
