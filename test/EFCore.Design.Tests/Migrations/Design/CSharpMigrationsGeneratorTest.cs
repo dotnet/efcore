@@ -420,6 +420,51 @@ partial class MyMigration
     }
 
     [Fact]
+    public void Namespaces_imported_for_Type_model_annotation()
+    {
+        var generator = CreateMigrationsCodeGenerator();
+
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(configureConventions: c => c.RemoveAllConventions());
+        modelBuilder.HasAnnotation("Some:Type", typeof(Regex));
+        modelBuilder.HasAnnotation(CoreAnnotationNames.ProductVersion, null);
+
+        var snapshot = generator.GenerateSnapshot(
+            "MyNamespace",
+            typeof(MyContext),
+            "MySnapshot",
+            modelBuilder.FinalizeModel(designTime: true));
+
+        Assert.Contains(".HasAnnotation(\"Some:Type\", typeof(Regex))", snapshot);
+        Assert.Contains("using System.Text.RegularExpressions;", snapshot);
+    }
+
+    [Fact]
+    public void Namespaces_imported_for_Type_property_annotation()
+    {
+        var generator = CreateMigrationsCodeGenerator();
+
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(configureConventions: c => c.RemoveAllConventions());
+        modelBuilder.Entity(
+            "T1", eb =>
+            {
+                eb.Property<int>("Id").HasAnnotation("Some:Type", typeof(Dictionary<string, Regex[]>));
+                eb.HasKey("Id");
+            });
+        modelBuilder.HasAnnotation(CoreAnnotationNames.ProductVersion, null);
+
+        var metadata = generator.GenerateMetadata(
+            "MyNamespace",
+            typeof(MyContext),
+            "MyMigration",
+            "20150511161616_MyMigration",
+            modelBuilder.FinalizeModel(designTime: true));
+
+        Assert.Contains(".HasAnnotation(\"Some:Type\", typeof(Dictionary<string, Regex[]>))", metadata);
+        Assert.Contains("using System.Collections.Generic;", metadata);
+        Assert.Contains("using System.Text.RegularExpressions;", metadata);
+    }
+
+    [Fact]
     public void Multidimensional_array_warning_is_suppressed_for_multidimensional_seed_data()
     {
         var generator = CreateMigrationsCodeGenerator();
