@@ -1968,6 +1968,195 @@ public sealed partial class SelectExpression : TableExpressionBase
             Limit == null && Offset == null && !IsDistinct && Having == null,
             "Grouped SelectExpression has state over the groups.");
 
+        var partitions = RemoveGrouping();
+
+        var one = sqlExpressionFactory.ApplyDefaultTypeMapping(sqlExpressionFactory.Constant(1));
+        var rowNumberExpression = new RowNumberExpression(partitions, GetRowNumberOrderings(orderings, _identifier), one.TypeMapping);
+        var sqlRemappingVisitor = PushdownIntoSubqueryInternal();
+        var subquery = (SelectExpression)_tables[0];
+        var rowNumberColumn = subquery.GenerateOuterColumn(subquery.Alias!, rowNumberExpression, "row");
+        ApplyPredicate(sqlExpressionFactory.LessThanOrEqual(rowNumberColumn, one));
+
+        return sqlRemappingVisitor.Visit(projection);
+    }
+
+    // Keeps the rows of each group in place of the grouping, optionally only those whose ROW_NUMBER() OVER(PARTITION BY <grouping terms>
+    // ORDER BY <orderings>) satisfies `rowPredicate`, which is how a Skip or a Take applies to each group. When the groups are ordered,
+    // the rows of each group are kept together: groups tied on the existing orderings, such as those of a composite key ordered by one
+    // of its members, are told apart by the remaining grouping terms, and `orderings` then order the rows within each group.
+    // `projection` is an expression over the grouping terms (e.g. the key selector), remapped to the new columns. Returns false, leaving
+    // the SelectExpression unchanged, when the provider can't evaluate a window aggregate this needs.
+    // Internal infrastructure: only called from RelationalQueryableMethodTranslatingExpressionVisitor.
+    internal bool TryApplyRowsPerGroup(
+        ref Expression? projection,
+        IReadOnlyList<OrderingExpression> orderings,
+        Func<SqlExpression, SqlExpression>? rowPredicate,
+        Func<SqlFunctionExpression, bool> canTranslateAggregateAsWindowFunction,
+        ISqlExpressionFactory sqlExpressionFactory,
+        IRelationalTypeMappingSource typeMappingSource)
+    {
+        Check.DebugAssert(_groupBy.Count > 0, "The selectExpression doesn't have grouping terms.");
+        Check.DebugAssert(
+            Limit == null && Offset == null && !IsDistinct && Having == null,
+            "Grouped SelectExpression has state over the groups.");
+
+        // Rows of the same group can hold different values for a key term the database compares more loosely than the values
+        // themselves: strings by their collation, which can ignore case or trailing spaces, so 'ABC' and 'abc' are one group, on
+        // some databases date/time offsets by their instant, and on some binary values padded with zeros, so 0x01 and 0x0100 are one
+        // group. So can a value stored as another type than usual, such as an int in a
+        // TEXT column, which SQLite compares as text. The key is read off each row, so such a term is replaced by one value for the
+        // whole group, as GROUP BY would give.
+        var groupKeyAggregates = new List<(SqlExpression Term, SqlFunctionExpression Aggregate)>();
+        if (projection is not null)
+        {
+            foreach (var term in _groupBy)
+            {
+                if (IsComparedLoosely(term, typeMappingSource) && ContainsTerm(projection, term))
+                {
+                    var aggregate = (SqlFunctionExpression)sqlExpressionFactory.Function(
+                        "MIN",
+                        [term],
+                        nullable: true,
+                        argumentsPropagateNullability: Statics.FalseArrays[1],
+                        term.Type,
+                        term.TypeMapping);
+                    if (!canTranslateAggregateAsWindowFunction(aggregate))
+                    {
+                        return false;
+                    }
+
+                    groupKeyAggregates.Add((term, aggregate));
+                }
+            }
+        }
+
+        var partitions = RemoveGrouping();
+        var ordered = _orderings.Count > 0;
+
+        if (rowPredicate is null && groupKeyAggregates.Count == 0)
+        {
+            if (ordered)
+            {
+                AppendRowOrderings(partitions, orderings, remap: null);
+            }
+
+            return true;
+        }
+
+        // The row number is ordered by the identifier as it is before the pushdown, which remaps it to the new columns.
+        var rowNumberExpression = rowPredicate is null
+            ? null
+            : new RowNumberExpression(
+                partitions,
+                GetRowNumberOrderings(orderings, _identifier),
+                sqlExpressionFactory.ApplyDefaultTypeMapping(sqlExpressionFactory.Constant(1)).TypeMapping);
+        var sqlRemappingVisitor = PushdownIntoSubqueryInternal();
+        var subquery = (SelectExpression)_tables[0];
+        if (rowNumberExpression is not null)
+        {
+            var rowNumberColumn = subquery.GenerateOuterColumn(subquery.Alias!, rowNumberExpression, "row");
+            ApplyPredicate(rowPredicate!(rowNumberColumn));
+        }
+
+        if (groupKeyAggregates.Count > 0)
+        {
+            var groupKeyColumns = new Dictionary<SqlExpression, SqlExpression>();
+            foreach (var (term, aggregate) in groupKeyAggregates)
+            {
+#pragma warning disable EF9001 // Window function support is experimental
+                var groupKey = new WindowFunctionExpression(aggregate, partitions, orderings: null, typeMapping: null);
+#pragma warning restore EF9001
+                groupKeyColumns[term] = subquery.GenerateOuterColumn(
+                    subquery.Alias!, groupKey, term is ColumnExpression column ? column.Name : "key");
+            }
+
+            // The new columns refer to the subquery itself, so remapping leaves them alone.
+            projection = new TermReplacingExpressionVisitor(groupKeyColumns).Visit(projection);
+        }
+
+        if (ordered)
+        {
+            AppendRowOrderings(partitions, orderings, sqlRemappingVisitor);
+        }
+
+        projection = sqlRemappingVisitor.Visit(projection);
+        return true;
+
+        // Decided by the value the database stores, so a value converted to a string counts as a string, and by the column type it is
+        // stored as: one that isn't the provider's default for the value's type (an int configured as TEXT) can be compared differently,
+        // and so can one stored as text, even by default (a Guid on SQLite), since the column's collation applies to it. The collation
+        // itself isn't known here, as it isn't kept in the model used at runtime.
+        static bool IsComparedLoosely(SqlExpression term, IRelationalTypeMappingSource typeMappingSource)
+        {
+            var providerType = (term.TypeMapping?.Converter?.ProviderClrType ?? term.Type).UnwrapNullableType();
+            if (providerType == typeof(string)
+                || providerType == typeof(char)
+                || providerType == typeof(DateTimeOffset)
+                || providerType == typeof(byte[])
+                || term is CollateExpression)
+            {
+                return true;
+            }
+
+            if (term.TypeMapping is not { } typeMapping)
+            {
+                return false;
+            }
+
+            return (typeMappingSource.FindMapping(providerType) is { } defaultMapping && !IsStoredAs(defaultMapping))
+                || (typeMappingSource.FindMapping(typeof(string)) is { } stringMapping && IsStoredAs(stringMapping));
+
+            bool IsStoredAs(RelationalTypeMapping otherMapping)
+                => string.Equals(typeMapping.StoreTypeNameBase, otherMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool ContainsTerm(Expression expression, SqlExpression term)
+        {
+            var found = false;
+            new TermReplacingExpressionVisitor(
+                new Dictionary<SqlExpression, SqlExpression> { [term] = term }, _ => found = true).Visit(expression);
+            return found;
+        }
+    }
+
+    // Replaces SQL expressions equal to the given terms, which need not be the same instances.
+    private sealed class TermReplacingExpressionVisitor(
+        Dictionary<SqlExpression, SqlExpression> replacements,
+        Action<SqlExpression>? onReplaced = null) : ExpressionVisitor
+    {
+        [return: NotNullIfNotNull(nameof(expression))]
+        public override Expression? Visit(Expression? expression)
+        {
+            if (expression is SqlExpression sqlExpression
+                && replacements.TryGetValue(sqlExpression, out var replacement))
+            {
+                onReplaced?.Invoke(sqlExpression);
+                return replacement;
+            }
+
+            return base.Visit(expression);
+        }
+    }
+
+    // The existing orderings are over grouping terms only. AppendOrdering skips a term already ordered by.
+    private void AppendRowOrderings(
+        IReadOnlyList<SqlExpression> partitions,
+        IReadOnlyList<OrderingExpression> orderings,
+        SqlRemappingVisitor? remap)
+    {
+        foreach (var partition in partitions)
+        {
+            AppendOrdering(new OrderingExpression(remap?.Remap(partition) ?? partition, ascending: true));
+        }
+
+        foreach (var ordering in orderings)
+        {
+            AppendOrdering(remap is null ? ordering : (OrderingExpression)remap.Visit(ordering));
+        }
+    }
+
+    private List<SqlExpression> RemoveGrouping()
+    {
         var partitions = _groupBy.ToList();
         _groupBy.Clear();
 
@@ -1979,14 +2168,7 @@ public sealed partial class SelectExpression : TableExpressionBase
             _preGroupByIdentifier = null;
         }
 
-        var one = sqlExpressionFactory.ApplyDefaultTypeMapping(sqlExpressionFactory.Constant(1));
-        var rowNumberExpression = new RowNumberExpression(partitions, GetRowNumberOrderings(orderings, _identifier), one.TypeMapping);
-        var sqlRemappingVisitor = PushdownIntoSubqueryInternal();
-        var subquery = (SelectExpression)_tables[0];
-        var rowNumberColumn = subquery.GenerateOuterColumn(subquery.Alias!, rowNumberExpression, "row");
-        ApplyPredicate(sqlExpressionFactory.LessThanOrEqual(rowNumberColumn, one));
-
-        return sqlRemappingVisitor.Visit(projection);
+        return partitions;
     }
 
     // ROW_NUMBER() needs an ordering. Without one, number by the identifier, or in no particular order.

@@ -8,6 +8,9 @@ public class AdHocMiscellaneousQuerySqliteTest(NonSharedFixture fixture) : AdHoc
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 
+    protected override string CaseInsensitiveCollation
+        => "NOCASE";
+
     protected override DbContextOptionsBuilder SetParameterizedCollectionMode(
         DbContextOptionsBuilder optionsBuilder,
         ParameterTranslationMode parameterizedCollectionMode)
@@ -945,6 +948,116 @@ ORDER BY "c"."CountryId", "c"."Id"
 
     #endregion
 
+    #region 28002
+
+    // An int is stored as text when the column is configured as TEXT, without a value converter, so the database compares it as
+    // text: under an RTRIM collation, '1' and '1 ' are one group. Every row the SelectMany flattens out of it reads the one key the
+    // group has, spelled the same.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_SelectMany_Select_int_key_stored_as_text_under_RTRIM(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context28002_IntText>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Items
+            .GroupBy(i => i.Badge)
+            .SelectMany(g => g.Select(i => new { KeyText = g.Key.ToString(), i.Id }));
+        var rows = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows.Select(r => r.KeyText).Distinct(StringComparer.Ordinal));
+
+        AssertSql(
+            """
+SELECT COALESCE("i0"."Badge0", '') AS "KeyText", "i0"."Id"
+FROM (
+    SELECT "i"."Id", MIN("i"."Badge") OVER(PARTITION BY "i"."Badge") AS "Badge0"
+    FROM "Items" AS "i"
+) AS "i0"
+""");
+    }
+
+    protected class Context28002_IntText(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().Property(i => i.Badge).HasColumnType("TEXT").UseCollation("RTRIM");
+        }
+
+        public async Task SeedAsync()
+        {
+            AddRange(new Item { Id = 1, Badge = 1 }, new Item { Id = 2, Badge = 1 });
+            await SaveChangesAsync();
+
+            await Database.ExecuteSqlRawAsync("""UPDATE "Items" SET "Badge" = '1 ' WHERE "Id" = 2""");
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public int Badge { get; set; }
+        }
+    }
+
+    // A Guid is stored as TEXT by default, so under a NOCASE collation an uppercase and a lowercase spelling are one group, and every
+    // row the SelectMany flattens out of it reads the one key the group has, spelled the same.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_SelectMany_Select_Guid_key_under_NOCASE(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context28002_GuidNoCase>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Items
+            .GroupBy(i => i.Token)
+            .SelectMany(g => g.Select(i => new { KeyText = g.Key.ToString(), i.Id }));
+        var rows = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, rows.Count);
+        Assert.Single(rows.Select(r => r.KeyText).Distinct(StringComparer.Ordinal));
+
+        AssertSql(
+            """
+SELECT COALESCE("i0"."Token0", '') AS "KeyText", "i0"."Id"
+FROM (
+    SELECT "i"."Id", MIN("i"."Token") OVER(PARTITION BY "i"."Token") AS "Token0"
+    FROM "Items" AS "i"
+) AS "i0"
+""");
+    }
+
+    protected class Context28002_GuidNoCase(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().Property(i => i.Token).UseCollation("NOCASE");
+        }
+
+        public async Task SeedAsync()
+        {
+            var token = new Guid("a1b2c3d4-e5f6-4789-abcd-ef0123456789");
+            AddRange(new Item { Id = 1, Token = token }, new Item { Id = 2, Token = token });
+            await SaveChangesAsync();
+
+            await Database.ExecuteSqlRawAsync("""UPDATE "Items" SET "Token" = lower("Token") WHERE "Id" = 2""");
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public Guid Token { get; set; }
+        }
+    }
+
+    #endregion
+
     #region 39241
 
     public override async Task GroupBy_elements_with_keys_differing_only_in_case(bool async)
@@ -1155,6 +1268,68 @@ LEFT JOIN (
     ) AS "p2"
     WHERE "p2"."row" <= 1
 ) AS "p3" ON "p1"."GroupId" = "p3"."GroupId" OR ("p1"."GroupId" IS NULL AND "p3"."GroupId" IS NULL)
+""");
+    }
+
+    public override async Task GroupBy_decimal_key_OrderBy_key_SelectMany_Take(bool async)
+    {
+        await base.GroupBy_decimal_key_OrderBy_key_SelectMany_Take(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id"
+FROM (
+    SELECT "i"."Id", "i"."Price", "i"."Price" COLLATE "EF_DECIMAL" AS "c", ROW_NUMBER() OVER(PARTITION BY "i"."Price" ORDER BY "i"."Id") AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+ORDER BY "i0"."c", "i0"."Price", "i0"."Id"
+""");
+    }
+
+    public override async Task GroupBy_decimal_key_OrderBy_key_Select_First(bool async)
+    {
+        await base.GroupBy_decimal_key_OrderBy_key_Select_First(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id", "i0"."GroupId", "i0"."Price"
+FROM (
+    SELECT "i"."Id", "i"."GroupId", "i"."Price", "i"."Price" COLLATE "EF_DECIMAL" AS "c", ROW_NUMBER() OVER(PARTITION BY "i"."Price" ORDER BY "i"."Id") AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+ORDER BY "i0"."c"
+""");
+    }
+
+    public override async Task GroupBy_SelectMany_OrderBy_decimal_Take(bool async)
+    {
+        await base.GroupBy_SelectMany_OrderBy_decimal_Take(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id"
+FROM (
+    SELECT "i"."Id", ROW_NUMBER() OVER(PARTITION BY "i"."GroupId" ORDER BY "i"."Price" COLLATE "EF_DECIMAL") AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+""");
+    }
+
+    public override async Task GroupBy_Select_OrderByDescending_decimal_First(bool async)
+    {
+        await base.GroupBy_Select_OrderByDescending_decimal_First(async);
+
+        AssertSql(
+            """
+SELECT "i0"."Id", "i0"."GroupId", "i0"."Price"
+FROM (
+    SELECT "i"."Id", "i"."GroupId", "i"."Price", ROW_NUMBER() OVER(PARTITION BY "i"."GroupId" ORDER BY "i"."Price" COLLATE "EF_DECIMAL" DESC) AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
 """);
     }
 

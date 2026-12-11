@@ -59,6 +59,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
 
     private readonly Dictionary<string, object?> _parameters = [];
 
+    // The snapshotted structures (anonymous or member-initialized objects) of trees that can be null, as on the nullable side of a
+    // join or after DefaultIfEmpty, kept when the object becomes a member of another one, e.g. h in new { c.CustomerID, h }. A
+    // reconstruction of such an object is guarded, as one of a nullable tree is (see NavigationTreeExpression.IsNullable).
+    private readonly HashSet<Expression> _nullableStructures = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -819,13 +824,26 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                             groupBySource,
                             node.Arguments[1].UnwrapLambdaFromQuote());
 
+                    case nameof(Queryable.SelectMany)
+                        when genericMethod == QueryableMethods.SelectManyWithoutCollectionSelector:
+                        return ProcessSelectMany(
+                            groupBySource,
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            null);
+
+                    case nameof(Queryable.SelectMany)
+                        when genericMethod == QueryableMethods.SelectManyWithCollectionSelector:
+                        return ProcessSelectMany(
+                            groupBySource,
+                            node.Arguments[1].UnwrapLambdaFromQuote(),
+                            node.Arguments[2].UnwrapLambdaFromQuote());
+
                     default:
                         // Average/Max/Min/Sum
                         // Distinct
                         // Contains
                         // First/Single/Last(OrDefault)
                         // Join, LeftJoin, GroupJoin
-                        // SelectMany
                         // Concat/Except/Intersect/Union
                         // Cast/OfType
                         // Include/ThenInclude/NotQuiteInclude
@@ -1036,6 +1054,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
             queryable);
 
         var navigationTree = new NavigationTreeExpression(newStructure);
+        navigationTree.MarkAsNullable();
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1044,12 +1063,11 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private NavigationExpansionExpression ProcessDistinct(NavigationExpansionExpression source, MethodInfo genericMethod)
     {
         source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
-        var newStructure = SnapshotExpression(source.PendingSelector);
+        var navigationTree = SnapshotNavigationTree(source.PendingSelector);
         var queryable = Reduce(source);
 
         var result = Expression.Call(genericMethod.MakeGenericMethod(queryable.Type.GetSequenceType()), queryable);
 
-        var navigationTree = new NavigationTreeExpression(newStructure);
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1509,7 +1527,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         if (collectionSelectorBody is NavigationExpansionExpression collectionSource)
         {
             collectionSource = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(collectionSource);
-            var innerTree = new NavigationTreeExpression(SnapshotExpression(collectionSource.PendingSelector));
+            var innerTree = SnapshotNavigationTree(collectionSource.PendingSelector);
             collectionSelector = GenerateLambda(collectionSource, source.CurrentParameter);
             var collectionElementType = collectionSelector.ReturnType.GetSequenceType();
 
@@ -1572,25 +1590,21 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         innerSource = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(innerSource);
         var innerTreeStructure = SnapshotExpression(innerSource.PendingSelector);
 
-        ValidateExpressionCompatibility(outerTreeStructure, innerTreeStructure);
-
-        //if (!CompareIncludes(outerTreeStructure, innerTreeStructure))
-        //{
-        //    throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
-        //}
-
         var outerQueryable = Reduce(outerSource);
         var innerQueryable = Reduce(innerSource);
 
         var outerType = outerQueryable.Type.GetSequenceType();
         var innerType = innerQueryable.Type.GetSequenceType();
+        var useOuter = outerType.IsAssignableFrom(innerType);
 
         var result = Expression.Call(
-            genericMethod.MakeGenericMethod(outerType.IsAssignableFrom(innerType) ? outerType : innerType),
+            genericMethod.MakeGenericMethod(useOuter ? outerType : innerType),
             outerQueryable,
             innerQueryable);
         var navigationTree = new NavigationTreeExpression(
-            outerType.IsAssignableFrom(innerType) ? outerTreeStructure : innerTreeStructure);
+            useOuter
+                ? MergeSetOperationTrees(outerTreeStructure, innerTreeStructure, genericMethod, primaryIsFirst: true)
+                : MergeSetOperationTrees(innerTreeStructure, outerTreeStructure, genericMethod, primaryIsFirst: false));
         var parameterName = GetParameterName("e");
 
         return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1613,14 +1627,13 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 && source.Type == methodCallExpression.Type)
             {
                 source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
-                var newStructure = SnapshotExpression(source.PendingSelector);
+                var navigationTree = SnapshotNavigationTree(source.PendingSelector);
                 var queryable = Reduce(source);
 
                 var result = Expression.Call(
                     methodCallExpression.Method.GetGenericMethodDefinition().MakeGenericMethod(queryableElementType),
                     new[] { queryable }.Concat(methodCallExpression.Arguments.Skip(1).Select(e => Visit(e))));
 
-                var navigationTree = new NavigationTreeExpression(newStructure);
                 var parameterName = GetParameterName("e");
 
                 return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
@@ -1720,7 +1733,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return new NavigationExpansionExpression(newSource, navigationTree, navigationTree, parameterName);
     }
 
-    private static Expression SnapshotSelectorStructure(Expression expression)
+    private Expression SnapshotSelectorStructure(Expression expression)
         => expression is NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: not null } navigationExpansion
             // A cardinality-reduced subquery yields its pending selector's shape as the element
             // (e.g. the group element entity for g.OrderBy(...).First()), so entity references
@@ -2315,6 +2328,63 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     : base.VisitMember(node);
     }
 
+    private NavigationExpansionExpression ProcessSelectMany(
+        GroupByNavigationExpansionExpression groupBySource,
+        LambdaExpression collectionSelector,
+        LambdaExpression? resultSelector)
+    {
+        var groupingParameter = collectionSelector.Parameters[0];
+        var elementType = collectionSelector.ReturnType.GetSequenceType();
+
+        var collection = collectionSelector.Body.UnwrapTypeConversion(out _) == groupingParameter
+            ? Expression.Call(QueryableMethods.AsQueryable.MakeGenericMethod(elementType), groupingParameter)
+            : collectionSelector.Body;
+
+        // A result selector is a projection of each element which can also see its grouping, so it's composed over the collection as one.
+        // The elements are then all that flows out of the SelectMany, which has no grouping left to reference afterwards.
+        if (resultSelector != null)
+        {
+            var resultSelectorBody = ReplacingExpressionVisitor.Replace(
+                resultSelector.Parameters[0], groupingParameter, resultSelector.Body);
+
+            collection = Expression.Call(
+                QueryableMethods.Select.MakeGenericMethod(elementType, resultSelector.ReturnType),
+                collection.Type.TryGetElementType(typeof(IQueryable<>)) == null
+                    ? Expression.Call(QueryableMethods.AsQueryable.MakeGenericMethod(elementType), collection)
+                    : collection,
+                Expression.Quote(Expression.Lambda(resultSelectorBody, resultSelector.Parameters[1])));
+        }
+
+        var groupingElementReplacingExpressionVisitor =
+            new GroupingElementReplacingExpressionVisitor(groupingParameter, groupBySource);
+        var collectionBody = groupingElementReplacingExpressionVisitor.Visit(collection);
+        if (groupingElementReplacingExpressionVisitor.ContainsGrouping
+            || UnwrapCollectionMaterialization(Visit(collectionBody)) is not NavigationExpansionExpression collectionSource)
+        {
+            throw new InvalidOperationException(CoreStrings.TranslationFailed(collectionSelector.Print()));
+        }
+
+        collectionSource = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(collectionSource);
+        var navigationTree = new NavigationTreeExpression(SnapshotExpression(collectionSource.PendingSelector));
+        var resultElementType = collectionSource.PendingSelector.Type;
+
+        // The collection selector body is IQueryable, we need to adjust the type to IEnumerable, to match the SelectMany signature
+        // therefore the delegate type is specified explicitly
+        var newCollectionSelector = Expression.Lambda(
+            typeof(Func<,>).MakeGenericType(
+                groupBySource.SourceElementType,
+                typeof(IEnumerable<>).MakeGenericType(resultElementType)),
+            Reduce(collectionSource),
+            groupBySource.CurrentParameter);
+
+        var newSource = Expression.Call(
+            QueryableMethods.SelectManyWithoutCollectionSelector.MakeGenericMethod(groupBySource.SourceElementType, resultElementType),
+            groupBySource.Source,
+            Expression.Quote(newCollectionSelector));
+
+        return new NavigationExpansionExpression(newSource, navigationTree, navigationTree, GetParameterName("e"));
+    }
+
     private GroupByNavigationExpansionExpression ProcessSkipTake(
         GroupByNavigationExpansionExpression groupBySource,
         MethodInfo genericMethod,
@@ -2553,42 +2623,88 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return Visit(filteredResult);
     }
 
-    private void ValidateExpressionCompatibility(Expression outer, Expression inner)
+    // Checks that the snapshots of a set operation's operands are compatible, and returns the snapshot of the result based on `primary`,
+    // the operand whose element type the set operation takes, which is the first operand unless `primaryIsFirst` is false. An entity in
+    // the result can be null where it's null in a row the result keeps: Union and Concat keep rows of both operands, so it's optional if
+    // it is in either; Except keeps rows of the first, so it's optional as it is there; and Intersect keeps rows found in both, so it's
+    // optional only if it is in both. This decides whether its navigations expand as optional, as the shaper's nullability does.
+    private Expression MergeSetOperationTrees(Expression primary, Expression other, MethodInfo setOperation, bool primaryIsFirst)
     {
-        if (outer is EntityReference outerEntityReference
-            && inner is EntityReference innerEntityReference)
+        switch (primary)
         {
-            if (!outerEntityReference.IncludePaths.Equals(innerEntityReference.IncludePaths))
-            {
+            case EntityReference primaryEntityReference when other is EntityReference otherEntityReference:
+                if (!primaryEntityReference.IncludePaths.Equals(otherEntityReference.IncludePaths))
+                {
+                    throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
+                }
+
+                if (!_extensibilityHelper.AreQueryRootsCompatible(
+                        primaryEntityReference.EntityQueryRootExpression, otherEntityReference.EntityQueryRootExpression))
+                {
+                    throw new InvalidOperationException(CoreStrings.IncompatibleSourcesForSetOperation);
+                }
+
+                var isOptional = setOperation == QueryableMethods.Except
+                    ? (primaryIsFirst ? primaryEntityReference : otherEntityReference).IsOptional
+                    : setOperation == QueryableMethods.Intersect
+                        ? primaryEntityReference.IsOptional && otherEntityReference.IsOptional
+                        : primaryEntityReference.IsOptional || otherEntityReference.IsOptional;
+
+                // The snapshot is the primary operand's own copy, so it can be changed.
+                primaryEntityReference.SetIsOptional(isOptional);
+
+                return primaryEntityReference;
+
+            case NewExpression primaryNewExpression when other is NewExpression otherNewExpression:
+                if (primaryNewExpression.Arguments.Count != otherNewExpression.Arguments.Count)
+                {
+                    throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
+                }
+
+                var arguments = new Expression[primaryNewExpression.Arguments.Count];
+                for (var i = 0; i < arguments.Length; i++)
+                {
+                    arguments[i] = MergeSetOperationTrees(
+                        primaryNewExpression.Arguments[i], otherNewExpression.Arguments[i], setOperation, primaryIsFirst);
+                }
+
+                return primaryNewExpression.Update(arguments);
+
+            case MemberInitExpression primaryMemberInit:
+                // The operands may initialize the same members in a different order, which are matched by member, or different
+                // members, in which case the projection is opaque, as it is for any other type. The funcletizer has already rejected
+                // bindings other than assignments.
+                if (other is not MemberInitExpression otherMemberInit
+                    || primaryMemberInit.NewExpression.Arguments.Count > 0
+                    || otherMemberInit.NewExpression.Arguments.Count > 0
+                    || primaryMemberInit.Bindings.Count != otherMemberInit.Bindings.Count)
+                {
+                    return Expression.Default(primaryMemberInit.Type);
+                }
+
+                var bindings = new MemberBinding[primaryMemberInit.Bindings.Count];
+                for (var i = 0; i < bindings.Length; i++)
+                {
+                    var primaryBinding = (MemberAssignment)primaryMemberInit.Bindings[i];
+                    if (otherMemberInit.Bindings.FirstOrDefault(b => b.Member == primaryBinding.Member) is not MemberAssignment
+                        otherBinding)
+                    {
+                        return Expression.Default(primaryMemberInit.Type);
+                    }
+
+                    bindings[i] = primaryBinding.Update(
+                        MergeSetOperationTrees(primaryBinding.Expression, otherBinding.Expression, setOperation, primaryIsFirst));
+                }
+
+                return primaryMemberInit.Update(primaryMemberInit.NewExpression, bindings);
+
+            case DefaultExpression primaryDefaultExpression
+                when other is DefaultExpression otherDefaultExpression
+                && primaryDefaultExpression.Type != otherDefaultExpression.Type:
                 throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
-            }
 
-            if (!_extensibilityHelper.AreQueryRootsCompatible(
-                    outerEntityReference.EntityQueryRootExpression, innerEntityReference.EntityQueryRootExpression))
-            {
-                throw new InvalidOperationException(CoreStrings.IncompatibleSourcesForSetOperation);
-            }
-        }
-
-        if (outer is NewExpression outerNewExpression
-            && inner is NewExpression innerNewExpression)
-        {
-            if (outerNewExpression.Arguments.Count != innerNewExpression.Arguments.Count)
-            {
-                throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
-            }
-
-            for (var i = 0; i < outerNewExpression.Arguments.Count; i++)
-            {
-                ValidateExpressionCompatibility(outerNewExpression.Arguments[i], innerNewExpression.Arguments[i]);
-            }
-        }
-
-        if (outer is DefaultExpression outerDefaultExpression
-            && inner is DefaultExpression innerDefaultExpression
-            && outerDefaultExpression.Type != innerDefaultExpression.Type)
-        {
-            throw new InvalidOperationException(CoreStrings.SetOperationWithDifferentIncludesInOperands);
+            default:
+                return primary;
         }
     }
 
@@ -3007,7 +3123,35 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
     private Expression Reduce(Expression source)
         => _reducingExpressionVisitor.Visit(source);
 
-    private static Expression SnapshotExpression(Expression selector)
+    // A new tree over the same elements: an element that can be null (from DefaultIfEmpty or the nullable side of a join) still
+    // can be, so its reconstruction stays guarded.
+    private NavigationTreeExpression SnapshotNavigationTree(Expression pendingSelector)
+    {
+        var navigationTree = new NavigationTreeExpression(SnapshotExpression(pendingSelector));
+        if (pendingSelector is NavigationTreeExpression { IsNullable: true })
+        {
+            navigationTree.MarkAsNullable();
+        }
+
+        return navigationTree;
+    }
+
+    private bool IsNullableStructure(Expression structure)
+        => _nullableStructures.Contains(structure);
+
+    private Expression SnapshotExpression(Expression selector)
+    {
+        var snapshot = SnapshotExpressionCore(selector);
+        if (snapshot is NewExpression or MemberInitExpression
+            && (selector is NavigationTreeExpression { IsNullable: true } || _nullableStructures.Contains(selector)))
+        {
+            _nullableStructures.Add(snapshot);
+        }
+
+        return snapshot;
+    }
+
+    private Expression SnapshotExpressionCore(Expression selector)
     {
         switch (selector)
         {
@@ -3035,6 +3179,26 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                     : newExpression.Update(arguments);
             }
 
+            case MemberInitExpression memberInitExpression
+                when memberInitExpression.Bindings.All(b => b is MemberAssignment):
+            {
+                var newExpression = SnapshotExpression(memberInitExpression.NewExpression);
+                var allDefault = newExpression.NodeType == ExpressionType.Default;
+                var bindings = new MemberBinding[memberInitExpression.Bindings.Count];
+                for (var i = 0; i < bindings.Length; i++)
+                {
+                    var binding = (MemberAssignment)memberInitExpression.Bindings[i];
+                    var expression = SnapshotExpression(binding.Expression);
+                    bindings[i] = binding.Update(expression);
+                    allDefault &= expression.NodeType == ExpressionType.Default;
+                }
+
+                return allDefault
+                    ? Expression.Default(memberInitExpression.Type)
+                    : memberInitExpression.Update(
+                        newExpression as NewExpression ?? memberInitExpression.NewExpression, bindings);
+            }
+
             case OwnedNavigationReference ownedNavigationReference:
                 return ownedNavigationReference.EntityReference.Snapshot();
 
@@ -3057,7 +3221,35 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 when navigationExpansionExpression.CardinalityReducingGenericMethodInfo is not null
                 => UnwrapStructuralTypeReference(navigationExpansionExpression.PendingSelector),
             OwnedNavigationReference ownedNavigationReference => ownedNavigationReference.EntityReference,
+            MemberExpression memberExpression when TryGetSnapshottedMember(memberExpression) is { } snapshottedMember
+                => UnwrapStructuralTypeReference(snapshottedMember),
 
             _ => null,
         };
+
+    // A member of a projection which has been applied to the source, such as e.o where e came out of Select(o => new { o }).Distinct().
+    // The snapshot of the projection knows what the member refers to, even though it's now read off the element.
+    private static Expression? TryGetSnapshottedMember(MemberExpression memberExpression)
+    {
+        var projection = memberExpression.Expression switch
+        {
+            NavigationTreeExpression navigationTreeExpression => navigationTreeExpression.Value,
+            MemberExpression innerMemberExpression => TryGetSnapshottedMember(innerMemberExpression),
+            _ => null
+        };
+
+        switch (projection)
+        {
+            case NewExpression { Members: { } members } newExpression:
+                var index = members.IndexOf(memberExpression.Member);
+                return index >= 0 ? newExpression.Arguments[index] : null;
+
+            case MemberInitExpression memberInitExpression:
+                return memberInitExpression.Bindings.OfType<MemberAssignment>()
+                    .FirstOrDefault(b => b.Member == memberExpression.Member)?.Expression;
+
+            default:
+                return null;
+        }
+    }
 }

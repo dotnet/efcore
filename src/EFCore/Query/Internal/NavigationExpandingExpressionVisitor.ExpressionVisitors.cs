@@ -557,6 +557,8 @@ public partial class NavigationExpandingExpressionVisitor
 
         private readonly bool _ignoreAutoIncludes = navigationExpandingExpressionVisitor._queryCompilationContext.IgnoreAutoIncludes;
 
+        private readonly NavigationExpandingExpressionVisitor _navigationExpandingExpressionVisitor = navigationExpandingExpressionVisitor;
+
         private readonly IDiagnosticsLogger<DbLoggerCategory.Query> _logger = navigationExpandingExpressionVisitor._queryCompilationContext
             .Logger;
 
@@ -594,8 +596,14 @@ public partial class NavigationExpandingExpressionVisitor
                     {
                         if (ReconstructAnonymousType(navigationTreeExpression, newExpression, out var replacement))
                         {
-                            return replacement;
+                            return GuardNullable(navigationTreeExpression, newExpression, replacement);
                         }
+                    }
+
+                    if (navigationTreeExpression.Value is MemberInitExpression memberInitExpression
+                        && ReconstructMemberInit(navigationTreeExpression, memberInitExpression, out var memberInitReplacement))
+                    {
+                        return GuardNullable(navigationTreeExpression, memberInitExpression, memberInitReplacement);
                     }
 
                     break;
@@ -642,14 +650,16 @@ public partial class NavigationExpandingExpressionVisitor
                             var argument = newExpression.Arguments[i];
                             var newRoot = Expression.MakeMemberAccess(navigationTreeExpression, newExpression.Members[i]);
 
-                            return argument is EntityReference entityReference
-                                ? ExpandInclude(newRoot, entityReference)
-                                : argument is NewExpression innerNewExpression
-                                && ReconstructAnonymousType(newRoot, innerNewExpression, out var replacement)
-                                    ? replacement
-                                    : newRoot;
+                            return ReconstructMember(newRoot, argument);
                         }
                     }
+                }
+
+                if (node.Expression is NavigationTreeExpression { Value: MemberInitExpression memberInitExpression } memberInitTree
+                    && memberInitExpression.Bindings.OfType<MemberAssignment>().FirstOrDefault(b => b.Member == node.Member) is
+                        { } binding)
+                {
+                    return ReconstructMember(Expression.MakeMemberAccess(memberInitTree, binding.Member), binding.Expression);
                 }
             }
 
@@ -743,12 +753,18 @@ public partial class NavigationExpandingExpressionVisitor
                     if (ReconstructAnonymousType(newRoot, innerNewExpression, out var innerReplacement))
                     {
                         changed = true;
-                        arguments[i] = innerReplacement;
+                        arguments[i] = GuardNullable(newRoot, innerNewExpression, innerReplacement);
                     }
                     else
                     {
                         arguments[i] = newRoot;
                     }
+                }
+                else if (argument is MemberInitExpression innerMemberInitExpression
+                         && ReconstructMemberInit(newRoot, innerMemberInitExpression, out var memberInitReplacement))
+                {
+                    changed = true;
+                    arguments[i] = GuardNullable(newRoot, innerMemberInitExpression, memberInitReplacement);
                 }
                 else
                 {
@@ -762,6 +778,73 @@ public partial class NavigationExpandingExpressionVisitor
             }
 
             return changed;
+        }
+
+        // An object which is reconstructed is a new one, constructed even where the original is null, as on the nullable side of an
+        // outer join for a row without a match. So the reconstruction is only used where the original isn't null. That holds for the
+        // object of a nullable tree, and for one taken from such a tree into another object, e.g. h in new { c.CustomerID, h }. The
+        // check compares references, so that an operator == of the object's type isn't called.
+        private Expression GuardNullable(Expression root, Expression structure, Expression replacement)
+            => (root is NavigationTreeExpression { IsNullable: true }
+                    || _navigationExpandingExpressionVisitor.IsNullableStructure(structure))
+                && !replacement.Type.IsValueType
+                && !root.Type.IsValueType
+                    ? Expression.Condition(
+                        Expression.ReferenceEqual(root, Expression.Constant(null, root.Type)),
+                        Expression.Default(replacement.Type),
+                        replacement)
+                    : replacement;
+
+        private Expression ReconstructMember(Expression currentRoot, Expression snapshot)
+            => snapshot switch
+            {
+                EntityReference entityReference => ExpandInclude(currentRoot, entityReference),
+                NewExpression newExpression when ReconstructAnonymousType(currentRoot, newExpression, out var replacement)
+                    => GuardNullable(currentRoot, newExpression, replacement),
+                MemberInitExpression memberInitExpression
+                    when ReconstructMemberInit(currentRoot, memberInitExpression, out var replacement)
+                    => GuardNullable(currentRoot, memberInitExpression, replacement),
+                _ => currentRoot
+            };
+
+        // The counterpart of ReconstructAnonymousType for a type initialized through its members, e.g. new Dto { Order = o }, which
+        // re-initializes the members from the current root so that the includes of the entities among them are applied. Only done when
+        // there are includes, only for a parameterless constructor, since constructor arguments can't be read back, and only when every
+        // binding is an assignment. The funcletizer rejects the other kinds today, but this doesn't rely on it.
+        private bool ReconstructMemberInit(
+            Expression currentRoot,
+            MemberInitExpression memberInitExpression,
+            [NotNullWhen(true)] out Expression? replacement)
+        {
+            replacement = null;
+            if (memberInitExpression.NewExpression.Arguments.Count > 0
+                || memberInitExpression.Bindings.Any(b => b is not MemberAssignment)
+                || !ContainsIncludes(memberInitExpression))
+            {
+                return false;
+            }
+
+            var bindings = new MemberBinding[memberInitExpression.Bindings.Count];
+            for (var i = 0; i < bindings.Length; i++)
+            {
+                var binding = (MemberAssignment)memberInitExpression.Bindings[i];
+                bindings[i] = binding.Update(
+                    ReconstructMember(Expression.MakeMemberAccess(currentRoot, binding.Member), binding.Expression));
+            }
+
+            replacement = memberInitExpression.Update(memberInitExpression.NewExpression, bindings);
+
+            return true;
+
+            static bool ContainsIncludes(Expression expression)
+                => expression switch
+                {
+                    EntityReference entityReference => entityReference.IncludePaths.Count > 0,
+                    NewExpression newExpression => newExpression.Arguments.Any(ContainsIncludes),
+                    MemberInitExpression memberInit => memberInit.Bindings.OfType<MemberAssignment>()
+                        .Any(b => ContainsIncludes(b.Expression)),
+                    _ => false
+                };
         }
 
         private Expression ExpandInclude(Expression root, EntityReference entityReference)
@@ -1204,6 +1287,11 @@ public partial class NavigationExpandingExpressionVisitor
                 return entityReference;
             }
 
+            if (node is NavigationTreeExpression navigationTreeExpression)
+            {
+                navigationTreeExpression.MarkAsNullable();
+            }
+
             return base.Visit(node);
         }
     }
@@ -1251,7 +1339,13 @@ public partial class NavigationExpandingExpressionVisitor
                 case NavigationTreeExpression navigationTreeExpression:
                     if (!_clonedMap.TryGetValue(navigationTreeExpression, out var clonedNavigationTreeExpression))
                     {
-                        clonedNavigationTreeExpression = new NavigationTreeExpression(Visit(navigationTreeExpression.Value));
+                        var clone = new NavigationTreeExpression(Visit(navigationTreeExpression.Value));
+                        if (navigationTreeExpression.IsNullable)
+                        {
+                            clone.MarkAsNullable();
+                        }
+
+                        clonedNavigationTreeExpression = clone;
                         _clonedMap[navigationTreeExpression] = clonedNavigationTreeExpression;
                     }
 

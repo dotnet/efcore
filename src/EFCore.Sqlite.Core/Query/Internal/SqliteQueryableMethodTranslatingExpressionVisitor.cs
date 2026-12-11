@@ -266,21 +266,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             return null;
         }
 
-        var orderingExpressionType = GetProviderType(translation);
-        if (orderingExpressionType == typeof(DateTimeOffset)
-            || orderingExpressionType == typeof(TimeSpan)
-            || orderingExpressionType == typeof(ulong))
-        {
-            throw new NotSupportedException(
-                SqliteStrings.OrderByNotSupported(orderingExpressionType.ShortDisplayName()));
-        }
-
-        if (orderingExpressionType == typeof(decimal))
-        {
-            translation = new CollateExpression(translation, "EF_DECIMAL");
-        }
-
-        ((SelectExpression)source.QueryExpression).ApplyOrdering(new OrderingExpression(translation, ascending));
+#pragma warning disable EF9001 // Window function support is experimental
+        ((SelectExpression)source.QueryExpression).ApplyOrdering(new OrderingExpression(TranslateOrderingKey(translation), ascending));
+#pragma warning restore EF9001
 
         return source;
     }
@@ -302,21 +290,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             return null;
         }
 
-        var orderingExpressionType = GetProviderType(translation);
-        if (orderingExpressionType == typeof(DateTimeOffset)
-            || orderingExpressionType == typeof(TimeSpan)
-            || orderingExpressionType == typeof(ulong))
-        {
-            throw new NotSupportedException(
-                SqliteStrings.OrderByNotSupported(orderingExpressionType.ShortDisplayName()));
-        }
-
-        if (orderingExpressionType == typeof(decimal))
-        {
-            translation = new CollateExpression(translation, "EF_DECIMAL");
-        }
-
-        ((SelectExpression)source.QueryExpression).AppendOrdering(new OrderingExpression(translation, ascending));
+#pragma warning disable EF9001 // Window function support is experimental
+        ((SelectExpression)source.QueryExpression).AppendOrdering(new OrderingExpression(TranslateOrderingKey(translation), ascending));
+#pragma warning restore EF9001
 
         return source;
     }
@@ -858,6 +834,31 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         // The decimal aggregates are user-defined (see SqliteRelationalConnection), and SQLite only accepts an OVER clause on a
         // user-defined aggregate registered as a window function.
         => function.Name is not ("ef_sum" or "ef_avg" or "ef_min" or "ef_max");
+#pragma warning restore EF9001
+
+#pragma warning disable EF9001 // Window function support is experimental
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression TranslateOrderingKey(SqlExpression translation)
+    {
+        var orderingExpressionType = GetProviderType(translation);
+        if (orderingExpressionType == typeof(DateTimeOffset)
+            || orderingExpressionType == typeof(TimeSpan)
+            || orderingExpressionType == typeof(ulong))
+        {
+            throw new NotSupportedException(
+                SqliteStrings.OrderByNotSupported(orderingExpressionType.ShortDisplayName()));
+        }
+
+        // A decimal is stored as TEXT, so it's compared as a number through a collation of its own (see SqliteRelationalConnection).
+        return orderingExpressionType == typeof(decimal)
+            ? new CollateExpression(translation, "EF_DECIMAL")
+            : translation;
+    }
 #pragma warning restore EF9001
 
     /// <summary>
