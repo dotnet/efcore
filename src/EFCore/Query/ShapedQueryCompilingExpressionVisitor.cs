@@ -454,9 +454,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             foreach (var entityType in visitor.EntityTypes)
             {
-                foreach (var type in entityType.GetAllBaseTypes().Concat(entityType.GetDerivedTypesInclusive()))
+                foreach (var baseType in entityType.GetAllBaseTypesInclusive())
                 {
-                    _visitedEntityTypes.Add(type);
+                    _visitedEntityTypes.Add(baseType);
                 }
             }
 
