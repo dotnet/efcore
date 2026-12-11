@@ -704,18 +704,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     {
                         var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
                             JsonRuntimeParameterPrefix + parameter.InvariantName,
-                            Expression.Lambda(
-                                Expression.Call(
-                                    RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
-                                    Expression.Constant(complexType),
-                                    Expression.MakeIndex(
-                                        Expression.Property(
-                                            QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
-                                        indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
-                                        [Expression.Constant(parameter.InvariantName, typeof(string))]),
-                                    Expression.Constant(jsonQuery.IsCollection),
-                                    Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
-                                QueryCompilationContext.QueryContextParameter));
+                            RelationalJsonUtilities.CreateComplexTypeJsonValueExtractor(
+                                complexType,
+                                Expression.MakeIndex(
+                                    Expression.Property(
+                                        QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
+                                    indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
+                                    [Expression.Constant(parameter.InvariantName, typeof(string))]),
+                                jsonQuery.IsCollection));
 
                         serializedValue = new SqlParameterExpression(
                             invariantName: queryParameter.Name,

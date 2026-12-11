@@ -170,6 +170,144 @@ Assert.Equal(timestamp, item.Data.Timestamp);
         public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task JSON_complex_collection_set_to_captured_value_and_contains_captured_element(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonNestedStructContext>(seed: JsonNestedStructContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonNestedStructContext(dbContextOptions);
+var items = new List<AdHocPrecompiledQueryRelationalTestBase.JsonNestedStructContext.Item>
+{
+    new() { Number = 1, Details = new AdHocPrecompiledQueryRelationalTestBase.JsonNestedStructContext.Details { City = "Calliaqua" } },
+    new() { Number = 3 }
+};
+var count = {{(async ? "await " : "")}}context.Roots.Where(r => r.Id == 3)
+    .{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(setters => setters.SetProperty(r => r.Items, items));
+Assert.Equal(1, count);
+
+var item = new AdHocPrecompiledQueryRelationalTestBase.JsonNestedStructContext.Item { Number = 1 };
+foreach (var id in new[] { 1, 2, 3 })
+{
+    item.Details = id switch
+    {
+        1 => new AdHocPrecompiledQueryRelationalTestBase.JsonNestedStructContext.Details { City = "Kingstown" },
+        3 => items[0].Details,
+        _ => null
+    };
+    var actual = {{(async ? "await " : "")}}context.Roots.Where(r => r.Items.Contains(item))
+        .Select(r => r.Id).{{(async ? "SingleAsync" : "Single")}}();
+    Assert.Equal(id, actual);
+}
+""",
+            typeof(JsonNestedStructContext),
+            factory.GetOptions());
+    }
+
+    public class JsonNestedStructContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Root> Roots => Set<Root>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Root>(b =>
+            {
+                b.Property(r => r.Id).ValueGeneratedNever();
+                b.ComplexCollection(
+                    r => r.Items, i =>
+                    {
+                        i.ToJson();
+                        i.ComplexProperty(x => x.Details);
+                    });
+            });
+
+        public static Task SeedAsync(JsonNestedStructContext context)
+        {
+            context.AddRange(
+                new Root { Id = 1, Items = [new Item { Number = 1, Details = new Details { City = "Kingstown" } }] },
+                new Root { Id = 2, Items = [new Item { Number = 1 }] },
+                new Root { Id = 3, Items = [] });
+            return context.SaveChangesAsync();
+        }
+
+        public class Root
+        {
+            public int Id { get; set; }
+            public List<Item> Items { get; set; } = null!;
+        }
+
+        public class Item
+        {
+            public int Number { get; set; }
+            public Details? Details { get; set; }
+        }
+
+        public struct Details
+        {
+            public string City { get; set; }
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task JSON_complex_property_compared_and_set_to_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonComplexParameterContext>(seed: JsonComplexParameterContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.JsonComplexParameterContext.BillingDetails
+{
+    Street = "1 Bay Street",
+    City = "Kingstown"
+};
+var id = {{(async ? "await " : "")}}context.Customers.Where(c => c.Billing == details)
+    .Select(c => c.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+var count = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2)
+    .{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(setters => setters.SetProperty(c => c.Billing, details));
+Assert.Equal(1, count);
+var customer = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal("1 Bay Street", customer.Billing.Street);
+Assert.Equal("Kingstown", customer.Billing.City);
+""",
+            typeof(JsonComplexParameterContext),
+            factory.GetOptions());
+    }
+
+    public class JsonComplexParameterContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>().Property(c => c.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Customer>().ComplexProperty(c => c.Billing, b => b.ToJson());
+        }
+
+        public static Task SeedAsync(JsonComplexParameterContext context)
+        {
+            context.AddRange(
+                new Customer { Id = 1, Billing = new BillingDetails { Street = "1 Bay Street", City = "Kingstown" } },
+                new Customer { Id = 2, Billing = new BillingDetails { Street = "2 Main Road", City = "Calliaqua" } });
+            return context.SaveChangesAsync();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public BillingDetails Billing { get; set; } = null!;
+        }
+
+        public class BillingDetails
+        {
+            public string Street { get; set; } = "";
+            public string City { get; set; } = "";
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]

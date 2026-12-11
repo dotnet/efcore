@@ -360,6 +360,15 @@ public class QueryCompilationContext
                         typeof(IProperty));
                 }
 
+                case IComplexType complexType:
+                {
+                    return liftableConstantFactory.CreateLiftableConstant(
+                        node.Value,
+                        LiftableConstantExpressionHelpers.BuildMemberAccessLambdaForStructuralType(complexType),
+                        complexType.ShortName() + "ComplexType",
+                        node.Type);
+                }
+
                 case List<IComplexProperty> complexPropertyChain:
                 {
                     var elementInitExpressions = new ElementInit[complexPropertyChain.Count];

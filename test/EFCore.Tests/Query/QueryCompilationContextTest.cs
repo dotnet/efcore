@@ -35,6 +35,31 @@ public class QueryCompilationContextTest
     }
 
     [Fact]
+    public void RegisterRuntimeParameter_preserves_concrete_complex_type_in_value_extractor()
+    {
+        using var context = new ComplexParameterContext();
+        var complexType = (RuntimeComplexType)context.Model.FindEntityType(typeof(ComplexEntity))!
+            .FindComplexProperty(nameof(ComplexEntity.Details))!.ComplexType;
+        var queryCompilationContext = new PrecompiledQueryCompilationContext(context.GetService<QueryCompilationContextDependencies>());
+
+        // The constant is lifted, but keeps its type, since RuntimeComplexType.Name isn't defined for IComplexType
+        var parameter = queryCompilationContext.RegisterRuntimeParameter(
+            "complexTypeName",
+            Expression.Lambda(
+                Expression.Property(Expression.Constant(complexType), nameof(RuntimeComplexType.Name)),
+                QueryCompilationContext.QueryContextParameter));
+
+        Assert.Equal(typeof(string), parameter.Type);
+
+        var executor = queryCompilationContext.CreateQueryExecutorExpression<IEnumerable<int>>(
+            context.Set<ComplexEntity>().Select(e => e.Id).Expression);
+        var processor = context.GetService<ILiftableConstantProcessor>();
+        processor.LiftConstants(executor, Expression.Parameter(typeof(MaterializerLiftableConstantContext), "context"), []);
+
+        Assert.Contains(processor.LiftedConstants, c => c.Parameter.Type == typeof(RuntimeComplexType));
+    }
+
+    [Fact]
     public void Runtime_parameter_registered_before_query_compilation_is_added_and_later_ones_assigned()
     {
         using var context = new EarlyRuntimeParameterContext();
@@ -79,6 +104,30 @@ public class QueryCompilationContextTest
     private class IdEntity
     {
         public int Id { get; set; }
+    }
+
+    private class ComplexEntity
+    {
+        public int Id { get; set; }
+        public ComplexDetails Details { get; set; } = new();
+    }
+
+    private class ComplexDetails
+    {
+        public int Number { get; set; }
+    }
+
+    private class ComplexParameterContext : TestContext
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ComplexEntity>().ComplexProperty(e => e.Details);
+    }
+
+    private class PrecompiledQueryCompilationContext(QueryCompilationContextDependencies dependencies)
+        : QueryCompilationContext(dependencies, async: false)
+    {
+        public override bool SupportsPrecompiledQuery
+            => true;
     }
 
     private class EarlyRuntimeParameterContext : DbContext
