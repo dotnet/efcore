@@ -132,6 +132,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private readonly ParameterExpression _bytesConsumedParameter;
 
         private readonly bool _queryStateManager;
+        private bool _ownerKeySnapshotRequired;
 
         public ShaperProcessingExpressionVisitor(
             CosmosShapedQueryCompilingExpressionVisitor parentVisitor,
@@ -154,6 +155,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
             var processedShaperExpression = Visit(shaperExpression);
+            var ownerKeySnapshotInitialized = false;
 
             if (_deferredProjectionBindings.Count == 0)
             {
@@ -203,7 +205,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             jsonReaderState ?? Default(typeof(JsonReaderState))));
 
                 var groups = _deferredProjectionBindings.GroupBy(x => GetProjectionIndex(x.Key));
-                var ownerKeySnapshotInitialized = false;
 
                 foreach (var group in groups.OrderBy(x => x.Key))
                 {
@@ -249,7 +250,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                     // After we have read all the primary key properties of the root document entity type (always come first: see CosmosQueryTranslationPostprocessor),
                     // We initialize the snapshot variable so it can be used in the structural type shapers that need it.
-                    // We need this for owned entity projections that use AsNoTrackingWithIdentityResolution
+                    // This is needed for owned entity projections that use a state manager.
                     if (!ownerKeySnapshotInitialized
                         && _ownerKeyProperties.Count > 0
                         && _ownerKeyProjectionVariables.Count == _ownerKeyProperties.Count)
@@ -304,6 +305,17 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 shaperBlockExpressions.Add(processedShaperExpression);
                 processedShaperExpression = Block(shaperBlockVariables, shaperBlockExpressions);
+            }
+
+            if (_ownerKeySnapshotRequired
+                && !ownerKeySnapshotInitialized
+                && _parentVisitor.QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.TrackAll)
+            {
+                var missingKeyProperties = _ownerKeyProperties.Where(p => !_ownerKeyProjectionVariables.ContainsKey(p));
+                throw new InvalidOperationException(
+                    CosmosStrings.TrackingOwnedEntityProjectionMissingOwnerKey(
+                        string.Join(", ", missingKeyProperties.Select(p => p.Name)),
+                        ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).RootEntityType!.DisplayName()));
             }
 
             Expression[] AddBytesConsumedExpressions(Expression bytesConsumedExpression)
@@ -528,7 +540,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             {
                 // Non persisted fixup: we need to set any non persisted principal properties on the entity
                 // Since the entity is owned and is a projection binding root, we don't know the owner entity values when deserializing the document
-                // We get the owner entity key values from the ownerKeySnapshot (only for AsNoTrackingWithIdentityResolution)
+                // We get the owner entity key values from the ownerKeySnapshot.
                 foreach (var property in entityType.FindPrimaryKey()!.Properties.Where(p
                              => p.FindFirstPrincipal() != null && !p.IsPersisted()))
                 {
@@ -537,6 +549,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     {
                         continue;
                     }
+
+                    _ownerKeySnapshotRequired = true;
 
                     var propertyValueExpression = ConvertIfNotMatch(
                         Call(

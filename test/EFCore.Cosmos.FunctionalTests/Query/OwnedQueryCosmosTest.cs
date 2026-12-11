@@ -9,6 +9,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 
 public class OwnedQueryCosmosTest : OwnedQueryTestBase<OwnedQueryCosmosTest.OwnedQueryCosmosFixture>
 {
+    protected override QueryTrackingBehavior OwnedProjectionTrackingBehavior
+        => QueryTrackingBehavior.NoTracking;
+
     public OwnedQueryCosmosTest(OwnedQueryCosmosFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
     {
@@ -1140,15 +1143,27 @@ WHERE (c["Terminator"] = "Star")
 """);
             });
 
-    public override Task Throw_for_owned_entities_without_owner_in_tracking_query(bool async)
+    public override Task Project_owned_entities_without_owner_in_tracking_query(bool async)
         => CosmosTestHelpers.Instance.NoSyncTest(
             async, async a =>
             {
-                await base.Throw_for_owned_entities_without_owner_in_tracking_query(a);
+                using var context = CreateContext();
+                var result = await context.Set<OwnedPerson>()
+                    .AsTracking()
+                    .Select(e => new { e.Id, e.PersonAddress })
+                    .ToListAsync();
+
+                Assert.Collection(
+                    result.OrderBy(e => e.Id),
+                    element => AssertProjectedPersonAddress(1, element.Id, element.PersonAddress!),
+                    element => AssertProjectedPersonAddress(2, element.Id, element.PersonAddress!),
+                    element => AssertProjectedPersonAddress(3, element.Id, element.PersonAddress!),
+                    element => AssertProjectedPersonAddress(4, element.Id, element.PersonAddress!));
+                Assert.All(result, element => Assert.Equal(EntityState.Unchanged, context.Entry(element.PersonAddress!).State));
 
                 AssertSql(
                     """
-SELECT VALUE c["PersonAddress"]
+SELECT c["Id"], c["PersonAddress"]
 FROM root c
 WHERE c["Terminator"] IN ("OwnedPerson", "Branch", "LeafB", "LeafA")
 """);

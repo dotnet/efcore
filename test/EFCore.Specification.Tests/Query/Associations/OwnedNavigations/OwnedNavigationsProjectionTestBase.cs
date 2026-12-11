@@ -267,21 +267,6 @@ public abstract class OwnedNavigationsProjectionTestBase<TFixture>(TFixture fixt
 
     #endregion Subquery
 
-    protected virtual async Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
-    {
-        if (queryTrackingBehavior is QueryTrackingBehavior.TrackAll)
-        {
-            var message = (await Assert.ThrowsAsync<InvalidOperationException>(test)).Message;
-
-            Assert.Equal(
-                CoreStrings.WarningAsErrorTemplate(
-                    CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
-                    CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-                    "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-
-            return;
-        }
-
-        await test();
-    }
+    protected Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
+        => Fixture.AssertOwnedTrackingQuery(queryTrackingBehavior, test);
 }

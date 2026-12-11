@@ -40,6 +40,23 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     private readonly StructuralTypeMaterializerInjector _structuralTypeMaterializerInjector;
     private readonly ConstantVerifyingExpressionVisitor _constantVerifyingExpressionVisitor;
     private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter;
+    private bool _ownedEntitiesWithoutOwnerWarningReported;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    protected void ReportOwnedEntitiesWithoutOwner()
+    {
+        if (!_ownedEntitiesWithoutOwnerWarningReported)
+        {
+            QueryCompilationContext.Logger.OwnedEntitiesWithoutOwnerWarning();
+            _ownedEntitiesWithoutOwnerWarningReported = true;
+        }
+    }
 
     /// <summary>
     ///     Creates a new instance of the <see cref="ShapedQueryCompilingExpressionVisitor" /> class.
@@ -402,14 +419,16 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         {
             var result = Visit(expression);
 
-            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
+            if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll
+                && !shapedQueryCompiler._ownedEntitiesWithoutOwnerWarningReported)
             {
                 foreach (var entityType in _visitedEntityTypes)
                 {
                     if (entityType.FindOwnership() is { } ownership
                         && !ContainsOwner(ownership.PrincipalEntityType))
                     {
-                        shapedQueryCompiler.QueryCompilationContext.Logger.OwnedEntitiesWithoutOwnerWarning();
+                        shapedQueryCompiler.ReportOwnedEntitiesWithoutOwner();
+                        break;
                     }
                 }
 

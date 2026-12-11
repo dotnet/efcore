@@ -9,6 +9,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class TemporalOwnedQuerySqlServerTest : OwnedQueryRelationalTestBase<
     TemporalOwnedQuerySqlServerTest.TemporalOwnedQuerySqlServerFixture>
 {
+    protected override QueryTrackingBehavior OwnedProjectionTrackingBehavior
+        => QueryTrackingBehavior.NoTracking;
+
     public TemporalOwnedQuerySqlServerTest(TemporalOwnedQuerySqlServerFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);

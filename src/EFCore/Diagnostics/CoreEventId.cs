@@ -302,9 +302,10 @@ public static class CoreEventId
         = MakeQueryId(Id.NavigationBaseIncludeIgnored);
 
     /// <summary>
-    ///     A tracking query projects an owned entity without its owner.
+    ///     A tracking query projects an owned entity without its owner, or directly projects a relational JSON-owned entity.
     /// </summary>
     /// <remarks>
+    ///     This warning throws by default. Suppressing it does not make all owned-entity projections trackable.
     ///     This event is in the <see cref="DbLoggerCategory.Query" /> category.
     /// </remarks>
     public static readonly EventId OwnedEntitiesWithoutOwnerWarning

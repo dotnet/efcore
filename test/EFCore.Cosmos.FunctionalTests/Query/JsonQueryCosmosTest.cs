@@ -2256,37 +2256,15 @@ WHERE (c["$type"] = "SingleOwned")
     public override Task Project_json_entity_FirstOrDefault_subquery_with_entity_comparison_on_top(bool async)
         => AssertTranslationFailed(() => base.Project_json_entity_FirstOrDefault_subquery_with_entity_comparison_on_top(async));
 
-    public override async Task Project_json_reference_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_reference_in_tracking_query_fails(async))).Message;
+    public override Task Project_json_reference_in_tracking_query(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_reference_in_tracking_query);
 
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
-
-    public override async Task Project_json_collection_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_collection_in_tracking_query_fails(async)))
-            .Message;
-
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
+    public override Task Project_json_collection_in_tracking_query(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_collection_in_tracking_query);
 
     [Theory(Skip = "issue #34350")]
-    public override async Task Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(bool async)
-    {
-        var message = (await Assert.ThrowsAsync<InvalidOperationException>(()
-            => base.Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(async))).Message;
-
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
+    public override Task Project_json_entity_in_tracking_query_with_owner(bool async)
+        => Fixture.NoSyncTest(async, base.Project_json_entity_in_tracking_query_with_owner);
 
     protected override void ConfigureWarnings(WarningsConfigurationBuilder builder)
     {

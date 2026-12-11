@@ -7,23 +7,5 @@ public abstract class OwnedNavigationsCollectionTestBase<TFixture>(TFixture fixt
     where TFixture : OwnedNavigationsFixtureBase, new()
 {
     public override Task Distinct_projected(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Distinct_projected(queryTrackingBehavior));
-
-    protected virtual async Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
-    {
-        if (queryTrackingBehavior is QueryTrackingBehavior.TrackAll)
-        {
-            var message = (await Assert.ThrowsAsync<InvalidOperationException>(test)).Message;
-
-            Assert.Equal(
-                CoreStrings.WarningAsErrorTemplate(
-                    CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
-                    CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-                    "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-
-            return;
-        }
-
-        await test();
-    }
+        => Fixture.AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Distinct_projected(queryTrackingBehavior));
 }
