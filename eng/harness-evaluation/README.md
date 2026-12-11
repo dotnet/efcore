@@ -21,7 +21,7 @@ Every stimulus must:
 1. Set a positive `defaults.runs`. Use a parameterized default such as `${RUNS=5}` when local `--runs` overrides should be supported.
 2. Declare the evaluated customization in the eval's root `agent_environment`: use `skills` for a skill and `files` for instructions, agents, workflows, or prompts.
 3. Use stimulus-level `agent_environment.files` when repository inputs are needed. `src` is relative to the eval file; `dest` is relative to the isolated workspace.
-4. Add a `token-budget` grader to every stimulus and define its weight in `scoring.weights`.
+4. Add a `token-budget` grader to every stimulus. Graders are required by default; use `must_pass: false` only for advisory checks.
 5. Use deterministic graders where possible and a narrow `prompt` rubric only for semantic quality.
 6. Present a realistic task without disclosing its solution. Prompts may name input files, proposed code, fixed artifact IDs, and required output paths, but must not state the expected diagnosis, owning symbol or stage, implementation mechanism, or regression-test design. Do not tell the agent to invoke the evaluated skill; treatment activation is runner-owned. Keep expected facts in the rubric and grade observable output that the prompt did not supply.
 7. Use self-contained source and test snapshots for proposed changes, not `.diff` or `.patch` input fixtures. When comparison with prior behavior is necessary, freeze both `before/` and `proposed/` snapshots together; do not pair a frozen proposal with a live repository baseline. Generated trial workspace patches are output evidence, not eval fixtures.
@@ -35,9 +35,9 @@ Skill evals load only their target skill. Do not add `skill-invocation` graders:
 
 ## Acceptance
 
-Pull request, post-merge harness, and manual evaluation use `vally experiment run` to execute the eval's configured number of unskilled-control and treatment trials, then use `vally compare` to judge paired trajectories. The treatment must meet the eval's committed `scoring.threshold`, comparison judging must complete, and `--fail-on-regression` rejects a statistically significant treatment regression. Reports include the treatment-relative quality verdict and mean token delta.
+Pull request, post-merge harness, and manual evaluation use `vally experiment run` to execute the configured unskilled-control and treatment trials, then use `vally compare` to judge paired trajectories. The harness's `--require-pass` flag requires every treatment trial to pass native Vally grading and, for skill evals, to invoke the target skill. Comparison judging must complete, and `--fail-on-regression` rejects a statistically significant treatment regression. Reports include the treatment-relative quality verdict and mean token delta.
 
-Control trials must complete execution and grading, but do not have to meet the scoring threshold. Fully scored experiments proceed to comparison even when a variant scores below threshold; missing trials and execution or grader errors remain failures.
+Control trials must complete execution and grading, but may receive failing grades. Fully graded experiments proceed to comparison even when either variant has failing grades; missing trials and execution or grader errors remain errors.
 
 ### Comparison evidence
 
@@ -49,13 +49,11 @@ Both runs use the same evidence policy. Reports are retained in full, not trunca
 
 `comparison-input/preparation.json` records source hashes, requested and graded paths, artifact kinds (`final-content`, `diff`, or `unavailable`), output lengths, and whether ranged reads are needed. Original results and patches remain the audit source; grades, timelines, completion, activation, regression, and conservative position-swap gates are unchanged. Preparation neither regrades nor selects favorable verdicts. It does not control the judge's read order or its 64,000-character total retrieval budget. Fewer inconsistent behavioral verdicts require a behavioral rerun to establish; unit tests verify evidence delivery and policy preservation.
 
-GitHub Actions uses the PR's target-branch commit for the runner and dependencies by default, or the merge commit for post-merge evaluation. An explicit `commit_sha` in a manual dispatch also selects the runner.
+**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summarys. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder when affected evaluations need a maintainer to trigger them because the author lacks write access or using a fork.
 
-**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summary, including after new commits. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder when affected evaluations need a maintainer to trigger them because the author lacks write access.
+**Agent Harness Evaluation** uses the built-in `GITHUB_TOKEN` with `copilot-requests: write` for Vally trials and judges. It selects components independently of coverage and runs automatically when a non-draft PR is opened, reopened, or marked ready for review. Fork `pull_request` runs do not get the required write permissions, so the evaluation needs to be triggered manually or it will run post-merge.
 
-**Agent Harness Evaluation** assumes an active Actions policy that allows `pull_request_target` for this workflow only for actors with write access. It selects components independently of coverage and can run automatically when a non-draft PR is opened, reopened, or marked ready for review. For a draft PR with affected evaluations. On merge, it runs affected evaluations without a completed automatic or manual result. A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one.
-
-To pin the commit in a comment, use `/eval <full-sha>` or `/eval <component> <full-sha>`. Without a SHA, the evaluation uses the current PR head as the candidate and the target-branch commit as the runner. The evaluation workflow verifies that an explicit SHA belongs to the PR.
+A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one. To select an earlier candidate, use `/eval <full-sha>` or `/eval <component> <full-sha>`.
 
 ## Local validation
 
@@ -93,7 +91,7 @@ Set each stimulus's `constraints.max_duration` fallback to five times its slowes
 
 `--judge-timeout <duration>` overrides the harness default `defaults.judge_timeout: ${JUDGE_TIMEOUT=10m}`. It limits each Copilot SDK judge call, during both grading and paired comparison. This is not a total grading budget: grading uses the smaller of this limit and the remaining `scoring.timeout` budget, and native scoring cancellation remains active. Raising only the judge timeout cannot extend a shorter scoring budget; raise both flags when needed. Paired comparison does not consume `scoring.timeout`.
 
-All three flags accept positive durations such as `30s`, `10m`, or `1h`. Values must fit Node's timer range, including the derived comparison and retry limits for `--judge-timeout`. For example:
+All three flags accept positive durations such as `30s`, `10m`, or `1h` within Node's timer range. Vally scales its comparison and retry budgets based on the configured per-judge timeout. For example:
 
 ```powershell
 node src/cli.mjs eval query-pipeline --judge-timeout 15m --scoring-timeout 20m --timeout 30m --workers 1 --require-pass
@@ -127,7 +125,7 @@ $process.Id
 
 Wait for process completion or a terminal completion notification; do not repeatedly poll or print the growing log. The component artifact root is `..\..\artifacts\TestResults\harness-evaluation\<component-id>`. Then inspect, in order:
 
-1. `validation.json` for the treatment quality and activation gates.
+1. `validation.json` for native treatment grading and skill activation.
 2. `comparison.jsonl` for aggregate quality, grader flips, and token deltas.
 3. The newest timestamped experiment's `control/results.jsonl` and `treatment/results.jsonl` for per-stimulus failures.
 4. The redirected `.err.log`, then targeted lines from `.log`, only when the summary artifacts are missing or incomplete.
@@ -138,7 +136,7 @@ The runner defaults to one active trial per component. GitHub Actions paralleliz
 
 Before accepting a new or materially changed eval, inspect both arms and `comparison.jsonl`. A control that consistently matches or beats the treatment means the eval is not discriminating enough.
 
-Repository skills must demonstrate comparative value, not merely pass their treatment rubric. If a skill consistently fails five-run comparison evals and can't be reasonably improved, remove both the skill directory and its paired eval rather than lowering thresholds, weights, or semantic requirements. Move its paired eval stimuli to `eng\harness-evaluation\instructions\copilot-instructions\`.
+Repository skills must demonstrate comparative value, not merely pass their treatment rubric. If a skill consistently fails five-run comparison evals and can't be reasonably improved, remove both the skill directory and its paired eval rather than weakening its graders. Move its paired eval stimuli to `eng\harness-evaluation\instructions\copilot-instructions\`.
 
 ## Adding components
 

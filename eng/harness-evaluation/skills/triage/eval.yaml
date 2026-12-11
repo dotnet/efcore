@@ -181,9 +181,3 @@ stimuli:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.18
-    file-not-exists: 0.18
-    prompt: 0.54
-    token-budget: 0.1
-  threshold: 0.75

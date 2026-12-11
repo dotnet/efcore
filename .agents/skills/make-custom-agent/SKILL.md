@@ -215,7 +215,7 @@ Create `eng/harness-evaluation/agents/<agent-id>/eval.yaml` and follow `eng/harn
 
 - Declare only the agent file in the eval's root `agent_environment.files`; the experiment removes it from the control.
 - Use realistic stimuli that exercise behavior distinctive to the agent without stating the expected diagnosis or implementation in the prompt.
-- Combine deterministic output checks, a focused semantic rubric, bounded resources, token grading, and a committed scoring threshold.
+- Combine deterministic output checks, a focused semantic rubric, bounded resources, and token grading.
 - Keep the eval name and directory-derived component ID identical to the agent ID.
 
 ### Step 8: Validate

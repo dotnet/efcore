@@ -1,12 +1,14 @@
-# Runs behavioral evaluations for PRs and after harness infrastructure merges.
-# Assumes an active Actions policy restricting pull_request_target for this
-# workflow to actors with write access.
+# Runs behavioral evaluations for PRs, on demand, and after merges to protected branches.
 
 name: Agent Harness Evaluation
 
 on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review, synchronize, closed]
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  push:
+    branches:
+      - main
+      - release/**
   workflow_dispatch:
     inputs:
       pull_request:
@@ -14,7 +16,7 @@ on:
         required: true
         type: number
       commit_sha:
-        description: PR commit to evaluate (also selects the runner)
+        description: PR commit to evaluate; leave empty to evaluate the current PR head
         required: false
         type: string
       component:
@@ -38,9 +40,9 @@ jobs:
       pull-requests: write
     outputs:
       base_sha: ${{ steps.pr.outputs.base_sha }}
-      head_sha: ${{ steps.pr.outputs.target_sha }}
-      runner_sha: ${{ steps.pr.outputs.runner_sha }}
+      head_sha: ${{ steps.pr.outputs.candidate_sha }}
       pull_request: ${{ steps.pr.outputs.pull_request }}
+      pre_merge: ${{ steps.pr.outputs.pre_merge }}
       matrix: ${{ steps.pr.outputs.matrix }}
       has_entries: ${{ steps.pr.outputs.has_entries }}
       run_evaluation: ${{ steps.pr.outputs.run_evaluation }}
@@ -57,35 +59,48 @@ jobs:
         with:
           script: |
             const manual = context.eventName === 'workflow_dispatch';
-            if (manual && context.ref !== `refs/heads/${context.payload.repository.default_branch}`) {
-              throw new Error('Run manual harness evaluations from the repository default branch.');
+            const postMerge = context.eventName === 'push';
+
+            let pull;
+            if (postMerge) {
+              if (process.env.GITHUB_REF_PROTECTED !== 'true' ||
+                  context.payload.created || context.payload.deleted || context.payload.forced) {
+                core.notice('Post-merge evaluations require a normal push to a protected branch.');
+                return;
+              }
+              const associated = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+                ...context.repo, commit_sha: context.sha, per_page: 100
+              });
+              const merged = associated.filter(candidate =>
+                candidate.merged_at && candidate.merge_commit_sha === context.sha &&
+                `refs/heads/${candidate.base.ref}` === context.ref &&
+                candidate.base.repo.id === context.payload.repository.id);
+              if (merged.length === 0) {
+                core.notice(`No pull request was merged into ${context.ref} at ${context.sha}.`);
+                return;
+              }
+              if (merged.length !== 1) {
+                throw new Error(`Multiple pull requests were merged into ${context.ref} at ${context.sha}.`);
+              }
+              [pull] = merged;
+            } else {
+              const number = manual ? Number(process.env.MANUAL_PULL_REQUEST) : context.payload.pull_request.number;
+              if (!Number.isInteger(number) || number <= 0) {
+                throw new Error(`Invalid pull request number: ${number}`);
+              }
+              ({ data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: number }));
+              if (!manual && (pull.state !== 'open' || pull.head.sha !== context.payload.pull_request.head.sha)) {
+                core.notice('This pull request event was superseded by an update or closure.');
+                return;
+              }
             }
-            const pullNumber = manual
-              ? Number(process.env.MANUAL_PULL_REQUEST)
-              : context.payload.pull_request.number;
-            if (!Number.isInteger(pullNumber) || pullNumber <= 0) {
-              throw new Error(`Invalid pull request number: ${process.env.MANUAL_PULL_REQUEST}`);
-            }
-            const { data: pull } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: pullNumber
-            });
-            const closed = !manual && context.payload.action === 'closed';
-            if (context.payload.action === 'synchronize' && pull.head.sha !== context.payload.pull_request.head.sha) {
-              core.notice('A newer update superseded this pull request event.');
-              return;
-            }
-            if (closed && !pull.merged) {
-              core.notice('The pull request closed without merging.');
-              return;
-            }
+            const pullNumber = pull.number;
             const componentFilter = manual ? process.env.MANUAL_COMPONENT.trim() : '';
             const requestedSha = manual ? process.env.MANUAL_COMMIT_SHA.trim().toLowerCase() : '';
             if (requestedSha && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(requestedSha)) {
               throw new Error(`Invalid commit SHA: ${requestedSha}`);
             }
-            const targetSha = requestedSha || (closed ? pull.merge_commit_sha : pull.head.sha);
+            const candidateSha = postMerge ? context.sha : requestedSha || pull.head.sha;
             if (requestedSha) {
               const commits = await github.paginate(github.rest.pulls.listCommits, {
                 owner: context.repo.owner,
@@ -93,41 +108,38 @@ jobs:
                 pull_number: pullNumber,
                 per_page: 100
               });
-              if (!commits.some(commit => commit.sha === targetSha)) {
-                throw new Error(`Commit ${targetSha} does not belong to PR #${pullNumber}.`);
+              if (!commits.some(commit => commit.sha === candidateSha)) {
+                throw new Error(`Commit ${candidateSha} does not belong to PR #${pullNumber}.`);
               }
             }
 
-            const runnerSha = closed || requestedSha
-              ? targetSha
-              : pull.base.sha;
             const evaluationRoot = 'eng/harness-evaluation';
             try {
               await github.rest.repos.getContent({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 path: evaluationRoot,
-                ref: runnerSha
+                ref: candidateSha
               });
             } catch (error) {
               if (error.status !== 404) throw error;
-              core.notice(`Agent harness tools are not available at ${runnerSha}.`);
+              core.notice(`Agent harness tools are not available at ${candidateSha}.`);
               return;
             }
 
-            const { data: targetCommit } = await github.rest.repos.getCommit({
+            const { data: candidateCommit } = await github.rest.repos.getCommit({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              ref: targetSha
+              ref: candidateSha
             });
             const { data: tree } = await github.rest.git.getTree({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              tree_sha: targetCommit.commit.tree.sha,
+              tree_sha: candidateCommit.commit.tree.sha,
               recursive: 'true'
             });
             if (tree.truncated) {
-              throw new Error(`The repository tree for ${targetSha} was truncated.`);
+              throw new Error(`The repository tree for ${candidateSha} was truncated.`);
             }
 
             const paths = tree.tree
@@ -197,7 +209,7 @@ jobs:
             }
 
             let files;
-            if (closed || targetSha === pull.head.sha) {
+            if (postMerge || candidateSha === pull.head.sha) {
               files = await github.paginate(github.rest.pulls.listFiles, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
@@ -208,11 +220,11 @@ jobs:
               const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                basehead: `${pull.base.sha}...${targetSha}`
+                basehead: `${pull.base.sha}...${candidateSha}`
               });
               files = comparison.files ?? [];
               if (files.length >= 300) {
-                throw new Error(`The changed-file list for ${targetSha} may be truncated.`);
+                throw new Error(`The changed-file list for ${candidateSha} may be truncated.`);
               }
             }
             const changedFiles = files.flatMap(file =>
@@ -239,7 +251,7 @@ jobs:
                   .map(component => component.id);
             selected = [...new Set(selected)].sort((left, right) => left.localeCompare(right));
             // A current-head result does not establish which runner produced it.
-            if (closed && !harnessInfrastructureChanged && selected.length > 0) {
+            if (postMerge && !harnessInfrastructureChanged && selected.length > 0) {
               const comments = await github.paginate(github.rest.issues.listComments, {
                 ...context.repo, issue_number: pullNumber, per_page: 100
               });
@@ -280,21 +292,21 @@ jobs:
               }))
             };
 
-            core.setOutput('base_sha', pull.base.sha);
-            core.setOutput('target_sha', targetSha);
-            core.setOutput('runner_sha', runnerSha);
+            core.setOutput('base_sha', postMerge ? context.payload.before : pull.base.sha);
+            core.setOutput('candidate_sha', candidateSha);
             core.setOutput('pull_request', String(pullNumber));
+            core.setOutput('pre_merge', String(pull.state === 'open'));
             core.setOutput('draft', String(pull.draft));
             core.setOutput('component_filter', componentFilter);
             core.setOutput('matrix', JSON.stringify(matrix));
             core.setOutput('has_entries', String(selected.length > 0));
             core.setOutput('run_evaluation', String(selected.length > 0 &&
-              (manual || closed || (!pull.draft && !context.payload.pull_request.draft &&
+              (manual || postMerge || (!pull.draft && !context.payload.pull_request.draft &&
                 context.payload.action !== 'synchronize'))));
             core.setOutput('components', JSON.stringify(selected));
             await core.summary
               .addHeading('Agent Harness Evaluation')
-              .addRaw(`PR #${pullNumber}: ${selected.length} affected evaluations for ${targetSha}.`)
+              .addRaw(`PR #${pullNumber}: ${selected.length} affected evaluations for ${candidateSha}.`)
               .write();
 
       - name: Update pull request metadata
@@ -303,12 +315,14 @@ jobs:
         env:
           COMPONENT_FILTER: ${{ steps.pr.outputs.component_filter }}
           PR_DRAFT: ${{ steps.pr.outputs.draft }}
-          HEAD_SHA: ${{ steps.pr.outputs.target_sha }}
+          HEAD_SHA: ${{ steps.pr.outputs.candidate_sha }}
           PULL_REQUEST: ${{ steps.pr.outputs.pull_request }}
+          PRE_MERGE: ${{ steps.pr.outputs.pre_merge }}
           SELECTED_COMPONENTS: ${{ steps.pr.outputs.components }}
         with:
           script: |
             const issueNumber = Number(process.env.PULL_REQUEST);
+            const postMerge = context.eventName === 'push';
             const selected = new Set(JSON.parse(process.env.SELECTED_COMPONENTS));
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
@@ -316,10 +330,18 @@ jobs:
               issue_number: issueNumber,
               per_page: 100
             });
+            if (process.env.PRE_MERGE === 'true') {
+              const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: issueNumber });
+              if (pull.state !== 'open' ||
+                  (context.eventName === 'pull_request' && pull.head.sha !== process.env.HEAD_SHA)) {
+                core.info('Skipping metadata updates for a superseded PR evaluation.');
+                return;
+              }
+            }
             const draftMarker = '<!-- agent-harness-evaluation:draft -->';
             const draftReminder = comments.find(comment =>
               comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(draftMarker));
-            if (context.payload.action !== 'closed' && process.env.PR_DRAFT === 'true') {
+            if (!postMerge && process.env.PR_DRAFT === 'true') {
               if (context.eventName !== 'workflow_dispatch') {
                 if (selected.size > 0 && !draftReminder) {
                   await github.rest.issues.createComment({
@@ -331,10 +353,10 @@ jobs:
                 }
                 return;
               }
-            } else if (draftReminder && context.payload.action !== 'closed') {
+            } else if (draftReminder && !postMerge) {
               await github.rest.issues.deleteComment({ ...context.repo, comment_id: draftReminder.id });
             }
-            if (context.payload.action !== 'closed' && !process.env.COMPONENT_FILTER) {
+            if (!postMerge && !process.env.COMPONENT_FILTER) {
               for (const comment of comments) {
                 const match = comment.body?.match(/^<!-- agent-harness-eval:([^ ]+) -->/);
                 if (comment.user?.login !== 'github-actions[bot]' || !match || selected.has(match[1])) continue;
@@ -365,7 +387,7 @@ jobs:
                   ...context.repo, comment_id: reminder.id, body
                 });
               }
-            } else if (reminder && !process.env.COMPONENT_FILTER && context.payload.action !== 'closed') {
+            } else if (reminder && !postMerge && !process.env.COMPONENT_FILTER) {
               await github.rest.issues.deleteComment({ ...context.repo, comment_id: reminder.id });
             }
 
@@ -411,17 +433,7 @@ jobs:
       COMPONENT: ${{ matrix.id }}
       CANDIDATE_ROOT: candidate
       RESULT_ROOT: candidate/artifacts/TestResults/harness-evaluation/${{ matrix.id }}
-      TRUSTED_ROOT: trusted
     steps:
-      - name: Check out trusted evaluation runner
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ needs.discover.outputs.runner_sha }}
-          path: ${{ env.TRUSTED_ROOT }}
-          fetch-depth: 0
-          persist-credentials: false
-          allow-unsafe-pr-checkout: true
-
       - name: Check out pull request candidate
         uses: actions/checkout@v7.0.1
         with:
@@ -429,7 +441,6 @@ jobs:
           path: ${{ env.CANDIDATE_ROOT }}
           fetch-depth: 0
           persist-credentials: false
-          allow-unsafe-pr-checkout: true
 
       - name: Report evaluation started
         continue-on-error: true
@@ -437,6 +448,7 @@ jobs:
         env:
           HEAD_SHA: ${{ needs.discover.outputs.head_sha }}
           PULL_REQUEST: ${{ needs.discover.outputs.pull_request }}
+          PRE_MERGE: ${{ needs.discover.outputs.pre_merge }}
           COMPONENT: ${{ matrix.id }}
         with:
           script: |
@@ -449,6 +461,14 @@ jobs:
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner, repo: context.repo.repo, issue_number: issueNumber, per_page: 100
             });
+            if (process.env.PRE_MERGE === 'true') {
+              const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: issueNumber });
+              if (pull.state !== 'open' ||
+                  (context.eventName === 'pull_request' && pull.head.sha !== process.env.HEAD_SHA)) {
+                core.info('Skipping the running result for a superseded PR evaluation.');
+                return;
+              }
+            }
             const existing = comments.find(comment =>
               comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
             if (existing) {
@@ -464,7 +484,7 @@ jobs:
             }
 
       - name: Restore repository SDK
-        working-directory: ${{ env.TRUSTED_ROOT }}
+        working-directory: ${{ env.CANDIDATE_ROOT }}
         shell: bash
         run: |
           ./restore.sh
@@ -477,10 +497,10 @@ jobs:
         with:
           node-version: 24.22.0
           cache: npm
-          cache-dependency-path: ${{ env.TRUSTED_ROOT }}/eng/harness-evaluation/package-lock.json
+          cache-dependency-path: ${{ env.CANDIDATE_ROOT }}/eng/harness-evaluation/package-lock.json
 
       - name: Install evaluation tools
-        working-directory: ${{ env.TRUSTED_ROOT }}/eng/harness-evaluation
+        working-directory: ${{ env.CANDIDATE_ROOT }}/eng/harness-evaluation
         run: npm ci
 
       - name: Run treatment, unskilled control, and comparison
@@ -488,12 +508,10 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_GITHUB_TOKEN: ${{ secrets['COPILOT_CLI_TOKEN'] }}
-          GITHUB_COPILOT_API_TOKEN: ${{ secrets['COPILOT_CLI_TOKEN'] }}
         run: |
           exit_code=0
           timeout --signal=TERM --kill-after=30s "${{ matrix.watchdog_minutes }}m" \
-            node "$TRUSTED_ROOT/eng/harness-evaluation/src/cli.mjs" eval "$COMPONENT" \
+            node "$CANDIDATE_ROOT/eng/harness-evaluation/src/cli.mjs" eval "$COMPONENT" \
               --repo-root "$GITHUB_WORKSPACE/$CANDIDATE_ROOT" \
               --workers 1 \
               --require-pass \
@@ -525,7 +543,7 @@ jobs:
           import { pathToFileURL } from 'node:url';
 
           const { findExperimentRunDirectory, variantCompleted } = await import(pathToFileURL(
-            path.resolve(process.env.TRUSTED_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
+            path.resolve(process.env.CANDIDATE_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
           const experimentDirectory = await findExperimentRunDirectory(process.env.RESULT_ROOT);
           const controlFile = path.join(experimentDirectory, 'control', 'results.jsonl');
           const treatmentFile = path.join(experimentDirectory, 'treatment', 'results.jsonl');
@@ -582,6 +600,7 @@ jobs:
           EVAL_STATUS: ${{ steps.verify.outputs.status }}
           HEAD_SHA: ${{ needs.discover.outputs.head_sha }}
           PULL_REQUEST: ${{ needs.discover.outputs.pull_request }}
+          PRE_MERGE: ${{ needs.discover.outputs.pre_merge }}
         with:
           script: |
             const fs = require('fs');
@@ -638,7 +657,7 @@ jobs:
 
                 const formatGate = passed => passed ? '✅ passed' : '❌ failed';
                 const gates = [
-                  `Treatment quality threshold: **${formatGate(validation.quality.passed)}**`,
+                  `Treatment grading: **${formatGate(validation.quality.passed)}**`,
                 ];
                 if (validation.activation.required) {
                   const skill = validation.activation.skill ? ` \`${validation.activation.skill}\`` : '';
@@ -655,7 +674,7 @@ jobs:
             try {
               const { pathToFileURL } = require('node:url');
               const { findExperimentRunDirectory } = await import(pathToFileURL(
-                path.resolve(process.env.TRUSTED_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
+                path.resolve(process.env.CANDIDATE_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
               const experimentDirectory = await findExperimentRunDirectory(process.env.RESULT_ROOT);
               const treatmentTrials = readRecords(path.join(experimentDirectory, 'treatment', 'results.jsonl'))
                 .filter(record => record.type === 'trial-result');
@@ -787,12 +806,17 @@ jobs:
             const artifactLink = process.env.ARTIFACT_URL
               ? `[Download Vally reports](${process.env.ARTIFACT_URL}) · `
               : '';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: issueNumber, per_page: 100
+            });
             let stale = false;
-            if (context.eventName === 'pull_request_target' && context.payload.action !== 'closed') {
-              const { data: pull } = await github.rest.pulls.get({
-                owner: context.repo.owner, repo: context.repo.repo, pull_number: issueNumber
-              });
-              stale = pull.head.sha !== process.env.HEAD_SHA;
+            if (process.env.PRE_MERGE === 'true') {
+              const { data: pull } = await github.rest.pulls.get({ ...context.repo, pull_number: issueNumber });
+              if (pull.state !== 'open') {
+                core.info('Skipping the pre-merge result because this PR is no longer open.');
+                return;
+              }
+              stale = context.eventName === 'pull_request' && pull.head.sha !== process.env.HEAD_SHA;
             }
             const status = stale ? 'stale' : reportGenerationFailed ? 'error' : process.env.EVAL_STATUS;
             const formattedStatus = status === 'passed' ? '✅ passed' : status === 'failed' ? '❌ failed' : status;
@@ -805,9 +829,6 @@ jobs:
               `Status: **${formattedStatus}** for \`${process.env.HEAD_SHA}\`${gateDetails}\n\n` +
               `${report}\n\n` +
               `${artifactLink}[View workflow run](${runUrl})`;
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner, repo: context.repo.repo, issue_number: issueNumber, per_page: 100
-            });
             const existing = comments.find(comment =>
               comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
             if (existing) {
@@ -841,7 +862,7 @@ jobs:
 
       - name: Clear satisfied manual evaluation reminder
         if: >-
-          !cancelled() && github.event.action != 'closed' &&
+          !cancelled() && github.event_name != 'push' &&
           needs.discover.outputs.run_evaluation == 'true'
         uses: actions/github-script@v9.0.0
         env:
