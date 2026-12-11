@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
@@ -356,6 +357,12 @@ public class ForeignKeyIndexConvention :
         bool unique,
         IConventionEntityTypeBuilder entityTypeBuilder)
     {
+        // Foreign keys through complex collections are invalid; let model validation report the error.
+        if (properties.Any(static p => InternalTypeBaseBuilder.CountComplexCollectionsInPath(p) > 0))
+        {
+            return null;
+        }
+
         foreach (var key in entityTypeBuilder.Metadata.GetKeys())
         {
             if (AreIndexedBy(properties, unique, key.Properties, coveringIndexUnique: true))

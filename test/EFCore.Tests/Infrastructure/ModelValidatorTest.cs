@@ -1624,6 +1624,86 @@ public partial class ModelValidatorTest : ModelValidatorTestBase
             modelBuilder);
     }
 
+    [Fact]
+    public virtual void Detects_foreign_key_traversing_complex_collection()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<EntityWithComplexCollection>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexCollection(e => e.Items);
+        });
+
+        var entityType = (EntityType)modelBuilder.Model.FindEntityType(typeof(EntityWithComplexCollection))!;
+        var collectionProperty = entityType.FindComplexProperty(nameof(EntityWithComplexCollection.Items))!;
+        var leaf = collectionProperty.ComplexType.FindProperty(nameof(ComplexCollectionItem.Value))!;
+        entityType.AddForeignKey(
+            [leaf], entityType.FindPrimaryKey()!, entityType, ConfigurationSource.Explicit, ConfigurationSource.Explicit);
+
+        VerifyError(
+            CoreStrings.ForeignKeyOnComplexCollection(
+                "{'Value'}", nameof(EntityWithComplexCollection), nameof(EntityWithComplexCollection.Items)),
+            modelBuilder);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual void Detects_non_nullable_foreign_key_property_traversing_optional_complex_property(bool relationshipRequired)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<EntityWithNestedComplex>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexProperty(e => e.Outer, c =>
+            {
+                c.IsRequired(false);
+                c.ComplexProperty(o => o.Inner);
+            });
+            b.HasOne<EntityWithNestedComplex>()
+                .WithMany()
+                .HasForeignKey("Outer.Inner.InnerValue")
+                .IsRequired(relationshipRequired);
+        });
+
+        VerifyError(
+            CoreStrings.ForeignKeyOnNullableComplexProperty(
+                "{'InnerValue'}", nameof(EntityWithNestedComplex), nameof(InnerComplex.InnerValue), nameof(EntityWithNestedComplex.Outer)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Detects_required_foreign_key_traversing_optional_complex_property()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<EntityWithNullableComplexForeignKey>(b =>
+        {
+            b.HasKey(e => e.Id);
+            b.ComplexProperty(e => e.Link).IsRequired(false);
+            b.HasOne<EntityWithNullableComplexForeignKey>()
+                .WithMany()
+                .HasForeignKey("Link.Value")
+                .IsRequired();
+        });
+
+        VerifyError(
+            CoreStrings.ForeignKeyOnNullableComplexProperty(
+                "{'Value'}",
+                nameof(EntityWithNullableComplexForeignKey),
+                nameof(NullableComplexForeignKey.Value),
+                nameof(EntityWithNullableComplexForeignKey.Link)),
+            modelBuilder);
+    }
+
+    private class EntityWithNullableComplexForeignKey
+    {
+        public int Id { get; set; }
+        public NullableComplexForeignKey? Link { get; set; }
+    }
+
+    private class NullableComplexForeignKey
+    {
+        public int? Value { get; set; }
+    }
+
     protected class EntityWithComplexCollection
     {
         public int Id { get; set; }

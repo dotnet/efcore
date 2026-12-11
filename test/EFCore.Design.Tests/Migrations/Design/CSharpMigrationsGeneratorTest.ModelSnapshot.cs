@@ -6755,6 +6755,75 @@ partial class Snapshot : ModelSnapshot
 
     #region Complex types
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Foreign_key_and_principal_key_on_complex_properties_round_trip(bool unique)
+    {
+        var modelBuilder = CreateConventionalModelBuilder();
+        modelBuilder.Entity<ComplexKeyPrincipal>(b =>
+        {
+            b.ComplexProperty(p => p.Alternate);
+            b.HasAlternateKey(p => p.Alternate.Value);
+        });
+        modelBuilder.Entity<ComplexKeyDependent>(b =>
+        {
+            b.ComplexProperty(d => d.Key, k => k.ComplexProperty(x => x.Inner));
+            b.HasKey(d => d.Key.Inner.Value);
+            if (unique)
+            {
+                b.HasOne<ComplexKeyPrincipal>().WithOne()
+                    .HasForeignKey<ComplexKeyDependent>("Key.Inner.Value")
+                    .HasPrincipalKey<ComplexKeyPrincipal>("Alternate.Value");
+            }
+            else
+            {
+                b.HasOne<ComplexKeyPrincipal>().WithMany()
+                    .HasForeignKey("Key.Inner.Value")
+                    .HasPrincipalKey("Alternate.Value");
+            }
+        });
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var code = CreateMigrationsGenerator().GenerateSnapshot("RootNamespace", typeof(DbContext), "Snapshot", model);
+        Assert.Contains("HasKey(\"Key.Inner.Value\")", code);
+        Assert.Contains("\"Key.Inner.Value\"", code);
+        Assert.Contains("\"Alternate.Value\"", code);
+
+        var snapshotModel = BuildModelFromSnapshotSource(code);
+        var dependent = snapshotModel.FindEntityType(typeof(ComplexKeyDependent))!;
+        var foreignKey = Assert.Single(dependent.GetForeignKeys());
+        var dependentProperty = dependent.FindComplexProperty("Key")!.ComplexType
+            .FindComplexProperty("Inner")!.ComplexType.FindProperty("Value")!;
+        var principalProperty = foreignKey.PrincipalEntityType.FindComplexProperty("Alternate")!.ComplexType.FindProperty("Value")!;
+        Assert.Same(dependentProperty, dependent.FindPrimaryKey()!.Properties.Single());
+        Assert.Same(dependentProperty, foreignKey.Properties.Single());
+        Assert.Same(principalProperty, foreignKey.PrincipalKey.Properties.Single());
+        Assert.Equal(unique, foreignKey.IsUnique);
+
+        var options = TestHelpers.AddProviderOptions(new DbContextOptionsBuilder()).UseModel(model).Options;
+        Assert.Empty(CreateModelDiffer(options).GetDifferences(snapshotModel.GetRelationalModel(), model.GetRelationalModel()));
+    }
+
+    private class ComplexKeyPrincipal
+    {
+        public int Id { get; set; }
+        public ComplexKeyValue Alternate { get; set; } = null!;
+    }
+
+    private class ComplexKeyDependent
+    {
+        public ComplexKeyOuter Key { get; set; } = null!;
+    }
+
+    private class ComplexKeyOuter
+    {
+        public ComplexKeyValue Inner { get; set; } = null!;
+    }
+
+    private class ComplexKeyValue
+    {
+        public int Value { get; set; }
+    }
+
     [Fact]
     public virtual void Complex_properties_are_stored_in_snapshot()
         => Test(

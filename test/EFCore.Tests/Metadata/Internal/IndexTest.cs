@@ -545,6 +545,31 @@ public class IndexTest
         Assert.Equal([5], Assert.Single(newIndex.CollectionIndices!));
     }
 
+    [Theory, InlineData("Owner"), InlineData("Posts")]
+    public void Detach_and_reattach_complex_property_preserves_its_index(string name)
+    {
+        var modelBuilder = CreateComplexModelBuilder();
+        var entityType = (EntityType)modelBuilder.Model.FindEntityType(typeof(Blog))!;
+        var complexProperty = entityType.FindComplexProperty(name)!;
+        var indices = complexProperty.IsCollection ? new int?[][] { [5] } : null;
+        entityType.AddIndex([complexProperty], indices, "IX_Complex", ConfigurationSource.Explicit);
+
+        Assert.Throws<InvalidOperationException>(() => entityType.RemoveComplexProperty(complexProperty));
+        var snapshot = InternalComplexPropertyBuilder.Detach(complexProperty)!;
+        Assert.Null(entityType.FindComplexProperty(name));
+        Assert.Null(entityType.FindIndex("IX_Complex"));
+
+        snapshot.Attach(entityType.Builder);
+
+        var reattachedProperty = entityType.FindComplexProperty(name)!;
+        var reattachedIndex = entityType.FindIndex("IX_Complex")!;
+        Assert.Same(reattachedProperty, Assert.Single(reattachedIndex.Properties));
+        if (indices != null)
+        {
+            Assert.Equal([5], Assert.Single(reattachedIndex.CollectionIndices!));
+        }
+    }
+
     [Fact]
     public void Detach_and_reattach_preserves_unnamed_index_with_collection_indices()
     {

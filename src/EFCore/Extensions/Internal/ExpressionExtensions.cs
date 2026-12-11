@@ -528,24 +528,24 @@ public static class ExpressionExtensions
                 && property.ClrType.UnwrapNullableType() is var nonNullableType
                 && !(nonNullableType == typeof(bool) || nonNullableType.IsNumeric() || nonNullableType.IsEnum)
                     ? Infrastructure.ExpressionExtensions.CreateEqualsExpression(
-                        Expression.Call(
-                            EF.MakePropertyMethod(typeof(object)),
-                            entityParameterExpression,
-                            Expression.Constant(property.Name, typeof(string))),
+                        Expression.Convert(
+                            CreatePropertyAccessExpression(entityParameterExpression, property),
+                            typeof(object)),
                         Expression.MakeIndex(
                             keyValuesConstantExpression,
                             ValueBuffer.Indexer,
                             [Expression.Constant(i)]))
                     : Expression.Equal(
-                        Expression.Call(
-                            EF.MakePropertyMethod(property.ClrType),
-                            entityParameterExpression,
-                            Expression.Constant(property.Name, typeof(string))),
+                        CreatePropertyAccessExpression(entityParameterExpression, property),
                         Expression.Convert(
                             Expression.MakeIndex(
                                 keyValuesConstantExpression,
                                 ValueBuffer.Indexer,
                                 [Expression.Constant(i)]),
                             property.ClrType));
+
+        static Expression CreatePropertyAccessExpression(Expression entityParameterExpression, IReadOnlyProperty property)
+            => Microsoft.EntityFrameworkCore.Infrastructure.ExpressionExtensions.CreateEFPropertyExpression(
+                entityParameterExpression, property, makeNullable: false);
     }
 }

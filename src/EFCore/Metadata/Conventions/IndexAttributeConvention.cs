@@ -39,12 +39,10 @@ public class IndexAttributeConvention :
         IConventionEntityType? oldBaseType,
         IConventionContext<IConventionEntityType> context)
     {
-        if (oldBaseType == null)
+        foreach (var entityType in entityTypeBuilder.Metadata.GetDerivedTypesInclusive())
         {
-            return;
+            CheckIndexAttributesAndEnsureIndex(entityType, shouldThrow: false);
         }
-
-        CheckIndexAttributesAndEnsureIndex(entityTypeBuilder.Metadata, shouldThrow: false);
     }
 
     /// <inheritdoc />

@@ -7,6 +7,35 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 public class InternalIndexBuilderTest
 {
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Attach_preserves_only_explicit_index_configuration(ConfigurationSource configurationSource)
+    {
+        var builder = CreateInternalIndexBuilder();
+        builder.IsUnique(true, configurationSource);
+        builder.IsDescending([true, false], configurationSource);
+        var entityBuilder = builder.Metadata.DeclaringEntityType.Builder;
+
+        var snapshot = InternalEntityTypeBuilder.DetachIndex(builder.Metadata);
+        var index = Assert.IsType<InternalIndexBuilder>(snapshot.Attach(entityBuilder)).Metadata;
+
+        Assert.Equal(configurationSource == ConfigurationSource.Explicit, index.IsUnique);
+        if (configurationSource != ConfigurationSource.Explicit)
+        {
+            Assert.Null(index.IsDescending);
+            Assert.Null(index.GetIsUniqueConfigurationSource());
+            Assert.Null(index.GetIsDescendingConfigurationSource());
+        }
+        else
+        {
+            Assert.Equal(new[] { true, false }, index.IsDescending);
+            Assert.Equal(configurationSource, index.GetIsUniqueConfigurationSource());
+            Assert.Equal(configurationSource, index.GetIsDescendingConfigurationSource());
+        }
+    }
+
     [Fact]
     public void Can_only_override_lower_source_IsUnique()
     {

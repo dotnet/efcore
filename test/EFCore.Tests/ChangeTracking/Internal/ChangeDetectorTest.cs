@@ -16,6 +16,119 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 public class ChangeDetectorTest
 {
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void Shared_complex_foreign_key_property_fixes_up_all_relationships(bool nestedStruct, int changeMethod)
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<SharedForeignKeyPrincipal>();
+        modelBuilder.Entity<SharedForeignKeyOtherPrincipal>();
+        modelBuilder.Entity<SharedForeignKeyDependent>(b =>
+        {
+            var link = b.ComplexProperty(d => d.Link);
+            if (nestedStruct)
+            {
+                link.ComplexProperty(v => v.Nested);
+            }
+            else
+            {
+                link.Ignore(v => v.Nested);
+            }
+
+            var propertyName = nestedStruct ? "Link.Nested.Value" : "Link.Value";
+            b.HasOne(d => d.FirstPrincipal).WithMany().HasForeignKey(propertyName);
+            b.HasOne(d => d.SecondPrincipal).WithMany().HasForeignKey(propertyName);
+        });
+        var contextServices = InMemoryTestHelpers.Instance.CreateContextServices(modelBuilder.FinalizeModel());
+        var stateManager = contextServices.GetRequiredService<IStateManager>();
+        var changeDetector = contextServices.GetRequiredService<IChangeDetector>();
+        var oldPrincipal = new SharedForeignKeyPrincipal { Id = 1 };
+        var newPrincipal = new SharedForeignKeyPrincipal { Id = 2 };
+        var oldOtherPrincipal = new SharedForeignKeyOtherPrincipal { Id = 1 };
+        var newOtherPrincipal = new SharedForeignKeyOtherPrincipal { Id = 2 };
+        stateManager.GetOrCreateEntry(oldPrincipal).SetEntityState(EntityState.Unchanged);
+        stateManager.GetOrCreateEntry(newPrincipal).SetEntityState(EntityState.Unchanged);
+        stateManager.GetOrCreateEntry(oldOtherPrincipal).SetEntityState(EntityState.Unchanged);
+        stateManager.GetOrCreateEntry(newOtherPrincipal).SetEntityState(EntityState.Unchanged);
+        var dependent = new SharedForeignKeyDependent
+        {
+            Id = 3,
+            Link = new SharedForeignKeyValue { Value = 1, Nested = new SharedForeignKeyStruct { Value = 1 } }
+        };
+        var entry = stateManager.GetOrCreateEntry(dependent);
+        entry.SetEntityState(EntityState.Unchanged);
+        Assert.Same(oldPrincipal, dependent.FirstPrincipal);
+        Assert.Same(oldOtherPrincipal, dependent.SecondPrincipal);
+        var property = Assert.Single(
+            entry.EntityType.FindNavigation(nameof(SharedForeignKeyDependent.FirstPrincipal))!.ForeignKey.Properties);
+        Assert.Same(
+            property,
+            Assert.Single(entry.EntityType.FindNavigation(nameof(SharedForeignKeyDependent.SecondPrincipal))!.ForeignKey.Properties));
+
+        if (changeMethod == 2)
+        {
+            entry[property] = 2;
+        }
+        else if (changeMethod == 1)
+        {
+            dependent.FirstPrincipal = newPrincipal;
+            changeDetector.DetectChanges(entry);
+        }
+        else
+        {
+            if (nestedStruct)
+            {
+                dependent.Link.Nested = new SharedForeignKeyStruct { Value = 2 };
+            }
+            else
+            {
+                dependent.Link.Value = 2;
+            }
+
+            changeDetector.DetectChanges(stateManager);
+        }
+
+        Assert.Same(newPrincipal, dependent.FirstPrincipal);
+        Assert.Same(newOtherPrincipal, dependent.SecondPrincipal);
+        Assert.Equal(EntityState.Modified, entry.EntityState);
+        Assert.True(entry.IsModified(property));
+        Assert.Equal(2, entry.GetRelationshipSnapshotValue(property));
+    }
+
+    private class SharedForeignKeyPrincipal
+    {
+        public int Id { get; set; }
+    }
+
+    private class SharedForeignKeyOtherPrincipal
+    {
+        public int Id { get; set; }
+    }
+
+    private class SharedForeignKeyDependent
+    {
+        public int Id { get; set; }
+        public SharedForeignKeyValue Link { get; set; } = null!;
+        public SharedForeignKeyPrincipal FirstPrincipal { get; set; } = null!;
+        public SharedForeignKeyOtherPrincipal SecondPrincipal { get; set; } = null!;
+    }
+
+    private class SharedForeignKeyValue
+    {
+        public int Value { get; set; }
+        public SharedForeignKeyStruct Nested { get; set; }
+    }
+
+    private struct SharedForeignKeyStruct
+    {
+        public int Value { get; set; }
+    }
+
     [Fact]
     public void PropertyChanging_does_not_snapshot_if_eager_snapshots_are_in_use()
     {

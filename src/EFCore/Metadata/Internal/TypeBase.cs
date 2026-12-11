@@ -849,13 +849,13 @@ public abstract class TypeBase : ConventionAnnotatable, IMutableTypeBase, IConve
         return (Property?)Model.ConventionDispatcher.OnPropertyRemoved(BaseBuilder, property);
     }
 
-    private void CheckPropertyNotInUse(Property property)
+    private static void CheckPropertyNotInUse(Property property)
     {
         var containingKey = property.Keys?.FirstOrDefault();
         if (containingKey != null)
         {
             throw new InvalidOperationException(
-                CoreStrings.PropertyInUseKey(property.Name, DisplayName(), containingKey.Properties.Format()));
+                CoreStrings.PropertyInUseKey(property.Name, property.DeclaringType.DisplayName(), containingKey.Properties.Format()));
         }
 
         var containingForeignKey = property.ForeignKeys?.FirstOrDefault();
@@ -863,16 +863,21 @@ public abstract class TypeBase : ConventionAnnotatable, IMutableTypeBase, IConve
         {
             throw new InvalidOperationException(
                 CoreStrings.PropertyInUseForeignKey(
-                    property.Name, DisplayName(),
+                    property.Name, property.DeclaringType.DisplayName(),
                     containingForeignKey.Properties.Format(), containingForeignKey.DeclaringEntityType.DisplayName()));
         }
 
+        CheckIndexNotInUse(property);
+    }
+
+    private static void CheckIndexNotInUse(PropertyBase property)
+    {
         var containingIndex = property.Indexes?.FirstOrDefault();
         if (containingIndex != null)
         {
             throw new InvalidOperationException(
                 CoreStrings.PropertyInUseIndex(
-                    property.Name, DisplayName(),
+                    property.Name, property.DeclaringType.DisplayName(),
                     containingIndex.DisplayName(), containingIndex.DeclaringEntityType.DisplayName()));
         }
     }
@@ -1263,12 +1268,29 @@ public abstract class TypeBase : ConventionAnnotatable, IMutableTypeBase, IConve
                     property.DeclaringType.DisplayName()));
         }
 
+        CheckComplexPropertyNotInUse(property);
+
         property.SetRemovedFromModel();
 
         var removed = _complexProperties.Remove(property.Name);
         Check.DebugAssert(removed, "removed is false");
 
         return (ComplexProperty?)Model.ConventionDispatcher.OnComplexPropertyRemoved(BaseBuilder, property);
+    }
+
+    private static void CheckComplexPropertyNotInUse(ComplexProperty complexProperty)
+    {
+        CheckIndexNotInUse(complexProperty);
+
+        foreach (var property in complexProperty.ComplexType.GetDeclaredProperties())
+        {
+            CheckPropertyNotInUse(property);
+        }
+
+        foreach (var nestedProperty in complexProperty.ComplexType.GetDeclaredComplexProperties())
+        {
+            CheckComplexPropertyNotInUse(nestedProperty);
+        }
     }
 
     /// <summary>

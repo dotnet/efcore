@@ -1074,8 +1074,9 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
                 }
             }
 
-            var actualProperty = declaringEntityType.FindProperty(property.Name);
-            if (actualProperty?.DeclaringType.IsAssignableFrom(property.DeclaringType) != true
+            if ((property.DeclaringType is EntityType
+                    ? declaringEntityType.FindProperty(property.Name) != property
+                    : !property.DeclaringType.ContainingEntityType.IsAssignableFrom(declaringEntityType))
                 || !property.IsInModel)
             {
                 throw new InvalidOperationException(

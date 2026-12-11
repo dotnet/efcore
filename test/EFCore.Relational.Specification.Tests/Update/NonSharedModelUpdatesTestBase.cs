@@ -189,6 +189,573 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         }
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Foreign_key_on_nested_complex_property_roundtrips(bool explicitForeignKey)
+    {
+        var contextFactory = await InitializeNonSharedTest<IdentifyingNestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<IdentifyingNestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<IdentifyingNestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.ComplexProperty(d => d.Key, k => k.ComplexProperty(x => x.Inner));
+                    e.HasKey(d => d.Key.Inner.Value);
+                    e.Property(d => d.Key.Inner.Value).ValueGeneratedNever();
+                    var relationship = e.HasOne(d => d.Principal).WithOne(p => p.Dependent);
+                    if (explicitForeignKey)
+                    {
+                        relationship.HasForeignKey<IdentifyingNestedComplexForeignKeyContext.Dependent>("Key.Inner.Value");
+                    }
+                    else
+                    {
+                        relationship.HasForeignKey<IdentifyingNestedComplexForeignKeyContext.Dependent>();
+                    }
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependentType = context.Model.FindEntityType(typeof(IdentifyingNestedComplexForeignKeyContext.Dependent))!;
+            var foreignKey = dependentType.GetForeignKeys().Single();
+            Assert.Same(dependentType.FindPrimaryKey()!.Properties.Single(), foreignKey.Properties.Single());
+
+            var principal = new IdentifyingNestedComplexForeignKeyContext.Principal { Id = 7 };
+            var dependent = new IdentifyingNestedComplexForeignKeyContext.Dependent
+            {
+                Key = new IdentifyingNestedComplexForeignKeyContext.OuterKey
+                {
+                    Inner = new IdentifyingNestedComplexForeignKeyContext.InnerKey { Value = 7 }
+                }
+            };
+            context.AddRange(principal, dependent);
+            Assert.Same(principal, dependent.Principal);
+            Assert.Same(dependent, principal.Dependent);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependent = await context.Set<IdentifyingNestedComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).SingleAsync();
+            Assert.Equal(7, dependent.Key.Inner.Value);
+            Assert.Equal(7, dependent.Principal.Id);
+            Assert.Same(dependent, dependent.Principal.Dependent);
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var principal = await context.Set<IdentifyingNestedComplexForeignKeyContext.Principal>()
+                .Include(p => p.Dependent).SingleAsync();
+            Assert.Equal(7, principal.Dependent.Key.Inner.Value);
+            Assert.Same(principal, principal.Dependent.Principal);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Explicit_navigation_loading_supports_nested_complex_foreign_keys()
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.AddRange(
+                new NestedComplexForeignKeyContext.Principal { Id = 1 },
+                new NestedComplexForeignKeyContext.Principal { Id = 2 },
+                new NestedComplexForeignKeyContext.Dependent
+                {
+                    Id = 3,
+                    Value = 2,
+                    Link = new NestedComplexForeignKeyContext.OuterKey
+                    {
+                        Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+                    }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependent = await context.Set<NestedComplexForeignKeyContext.Dependent>().SingleAsync();
+            await context.Entry(dependent).Reference(d => d.Principal).LoadAsync();
+
+            Assert.Equal(1, dependent.Principal!.Id);
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var principal = await context.Set<NestedComplexForeignKeyContext.Principal>().SingleAsync(p => p.Id == 1);
+            await context.Entry(principal).Collection(p => p.Dependents).LoadAsync();
+
+            var dependent = Assert.Single(principal.Dependents);
+            Assert.Equal(2, dependent.Value);
+            Assert.Equal(1, dependent.Link.Inner.Value);
+        }
+    }
+
+    [Fact]
+    public virtual async Task Changing_foreign_key_on_nested_complex_property_fixes_up_relationship()
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.AddRange(
+                new NestedComplexForeignKeyContext.Principal { Id = 1 },
+                new NestedComplexForeignKeyContext.Principal { Id = 2 },
+                new NestedComplexForeignKeyContext.Dependent
+                {
+                    Id = 3,
+                    Link = new NestedComplexForeignKeyContext.OuterKey
+                    {
+                        Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+                    }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        await using var reloadedContext = contextFactory.CreateDbContext();
+        var principals = await reloadedContext.Set<NestedComplexForeignKeyContext.Principal>()
+            .Include(p => p.Dependents).OrderBy(p => p.Id).ToListAsync();
+        var dependent = Assert.Single(principals[0].Dependents);
+        Assert.Empty(principals[1].Dependents);
+
+        dependent.Link.Inner.Value = 2;
+        reloadedContext.ChangeTracker.DetectChanges();
+
+        Assert.Same(principals[1], dependent.Principal);
+        Assert.Empty(principals[0].Dependents);
+        Assert.Same(dependent, Assert.Single(principals[1].Dependents));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public virtual async Task Changing_shared_complex_foreign_key_updates_all_dependents(
+        bool changedEntryTrackedFirst,
+        bool shareOuter)
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var oldPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 1 };
+            var newPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 2 };
+            var sharedLink = new NestedComplexForeignKeyContext.OuterKey
+            {
+                Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+            };
+            var changed = new NestedComplexForeignKeyContext.Dependent { Id = 3, Link = sharedLink };
+            var other = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 4,
+                Link = shareOuter ? sharedLink : new NestedComplexForeignKeyContext.OuterKey { Inner = sharedLink.Inner }
+            };
+            var third = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 6,
+                Link = shareOuter ? sharedLink : new NestedComplexForeignKeyContext.OuterKey { Inner = sharedLink.Inner }
+            };
+            var unrelated = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 5,
+                Link = new NestedComplexForeignKeyContext.OuterKey
+                {
+                    Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+                }
+            };
+            context.AddRange(
+                oldPrincipal, newPrincipal,
+                changedEntryTrackedFirst ? changed : other,
+                third,
+                changedEntryTrackedFirst ? other : changed,
+                unrelated);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+            sharedLink.Inner.Value = 2;
+            context.ChangeTracker.DetectChanges();
+
+            foreach (var dependent in new[] { changed, other, third })
+            {
+                Assert.Equal(2, dependent.Link.Inner.Value);
+                Assert.Same(newPrincipal, dependent.Principal);
+                Assert.Equal(EntityState.Modified, context.Entry(dependent).State);
+                Assert.True(
+                    context.Entry(dependent).ComplexProperty(d => d.Link).ComplexProperty(l => l.Inner).Property(k => k.Value).IsModified);
+            }
+
+            Assert.Same(unrelated, Assert.Single(oldPrincipal.Dependents));
+            Assert.Same(oldPrincipal, unrelated.Principal);
+            Assert.Equal(EntityState.Unchanged, context.Entry(unrelated).State);
+            Assert.Equal(new[] { 3, 4, 6 }, newPrincipal.Dependents.Select(d => d.Id).Order());
+            Assert.Equal(3, await context.SaveChangesAsync());
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependents = await context.Set<NestedComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).OrderBy(d => d.Id).ToListAsync();
+            Assert.Equal(
+                new[] { (3, 2, 2), (4, 2, 2), (5, 1, 1), (6, 2, 2) },
+                dependents.Select(d => (d.Id, d.Link.Inner.Value, d.Principal!.Id)));
+            Assert.Equal(0, dependents[2].Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(false, 2)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public virtual async Task Shared_complex_collection_value_changes_are_detected_for_each_owner(
+        bool collectionOwnerFirst,
+        int collectionShape)
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value");
+                });
+                b.Entity<SharedComplexCollectionOwner>(e =>
+                {
+                    e.Property(o => o.Id).ValueGeneratedNever();
+                    e.ComplexCollection(o => o.Values, c => c.ToJson());
+                    e.ComplexCollection(o => o.Links, c =>
+                    {
+                        c.ToJson();
+                        c.ComplexProperty(l => l.Inner);
+                    });
+                    e.ComplexCollection(o => o.Groups, c =>
+                    {
+                        c.ToJson();
+                        c.ComplexCollection(g => g.Links, l => l.ComplexProperty(x => x.Inner));
+                    });
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var oldPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 1 };
+            var newPrincipal = new NestedComplexForeignKeyContext.Principal { Id = 2 };
+            var sharedValue = new NestedComplexForeignKeyContext.InnerKey { Value = 1 };
+            var dependent = new NestedComplexForeignKeyContext.Dependent
+            {
+                Id = 3,
+                Link = new NestedComplexForeignKeyContext.OuterKey { Inner = sharedValue }
+            };
+            var owner = new SharedComplexCollectionOwner { Id = 4 };
+            switch (collectionShape)
+            {
+                case 0:
+                    owner.Values.Add(sharedValue);
+                    break;
+                case 1:
+                    owner.Links.Add(new NestedComplexForeignKeyContext.OuterKey { Inner = sharedValue });
+                    break;
+                case 2:
+                    owner.Groups.Add(
+                        new SharedComplexCollectionGroup
+                        {
+                            Links = [new NestedComplexForeignKeyContext.OuterKey { Inner = sharedValue }]
+                        });
+                    break;
+            }
+
+            context.AddRange(
+                oldPrincipal, newPrincipal,
+                collectionOwnerFirst ? owner : dependent,
+                collectionOwnerFirst ? dependent : owner);
+            await context.SaveChangesAsync();
+            context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+            sharedValue.Value = 2;
+            context.ChangeTracker.DetectChanges();
+
+            Assert.Same(newPrincipal, dependent.Principal);
+            Assert.Equal(2, GetValue(owner));
+            Assert.Equal(EntityState.Modified, context.Entry(owner).State);
+            Assert.Equal(2, await context.SaveChangesAsync());
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<SharedComplexCollectionOwner>().SingleAsync();
+            var dependent = await context.Set<NestedComplexForeignKeyContext.Dependent>().Include(d => d.Principal).SingleAsync();
+            Assert.Equal(2, GetValue(owner));
+            Assert.Equal(2, dependent.Link.Inner.Value);
+            Assert.Equal(2, dependent.Principal!.Id);
+        }
+
+        int GetValue(SharedComplexCollectionOwner owner)
+            => collectionShape switch
+            {
+                0 => Assert.Single(owner.Values).Value,
+                1 => Assert.Single(owner.Links).Inner.Value,
+                _ => Assert.Single(Assert.Single(owner.Groups).Links).Inner.Value
+            };
+    }
+
+    protected class SharedComplexCollectionOwner
+    {
+        public int Id { get; set; }
+        public List<NestedComplexForeignKeyContext.InnerKey> Values { get; set; } = [];
+        public List<NestedComplexForeignKeyContext.OuterKey> Links { get; set; } = [];
+        public List<SharedComplexCollectionGroup> Groups { get; set; } = [];
+    }
+
+    protected class SharedComplexCollectionGroup
+    {
+        public List<NestedComplexForeignKeyContext.OuterKey> Links { get; set; } = [];
+    }
+
+    [Fact]
+    public virtual async Task Composite_foreign_key_on_complex_and_entity_properties_supports_navigation_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<CompositeComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<CompositeComplexForeignKeyContext.Principal>().HasKey(p => new { p.Id, p.Name });
+                b.Entity<CompositeComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, l => l.ComplexProperty(x => x.Inner));
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value", "Name");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.AddRange(
+                new CompositeComplexForeignKeyContext.Principal { Id = 1, Name = "first" },
+                new CompositeComplexForeignKeyContext.Principal { Id = 1, Name = "second" },
+                new CompositeComplexForeignKeyContext.Dependent
+                {
+                    Id = 3,
+                    Name = "second",
+                    Link = new CompositeComplexForeignKeyContext.OuterKey
+                    {
+                        Inner = new CompositeComplexForeignKeyContext.InnerKey { Value = 1 }
+                    }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var principals = await context.Set<CompositeComplexForeignKeyContext.Principal>()
+                .Include(p => p.Dependents).OrderBy(p => p.Name).ToListAsync();
+            Assert.Empty(principals[0].Dependents);
+            var dependent = Assert.Single(principals[1].Dependents);
+            Assert.Same(principals[1], dependent.Principal);
+            Assert.Equal(1, dependent.Link.Inner.Value);
+            Assert.Equal("second", dependent.Name);
+        }
+    }
+
+    protected class IdentifyingNestedComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+            public Dependent Dependent { get; set; } = null!;
+        }
+
+        public class Dependent
+        {
+            public OuterKey Key { get; set; } = null!;
+            public Principal Principal { get; set; } = null!;
+        }
+
+        public class OuterKey
+        {
+            public InnerKey Inner { get; set; } = null!;
+        }
+
+        public class InnerKey
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    protected class CompositeComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = null!;
+            public List<Dependent> Dependents { get; } = [];
+        }
+
+        public class Dependent
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = null!;
+            public OuterKey Link { get; set; } = null!;
+            public Principal Principal { get; set; } = null!;
+        }
+
+        public class OuterKey
+        {
+            public InnerKey Inner { get; set; } = null!;
+        }
+
+        public class InnerKey
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    [Fact]
+    public virtual async Task Identifying_foreign_key_on_complex_property_is_propagated_for_generated_key()
+    {
+        var contextFactory = await InitializeNonSharedTest<GeneratedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<GeneratedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.ComplexProperty(d => d.Key);
+                    e.HasKey(d => d.Key.Value);
+                    e.HasOne(d => d.Principal).WithOne(p => p.Dependent).HasForeignKey<GeneratedComplexForeignKeyContext.Dependent>(
+                        "Key.Value");
+                });
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+        var principal = new GeneratedComplexForeignKeyContext.Principal();
+        var dependent = new GeneratedComplexForeignKeyContext.Dependent { Principal = principal };
+        context.AddRange(principal, dependent);
+        await context.SaveChangesAsync();
+
+        Assert.NotEqual(0, principal.Id);
+        Assert.Equal(principal.Id, dependent.Key.Value);
+    }
+
+    [Fact]
+    public virtual async Task Identifying_foreign_key_on_complex_string_property_is_propagated_from_navigation()
+    {
+        var contextFactory = await InitializeNonSharedTest<StringComplexForeignKeyContext>(
+            onModelCreating: b => b.Entity<StringComplexForeignKeyContext.Dependent>(e =>
+            {
+                e.ComplexProperty(d => d.Key);
+                e.HasKey(d => d.Key.Value);
+                e.HasOne(d => d.Principal).WithOne(p => p.Dependent).HasForeignKey<StringComplexForeignKeyContext.Dependent>(
+                    "Key.Value");
+            }));
+
+        await using var context = contextFactory.CreateDbContext();
+        var principal = new StringComplexForeignKeyContext.Principal { Id = "principal-key" };
+        var dependent = new StringComplexForeignKeyContext.Dependent { Principal = principal };
+        context.AddRange(principal, dependent);
+
+        Assert.Equal("principal-key", dependent.Key.Value);
+    }
+
+    protected class NestedComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+            public List<Dependent> Dependents { get; } = [];
+        }
+
+        public class Dependent
+        {
+            public int Id { get; set; }
+            public int Value { get; set; }
+            public OuterKey Link { get; set; } = null!;
+            public Principal? Principal { get; set; }
+        }
+
+        public class OuterKey
+        {
+            public InnerKey Inner { get; set; } = null!;
+        }
+
+        public class InnerKey
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    protected class GeneratedComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+            public Dependent? Dependent { get; set; }
+        }
+
+        public class Dependent
+        {
+            public Key Key { get; set; } = new();
+            public Principal Principal { get; set; } = null!;
+        }
+
+        public class Key
+        {
+            public int Value { get; set; }
+        }
+    }
+
+    protected class StringComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public string Id { get; set; } = null!;
+            public Dependent? Dependent { get; set; }
+        }
+
+        public class Dependent
+        {
+            public Key Key { get; set; } = new();
+            public Principal Principal { get; set; } = null!;
+        }
+
+        public class Key
+        {
+            public string Value { get; set; } = null!;
+        }
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))] // Issue #39596
     public virtual async Task Optional_complex_properties_on_sibling_types_sharing_columns_can_be_set_to_null(bool async)
     {

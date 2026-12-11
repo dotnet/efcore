@@ -723,6 +723,12 @@
   <data name="ForeignKeyInUseSkipNavigation" xml:space="preserve">
     <value>Cannot remove the foreign key {foreignKeyProperties} from entity type '{entityType}' because it is referenced by a skip navigation '{navigation}' on entity type '{navigationEntityType}'. All referencing skip navigations must be removed before the referenced foreign key can be removed.</value>
   </data>
+  <data name="ForeignKeyOnComplexCollection" xml:space="preserve">
+    <value>The foreign key {foreignKeyProperties} on the entity type '{entityType}' cannot be configured because it traverses the complex collection '{property}'. Foreign keys cannot reference properties whose path goes through a complex collection.</value>
+  </data>
+  <data name="ForeignKeyOnNullableComplexProperty" xml:space="preserve">
+    <value>The foreign key {foreignKeyProperties} on the entity type '{entityType}' cannot use the property '{property}' because it traverses the optional complex property '{complexProperty}' and either the foreign key or the property is required. Configure both as optional, or make the complex property required.</value>
+  </data>
   <data name="ForeignKeyPropertiesWrongEntity" xml:space="preserve">
     <value>The specified foreign key properties {foreignKeyProperties} are not declared on the entity type '{entityType}'. Ensure that foreign key properties are declared on the target entity type.</value>
   </data>

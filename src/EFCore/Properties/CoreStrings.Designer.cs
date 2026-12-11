@@ -1608,6 +1608,22 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 foreignKeyProperties, entityType, navigation, navigationEntityType);
 
         /// <summary>
+        ///     The foreign key {foreignKeyProperties} on the entity type '{entityType}' cannot be configured because it traverses the complex collection '{property}'. Foreign keys cannot reference properties whose path goes through a complex collection.
+        /// </summary>
+        public static string ForeignKeyOnComplexCollection(object? foreignKeyProperties, object? entityType, object? property)
+            => string.Format(
+                GetString("ForeignKeyOnComplexCollection", nameof(foreignKeyProperties), nameof(entityType), nameof(property)),
+                foreignKeyProperties, entityType, property);
+
+        /// <summary>
+        ///     The foreign key {foreignKeyProperties} on the entity type '{entityType}' cannot use the property '{property}' because it traverses the optional complex property '{complexProperty}' and either the foreign key or the property is required. Configure both as optional, or make the complex property required.
+        /// </summary>
+        public static string ForeignKeyOnNullableComplexProperty(object? foreignKeyProperties, object? entityType, object? property, object? complexProperty)
+            => string.Format(
+                GetString("ForeignKeyOnNullableComplexProperty", nameof(foreignKeyProperties), nameof(entityType), nameof(property), nameof(complexProperty)),
+                foreignKeyProperties, entityType, property, complexProperty);
+
+        /// <summary>
         ///     The specified foreign key properties {foreignKeyProperties} are not declared on the entity type '{entityType}'. Ensure that foreign key properties are declared on the target entity type.
         /// </summary>
         public static string ForeignKeyPropertiesWrongEntity(object? foreignKeyProperties, object? entityType)
