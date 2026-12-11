@@ -260,7 +260,7 @@ FROM (
     SELECT "d"."GroupId", "d"."PrincipalId"
     FROM "Dependents" AS "d"
     ORDER BY "d"."GroupId"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "d0"
 LEFT JOIN "Principals" AS "p" ON "d0"."PrincipalId" = "p"."Id" AND NOT ("p"."Filtered")
 GROUP BY "d0"."GroupId"

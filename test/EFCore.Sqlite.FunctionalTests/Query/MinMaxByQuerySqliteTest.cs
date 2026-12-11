@@ -61,7 +61,7 @@ FROM (
     FROM "Item" AS "i"
     WHERE "i"."Scenario" = @scenario
     ORDER BY "i"."Scenario", "i"."Id" DESC
-    LIMIT @p2 OFFSET @p
+    LIMIT max(@p2, 0) OFFSET @p
 ) AS "i0"
 ORDER BY "i0"."{{key}}" IS NULL, "i0"."{{key}}"{{(maximum ? " DESC" : "")}}, "i0"."Scenario", "i0"."Id" DESC
 LIMIT 1

@@ -224,9 +224,20 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
             Sql.AppendLine()
                 .Append("LIMIT ");
 
-            Visit(
-                selectExpression.Limit
-                ?? new SqlConstantExpression(-1, selectExpression.Offset!.TypeMapping));
+            if (selectExpression.Limit is SqlConstantExpression { Value: int limitValue } constantLimit)
+            {
+                Visit(new SqlConstantExpression(Math.Max(limitValue, 0), constantLimit.IsSensitive, constantLimit.TypeMapping));
+            }
+            else if (selectExpression.Limit is { } limit)
+            {
+                Sql.Append("max(");
+                Visit(limit);
+                Sql.Append(", 0)");
+            }
+            else
+            {
+                Visit(new SqlConstantExpression(-1, selectExpression.Offset!.TypeMapping));
+            }
 
             if (selectExpression.Offset != null)
             {

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
 #pragma warning disable RCS1202 // Avoid NullReferenceException.
@@ -1358,6 +1359,42 @@ public abstract class NorthwindSelectQueryTestBase<TFixture>(TFixture fixture) :
         => AssertQuery(
             async,
             ss => ss.Set<Customer>().OrderBy(o => o.CustomerID).Take(5).Take(3));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        var query = context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Skip(1)
+            .Take(-1)
+            .Select(c => c.CustomerID);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        using var context = CreateContext();
+
+        Expression<Func<IQueryable<string>>> queryExpression = () => context.Set<Customer>()
+            .OrderBy(c => c.CustomerID)
+            .Take(EF.Constant(-1))
+            .Select(c => c.CustomerID);
+        var query = context.Set<Customer>().AsQueryable().Provider.CreateQuery<string>(queryExpression.Body);
+
+        var results = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Empty(results);
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task FirstOrDefault_over_empty_collection_of_value_type_returns_correct_results(bool async)
