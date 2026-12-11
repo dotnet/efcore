@@ -308,6 +308,126 @@ Assert.Equal("Kingstown", customer.Billing.City);
         }
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task ExecuteUpdate_table_split_complex_property_to_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<TableSplitComplexContext>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new TableSplitComplexContext.Customer
+                    {
+                        Id = 1,
+                        Billing = new TableSplitComplexContext.BillingDetails
+                        {
+                            Recipient = "First",
+                            Address = new TableSplitComplexContext.BillingAddress
+                            {
+                                Street = "1 Bay Street",
+                                City = "Sydney",
+                                District = new TableSplitComplexContext.BillingRegion { State = "Central" },
+                                Region = new TableSplitComplexContext.BillingRegion { State = "NSW" }
+                            }
+                        }
+                    },
+                    new TableSplitComplexContext.Customer
+                    {
+                        Id = 2,
+                        Billing = new TableSplitComplexContext.BillingDetails
+                        {
+                            Recipient = "Second",
+                            Address = new TableSplitComplexContext.BillingAddress
+                            {
+                                Street = "2 Bay Street",
+                                City = "Sydney",
+                                District = new TableSplitComplexContext.BillingRegion { State = "Central" },
+                                Region = new TableSplitComplexContext.BillingRegion { State = "NSW" }
+                            }
+                        }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.TableSplitComplexContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.TableSplitComplexContext.BillingDetails
+{
+    Recipient = "Updated",
+    Address = new AdHocPrecompiledQueryRelationalTestBase.TableSplitComplexContext.BillingAddress
+    {
+        Street = "3 Main Road",
+        City = "Perth",
+        District = new AdHocPrecompiledQueryRelationalTestBase.TableSplitComplexContext.BillingRegion { State = "West" },
+        Region = new AdHocPrecompiledQueryRelationalTestBase.TableSplitComplexContext.BillingRegion { State = "WA" }
+    }
+};
+var count = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2).{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    s => s.SetProperty(c => c.Billing, details));
+Assert.Equal(1, count);
+var customers = {{(async ? "await " : "")}}context.Customers.OrderBy(c => c.Id).{{(async ? "ToListAsync" : "ToList")}}();
+Assert.Collection(
+    customers,
+    c =>
+    {
+        Assert.Equal("First", c.Billing.Recipient);
+        Assert.Equal("1 Bay Street", c.Billing.Address.Street);
+        Assert.Equal("Sydney", c.Billing.Address.City);
+        Assert.Equal("Central", c.Billing.Address.District.State);
+        Assert.Equal("NSW", c.Billing.Address.Region.State);
+    },
+    c =>
+    {
+        Assert.Equal("Updated", c.Billing.Recipient);
+        Assert.Equal("3 Main Road", c.Billing.Address.Street);
+        Assert.Equal("Perth", c.Billing.Address.City);
+        Assert.Equal("West", c.Billing.Address.District.State);
+        Assert.Equal("WA", c.Billing.Address.Region.State);
+    });
+""",
+            typeof(TableSplitComplexContext),
+            factory.GetOptions());
+    }
+
+    public class TableSplitComplexContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Customer>().Property(e => e.Id).ValueGeneratedNever();
+            var address = modelBuilder.Entity<Customer>().ComplexProperty(c => c.Billing).ComplexProperty(d => d.Address);
+            address.ComplexProperty(r => r.District);
+            address.ComplexProperty(r => r.Region);
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public BillingDetails Billing { get; set; } = null!;
+        }
+
+        public class BillingDetails
+        {
+            public string Recipient { get; set; } = "";
+            public BillingAddress Address { get; set; } = null!;
+        }
+
+        public class BillingAddress
+        {
+            public string Street { get; set; } = "";
+            public string City { get; set; } = "";
+            public BillingRegion District { get; set; } = null!;
+            public BillingRegion Region { get; set; } = null!;
+        }
+
+        public class BillingRegion
+        {
+            public string State { get; set; } = "";
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]

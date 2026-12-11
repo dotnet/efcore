@@ -443,6 +443,15 @@ public class LiftableConstantProcessor : ExpressionVisitor, ILiftableConstantPro
             }
         }
 
+        // The NewExpression of a list or member initializer can't be replaced by a variable, so only
+        // visit its arguments; otherwise a common constructor call (e.g. new List<IComplexProperty>()
+        // in two lifted complex property chains) gets extracted.
+        protected override Expression VisitListInit(ListInitExpression node)
+            => node.Update((NewExpression)VisitNew(node.NewExpression), Visit(node.Initializers, VisitElementInit));
+
+        protected override Expression VisitMemberInit(MemberInitExpression node)
+            => node.Update((NewExpression)VisitNew(node.NewExpression), Visit(node.Bindings, VisitMemberBinding));
+
         private enum ExpressionStatus
         {
             SeenOnce,
