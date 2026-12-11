@@ -126,9 +126,6 @@ Register-TabExpansion Bundle-Migration @{
 .PARAMETER TargetRuntime
     The target runtime to bundle for.
 
-.PARAMETER Arch
-    The target architecture to bundle for.
-
 .PARAMETER Framework
     The target framework. Defaults to the first one in the project.
 
@@ -157,7 +154,6 @@ function Bundle-Migration
         [switch] $Force,
         [switch] $SelfContained,
         [string] $TargetRuntime,
-        [string] $Arch,
         [string] $Framework,
         [string] $Context,
         [string] $Project,
@@ -192,11 +188,6 @@ function Bundle-Migration
     if ($TargetRuntime)
     {
         $params += '--target-runtime', $TargetRuntime
-    }
-
-    if ($Arch)
-    {
-        $params += '--arch', $Arch
     }
 
     $params += GetParams $Context

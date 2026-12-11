@@ -519,9 +519,14 @@ internal class CommandLineApplication(bool throwOnUnexpectedArg = true)
 
     private IEnumerable<string> ExpandResponseFiles(IEnumerable<string> args)
     {
+        string? previousArg = null;
         foreach (var arg in args)
         {
-            if (!arg.StartsWith("@", StringComparison.Ordinal))
+            var isOptionValue = previousArg != null && IsPassThroughResponseFileOption(this, previousArg);
+            previousArg = arg;
+
+            if (!arg.StartsWith("@", StringComparison.Ordinal)
+                || isOptionValue)
             {
                 yield return arg;
             }
@@ -549,6 +554,10 @@ internal class CommandLineApplication(bool throwOnUnexpectedArg = true)
             }
         }
     }
+
+    private static bool IsPassThroughResponseFileOption(CommandLineApplication command, string arg)
+        => command.Options.Any(o => o.PassThroughResponseFile && string.Equals(arg, "--" + o.LongName, StringComparison.Ordinal))
+            || command.Commands.Any(c => IsPassThroughResponseFileOption(c, arg));
 
     private IEnumerable<string>? ParseResponseFile(string fileName)
     {

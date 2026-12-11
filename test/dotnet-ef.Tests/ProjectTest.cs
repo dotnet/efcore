@@ -171,6 +171,44 @@ public sealed class ProjectTest(ITestOutputHelper output)
             Path.Combine("target", "MyApp.deps.json"),
             RootCommand.ResolveFilePath("target", "", "MyApp.deps.json"));
 
+    [Fact]
+    public void Build_args_are_added_after_generated_metadata_arguments()
+    {
+        var args = Project.GetMetadataArguments(
+            "MyApp.csproj", TargetFramework, "Release", runtime: null, ["-p:Configuration=Debug", "@build.rsp"]);
+
+        Assert.Contains("/property:Configuration=Release", args);
+        Assert.Equal(["MyApp.csproj", "-p:Configuration=Debug", "@build.rsp"], args.TakeLast(3));
+    }
+
+    [Fact]
+    public void Build_args_are_added_after_generated_build_arguments()
+    {
+        var project = new Project("MyApp.csproj", TargetFramework, "Release", "linux-x64", ["-p:PublishAot=true"]);
+
+        Assert.Equal(
+            [
+                "build", "MyApp.csproj", "--framework", TargetFramework, "--configuration", "Release", "--runtime", "linux-x64",
+                "/verbosity:quiet", "/nologo", "/p:PublishAot=false", "/p:EFScaffoldModelStage=none", "-p:PublishAot=true"
+            ],
+            project.GetBuildArguments(["/p:EFScaffoldModelStage=none"]));
+    }
+
+    [Fact]
+    public void Build_and_publish_args_values_are_not_parsed_as_dotnet_ef_options()
+    {
+        var app = new CommandLineApplication(throwOnUnexpectedArg: false);
+        new RootCommand().Configure(app);
+        app.OnExecute(_ => 0);
+
+        app.Execute("migrations", "bundle", "--build-args", "-p:Foo=bar", "--publish-args", "-p:Bar=baz");
+
+        Assert.Equal("-p:Foo=bar", app.Options.Single(o => o.LongName == "build-args").Value());
+        Assert.Equal("-p:Bar=baz", app.Options.Single(o => o.LongName == "publish-args").Value());
+        Assert.False(app.Options.Single(o => o.LongName == "project").HasValue());
+        Assert.Equal(["migrations", "bundle"], app.RemainingArguments);
+    }
+
     private string WithCapturedOutput(Action action)
     {
         var captured = new StringBuilder();

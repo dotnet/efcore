@@ -117,6 +117,9 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="BuildArgsDescription" xml:space="preserve">
+    <value>Additional arguments to pass to MSBuild when evaluating and building the project. Use @&lt;file&gt; to pass a response file.</value>
+  </data>
   <data name="BuildFailed" xml:space="preserve">
     <value>Build failed. Use dotnet build to see the errors.</value>
   </data>
@@ -249,11 +252,11 @@
   <data name="MigrationsBundleDescription" xml:space="preserve">
     <value>Creates an executable to update the database.</value>
   </data>
-  <data name="MigrationsBundleArchDescription" xml:space="preserve">
-    <value>The target architecture to bundle for.</value>
-  </data>
   <data name="MigrationsBundleOutputDescription" xml:space="preserve">
     <value>The path of executable file to create.</value>
+  </data>
+  <data name="MigrationsBundlePublishArgsDescription" xml:space="preserve">
+    <value>Additional arguments to pass to 'dotnet publish' when building the bundle. Use @&lt;file&gt; to pass a response file.</value>
   </data>
   <data name="MigrationsBundleRuntimeDescription" xml:space="preserve">
     <value>The target runtime to bundle for.</value>

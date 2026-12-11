@@ -20,6 +20,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             = new ResourceManager("Microsoft.EntityFrameworkCore.Tools.Properties.Resources", typeof(Resources).Assembly);
 
         /// <summary>
+        ///     Additional arguments to pass to MSBuild when evaluating and building the project. Use @&lt;file&gt; to pass a response file.
+        /// </summary>
+        public static string BuildArgsDescription
+            => GetString("BuildArgsDescription");
+
+        /// <summary>
         ///     Build failed. Use dotnet build to see the errors.
         /// </summary>
         public static string BuildFailed
@@ -298,16 +304,16 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("MigrationsBundleDescription");
 
         /// <summary>
-        ///     The target architecture to bundle for.
-        /// </summary>
-        public static string MigrationsBundleArchDescription
-            => GetString("MigrationsBundleArchDescription");
-
-        /// <summary>
         ///     The path of executable file to create.
         /// </summary>
         public static string MigrationsBundleOutputDescription
             => GetString("MigrationsBundleOutputDescription");
+
+        /// <summary>
+        ///     Additional arguments to pass to 'dotnet publish' when building the bundle. Use @&lt;file&gt; to pass a response file.
+        /// </summary>
+        public static string MigrationsBundlePublishArgsDescription
+            => GetString("MigrationsBundlePublishArgsDescription");
 
         /// <summary>
         ///     The target runtime to bundle for.

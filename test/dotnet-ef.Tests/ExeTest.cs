@@ -46,6 +46,22 @@ public class ExeTest
             "\"\\\\FILESERVER\\DevShare\\Sample Solution\\Api Project.csproj\"",
             ToArguments(["\\\\FILESERVER\\DevShare\\Sample Solution\\Api Project.csproj"]));
 
+    [Fact]
+    public void SplitArguments_splits_inline_arguments()
+        => Assert.Equal(
+            ["-p:BUILD_FLAVOR=custom", "-p:Foo=bar baz", "-p:Quote=\"x\"", "--arch", "arm64"],
+            Exe.SplitArguments("  -p:BUILD_FLAVOR=custom \"-p:Foo=bar baz\"  -p:Quote=\\\"x\\\" --arch arm64 ", "work"));
+
+    [Fact]
+    public void SplitArguments_passes_response_file_through_with_full_path()
+    {
+        var workingDirectory = Path.GetTempPath();
+
+        Assert.Equal(
+            ["@" + Path.Combine(workingDirectory, "build.rsp")],
+            Exe.SplitArguments("@build.rsp", workingDirectory));
+    }
+
     private static string ToArguments(IReadOnlyList<string> args)
         => (string)typeof(Exe).GetMethod("ToArguments", BindingFlags.Static | BindingFlags.Public)!
             .Invoke(null, [args])!;

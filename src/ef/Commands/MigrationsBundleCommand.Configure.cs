@@ -12,7 +12,7 @@ internal partial class MigrationsBundleCommand : ContextCommandBase
     private CommandOption? _force;
     private CommandOption? _selfContained;
     private CommandOption? _runtime;
-    private CommandOption? _arch;
+    private CommandOption? _publishArgs;
 
     public override void Configure(CommandLineApplication command)
     {
@@ -22,7 +22,8 @@ internal partial class MigrationsBundleCommand : ContextCommandBase
         _force = command.Option("-f|--force", Resources.DbContextScaffoldForceDescription);
         _selfContained = command.Option("--self-contained", Resources.SelfContainedDescription);
         _runtime = command.Option("-r|--target-runtime <RUNTIME_IDENTIFIER>", Resources.MigrationsBundleRuntimeDescription);
-        _arch = command.Option("--arch <ARCH>", Resources.MigrationsBundleArchDescription);
+        _publishArgs = command.Option("--publish-args <ARGS>", Resources.MigrationsBundlePublishArgsDescription);
+        _publishArgs.PassThroughResponseFile = true;
 
         ConfigureHostOptions(command);
 

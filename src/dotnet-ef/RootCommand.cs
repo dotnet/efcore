@@ -22,6 +22,8 @@ internal class RootCommand : CommandBase
     private CommandOption? _configuration;
     private CommandOption? _runtime;
     private CommandOption? _noBuild;
+    private CommandOption? _buildArgs;
+    private CommandOption? _publishArgs;
     private CommandOption? _help;
     private IList<string>? _args;
     private IList<string>? _applicationArgs;
@@ -42,6 +44,11 @@ internal class RootCommand : CommandBase
         _configuration = options.Configuration;
         _runtime = options.Runtime;
         _noBuild = options.NoBuild;
+        _buildArgs = options.BuildArgs;
+
+        // Forwarded to ef.dll for `migrations bundle`. It's declared here so its value isn't parsed as a dotnet-ef option.
+        _publishArgs = command.Option("--publish-args <ARGS>", description: null);
+        _publishArgs.PassThroughResponseFile = true;
 
         command.VersionOption("--version", GetVersion);
         _help = command.Option("-h|--help", description: null);
@@ -69,6 +76,9 @@ internal class RootCommand : CommandBase
         var framework = _framework!.Value() ?? config?.Framework;
         var configuration = _configuration!.Value() ?? config?.Configuration;
         var runtime = _runtime!.Value() ?? config?.Runtime;
+        var buildArgs = _buildArgs!.HasValue()
+            ? Exe.SplitArguments(_buildArgs.Value()!, Directory.GetCurrentDirectory())
+            : null;
         var context = ResolveContext(_args!, config?.Context);
         var remainingArguments = CreateRemainingArguments(_args!, context);
 
@@ -104,12 +114,14 @@ internal class RootCommand : CommandBase
             projectFile,
             framework,
             configuration,
-            runtime);
+            runtime,
+            buildArgs);
         var startupProject = Project.FromFile(
             startupProjectFile,
             framework,
             configuration,
-            runtime);
+            runtime,
+            buildArgs);
 
         if (!_noBuild!.HasValue())
         {
@@ -209,6 +221,13 @@ internal class RootCommand : CommandBase
         }
 
         args.AddRange(remainingArguments);
+
+        if (_publishArgs!.HasValue())
+        {
+            args.Add("--publish-args");
+            args.Add(_publishArgs.Value()!);
+        }
+
         args.Add("--assembly");
         args.Add(targetPath);
         args.Add("--project");
