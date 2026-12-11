@@ -49,6 +49,40 @@ LIMIT 2
 """);
     }
 
+    public override async Task JSON_complex_property_compared_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_compared_to_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"City":"Kingstown","Street":"1 Bay Street"}' (Size = 44)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Billing" = @entity_equality_details
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_property_set_to_captured_value(bool async)
+    {
+        await base.JSON_complex_property_set_to_captured_value(async);
+        AssertSql(
+            """
+@details='{"City":"Kingstown","Street":"2 Main Road"}' (Size = 43)
+
+UPDATE "Customers" AS "c"
+SET "Billing" = @details
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing"
+FROM "Customers" AS "c"
+WHERE "c"."Id" = 2
+LIMIT 2
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
     {
