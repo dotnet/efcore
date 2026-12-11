@@ -44,7 +44,6 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             {
                 c.Add(new JsonOwnedWarningContext.Owner
                 {
-                    Id = 1,
                     Reference = new() { Name = "reference" },
                     Collection = [new() { Name = "first" }, new() { Name = "second" }]
                 });
@@ -55,40 +54,30 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         var referenceQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Reference);
         var reference = async ? await referenceQuery.SingleAsync() : referenceQuery.Single();
         Assert.Equal("reference", reference.Name);
-        if (log)
-        {
-            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
-        }
-        else
-        {
-            Assert.Empty(messages);
-        }
+        AssertWarning();
 
-        messages.Clear();
         var collectionQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Collection);
         var collection = async ? await collectionQuery.SingleAsync() : collectionQuery.Single();
         Assert.Equal(new[] { "first", "second" }, collection.Select(e => e.Name));
-        if (log)
-        {
-            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
-        }
-        else
-        {
-            Assert.Empty(messages);
-        }
+        AssertWarning();
 
-        messages.Clear();
         var ownerQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => new { Owner = e, e.Reference });
         var ownerResult = async ? await ownerQuery.SingleAsync() : ownerQuery.Single();
         Assert.Equal("reference", ownerResult.Reference.Name);
         Assert.Same(ownerResult.Owner.Reference, ownerResult.Reference);
-        if (log)
+        AssertWarning();
+
+        void AssertWarning()
         {
-            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
-        }
-        else
-        {
-            Assert.Empty(messages);
+            if (log)
+            {
+                Assert.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, Assert.Single(messages));
+                messages.Clear();
+            }
+            else
+            {
+                Assert.Empty(messages);
+            }
         }
     }
 
@@ -742,10 +731,12 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Owned_entity_with_all_null_properties_entity_equality_when_not_containing_another_owned_entity(bool async)
     {
-        var contextFactory = await InitializeNonSharedTest<Context28247>(seed: c => c.SeedAsync());
+        var contextFactory = await InitializeNonSharedTest<Context28247>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: c => c.SeedAsync());
 
         using var context = contextFactory.CreateDbContext();
-        var query = context.RotRutCases.AsNoTracking().Select(e => e.Rot).Where(e => e != null);
+        var query = context.RotRutCases.AsTracking().Select(e => e.Rot).Where(e => e != null);
 
         var result = async
             ? await query.ToListAsync()
@@ -757,6 +748,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             {
                 Assert.Equal(1, t!.ServiceType);
                 Assert.Equal("1", t.ApartmentNo);
+                Assert.Equal(EntityState.Unchanged, context.Entry(t).State);
             });
     }
 

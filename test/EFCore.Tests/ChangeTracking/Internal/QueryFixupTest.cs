@@ -860,54 +860,32 @@ public class QueryFixupTest
     [Fact]
     public void Query_subowned()
     {
-        Seed();
+        Seed(ignoreOwnedWarning: true);
 
-        using var context = new QueryFixupContext();
+        using var context = new QueryFixupContext(ignoreOwnedWarning: true);
+        var address = context.Set<Order>()
+            .Include(a => a.OrderDetails.BillingAddress.OrderDetails.Order)
+            .Select(o => o.OrderDetails.BillingAddress)
+            .Single();
 
-        // Owned entity without owner. Issue #24807.
-        Assert.Equal(
-            CoreStrings.WarningAsErrorTemplate(
-                CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(),
-                CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-                "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
-            Assert.Throws<InvalidOperationException>(() =>
+        AssertFixup(
+            context,
+            () =>
             {
-                var subDependent1 = context.Set<Order>()
-                    .Include(a => a.OrderDetails.BillingAddress.OrderDetails.Order)
-                    .Select(o => o.OrderDetails.BillingAddress)
-                    .Single();
-            }).Message);
-
-        // var subDependent2 = context.Set<Order>()
-        //     .Include(a => a.OrderDetails.ShippingAddress.OrderDetails.Order)
-        //     .Select(o => o.OrderDetails.ShippingAddress)
-        //     .Single();
-        //
-        // AssertFixup(
-        //     context,
-        //     () =>
-        //     {
-        //         Assert.Equal("BillMe", subDependent1.Street);
-        //         Assert.Equal("ShipMe", subDependent2.Street);
-        //
-        //         var dependent = subDependent1.OrderDetails;
-        //         Assert.Same(dependent, subDependent2.OrderDetails);
-        //         Assert.NotNull(dependent.Order);
-        //         var principal = dependent.Order;
-        //
-        //         var subDependent1Entry = context.Entry(subDependent1);
-        //         Assert.Equal(principal.Id, subDependent1Entry.Property("OrderDetailsId").CurrentValue);
-        //         Assert.Equal(typeof(OrderDetails).DisplayName() + "." + nameof(OrderDetails.BillingAddress) + "#" + typeof(Address).ShortDisplayName(), subDependent1Entry.Metadata.Name);
-        //
-        //         var subDependent2Entry = context.Entry(subDependent2);
-        //         Assert.Equal(principal.Id, subDependent2Entry.Property("OrderDetailsId").CurrentValue);
-        //         Assert.Equal(typeof(OrderDetails).DisplayName() + "." + nameof(OrderDetails.ShippingAddress) + "#" + typeof(Address).ShortDisplayName(), subDependent2Entry.Metadata.Name);
-        //     });
+                Assert.Equal("BillMe", address.Street);
+                var details = address.OrderDetails;
+                Assert.Same(address, details.BillingAddress);
+                Assert.Same(details, details.Order.OrderDetails);
+                Assert.Equal("ShipMe", details.ShippingAddress.Street);
+                var entry = context.Entry(address);
+                Assert.Equal(details.Order.Id, entry.Property("OrderDetailsId").CurrentValue);
+                Assert.Equal(EntityState.Unchanged, entry.State);
+            });
     }
 
-    private static void Seed()
+    private static void Seed(bool ignoreOwnedWarning = false)
     {
-        using var context = new QueryFixupContext();
+        using var context = new QueryFixupContext(ignoreOwnedWarning);
         context.Database.EnsureDeleted();
         context.Database.EnsureCreated();
 
@@ -1126,8 +1104,13 @@ public class QueryFixupTest
 
     private class QueryFixupContext : DbContext
     {
-        public QueryFixupContext()
-            => ChangeTracker.AutoDetectChangesEnabled = false;
+        private readonly bool _ignoreOwnedWarning;
+
+        public QueryFixupContext(bool ignoreOwnedWarning = false)
+        {
+            _ignoreOwnedWarning = ignoreOwnedWarning;
+            ChangeTracker.AutoDetectChangesEnabled = false;
+        }
 
         protected internal override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1222,9 +1205,18 @@ public class QueryFixupTest
         }
 
         protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-            => optionsBuilder
-                .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
-                .UseInMemoryDatabase(nameof(QueryFixupContext));
+        {
+            optionsBuilder.UseInMemoryDatabase(nameof(QueryFixupContext));
+
+            if (_ignoreOwnedWarning)
+            {
+                optionsBuilder.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
+            }
+            else
+            {
+                optionsBuilder.UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider);
+            }
+        }
     }
 
     private void AssertFixup(DbContext context, Action asserts)

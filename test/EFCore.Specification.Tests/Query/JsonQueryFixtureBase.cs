@@ -9,6 +9,9 @@ public abstract class JsonQueryFixtureBase : QueryFixtureBase<JsonQueryContext>
 {
     private JsonQueryData _expectedData = null!;
 
+    public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+        => base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
+
     public override ISetSource GetExpectedData()
         => _expectedData ??= new JsonQueryData();
 

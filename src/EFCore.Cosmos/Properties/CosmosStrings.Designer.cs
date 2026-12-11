@@ -686,6 +686,14 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
                 entityType, property);
 
         /// <summary>
+        ///     A tracking query projects owned entities, but the projection does not include the primary key properties '{properties}' of the root document entity type '{entityType}'. Include those properties in the projection or use 'AsNoTracking'.
+        /// </summary>
+        public static string TrackingOwnedEntityProjectionMissingOwnerKey(object? properties, object? entityType)
+            => string.Format(
+                GetString("TrackingOwnedEntityProjectionMissingOwnerKey", nameof(properties), nameof(entityType)),
+                properties, entityType);
+
+        /// <summary>
         ///     The 'VectorDistance' function can only be used with a property mapped as a vector. Use 'IsVectorProperty()' in 'OnModelCreating' to configure the property as a vector.
         /// </summary>
         public static string VectorSearchRequiresVector

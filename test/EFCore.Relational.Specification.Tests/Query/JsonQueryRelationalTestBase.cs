@@ -29,40 +29,6 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
                     .Any(r => r.Names!.Contains("e1_c11"))),
             assertOrder: true);
 
-    [Theory]
-    public override async Task Project_json_reference_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_reference_in_tracking_query_fails(async))).Message;
-
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
-
-    [Theory]
-    public override async Task Project_json_collection_in_tracking_query_fails(bool async)
-    {
-        var message =
-            (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Project_json_collection_in_tracking_query_fails(async)))
-            .Message;
-
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
-
-    [Theory]
-    public override async Task Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(bool async)
-    {
-        var message = (await Assert.ThrowsAsync<InvalidOperationException>(()
-            => base.Project_json_entity_in_tracking_query_fails_even_when_owner_is_present(async))).Message;
-
-        Assert.Equal(CoreStrings.WarningAsErrorTemplate(
-            CoreEventId.OwnedEntitiesWithoutOwnerWarning.ToString(), CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-            "CoreEventId.OwnedEntitiesWithoutOwnerWarning"), message);
-    }
-
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task FromSql_on_entity_with_json_basic(bool async)
         => AssertQuery(
@@ -739,17 +705,21 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
     {
         var contextFactory = await InitializeNonSharedTest<Context34293>(
             onModelCreating: OnModelCreating34293,
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
             seed: ctx => ctx.Seed());
 
         using var context = contextFactory.CreateDbContext();
 
-        var rootProjection =
-            await context.Set<Context34293.Entity>().AsNoTracking().Where(x => x.Id != 3).Select(x => x.Json).ToListAsync();
-        Assert.Equal(2, rootProjection.Count);
+        var roots = await context.Set<Context34293.Entity>().AsTracking()
+            .Where(x => x.Id != 3).OrderBy(x => x.Id).Select(x => x.Json).ToListAsync();
+        Assert.Equal([new DateTime(2001, 1, 1), new DateTime(2002, 2, 2)], roots.Select(x => x.Date));
+        Assert.Equal([1, 2], roots.Select(x => x.Required.Number));
 
-        var branchProjection = await context.Set<Context34293.Entity>().AsNoTracking().Where(x => x.Id != 3).Select(x => x.Json.Required)
-            .ToListAsync();
-        Assert.Equal(2, rootProjection.Count);
+        context.ChangeTracker.Clear();
+        var branches = await context.Set<Context34293.Entity>().AsTracking()
+            .Where(x => x.Id != 3).OrderBy(x => x.Id).Select(x => x.Json.Required).ToListAsync();
+        Assert.Equal([1, 2], branches.Select(x => x.Number));
+        Assert.Equal(["optional 1", null], branches.Select(x => x.Optional?.Name));
 
         var badRootProjectionMessage = (await Assert.ThrowsAsync<InvalidOperationException>(()
             => context.Set<Context34293.Entity>().AsNoTracking().Where(x => x.Id == 3).Select(x => x.Json).ToListAsync())).Message;
@@ -765,11 +735,13 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
     {
         var contextFactory = await InitializeNonSharedTest<Context34293>(
             onModelCreating: OnModelCreating34293,
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
             seed: ctx => ctx.Seed());
 
         using var context = contextFactory.CreateDbContext();
-        var leafProjection = await context.Set<Context34293.Entity>().AsNoTracking().Select(x => x.Json.Required.Optional).ToListAsync();
-        Assert.Equal(3, leafProjection.Count);
+        var leaves = await context.Set<Context34293.Entity>().AsTracking()
+            .OrderBy(x => x.Id).Select(x => x.Json.Required.Optional).ToListAsync();
+        Assert.Equal(["optional 1", null, null], leaves.Select(x => x?.Name));
     }
 
     protected class Context34293(DbContextOptions options) : DbContext(options)

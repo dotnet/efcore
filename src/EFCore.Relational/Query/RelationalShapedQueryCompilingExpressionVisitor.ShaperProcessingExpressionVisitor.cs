@@ -614,11 +614,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         {
                             case JsonProjectionInfo jsonProjectionInfo:
                             {
-                                // Disallow tracking queries to project owned entities (but not complex types)
-                                if (shaper.StructuralType is IEntityType && _isTracking)
-                                {
-                                    _queryLogger.OwnedEntitiesWithoutOwnerWarning();
-                                }
+                                ReportOwnedEntitiesWithoutOwner(shaper.StructuralType);
 
                                 // json entity at the root
                                 var (jsonReaderDataVariable, keyValuesParameter) = JsonShapingPreProcess(
@@ -648,11 +644,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                             case QueryableJsonProjectionInfo queryableJsonEntityProjectionInfo:
                             {
-                                // Disallow tracking queries to project owned entities (but not complex types)
-                                if (shaper.StructuralType is IEntityType && _isTracking)
-                                {
-                                    _queryLogger.OwnedEntitiesWithoutOwnerWarning();
-                                }
+                                ReportOwnedEntitiesWithoutOwner(shaper.StructuralType);
 
                                 // json entity converted to query root and projected
                                 var entityParameter = Parameter(shaper.Type);
@@ -774,11 +766,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         _ => throw new UnreachableException()
                     };
 
-                    // Disallow tracking queries to project owned entities (but not complex types)
-                    if (relatedStructuralType is IEntityType && _isTracking)
-                    {
-                        _queryLogger.OwnedEntitiesWithoutOwnerWarning();
-                    }
+                    ReportOwnedEntitiesWithoutOwner(relatedStructuralType);
 
                     // json entity collection at the root
                     var (jsonReaderDataVariable, keyValuesParameter) = JsonShapingPreProcess(
@@ -1605,6 +1593,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
 
             return base.VisitMethodCall(node);
+        }
+
+        private void ReportOwnedEntitiesWithoutOwner(ITypeBase structuralType)
+        {
+            if (_isTracking && structuralType is IEntityType)
+            {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                _parentVisitor.ReportOwnedEntitiesWithoutOwner();
+#pragma warning restore EF1001
+            }
         }
 
         private Expression CreateJsonShapers(

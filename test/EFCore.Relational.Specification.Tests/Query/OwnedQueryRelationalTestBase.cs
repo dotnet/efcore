@@ -92,7 +92,7 @@ public abstract class OwnedQueryRelationalTestBase<TFixture>(TFixture fixture) :
     public virtual Task Project_multiple_owned_navigations_split(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().OrderBy(p => p.Id).AsSplitQuery()
+            ss => ss.Set<OwnedPerson>().AsTracking(OwnedProjectionTrackingBehavior).OrderBy(p => p.Id).AsSplitQuery()
                 .Select(p => new
                 {
                     p.Orders,
@@ -102,7 +102,7 @@ public abstract class OwnedQueryRelationalTestBase<TFixture>(TFixture fixture) :
             assertOrder: true,
             elementAsserter: (e, a) =>
             {
-                AssertCollection(e.Orders, a.Orders);
+                AssertCollection(e.Orders, a.Orders, elementSorter: o => o.Id);
                 AssertEqual(e.PersonAddress, a.PersonAddress);
                 AssertEqual(e.Planet, a.Planet);
             });

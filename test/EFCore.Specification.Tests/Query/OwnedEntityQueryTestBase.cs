@@ -10,8 +10,14 @@ public abstract class OwnedEntityQueryTestBase(NonSharedFixture fixture) : NonSh
     protected override string NonSharedStoreName
         => "OwnedEntityQueryTests";
 
-    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
-    public virtual async Task Owned_projection_warning_can_be_configured(bool async, bool log)
+    [Theory]
+    [InlineData(false, WarningBehavior.Throw)]
+    [InlineData(false, WarningBehavior.Ignore)]
+    [InlineData(false, WarningBehavior.Log)]
+    [InlineData(true, WarningBehavior.Throw)]
+    [InlineData(true, WarningBehavior.Ignore)]
+    [InlineData(true, WarningBehavior.Log)]
+    public virtual async Task Owned_projection_warning_can_be_configured(bool async, WarningBehavior behavior)
     {
         var messages = new List<string>();
         var factory = await InitializeNonSharedTest<Context9202>(
@@ -19,11 +25,11 @@ public abstract class OwnedEntityQueryTestBase(NonSharedFixture fixture) : NonSh
             onConfiguring: b => b
                 .ConfigureWarnings(w =>
                 {
-                    if (log)
+                    if (behavior == WarningBehavior.Log)
                     {
                         w.Log(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
                     }
-                    else
+                    else if (behavior == WarningBehavior.Ignore)
                     {
                         w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
                     }
@@ -35,15 +41,30 @@ public abstract class OwnedEntityQueryTestBase(NonSharedFixture fixture) : NonSh
                     from actor in context.Actors
                     where actor.Name == "Alicia Vikander"
                     select new { movie.Details, Actor = actor };
+        if (behavior == WarningBehavior.Throw)
+        {
+            var exception = async
+                ? await Assert.ThrowsAsync<InvalidOperationException>(() => query.SingleAsync())
+                : Assert.Throws<InvalidOperationException>(() => query.Single());
+            Assert.Equal(
+                CoreStrings.WarningAsErrorTemplate(
+                    CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                    CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                    "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
+                exception.Message);
+            Assert.Empty(context.ChangeTracker.Entries());
+            return;
+        }
+
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("Best movie ever made", result.Details.Info);
         Assert.Equal("Alicia Vikander", result.Actor.Name);
         Assert.Equal(EntityState.Unchanged, context.Entry(result.Actor).State);
         Assert.Contains(context.ChangeTracker.Entries(), e => ReferenceEquals(e.Entity, result.Details));
-        if (log)
+        if (behavior == WarningBehavior.Log)
         {
-            Assert.Contains(messages, m => m.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner));
+            Assert.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, Assert.Single(messages));
         }
         else
         {

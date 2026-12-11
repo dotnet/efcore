@@ -5,6 +5,9 @@ namespace Microsoft.EntityFrameworkCore.Query.Associations.OwnedComplexPropertie
 
 public class OwnedComplexPropertiesCosmosFixture : OwnedComplexPropertiesFixtureBase
 {
+    protected override bool SupportsTrackingOwnerlessProjections
+        => false;
+
     public TestSqlLoggerFactory TestSqlLoggerFactory
         => (TestSqlLoggerFactory)ListLoggerFactory;
 
