@@ -120,19 +120,16 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Project_owned_reference_navigation_which_owns_additional(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().AsTracking(OwnedProjectionTrackingBehavior).OrderBy(o => o.Id).Select(p => p.PersonAddress),
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id).Select(p => p.PersonAddress),
             assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_owned_reference_navigation_which_does_not_own_additional(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().AsTracking(OwnedProjectionTrackingBehavior).OrderBy(o => o.Id)
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id)
                 .Select(p => p.PersonAddress!.Country),
             assertOrder: true);
-
-    protected virtual QueryTrackingBehavior OwnedProjectionTrackingBehavior
-        => QueryTrackingBehavior.TrackAll;
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Navigation_rewrite_on_owned_reference_projecting_scalar(bool async)
@@ -201,7 +198,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Filter_owned_entity_chained_with_regular_entity_followed_by_projecting_owned_collection(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().AsTracking(OwnedProjectionTrackingBehavior)
+            ss => ss.Set<OwnedPerson>().AsTracking()
                 .Where(p => p.PersonAddress!.Country!.Planet.Id != 42).OrderBy(p => p.Id)
                 .Select(p => new { p.Orders }),
             assertOrder: true,
@@ -211,7 +208,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Project_multiple_owned_navigations(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().AsTracking(OwnedProjectionTrackingBehavior).OrderBy(p => p.Id)
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(p => p.Id)
                 .Select(p => new
                 {
                     p.Orders,
