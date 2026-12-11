@@ -282,6 +282,20 @@ FROM [Owners] AS [o]
 """);
     }
 
+    public override async Task Complex_property_compared_to_same_parameter_twice()
+    {
+        await base.Complex_property_compared_to_same_parameter_twice();
+
+        AssertSql(
+            """
+@entity_equality_details_City='Kingstown' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [Customers] AS [c]
+WHERE [c].[Home_City] = @entity_equality_details_City
+""");
+    }
+
     public override async Task Materialize_sealed_entity()
     {
         await base.Materialize_sealed_entity();

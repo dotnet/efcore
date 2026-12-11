@@ -82,6 +82,12 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
     private readonly HashSet<string> _parameterNames = [];
 
     /// <summary>
+    ///     Names that parameters must not take, although they aren't the names of parameters created here
+    ///     (e.g. the names of the query's parameters, when extracting the parameters of its query filters).
+    /// </summary>
+    private HashSet<string>? _reservedParameterNames;
+
+    /// <summary>
     ///     Used only when evaluating arbitrary QueryRootExpressions (specifically SqlQueryRootExpression), to force any evaluatable nested
     ///     expressions to get evaluated as roots, since the query root itself is never evaluatable.
     /// </summary>
@@ -196,6 +202,13 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
     }
 
     /// <summary>
+    ///     Reserves names that parameters extracted afterwards must not take, until the parameters are cleared.
+    ///     Unlike the names of parameters created here, they don't change the numbers used to make names unique.
+    /// </summary>
+    internal void ReserveParameterNames(IEnumerable<string> names)
+        => (_reservedParameterNames ??= []).UnionWith(names);
+
+    /// <summary>
     ///     Resets the funcletizer in preparation for multiple path calculations (i.e. for the same query). After this is called,
     ///     <see cref="CalculatePathsToEvaluatableRoots(MethodCallExpression, int)" /> can be called multiple times, preserving state
     ///     between calls.
@@ -306,6 +319,7 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
         {
             _parameterizedValues.Clear();
             _parameterNames.Clear();
+            _reservedParameterNames = null;
         }
     }
 
@@ -2290,7 +2304,7 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
             }
         }
 
-        parameterName = Uniquifier.Uniquify(parameterName, _parameterNames, maxLength: int.MaxValue, uniquifier: _parameterNames.Count);
+        parameterName = UniquifyParameterName(parameterName);
 
         _parameterNames.Add(parameterName);
 
@@ -2412,6 +2426,19 @@ public class ExpressionTreeFuncletizer : ExpressionVisitor
             return openingBracket != -1 && openingBracket < closingBracket - 1
                 ? s[(openingBracket + 1)..closingBracket]
                 : s[(closingBracket + 1)..];
+        }
+
+        string UniquifyParameterName(string parameterName)
+        {
+            var uniqueParameterName = parameterName;
+            for (var uniquifier = _parameterNames.Count;
+                 _parameterNames.Contains(uniqueParameterName) || _reservedParameterNames?.Contains(uniqueParameterName) == true;
+                 uniquifier++)
+            {
+                uniqueParameterName = parameterName + uniquifier;
+            }
+
+            return uniqueParameterName;
         }
     }
 

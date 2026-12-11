@@ -1594,6 +1594,67 @@ ORDER BY "u"."Id_Id"
 """);
     }
 
+    public override async Task Json_complex_properties_with_different_json_property_names_compared_to_same_parameter()
+    {
+        await base.Json_complex_properties_with_different_json_property_names_compared_to_same_parameter();
+
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details1='{"shippingCity":"Kingstown"}' (Size = 28)
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details1
+""");
+    }
+
+    public override async Task Json_complex_properties_compared_to_same_parameter_with_captured_variable_named_like_runtime_parameter()
+    {
+        await base.Json_complex_properties_compared_to_same_parameter_with_captured_variable_named_like_runtime_parameter();
+
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details2='{"shippingCity":"Kingstown"}' (Size = 28)
+@entity_equality_details1='1'
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details2 AND "c"."Id" = @entity_equality_details1
+""");
+    }
+
+    public override async Task Json_complex_properties_compared_to_same_parameter_with_discarded_captured_variable_named_like_runtime_parameter()
+    {
+        await base.Json_complex_properties_compared_to_same_parameter_with_discarded_captured_variable_named_like_runtime_parameter();
+
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details1='{"shippingCity":"Kingstown"}' (Size = 28)
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details1
+""");
+    }
+
+    public override async Task Json_complex_properties_compared_to_same_parameter_in_compiled_query_with_discarded_argument()
+    {
+        await base.Json_complex_properties_compared_to_same_parameter_in_compiled_query_with_discarded_argument();
+
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details1='{"shippingCity":"Kingstown"}' (Size = 28)
+
+SELECT "c"."Id"
+FROM "Customer" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details1
+""");
+    }
+
     public override async Task Entity_with_key_on_complex_property_equals_parameter()
     {
         await base.Entity_with_key_on_complex_property_equals_parameter();
