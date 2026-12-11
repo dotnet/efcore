@@ -279,7 +279,11 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 return QueryCompilationContext.NotTranslatedExpression;
             }
 
-            var stringTypeMapping = ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
+            // A char pattern's type mapping (e.g. that of a char column) can't be applied to the string instance, so use the instance's
+            // default string type mapping instead.
+            var stringTypeMapping = translatedPattern.Type == typeof(char)
+                ? _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedInstance).TypeMapping
+                : ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
 
             translatedInstance = _sqlExpressionFactory.ApplyTypeMapping(translatedInstance, stringTypeMapping);
             translatedPattern = _sqlExpressionFactory.ApplyTypeMapping(translatedPattern, stringTypeMapping);
@@ -380,7 +384,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
                                                 typeof(string),
                                                 stringTypeMapping),
                                             translatedPattern),
-                                        _sqlExpressionFactory.Equal(translatedPattern, _sqlExpressionFactory.Constant(string.Empty)))));
+                                        _sqlExpressionFactory.Equal(
+                                            translatedPattern, _sqlExpressionFactory.Constant(string.Empty, stringTypeMapping)))));
                     }
 
                     // Generate: WHERE instance IS NOT NULL AND pattern IS NOT NULL AND (substr(instance, -length(pattern)) = pattern OR pattern = '')
@@ -412,7 +417,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
                                             typeof(string),
                                             stringTypeMapping),
                                         translatedPattern),
-                                    _sqlExpressionFactory.Equal(translatedPattern, _sqlExpressionFactory.Constant(string.Empty)))));
+                                    _sqlExpressionFactory.Equal(
+                                        translatedPattern, _sqlExpressionFactory.Constant(string.Empty, stringTypeMapping)))));
             }
         }
     }
