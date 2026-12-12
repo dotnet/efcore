@@ -148,7 +148,7 @@ WHERE JSON_CONTAINS([j].[JsonString], 8, N'$.OptionalInt') = 1
 """,
             //
             """
-SELECT [j].[Id], [j].[JsonString], [j].[JsonComplexType], [j].[JsonOwnedType]
+SELECT [j].[Id], [j].[JsonString], [j].[MaybeJsonString], [j].[JsonComplexType], [j].[JsonOwnedType]
 FROM [JsonEntities] AS [j]
 WHERE JSON_CONTAINS([j].[JsonString], 8, N'$.OptionalInt', 1) = 1
 """);
