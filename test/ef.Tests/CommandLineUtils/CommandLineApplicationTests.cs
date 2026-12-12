@@ -51,4 +51,37 @@ public class CommandLineApplicationTests
             File.Delete(responseFile);
         }
     }
+
+    [Fact]
+    public void Execute_does_not_expand_response_file_when_pass_through_option_ends_previous_response_file()
+    {
+        var efResponseFile = Path.GetTempFileName();
+        var buildResponseFile = Path.GetTempFileName();
+        File.WriteAllLines(efResponseFile, ["sub", "--args"]);
+        File.WriteAllLines(buildResponseFile, ["--other", "value"]);
+        try
+        {
+            var app = new CommandLineApplication { HandleResponseFiles = true };
+            CommandOption? passThrough = null;
+            CommandOption? other = null;
+            app.Command(
+                "sub", c =>
+                {
+                    passThrough = c.Option("--args <ARGS>", "Pass-through option.");
+                    passThrough.PassThroughResponseFile = true;
+                    other = c.Option("--other <VALUE>", "Other option.");
+                    c.OnExecute(_ => 0);
+                });
+
+            app.Execute("@" + efResponseFile, "@" + buildResponseFile);
+
+            Assert.Equal("@" + buildResponseFile, passThrough!.Value());
+            Assert.Null(other!.Value());
+        }
+        finally
+        {
+            File.Delete(efResponseFile);
+            File.Delete(buildResponseFile);
+        }
+    }
 }

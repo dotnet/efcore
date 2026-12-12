@@ -548,7 +548,8 @@ internal class CommandLineApplication(bool throwOnUnexpectedArg = true)
                 {
                     foreach (var responseFileArgument in responseFileArguments)
                     {
-                        yield return responseFileArgument.Trim();
+                        previousArg = responseFileArgument.Trim();
+                        yield return previousArg;
                     }
                 }
             }

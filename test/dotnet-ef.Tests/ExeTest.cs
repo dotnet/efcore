@@ -53,6 +53,13 @@ public class ExeTest
             Exe.SplitArguments("  -p:BUILD_FLAVOR=custom \"-p:Foo=bar baz\"  -p:Quote=\\\"x\\\" --arch arm64 ", "work"));
 
     [Fact]
+    public void SplitArguments_handles_backslashes_before_quotes()
+        => Assert.Equal(
+            ["-p:BaseOutputPath=C:\\Build Output\\", "-p:Other=value", "-p:Quote=\\\"x", "C:\\a\\b"],
+            Exe.SplitArguments(
+                "\"-p:BaseOutputPath=C:\\Build Output\\\\\" -p:Other=value -p:Quote=\\\\\\\"x C:\\a\\b", "work"));
+
+    [Fact]
     public void SplitArguments_passes_response_file_through_with_full_path()
     {
         var workingDirectory = Path.GetTempPath();

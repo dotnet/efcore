@@ -111,13 +111,34 @@ internal static class Exe
         for (var i = 0; i < value.Length; i++)
         {
             var c = value[i];
-            if (c == '\\'
-                && i + 1 < value.Length
-                && value[i + 1] == '"')
+            if (c == '\\')
             {
-                current.Append('"');
+                // Same rules as Windows: backslashes are only special before a quote, where each pair is one
+                // backslash and an odd one left over makes the quote literal.
+                var backslashes = 1;
+                while (i + backslashes < value.Length
+                    && value[i + backslashes] == '\\')
+                {
+                    backslashes++;
+                }
+
+                i += backslashes - 1;
+                if (i + 1 < value.Length
+                    && value[i + 1] == '"')
+                {
+                    current.Append('\\', backslashes / 2);
+                    if (backslashes % 2 == 1)
+                    {
+                        current.Append('"');
+                        i++;
+                    }
+                }
+                else
+                {
+                    current.Append('\\', backslashes);
+                }
+
                 hasCurrent = true;
-                i++;
             }
             else if (c == '"')
             {
