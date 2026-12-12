@@ -5526,6 +5526,25 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                         .Concat(a.GroupBy(_ => (string?)null))
                         .Select(b => new { Country = a.Key, City = b.Key, Count = b.Count() }))));
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_CountBy_with_different_keys(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().CountBy(c => c.Country!)
+                .Concat(ss.Set<Customer>().CountBy(c => c.City!)),
+            elementSorter: e => (e.Key, e.Value),
+            elementAsserter: AssertCountBy);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task CountBy_over_inline_levels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                .CountBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null }),
+            elementSorter: e => (e.Key.Depth, e.Key.Country),
+            elementAsserter: AssertCountBy);
+
     protected static int? ClientIdentity(int? value)
         => value;
 

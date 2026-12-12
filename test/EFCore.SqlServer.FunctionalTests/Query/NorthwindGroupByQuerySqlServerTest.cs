@@ -7515,6 +7515,36 @@ GROUP BY [o0].[OrderDate]
         AssertSql();
     }
 
+    public override async Task Concat_of_CountBy_with_different_keys(bool async)
+    {
+        await base.Concat_of_CountBy_with_different_keys(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country], [c].[City]) = 1 THEN [c].[Country]
+    ELSE [c].[City]
+END AS [Key], COUNT(*) AS [Value]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS (([c].[Country]), ([c].[City]))
+""");
+    }
+
+    public override async Task CountBy_over_inline_levels(bool async)
+    {
+        await base.CountBy_over_inline_levels(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN GROUPING_ID([c].[Country]) = 1 THEN 0
+    ELSE 1
+END AS [Depth], [c].[Country], COUNT(*) AS [Value]
+FROM [Customers] AS [c]
+GROUP BY GROUPING SETS ((), ([c].[Country]))
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
