@@ -273,8 +273,8 @@ OFFSET 0 LIMIT 2
                     .OrderBy(owner => owner.Id)
                     .Select(owner => new
                     {
-                        Owner = owner,
-                        Leaf = owner.KeyedMiddle!.Leaf
+                        Leaf = owner.KeyedMiddle!.Leaf,
+                        Owner = owner
                     })
                     .AsTracking();
 
