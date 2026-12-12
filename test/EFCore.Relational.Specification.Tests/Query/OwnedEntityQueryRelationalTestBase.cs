@@ -81,6 +81,78 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         }
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Owned_projection_does_not_infer_disabled_auto_include(bool async)
+    {
+        var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async context =>
+            {
+                context.Add(
+                    new DisabledAutoIncludeContext.Owner
+                    {
+                        Id = 1,
+                        Middle = new()
+                        {
+                            Name = "Middle",
+                            Leaf = new() { Value = "Leaf" }
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        var query = context.Set<DisabledAutoIncludeContext.Owner>()
+            .Where(owner => owner.Id == 1)
+            .Select(owner => new { Owner = owner, Leaf = owner.Middle!.Leaf })
+            .AsTracking();
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Leaf", result.Leaf!.Value);
+        Assert.Null(result.Owner.Middle);
+        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
+        Assert.DoesNotContain(
+            context.ChangeTracker.Entries(),
+            entry => entry.Entity is DisabledAutoIncludeContext.Middle or DisabledAutoIncludeContext.Leaf);
+    }
+
+    protected class DisabledAutoIncludeContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Owner>(owner =>
+            {
+                owner.OwnsOne(
+                    entity => entity.Middle, middle =>
+                    {
+                        middle.WithOwner(entity => entity.Owner);
+                        middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                    });
+                owner.Navigation(entity => entity.Middle).AutoInclude(false);
+            });
+        }
+
+        public class Owner
+        {
+            public int Id { get; set; }
+            public Middle? Middle { get; set; }
+        }
+
+        public class Middle
+        {
+            public Owner Owner { get; set; } = null!;
+            public string Name { get; set; } = null!;
+            public Leaf? Leaf { get; set; }
+        }
+
+        public class Leaf
+        {
+            public string Value { get; set; } = null!;
+            public Middle? Parent { get; set; }
+        }
+    }
+
     protected class JsonOwnedWarningContext(DbContextOptions options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)

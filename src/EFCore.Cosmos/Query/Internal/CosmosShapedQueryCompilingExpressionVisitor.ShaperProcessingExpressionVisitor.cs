@@ -1061,8 +1061,11 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         }
                         else
                         {
+                            var dependentInstance = instanceVariable.MakeMemberAccess(principalToDependentMember);
                             finalBlockExpressions.Add(
-                                Block(fixupBuilders.Select(f => f(instanceVariable.MakeMemberAccess(principalToDependentMember)))));
+                                IfThen(
+                                    NotEqual(dependentInstance, Default(dependentInstance.Type)),
+                                    Block(fixupBuilders.Select(f => f(dependentInstance)))));
                         }
                     }
                 }
