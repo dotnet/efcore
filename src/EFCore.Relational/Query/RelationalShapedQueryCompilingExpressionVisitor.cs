@@ -70,7 +70,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
 
     /// <inheritdoc />
     protected override bool ShouldExpandOwnedNavigation(INavigation navigation)
-        => navigation.TargetEntityType.IsMappedToJson() || base.ShouldExpandOwnedNavigation(navigation);
+        => navigation.DeclaringEntityType.IsMappedToJson() || base.ShouldExpandOwnedNavigation(navigation);
 
     /// <summary>
     ///     Relational provider-specific dependencies for this service.

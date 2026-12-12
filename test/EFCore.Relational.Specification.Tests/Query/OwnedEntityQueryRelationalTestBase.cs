@@ -148,6 +148,44 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Json_owned_projection_does_not_infer_disabled_outer_auto_include(bool async)
+    {
+        var factory = await InitializeNonSharedTest<DisabledJsonRootAutoIncludeContext>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async context =>
+            {
+                context.Add(
+                    new DisabledAutoIncludeContext.Owner
+                    {
+                        JsonRoot = new()
+                        {
+                            Middle = new()
+                            {
+                                Leaf = new() { Value = "Leaf" }
+                            }
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        var query = context.Set<DisabledAutoIncludeContext.Owner>()
+            .Select(owner => new { Owner = owner, Leaf = owner.JsonRoot!.Middle!.Leaf })
+            .AsTracking();
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Leaf", result.Leaf!.Value);
+        Assert.Null(result.Owner.JsonRoot);
+        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
+        Assert.DoesNotContain(
+            context.ChangeTracker.Entries(),
+            entry => entry.Entity is DisabledAutoIncludeContext.JsonRoot
+                or DisabledAutoIncludeContext.JsonMiddle
+                or DisabledAutoIncludeContext.JsonLeaf);
+    }
+
     protected class DisabledAutoIncludeContext(DbContextOptions options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -212,6 +250,15 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         {
             public string Value { get; set; } = null!;
             public Middle? Parent { get; set; }
+        }
+    }
+
+    protected class DisabledJsonRootAutoIncludeContext(DbContextOptions options) : DisabledAutoIncludeContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<Owner>().Navigation(entity => entity.JsonRoot).AutoInclude(false);
         }
     }
 
