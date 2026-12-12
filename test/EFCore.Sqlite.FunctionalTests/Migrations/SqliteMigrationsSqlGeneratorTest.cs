@@ -1286,6 +1286,25 @@ PRAGMA foreign_keys = 1;
     }
 
     [Fact]
+    public virtual void DropForeignKey_ignored_when_single_table_is_dropped()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Categories", Name = "FK_Categories_Categories_ParentId" },
+            new DropTableOperation { Name = "Categories" });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Categories";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
     public virtual void DropPrimaryKey_throws_when_no_model()
     {
         var ex = Assert.Throws<NotSupportedException>(() => Generate(

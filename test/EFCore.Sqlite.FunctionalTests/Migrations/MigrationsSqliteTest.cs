@@ -2645,7 +2645,7 @@ PRAGMA foreign_keys = 1;
                 e.Property<int>("Id");
                 e.Property<int>("OwnerId");
                 e.HasKey("Id");
-                e.HasOne("Owner").WithMany().HasForeignKey("OwnerId");
+                e.HasOne("Owner").WithMany().HasForeignKey("OwnerId").OnDelete(DeleteBehavior.Restrict);
             });
         sourceModelBuilder.Entity(
             "Owner", e =>
@@ -2653,7 +2653,7 @@ PRAGMA foreign_keys = 1;
                 e.Property<int>("Id");
                 e.Property<int>("CurrentRevisionId");
                 e.HasKey("Id");
-                e.HasOne("Revision").WithMany().HasForeignKey("CurrentRevisionId");
+                e.HasOne("Revision").WithMany().HasForeignKey("CurrentRevisionId").OnDelete(DeleteBehavior.Restrict);
             });
 
         var sourceModel = modelRuntimeInitializer.Initialize(
