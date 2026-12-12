@@ -16,7 +16,7 @@ public class ArrayPropertyValues : PropertyValues
 {
     private readonly object?[] _values;
     private readonly List<ArrayPropertyValues?>?[] _complexCollectionValues;
-    private readonly bool[]? _nullComplexPropertyFlags;
+    private readonly bool[] _nullComplexPropertyFlags;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -29,53 +29,12 @@ public class ArrayPropertyValues : PropertyValues
     {
         _values = values;
         _complexCollectionValues = new List<ArrayPropertyValues?>?[ComplexCollectionProperties.Count];
-        _nullComplexPropertyFlags = nullComplexPropertyFlags ?? CreateNullComplexPropertyFlags(values);
-    }
 
-    private bool[]? CreateNullComplexPropertyFlags(object?[] values)
-    {
-        var nullableComplexProperties = NullableComplexProperties;
-        if (nullableComplexProperties == null)
-        {
-            return null;
-        }
-
-        var flags = new bool[nullableComplexProperties.Count];
-        for (var i = 0; i < nullableComplexProperties.Count; i++)
-        {
-            var complexProperty = nullableComplexProperties[i];
-            var scalarProperties = complexProperty.ComplexType.GetFlattenedProperties();
-
-            IProperty? requiredProperty = null;
-            foreach (var property in scalarProperties)
-            {
-                if (!property.IsNullable)
-                {
-                    requiredProperty = property;
-                    break;
-                }
-            }
-
-            if (requiredProperty != null)
-            {
-                flags[i] = values[requiredProperty.GetIndex()] == null;
-                continue;
-            }
-
-            var allNull = true;
-            foreach (var property in scalarProperties)
-            {
-                if (values[property.GetIndex()] != null)
-                {
-                    allNull = false;
-                    break;
-                }
-            }
-
-            flags[i] = allNull;
-        }
-
-        return flags;
+        // Whether each nullable complex property is null, in the order of NullableComplexProperties; none is null unless given
+        _nullComplexPropertyFlags = nullComplexPropertyFlags ?? new bool[NullableComplexProperties?.Count ?? 0];
+        Check.DebugAssert(
+            _nullComplexPropertyFlags.Length == (NullableComplexProperties?.Count ?? 0),
+            "The null complex property flags don't match the nullable complex properties.");
     }
 
     /// <summary>
@@ -89,65 +48,141 @@ public class ArrayPropertyValues : PropertyValues
         var structuralObject = StructuralType.GetOrCreateMaterializer(MaterializerSource)(
             new MaterializationContext(new ValueBuffer(_values), InternalEntry.Context));
 
-        if (_nullComplexPropertyFlags != null && NullableComplexProperties != null)
-        {
-            for (var i = 0; i < _nullComplexPropertyFlags.Length; i++)
-            {
-                if (_nullComplexPropertyFlags[i])
-                {
-                    var complexProperty = NullableComplexProperties[i];
-                    structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, null);
-                }
-            }
-        }
+        return SetComplexObjects(structuralObject, StructuralType);
+    }
 
-        for (var i = 0; i < _complexCollectionValues.Length; i++)
+    // The materializer creates the complex objects that it reads directly from the values (e.g. table splitting),
+    // inferring from the values whether a nullable one is null, but leaves the others (e.g. those mapped to JSON)
+    // as the constructor set them. So the latter are created here, and the objects created by the materializer
+    // are kept, as is the result of a materialization interceptor, except that those flagged as null are set to null.
+    // The complex collections are created here too, and set on the complex object that declares them.
+    private object SetComplexObjects(object structuralObject, ITypeBase structuralType)
+        => SetComplexObjects(structuralObject, structuralType, out _);
+
+    // changed is whether a complex property of the given object was set, so that a copy of a value type needs to be set back
+    private object SetComplexObjects(object structuralObject, ITypeBase structuralType, out bool changed)
+    {
+        changed = false;
+        foreach (var complexProperty in structuralType.GetComplexProperties())
         {
-            var propertyValuesList = _complexCollectionValues[i];
-            if (propertyValuesList == null)
+            if (complexProperty.IsShadowProperty())
             {
                 continue;
             }
 
-            var complexProperty = ComplexCollectionProperties[i];
-            Check.DebugAssert(
-                !complexProperty.IsShadowProperty(),
-                $"Shadow complex property {complexProperty.Name} is not supported. Issue #31243");
-            var list = (IList)((IRuntimeComplexProperty)complexProperty).GetIndexedCollectionAccessor().Create(propertyValuesList.Count);
-            structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, list);
-
-            foreach (var propertyValues in propertyValuesList)
+            if (complexProperty.IsCollection)
             {
-                list.Add(propertyValues?.ToObject() ?? complexProperty.ComplexType.ClrType.GetDefaultValue());
+                var propertyValuesList = _complexCollectionValues[complexProperty.GetIndex()];
+                if (propertyValuesList != null)
+                {
+                    structuralObject = SetComplexObject(
+                        structuralObject, complexProperty, CreateComplexCollection(complexProperty, propertyValuesList));
+                    changed = true;
+                }
+
+                continue;
+            }
+
+            var isNull = complexProperty.IsNullable && IsNullComplexProperty(complexProperty);
+            if (!IsCreatedByMaterializer(complexProperty))
+            {
+                structuralObject = SetComplexObject(structuralObject, complexProperty, isNull ? null : CreateComplexObject(complexProperty));
+                changed = true;
+                continue;
+            }
+
+            if (!complexProperty.IsNullable
+                && !NeedsCompletion(complexProperty.ComplexType))
+            {
+                continue;
+            }
+
+            if (isNull)
+            {
+                structuralObject = SetComplexObject(structuralObject, complexProperty, null);
+                changed = true;
+                continue;
+            }
+
+            if (!NeedsCompletion(complexProperty.ComplexType))
+            {
+                continue;
+            }
+
+            var complexObject = GetComplexObject(structuralObject, complexProperty);
+            if (complexObject != null)
+            {
+                var completedObject = SetComplexObjects(complexObject, complexProperty.ComplexType, out var completedObjectChanged);
+                if (completedObjectChanged
+                    && complexProperty.ClrType.IsValueType)
+                {
+                    // A copy of the value was changed
+                    structuralObject = SetComplexObject(structuralObject, complexProperty, completedObject);
+                    changed = true;
+                }
             }
         }
 
         return structuralObject;
     }
 
-    private object SetNestedComplexPropertyValue(object structuralObject, IComplexProperty complexProperty, object? value)
+    private static IList CreateComplexCollection(IComplexProperty complexProperty, List<ArrayPropertyValues?> propertyValuesList)
     {
-        return SetValueRecursively(structuralObject, complexProperty.GetChainToComplexProperty(fromEntity: false), 0, value);
-
-        static object SetValueRecursively(object instance, IReadOnlyList<IComplexProperty> chain, int index, object? value)
+        var list = (IList)((IRuntimeComplexProperty)complexProperty).GetIndexedCollectionAccessor().Create(propertyValuesList.Count);
+        foreach (var propertyValues in propertyValuesList)
         {
-            var currentProperty = (IRuntimeComplexProperty)chain[index];
-            if (index == chain.Count - 1)
-            {
-                return currentProperty.GetSetter().SetClrValue(instance, value);
-            }
-
-            var child = currentProperty.GetGetter().GetClrValue(instance);
-            if (child is null)
-            {
-                return instance;
-            }
-
-            var updated = SetValueRecursively(child, chain, index + 1, value);
-            // Need to update the child value as well because it could be a value type
-            // TODO: Improve this, see #36041
-            return currentProperty.GetSetter().SetClrValue(instance, updated);
+            list.Add(propertyValues?.ToObject() ?? complexProperty.ComplexType.ClrType.GetDefaultValue());
         }
+
+        return list;
+    }
+
+    private object CreateComplexObject(IComplexProperty complexProperty)
+        => SetComplexObjects(
+            complexProperty.ComplexType.GetOrCreateMaterializer(MaterializerSource)(
+                new MaterializationContext(new ValueBuffer(_values), InternalEntry.Context)),
+            complexProperty.ComplexType);
+
+    // The complex object is read the way the materializer sets it, so that a getter that the property access mode
+    // reserves for application code isn't called
+    private static object? GetComplexObject(object structuralObject, IComplexProperty complexProperty)
+        => complexProperty.GetMemberInfo(forMaterialization: true, forSet: false) switch
+        {
+            FieldInfo field => field.GetValue(structuralObject),
+            PropertyInfo property => property.GetValue(structuralObject),
+            _ => complexProperty.GetGetter().GetClrValue(structuralObject)
+        };
+
+    // The complex object is set the same way as when it's materialized by a query
+    private static object SetComplexObject(object structuralObject, IComplexProperty complexProperty, object? complexObject)
+        => ((IRuntimePropertyBase)complexProperty).MaterializationSetter.SetClrValue(structuralObject, complexObject);
+
+    private bool IsCreatedByMaterializer(IComplexProperty complexProperty)
+        => MaterializerSource.ReadComplexTypeDirectly(complexProperty.ComplexType);
+
+    // Whether a complex object created by the materializer contains complex objects or collections that might need to be created
+    // or set to null
+    private bool NeedsCompletion(IComplexType complexType)
+    {
+        foreach (var complexProperty in complexType.GetComplexProperties())
+        {
+            if (!complexProperty.IsShadowProperty()
+                && (complexProperty.IsCollection
+                    || complexProperty.IsNullable
+                    || !IsCreatedByMaterializer(complexProperty)
+                    || NeedsCompletion(complexProperty.ComplexType)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsNullComplexProperty(IComplexProperty complexProperty)
+    {
+        var index = NullableComplexProperties?.IndexOf(complexProperty) ?? -1;
+        return index >= 0 && _nullComplexPropertyFlags[index];
     }
 
     /// <summary>
@@ -157,7 +192,7 @@ public class ArrayPropertyValues : PropertyValues
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public override bool IsNullableComplexPropertyNull(int index)
-        => _nullComplexPropertyFlags != null && _nullComplexPropertyFlags[index];
+        => _nullComplexPropertyFlags[index];
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -221,15 +256,9 @@ public class ArrayPropertyValues : PropertyValues
     private void UpdateNullComplexPropertyFlags(Func<IComplexProperty, bool?> isNull)
     {
         var nullableComplexProperties = NullableComplexProperties;
-        if (nullableComplexProperties == null
-            || _nullComplexPropertyFlags == null)
+        for (var i = 0; i < _nullComplexPropertyFlags.Length; i++)
         {
-            return;
-        }
-
-        for (var i = 0; i < nullableComplexProperties.Count; i++)
-        {
-            var result = isNull(nullableComplexProperties[i]);
+            var result = isNull(nullableComplexProperties![i]);
             if (result.HasValue)
             {
                 _nullComplexPropertyFlags[i] = result.Value;
@@ -298,14 +327,7 @@ public class ArrayPropertyValues : PropertyValues
         var copies = new object[_values.Length];
         Array.Copy(_values, copies, _values.Length);
 
-        bool[]? flagsCopy = null;
-        if (_nullComplexPropertyFlags != null)
-        {
-            flagsCopy = new bool[_nullComplexPropertyFlags.Length];
-            Array.Copy(_nullComplexPropertyFlags, flagsCopy, _nullComplexPropertyFlags.Length);
-        }
-
-        var clone = new ArrayPropertyValues(InternalEntry, copies, flagsCopy);
+        var clone = new ArrayPropertyValues(InternalEntry, copies, (bool[])_nullComplexPropertyFlags.Clone());
 
         for (var i = 0; i < _complexCollectionValues.Length; i++)
         {
@@ -348,14 +370,9 @@ public class ArrayPropertyValues : PropertyValues
             _complexCollectionValues[i] = GetComplexCollectionPropertyValues(ComplexCollectionProperties[i], list);
         }
 
-        var nullableComplexProperties = NullableComplexProperties;
-        if (nullableComplexProperties != null
-            && _nullComplexPropertyFlags != null)
+        for (var i = 0; i < _nullComplexPropertyFlags.Length; i++)
         {
-            for (var i = 0; i < nullableComplexProperties.Count; i++)
-            {
-                _nullComplexPropertyFlags[i] = propertyValues.IsNullableComplexPropertyNull(i);
-            }
+            _nullComplexPropertyFlags[i] = propertyValues.IsNullableComplexPropertyNull(i);
         }
     }
 

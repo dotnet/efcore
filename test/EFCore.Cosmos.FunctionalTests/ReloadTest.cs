@@ -51,6 +51,36 @@ OFFSET 0 LIMIT 1
 """);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Database_values_and_reload_preserve_optional_complex_properties(bool allValuesNull)
+    {
+        // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
+        CosmosTestEnvironment.SkipOnLinuxEmulator("The emulator can reorder projected fields.");
+
+        await using var context = CreateContext();
+        var title = allValuesNull ? null : "Stored";
+        var item = new DocumentItem
+        {
+            PartitionKey = "Document",
+            Document = new ItemDocument { Title = title }
+        };
+        var entry = await context.AddAsync(item);
+        await context.SaveChangesAsync();
+
+        var values = await entry.GetDatabaseValuesAsync();
+        Assert.NotNull(values);
+        var copy = Assert.IsType<DocumentItem>(values.ToObject());
+        Assert.NotNull(copy.Document);
+        Assert.Equal(title, copy.Document.Title);
+
+        item.Document = null;
+        await entry.ReloadAsync();
+
+        Assert.NotNull(item.Document);
+        Assert.Equal(title, item.Document.Title);
+        Assert.Equal(EntityState.Unchanged, entry.State);
+    }
+
     protected ReloadTestContext CreateContext()
         => Fixture.CreateContext();
 
@@ -72,7 +102,15 @@ OFFSET 0 LIMIT 1
     public class ReloadTestContext(DbContextOptions dbContextOptions) : DbContext(dbContextOptions)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<Item>(b => b.HasPartitionKey(e => e.PartitionKey));
+        {
+            modelBuilder.Entity<Item>(b => b.HasPartitionKey(e => e.PartitionKey));
+            modelBuilder.Entity<DocumentItem>(b =>
+            {
+                b.ToContainer(nameof(DocumentItem));
+                b.HasPartitionKey(e => e.PartitionKey);
+                b.ComplexProperty(e => e.Document);
+            });
+        }
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
@@ -89,5 +127,17 @@ OFFSET 0 LIMIT 1
     {
         public int Id { get; set; }
         public required string PartitionKey { get; set; }
+    }
+
+    private class DocumentItem
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public required string PartitionKey { get; set; }
+        public ItemDocument? Document { get; set; }
+    }
+
+    private class ItemDocument
+    {
+        public string? Title { get; set; }
     }
 }

@@ -463,25 +463,8 @@ public abstract class EntryPropertyValues : PropertyValues
     }
 
     private static bool IsInNullComplexType(IPropertyBase property, HashSet<IComplexProperty>? nullComplexProperties)
-    {
-        if (nullComplexProperties == null)
-        {
-            return false;
-        }
-
-        var declaringType = property.DeclaringType;
-        while (declaringType is IComplexType complexType && !complexType.ComplexProperty.IsCollection)
-        {
-            if (nullComplexProperties.Contains(complexType.ComplexProperty))
-            {
-                return true;
-            }
-
-            declaringType = complexType.ComplexProperty.DeclaringType;
-        }
-
-        return false;
-    }
+        => nullComplexProperties != null
+            && property.GetContainingComplexProperties().Any(nullComplexProperties.Contains);
 
     /// <inheritdoc />
     public override void SetValues<TProperty>(IDictionary<string, TProperty> values)
