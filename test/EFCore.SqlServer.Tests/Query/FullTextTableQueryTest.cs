@@ -44,4 +44,18 @@ public class FullTextTableQueryTest
         Assert.Contains("CONTAINSTABLE([Posts], *, @p)", sql);
         Assert.DoesNotContain("WHERE", sql);
     }
+
+    [Fact]
+    public void FreeTextTable_joined_with_filtered_entity_retains_filter_only_on_entity()
+    {
+        using var ctx = new BlogContext();
+        var query = from hit in ctx.Posts.FreeTextTable<Post, int>("search")
+                    join post in ctx.Posts on hit.Key equals post.Id
+                    select new { post.Id, hit.Rank };
+        var sql = query.ToQueryString();
+
+        Assert.Contains("FREETEXTTABLE([Posts], *, @p)", sql);
+        Assert.DoesNotContain("WHERE [p].[IsDeleted]", sql);
+        Assert.Contains("[IsDeleted] = CAST(0 AS bit)", sql);
+    }
 }
