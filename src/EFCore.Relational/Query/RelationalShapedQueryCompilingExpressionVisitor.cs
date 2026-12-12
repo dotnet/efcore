@@ -68,6 +68,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor : ShapedQue
         _isPrecompiling = queryCompilationContext.IsPrecompiling;
     }
 
+    /// <inheritdoc />
+    protected override bool ShouldExpandOwnedNavigation(INavigation navigation)
+        => navigation.TargetEntityType.IsMappedToJson() || base.ShouldExpandOwnedNavigation(navigation);
+
     /// <summary>
     ///     Relational provider-specific dependencies for this service.
     /// </summary>
