@@ -116,6 +116,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             assertOrder: true,
             elementAsserter: (e, a) => AssertEqual(e.op, a.op));
 
+    // Use a tracking query to verify that ownerless owned projections are returned but never tracked.
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_owned_reference_navigation_which_owns_additional(bool async)
         => AssertQuery(
