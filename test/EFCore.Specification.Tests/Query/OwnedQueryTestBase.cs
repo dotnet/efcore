@@ -116,11 +116,11 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             assertOrder: true,
             elementAsserter: (e, a) => AssertEqual(e.op, a.op));
 
-    // Use a tracking query to verify that ownerless owned projections are returned but never tracked.
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_owned_reference_navigation_which_owns_additional(bool async)
         => AssertQuery(
             async,
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
             ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id).Select(p => p.PersonAddress),
             assertOrder: true);
 
@@ -128,6 +128,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Project_owned_reference_navigation_which_does_not_own_additional(bool async)
         => AssertQuery(
             async,
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
             ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id)
                 .Select(p => p.PersonAddress!.Country),
             assertOrder: true);
@@ -199,6 +200,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Filter_owned_entity_chained_with_regular_entity_followed_by_projecting_owned_collection(bool async)
         => AssertQuery(
             async,
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
             ss => ss.Set<OwnedPerson>().AsTracking()
                 .Where(p => p.PersonAddress!.Country!.Planet.Id != 42).OrderBy(p => p.Id)
                 .Select(p => new { p.Orders }),
@@ -209,6 +211,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Project_multiple_owned_navigations(bool async)
         => AssertQuery(
             async,
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
             ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(p => p.Id)
                 .Select(p => new
                 {
