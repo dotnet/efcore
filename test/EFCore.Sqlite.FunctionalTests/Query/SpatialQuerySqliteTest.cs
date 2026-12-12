@@ -728,6 +728,24 @@ FROM "PolygonEntity" AS "p"
 """);
     }
 
+    public override async Task Length_on_geometry_that_is_a_polygon(bool async)
+    {
+        await base.Length_on_geometry_that_is_a_polygon(async);
+
+        AssertSql(
+            """
+SELECT "p"."Id", CASE
+    WHEN "p"."Polygon" IS NULL THEN NULL
+    ELSE GLength(CASE rtrim(GeometryType(GUnion("p"."Polygon", "p"."Polygon")), ' ZM')
+        WHEN 'POLYGON' THEN Boundary(GUnion("p"."Polygon", "p"."Polygon"))
+        WHEN 'MULTIPOLYGON' THEN Boundary(GUnion("p"."Polygon", "p"."Polygon"))
+        ELSE GUnion("p"."Polygon", "p"."Polygon")
+    END)
+END AS "Length"
+FROM "PolygonEntity" AS "p"
+""");
+    }
+
     public override async Task M(bool async)
     {
         await base.M(async);

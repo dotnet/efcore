@@ -101,18 +101,35 @@ public class SqliteGeometryMemberTranslator : IMemberTranslator
                                 nullable: true,
                                 argumentsPropagateNullability: Statics.TrueArrays[1],
                                 typeof(Geometry))
-                            : typeof(GeometryCollection).IsAssignableFrom(instance.Type)
-                            || instance.Type == typeof(Geometry)
+                            : instance.Type == typeof(Geometry)
+                                // Only a polygon or a multi-polygon has its perimeter taken. Any other geometry, a
+                                // GeometryCollection that mixes polygons and lines included, keeps GLength(instance).
                                 ? _sqlExpressionFactory.Case(
                                     _sqlExpressionFactory.Function(
-                                        "Dimension",
-                                        [instance],
+                                        "rtrim",
+                                        [
+                                            _sqlExpressionFactory.Function(
+                                                "GeometryType",
+                                                [instance],
+                                                nullable: true,
+                                                argumentsPropagateNullability: Statics.TrueArrays[1],
+                                                typeof(string)),
+                                            _sqlExpressionFactory.Constant(" ZM")
+                                        ],
                                         nullable: true,
-                                        argumentsPropagateNullability: Statics.TrueArrays[1],
-                                        typeof(int)),
+                                        argumentsPropagateNullability: Statics.TrueArrays[2],
+                                        typeof(string)),
                                     [
                                         new CaseWhenClause(
-                                            _sqlExpressionFactory.Constant(2),
+                                            _sqlExpressionFactory.Constant("POLYGON"),
+                                            _sqlExpressionFactory.Function(
+                                                "Boundary",
+                                                [instance],
+                                                nullable: true,
+                                                argumentsPropagateNullability: Statics.TrueArrays[1],
+                                                typeof(Geometry))),
+                                        new CaseWhenClause(
+                                            _sqlExpressionFactory.Constant("MULTIPOLYGON"),
                                             _sqlExpressionFactory.Function(
                                                 "Boundary",
                                                 [instance],
