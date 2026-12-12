@@ -27,6 +27,17 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 nameof(QueryContext.StartTracking), [typeof(IEntityType), typeof(object), typeof(ISnapshot).MakeByRefType()])
             ?? throw new UnreachableException();
 
+        private static readonly MethodInfo TryGetEntryObjectMethodInfo
+            = typeof(QueryContext).GetMethod(nameof(QueryContext.TryGetEntry), [typeof(object)])
+            ?? throw new UnreachableException();
+
+        private static readonly MethodInfo GetCurrentValueMethodInfo
+            = typeof(IInternalEntry).GetMethods()
+                .Single(method => method.Name == nameof(IInternalEntry.GetCurrentValue) && !method.IsGenericMethod
+                    && method.GetParameters() is [{ ParameterType: var parameterType }]
+                    && parameterType == typeof(IPropertyBase))
+            ?? throw new UnreachableException();
+
         private static readonly MethodInfo CollectionAccessorCreateMethodInfo
             = typeof(IClrCollectionAccessor).GetTypeInfo().GetDeclaredMethod(nameof(IClrCollectionAccessor.Create))
             ?? throw new UnreachableException();
@@ -109,7 +120,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private readonly Dictionary<ITypeBase, LambdaExpression>
             _structuralTypeJsonMaterializerLambdaMapping = [];
 
-        private readonly Dictionary<ProjectionBindingExpression, (ParameterExpression Variable, Expression Shaper)>
+        private readonly Dictionary<ProjectionBindingExpression, (ParameterExpression Variable, Expression Shaper, IEntityType? EntityType)>
             _deferredProjectionBindings = [];
 
         private readonly Dictionary<IEntityType, (
@@ -118,7 +129,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             ParameterExpression TrackingActionsVariable,
             BinaryExpression TryGetEntryAssignment)> _entityTypeMaterializerExpressionsMapping = [];
 
-        private readonly Dictionary<IProperty, ParameterExpression> _ownerKeyProjectionVariables = [];
+        private readonly Dictionary<IProperty, Expression> _ownerKeyProjectionVariables = [];
         private readonly ParameterExpression _jsonReaderDataParameter = Parameter(typeof(JsonReaderData), "jsonReaderData");
         private readonly ParameterExpression _jsonReaderManagerVariable = Variable(typeof(Utf8JsonReaderManager), "jsonReaderManager");
         private readonly ParameterExpression _innerShaperBytesConsumedVariable = Variable(typeof(int), "innerShaperBytesConsumed");
@@ -225,16 +236,33 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                     string? alias = null;
                     // Deserialize the json value the amount of times there are projections for this json value, and assign the result to the variable for each projection.
-                    foreach (var (projectionBindingExpression, (variable, innerShaper)) in group)
+                    foreach (var (projectionBindingExpression, (variable, innerShaper, projectedEntityType)) in group)
                     {
                         alias ??= GetProjection(projectionBindingExpression).Alias;
                         projectionReadExpressions.Add(
                             // variable = innerShaper
                             Assign(variable, innerShaper));
 
-                        if (_ownerKeySnapshotRequired && TryGetOwnerKeyProperty(projectionBindingExpression, out var ownerKeyProperty))
+                        if (_ownerKeySnapshotRequired)
                         {
-                            _ownerKeyProjectionVariables[ownerKeyProperty] = variable;
+                            if (TryGetOwnerKeyProperty(projectionBindingExpression, out var ownerKeyProperty))
+                            {
+                                _ownerKeyProjectionVariables[ownerKeyProperty] = variable;
+                            }
+
+                            if (projectedEntityType?.GetRootType()
+                                == ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).RootEntityType?.GetRootType())
+                            {
+                                var ownerEntry = Call(
+                                    QueryCompilationContext.QueryContextParameter, TryGetEntryObjectMethodInfo, variable);
+
+                                foreach (var property in _ownerKeyProperties)
+                                {
+                                    _ownerKeyProjectionVariables[property] = ConvertIfNotMatch(
+                                        Call(ownerEntry, GetCurrentValueMethodInfo, Constant(property)),
+                                        property.ClrType);
+                                }
+                            }
                         }
                     }
 
@@ -354,7 +382,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         resultVariable);
 
                     return structuralTypeShaperExpression.ValueBufferExpression is ProjectionBindingExpression projectionBinding
-                        ? CheckDeferProjectionBinding(projectionBinding, shaper)
+                        ? CheckDeferProjectionBinding(
+                            projectionBinding, shaper, structuralTypeShaperExpression.StructuralType as IEntityType)
                         : shaper;
                 }
 
@@ -426,7 +455,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     return Visit(includeExpression.EntityExpression);
             }
 
-            Expression CheckDeferProjectionBinding(ProjectionBindingExpression projectionBinding, Expression shaper)
+            Expression CheckDeferProjectionBinding(
+                ProjectionBindingExpression projectionBinding,
+                Expression shaper,
+                IEntityType? entityType = null)
             {
                 var projection = GetProjection(projectionBinding);
                 if (!projection.IsValueProjection
@@ -435,7 +467,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 {
                     if (!_deferredProjectionBindings.TryGetValue(projectionBinding, out var deferredBinding))
                     {
-                        deferredBinding = (Variable(shaper.Type, projection.Alias), shaper);
+                        deferredBinding = (Variable(shaper.Type, projection.Alias), shaper, entityType);
                         _deferredProjectionBindings[projectionBinding] = deferredBinding;
                     }
 
@@ -540,18 +572,13 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                              => p.FindFirstPrincipal() != null && !p.IsPersisted()))
                 {
                     var principalProperty = property.FindFirstPrincipal()!;
-                    if (!TryGetOwnerKeyPropertyIndex(principalProperty, out var ownerKeyPropertyIndex))
+                    if (!TryGetOwnerKeyValue(principalProperty, out var ownerKeyValue))
                     {
                         continue;
                     }
 
-                    _ownerKeySnapshotRequired = true;
-
                     var propertyValueExpression = ConvertIfNotMatch(
-                        Call(
-                            _ownerKeySnapshotParameter,
-                            Snapshot.GetValueMethod.MakeGenericMethod(principalProperty.ClrType),
-                            Constant(ownerKeyPropertyIndex)),
+                        ownerKeyValue,
                         property.ClrType);
 
                     shaperExpressions.Add(
@@ -1536,18 +1563,39 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             return property is not null;
         }
 
-        private bool TryGetOwnerKeyPropertyIndex(IProperty property, out int index)
+        private bool TryGetOwnerKeyValue(IProperty property, out Expression value)
         {
-            for (var i = 0; i < _ownerKeyProperties.Count; i++)
+            var visited = new HashSet<IProperty>();
+            while (visited.Add(property))
             {
-                if (_ownerKeyProperties[i] == property)
+                for (var i = 0; i < _ownerKeyProperties.Count; i++)
                 {
-                    index = i;
+                    if (_ownerKeyProperties[i] == property)
+                    {
+                        _ownerKeySnapshotRequired = true;
+                        value = Call(
+                            _ownerKeySnapshotParameter,
+                            Snapshot.GetValueMethod.MakeGenericMethod(property.ClrType),
+                            Constant(i));
+                        return true;
+                    }
+                }
+
+                if (property.IsOrdinalKeyProperty())
+                {
+                    value = _ordinalParameter;
                     return true;
                 }
+
+                if (property.FindFirstPrincipal() is not { } principalProperty)
+                {
+                    break;
+                }
+
+                property = principalProperty;
             }
 
-            index = -1;
+            value = null!;
             return false;
         }
 

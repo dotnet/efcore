@@ -91,7 +91,6 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
                 context.Add(
                     new DisabledAutoIncludeContext.Owner
                     {
-                        Id = 1,
                         Middle = new()
                         {
                             Name = "Middle",
@@ -103,7 +102,6 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
         using var context = factory.CreateDbContext();
         var query = context.Set<DisabledAutoIncludeContext.Owner>()
-            .Where(owner => owner.Id == 1)
             .Select(owner => new { Owner = owner, Leaf = owner.Middle!.Leaf })
             .AsTracking();
 
@@ -115,6 +113,39 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         Assert.DoesNotContain(
             context.ChangeTracker.Entries(),
             entry => entry.Entity is DisabledAutoIncludeContext.Middle or DisabledAutoIncludeContext.Leaf);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Json_owned_projection_expands_disabled_auto_include(bool async)
+    {
+        var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async context =>
+            {
+                context.Add(
+                    new DisabledAutoIncludeContext.Owner
+                    {
+                        JsonRoot = new()
+                        {
+                            Middle = new()
+                            {
+                                Leaf = new() { Value = "Leaf" }
+                            }
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        var query = context.Set<DisabledAutoIncludeContext.Owner>()
+            .Select(owner => new { Owner = owner, Leaf = owner.JsonRoot!.Middle!.Leaf })
+            .AsTracking();
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Leaf", result.Leaf!.Value);
+        Assert.Same(result.Leaf, result.Owner.JsonRoot!.Middle!.Leaf);
+        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
     }
 
     protected class DisabledAutoIncludeContext(DbContextOptions options) : DbContext(options)
@@ -130,6 +161,18 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
                         middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
                     });
                 owner.Navigation(entity => entity.Middle).AutoInclude(false);
+                owner.OwnsOne(
+                    entity => entity.JsonRoot, root =>
+                    {
+                        root.ToJson();
+                        root.OwnsOne(
+                            entity => entity.Middle, middle =>
+                            {
+                                middle.WithOwner(entity => entity.JsonRoot);
+                                middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                            });
+                        root.Navigation(entity => entity.Middle).AutoInclude(false);
+                    });
             });
         }
 
@@ -137,6 +180,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         {
             public int Id { get; set; }
             public Middle? Middle { get; set; }
+            public JsonRoot? JsonRoot { get; set; }
         }
 
         public class Middle
@@ -144,6 +188,24 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             public Owner Owner { get; set; } = null!;
             public string Name { get; set; } = null!;
             public Leaf? Leaf { get; set; }
+        }
+
+        public class JsonRoot
+        {
+            public Owner Owner { get; set; } = null!;
+            public JsonMiddle? Middle { get; set; }
+        }
+
+        public class JsonMiddle
+        {
+            public JsonRoot JsonRoot { get; set; } = null!;
+            public JsonLeaf? Leaf { get; set; }
+        }
+
+        public class JsonLeaf
+        {
+            public string Value { get; set; } = null!;
+            public JsonMiddle? Parent { get; set; }
         }
 
         public class Leaf

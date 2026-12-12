@@ -240,6 +240,93 @@ OFFSET 0 LIMIT 2
 """);
             });
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Tracking_json_projection_of_owner_and_nested_owned_entity_tracks_full_key(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+                    seed: async context =>
+                    {
+                        context.AddRange(
+                            new OwnedProjectionOwner
+                            {
+                                Id = 1,
+                                KeyedMiddle = new OwnedProjectionKeyedMiddle
+                                {
+                                    Leaf = new OwnedProjectionKeyedLeaf { Value = "Leaf1" }
+                                }
+                            },
+                            new OwnedProjectionOwner
+                            {
+                                Id = 2,
+                                KeyedMiddle = new OwnedProjectionKeyedMiddle
+                                {
+                                    Leaf = new OwnedProjectionKeyedLeaf { Value = "Leaf2" }
+                                }
+                            });
+                        await context.SaveChangesAsync();
+                    });
+
+                using var context = contextFactory.CreateDbContext();
+                var query = context.Set<OwnedProjectionOwner>()
+                    .OrderBy(owner => owner.Id)
+                    .Select(owner => new
+                    {
+                        Owner = owner,
+                        Leaf = owner.KeyedMiddle!.Leaf
+                    })
+                    .AsTracking();
+
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.Equal(2, results.Count);
+                for (var i = 0; i < results.Count; i++)
+                {
+                    var result = results[i];
+                    Assert.NotNull(result.Leaf);
+
+                    var ownerEntry = context.Entry(result.Owner);
+                    var middleEntry = context.Entry(result.Owner.KeyedMiddle!);
+                    var leafEntry = context.Entry(result.Leaf);
+
+                    AssertOwnershipKeyValues(middleEntry, ownerEntry);
+                    AssertOwnershipKeyValues(leafEntry, middleEntry);
+                    Assert.Equal(i + 1, middleEntry.Property("OwnerId").CurrentValue);
+                    Assert.Equal(0, middleEntry.Property("MiddleId").CurrentValue);
+                    Assert.Equal(i + 1, leafEntry.Property("OwnerId").CurrentValue);
+                    Assert.Equal(0, leafEntry.Property("MiddleId").CurrentValue);
+                    Assert.Equal(0, leafEntry.Property("LeafId").CurrentValue);
+                    Assert.Same(result.Owner.KeyedMiddle!.Leaf, result.Leaf);
+                }
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "Owner" : c,
+    "Leaf" : c["KeyedMiddle"]["Leaf"]
+}
+FROM root c
+ORDER BY c["Id"]
+""");
+
+                static void AssertOwnershipKeyValues(
+                    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry dependentEntry,
+                    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry principalEntry)
+                {
+                    var ownership = dependentEntry.Metadata.FindOwnership()!;
+                    for (var i = 0; i < ownership.Properties.Count; i++)
+                    {
+                        var principalValue = principalEntry.Property(ownership.PrincipalKey.Properties[i].Name).CurrentValue;
+                        var dependentValue = dependentEntry.Property(ownership.Properties[i].Name).CurrentValue;
+                        Assert.True(
+                            Equals(principalValue, dependentValue),
+                            $"Ownership key property {ownership.Properties[i].Name}; principal value {principalValue}, dependent value {dependentValue}.");
+                    }
+                }
+            });
+
     public override Task Basic_json_projection_owned_reference_duplicated2_NoTrackingWithIdentityResolution(bool async)
     {
         // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
@@ -6479,6 +6566,7 @@ WHERE (c["Id"] = 4)
     {
         public int Id { get; set; }
         public OwnedProjectionMiddle? Middle { get; set; }
+        public OwnedProjectionKeyedMiddle? KeyedMiddle { get; set; }
     }
 
     private class OwnedProjectionMiddle
@@ -6493,6 +6581,18 @@ WHERE (c["Id"] = 4)
         public OwnedProjectionMiddle? Parent { get; set; }
     }
 
+    private class OwnedProjectionKeyedMiddle
+    {
+        public OwnedProjectionOwner Owner { get; set; } = null!;
+        public OwnedProjectionKeyedLeaf? Leaf { get; set; }
+    }
+
+    private class OwnedProjectionKeyedLeaf
+    {
+        public string Value { get; set; } = null!;
+        public OwnedProjectionKeyedMiddle Parent { get; set; } = null!;
+    }
+
     private class OwnedProjectionContext(DbContextOptions options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -6505,6 +6605,20 @@ WHERE (c["Id"] = 4)
                     {
                         middle.WithOwner(entity => entity.Owner);
                         middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                    });
+                owner.OwnsOne(
+                    entity => entity.KeyedMiddle, middle =>
+                    {
+                        middle.WithOwner(entity => entity.Owner).HasForeignKey("OwnerId");
+                        middle.Property<int>("MiddleId");
+                        middle.HasKey("OwnerId", "MiddleId");
+                        middle.OwnsOne(
+                            entity => entity.Leaf, leaf =>
+                            {
+                                leaf.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId");
+                                leaf.Property<int>("LeafId");
+                                leaf.HasKey("OwnerId", "MiddleId", "LeafId");
+                            });
                     });
             });
         }
