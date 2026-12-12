@@ -50,12 +50,10 @@ public abstract class OwnedComplexPropertiesFixtureBase : AssociationsQueryFixtu
         return data;
     }
 
-    public override bool IgnoresOwnedEntitiesWithoutOwnerWarning
-        => true;
-
     public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
         => base.AddOptions(builder)
             .ConfigureWarnings(b => b
+                .Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)
                 // Cosmos (and possibly others) don't support navigations, so we remove RootReferencingType from the model
                 .Ignore(CoreEventId.MappedEntityTypeIgnoredWarning));
 }

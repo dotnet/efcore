@@ -7,6 +7,4 @@ public abstract class OwnedComplexPropertiesCollectionTestBase<TFixture>(TFixtur
     : AssociationsCollectionTestBase<TFixture>(fixture)
     where TFixture : OwnedComplexPropertiesFixtureBase, new()
 {
-    public override Task Distinct_projected(QueryTrackingBehavior queryTrackingBehavior)
-        => Fixture.AssertOwnedTrackingQuery(queryTrackingBehavior, () => base.Distinct_projected(queryTrackingBehavior));
 }
