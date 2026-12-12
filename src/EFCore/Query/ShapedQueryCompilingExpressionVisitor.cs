@@ -46,7 +46,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     ///     Logs the warning when a tracking query projects an owned entity without its owner.
     ///     The warning is logged at most once during query compilation.
     /// </summary>
-    protected void ReportOwnedEntitiesWithoutOwner()
+    protected virtual void ReportOwnedEntitiesWithoutOwner()
     {
         if (!_ownedEntitiesWithoutOwnerWarningReported)
         {
@@ -59,13 +59,15 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     ///     Classifies owned entity types according to whether their owners are present in the complete shaper.
     /// </summary>
     /// <param name="shaperExpression">The complete shaper expression.</param>
-    /// <param name="canResolveOwnerlessEntities">
+    /// <param name="ownerlessEntitiesCanBeResolved">
     ///     Whether ownerless entities have usable keys for identity resolution in
     ///     <see cref="QueryTrackingBehavior.NoTrackingWithIdentityResolution" /> queries.
     /// </param>
-    protected void PrepareOwnedEntityTracking(Expression shaperExpression, bool canResolveOwnerlessEntities = true)
+    protected virtual void PrepareOwnedEntityTracking(
+        Expression shaperExpression,
+        bool ownerlessEntitiesCanBeResolved = true)
     {
-        _structuralTypeMaterializerInjector.CanResolveOwnerlessEntities = canResolveOwnerlessEntities;
+        _structuralTypeMaterializerInjector.CanResolveOwnerlessEntities = ownerlessEntitiesCanBeResolved;
         _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression);
     }
 
@@ -77,7 +79,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     ///     <see langword="true" /> if the ownership classification does not mark the entity as ownerless, or
     ///     ownerless-entity identity resolution is enabled for this query.
     /// </returns>
-    protected bool ShouldTrackEntity(IEntityType entityType)
+    protected virtual bool ShouldTrackEntity(IEntityType entityType)
         => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
 
     /// <summary>
@@ -460,6 +462,17 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 }
             }
 
+            // Owned navigations are materialized with their owner, even when the provider adds their shapers later.
+            var entityTypesToExpand = _visitedEntityTypes.ToArray();
+            var expandedEntityTypes = new HashSet<IEntityType>();
+            foreach (var entityType in entityTypesToExpand)
+            {
+                if (HasTrackedOwner(entityType))
+                {
+                    AddOwnedEntityTypes(entityType);
+                }
+            }
+
             foreach (var entityType in _visitedEntityTypes)
             {
                 if (entityType.FindOwnership() is { } ownership
@@ -489,6 +502,29 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
                 return owner.FindOwnership() is not { } ownerOwnership
                     || HasTrackedOwner(ownerOwnership.PrincipalEntityType);
+            }
+
+            void AddOwnedEntityTypes(IEntityType owner)
+            {
+                if (!expandedEntityTypes.Add(owner))
+                {
+                    return;
+                }
+
+                foreach (var ownerType in owner.GetDerivedTypesInclusive())
+                {
+                    foreach (var ownership in ownerType.GetReferencingForeignKeys()
+                                 .Where(fk => fk.IsOwnership && fk.PrincipalEntityType == ownerType))
+                    {
+                        var ownedEntityType = ownership.DeclaringEntityType;
+                        foreach (var baseType in ownedEntityType.GetAllBaseTypesInclusive())
+                        {
+                            _visitedEntityTypes.Add(baseType);
+                        }
+
+                        AddOwnedEntityTypes(ownedEntityType);
+                    }
+                }
             }
         }
 

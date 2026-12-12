@@ -125,6 +125,78 @@ WHERE (c["$type"] = "Basic")
 """);
             });
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Tracking_json_projection_of_owner_and_owned_leaf_tracks_implicit_owners(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                using var context = Fixture.CreateContext();
+                var query = context.Set<JsonEntityBasic>()
+                    .OrderBy(x => x.Id)
+                    .Select(x => new
+                    {
+                        Owner = x,
+                        Leaf = x.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf
+                    })
+                    .AsTracking();
+
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.NotEmpty(results);
+                Assert.All(results, result =>
+                {
+                    Assert.Equal(
+                        result.Owner.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf.SomethingSomething,
+                        result.Leaf.SomethingSomething);
+                    Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
+                    Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+                });
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "Owner" : c,
+    "Leaf" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]["OwnedReferenceLeaf"]
+}
+FROM root c
+WHERE (c["$type"] = "Basic")
+ORDER BY c["Id"]
+""");
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Tracking_json_projection_of_owned_branch_fixes_up_owned_leaf_parent(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                using var context = Fixture.CreateContext();
+                var query = context.Set<JsonEntityBasic>()
+                    .OrderBy(x => x.Id)
+                    .Select(x => new { x.Id, Branch = x.OwnedReferenceRoot.OwnedReferenceBranch! })
+                    .AsTracking();
+
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.NotEmpty(results);
+                Assert.All(
+                    results,
+                    result => Assert.Same(result.Branch, result.Branch.OwnedReferenceLeaf.Parent));
+                Assert.Empty(context.ChangeTracker.Entries());
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "Id" : c["Id"],
+    "Branch" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]
+}
+FROM root c
+WHERE (c["$type"] = "Basic")
+ORDER BY c["Id"]
+""");
+            });
+
     public override Task Basic_json_projection_owned_reference_duplicated2_NoTrackingWithIdentityResolution(bool async)
     {
         // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335

@@ -22475,13 +22475,13 @@
           "Member": "virtual System.Linq.Expressions.Expression InjectStructuralTypeMaterializers(System.Linq.Expressions.Expression expression);"
         },
         {
-          "Member": "void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, bool canResolveOwnerlessEntities = true);"
+          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, bool ownerlessEntitiesCanBeResolved = true);"
         },
         {
-          "Member": "void ReportOwnedEntitiesWithoutOwner();"
+          "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
         },
         {
-          "Member": "bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
+          "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
           "Member": "virtual void VerifyNoClientConstant(System.Linq.Expressions.Expression expression);"

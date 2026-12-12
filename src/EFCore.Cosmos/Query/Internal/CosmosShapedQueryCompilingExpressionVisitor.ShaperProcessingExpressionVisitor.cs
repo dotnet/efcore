@@ -157,7 +157,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // Classify owned types using the complete shaper to determine whether their owners are present.
             _parentVisitor.PrepareOwnedEntityTracking(
                 shaperExpression,
-                canResolveOwnerlessEntities: ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).HasProjectedRootKey);
+                ownerlessEntitiesCanBeResolved: ((CosmosQueryCompilationContext)_parentVisitor.QueryCompilationContext).HasProjectedRootKey);
             var processedShaperExpression = Visit(shaperExpression);
 
             if (_deferredProjectionBindings.Count == 0)
@@ -1020,7 +1020,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
             if (structuralType is IEntityType fixupEntityType)
             {
-                if (!_queryStateManager)
+                if (!IsTracking(fixupEntityType, out _))
                 {
                     // Non tracking dependent to principal fk fixup
                     foreach (var navigation in fixupEntityType.GetNavigations().Where(n => n.ForeignKey.IsOwnership
