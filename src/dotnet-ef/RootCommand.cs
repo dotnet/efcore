@@ -225,6 +225,8 @@ internal class RootCommand : CommandBase
         args.Add(project.Language!);
         args.Add("--framework");
         args.Add(startupProject.TargetFramework!);
+        args.Add("--project-framework");
+        args.Add(project.TargetFramework!);
 
         var designAssembly = startupProject.DesignAssembly;
         if (!string.IsNullOrEmpty(designAssembly))

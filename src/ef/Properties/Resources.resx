@@ -378,6 +378,9 @@
   <data name="ProjectDirDescription" xml:space="preserve">
     <value>The project directory. Defaults to the current working directory.</value>
   </data>
+  <data name="ProjectFrameworkDescription" xml:space="preserve">
+    <value>The target framework of the project. Defaults to the value of --framework.</value>
+  </data>
   <data name="ProviderDescription" xml:space="preserve">
     <value>The provider to use. (E.g. Microsoft.EntityFrameworkCore.SqlServer)</value>
   </data>

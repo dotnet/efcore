@@ -19,6 +19,7 @@ internal abstract class ProjectCommandBase : EFCommandBase
     private CommandOption? _language;
     private CommandOption? _nullable;
     private CommandOption? _designAssembly;
+    private CommandOption? _projectFramework;
 
     protected CommandOption? Assembly { get; private set; }
     protected CommandOption? Project { get; private set; }
@@ -31,6 +32,11 @@ internal abstract class ProjectCommandBase : EFCommandBase
     internal static string ResolveOutputPath(string output, string? workingDir)
         => Path.GetFullPath(string.IsNullOrEmpty(workingDir) ? output : Path.Combine(workingDir, output));
     protected CommandOption? Framework { get; private set; }
+
+    // The target project's framework, which can differ from the startup project's --framework.
+    protected string? ProjectFramework
+        => _projectFramework!.Value() ?? Framework!.Value();
+
     protected CommandOption? Configuration { get; private set; }
 
     public override void Configure(CommandLineApplication command)
@@ -48,6 +54,7 @@ internal abstract class ProjectCommandBase : EFCommandBase
         _nullable = command.Option("--nullable", Resources.NullableDescription);
         WorkingDir = command.Option("--working-dir <PATH>", Resources.WorkingDirDescription);
         Framework = command.Option("--framework <FRAMEWORK>", Resources.FrameworkDescription);
+        _projectFramework = command.Option("--project-framework <FRAMEWORK>", Resources.ProjectFrameworkDescription);
         Configuration = command.Option("--configuration <CONFIGURATION>", Resources.ConfigurationDescription);
         _designAssembly = command.Option("--design-assembly <PATH>", Resources.DesignAssemblyDescription);
 
@@ -82,6 +89,7 @@ internal abstract class ProjectCommandBase : EFCommandBase
 
         AddValue(WorkingDir, "--working-dir");
         AddValue(Framework, "--framework");
+        AddValue(_projectFramework, "--project-framework");
         AddValue(Configuration, "--configuration");
         AddValue(_designAssembly, "--design-assembly");
 
@@ -128,7 +136,7 @@ internal abstract class ProjectCommandBase : EFCommandBase
                 _rootNamespace!.Value(),
                 _language!.Value(),
                 _nullable!.HasValue(),
-                Framework!.Value(),
+                ProjectFramework,
                 remainingArguments,
                 reportHandler);
         }

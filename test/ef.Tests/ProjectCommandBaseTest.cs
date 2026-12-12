@@ -11,8 +11,38 @@ public class ProjectCommandBaseTest
     private sealed class TestCommand : ProjectCommandBase
     {
         public IReadOnlyList<string> CommonArgs() => GetCommonProjectArgs();
+        public string? TargetProjectFramework => ProjectFramework;
         protected override void Validate() { } // skip file-existence checks for unit test
         protected override int Execute(string[] args) => 0;
+    }
+
+    [Theory]
+    [InlineData(new[] { "--framework", "net12.0-windows", "--project-framework", "net12.0" }, "net12.0")]
+    [InlineData(new[] { "--framework", "net12.0-windows" }, "net12.0-windows")]
+    [InlineData(new string[0], null)]
+    public void ProjectFramework_prefers_project_framework_over_startup_framework(string[] args, string? expected)
+    {
+        var app = new CommandLineApplication { Name = "ef" };
+        var command = new TestCommand();
+        command.Configure(app);
+
+        app.Execute(args);
+
+        Assert.Equal(expected, command.TargetProjectFramework);
+    }
+
+    [Fact]
+    public void GetCommonProjectArgs_round_trips_project_framework()
+    {
+        var app = new CommandLineApplication { Name = "ef" };
+        var command = new TestCommand();
+        command.Configure(app);
+
+        app.Execute("--assembly", "A.dll", "--framework", "net12.0-windows", "--project-framework", "net12.0");
+
+        Assert.Equal(
+            new[] { "--assembly", "A.dll", "--framework", "net12.0-windows", "--project-framework", "net12.0" },
+            command.CommonArgs());
     }
 
     [Fact]
