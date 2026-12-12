@@ -404,6 +404,7 @@ public abstract class EntryPropertyValues : PropertyValues
                         {
                             value = chain[j].GetGetter().GetClrValue(value);
                         }
+                        value ??= CreateComplexObject(complexProperty, propertyValues);
 
                         if (value != null)
                         {
@@ -778,6 +779,37 @@ public abstract class EntryPropertyValues : PropertyValues
                         propertyInfo.SetValue(complexObject, nestedComplexObject);
                     }
                 }
+            }
+        }
+
+        return complexObject;
+    }
+
+    // Materializing the source values does not recreate a JSON-mapped complex
+    // object, so create it from the flattened property values instead.
+    private object CreateComplexObject(IComplexProperty complexProperty, PropertyValues propertyValues)
+    {
+        var complexType = (IRuntimeComplexType)complexProperty.ComplexType;
+        var valueCount = complexType.ComplexProperty.IsCollection
+            ? complexType.PropertyCount
+            : complexType.ContainingEntryType.PropertyCount;
+        var values = new object?[valueCount];
+
+        foreach (var property in complexType.GetFlattenedProperties())
+        {
+            values[property.GetIndex()] = propertyValues[property];
+        }
+
+        var complexObject = complexType.GetOrCreateMaterializer(MaterializerSource)(
+            new MaterializationContext(new ValueBuffer(values), InternalEntry.Context));
+
+        foreach (var nestedComplexProperty in complexType.GetComplexProperties())
+        {
+            if (nestedComplexProperty.IsCollection
+                && !nestedComplexProperty.IsShadowProperty()
+                && nestedComplexProperty.PropertyInfo is { CanWrite: true } propertyInfo)
+            {
+                propertyInfo.SetValue(complexObject, propertyValues[nestedComplexProperty]);
             }
         }
 
