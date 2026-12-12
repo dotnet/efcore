@@ -1938,6 +1938,75 @@ WHERE CAST([b].[Int] AS nvarchar(max)) LIKE N'%5%'
 
     #endregion Regex
 
+    #region Constant string instance with char column
+
+    public override async Task Contains_with_constant_instance_and_char_column()
+    {
+        await base.Contains_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], N'aZ') > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await base.Contains_with_parameter_instance_and_char_column();
+
+        AssertSql(
+            """
+@value='aZ' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], @value) > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await base.IndexOf_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CAST(CHARINDEX([c].[Char], N'aZ') AS int) - CASE
+    WHEN [c].[Char] LIKE N'' THEN 0
+    ELSE 1
+END = 1
+""");
+    }
+
+    public override async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await base.StartsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE LEFT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    public override async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await base.EndsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE RIGHT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    #endregion Constant string instance with char column
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
