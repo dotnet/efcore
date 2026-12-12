@@ -185,7 +185,13 @@ public abstract class AssociationsProjectionTestBase<TFixture>(TFixture fixture)
 
     [Theory, MemberData(nameof(TrackingData))]
     public virtual Task Select_required_associate_duplicated(QueryTrackingBehavior queryTrackingBehavior)
-        => AssertQuery(
+    {
+        using var context = Fixture.CreateContext();
+        var requiredAssociate = context.Model.FindEntityType(typeof(RootEntity))!
+            .FindNavigation(nameof(RootEntity.RequiredAssociate));
+        var owned = requiredAssociate?.TargetEntityType.FindOwnership() is not null;
+
+        return AssertQuery(
             ss => ss.Set<RootEntity>().Select(x => new { First = x.RequiredAssociate, Second = x.RequiredAssociate }),
             elementSorter: e => e.First.Id,
             elementAsserter: (e, a) =>
@@ -196,7 +202,14 @@ public abstract class AssociationsProjectionTestBase<TFixture>(TFixture fixture)
                 {
                     if (queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
                     {
-                        Assert.NotSame(a.First, a.Second);
+                        if (owned)
+                        {
+                            Assert.NotSame(a.First, a.Second);
+                        }
+                        else
+                        {
+                            Assert.Same(a.First, a.Second);
+                        }
                     }
                     else
                     {
@@ -205,6 +218,7 @@ public abstract class AssociationsProjectionTestBase<TFixture>(TFixture fixture)
                 }
             },
             queryTrackingBehavior: queryTrackingBehavior);
+    }
 
     [Theory, MemberData(nameof(TrackingData))]
     public virtual Task Select_required_associate_and_optional_associate(QueryTrackingBehavior queryTrackingBehavior)

@@ -76,12 +76,10 @@ public abstract class OwnedNavigationsFixtureBase : AssociationsQueryFixtureBase
         return data;
     }
 
-    public override bool IgnoresOwnedEntitiesWithoutOwnerWarning
-        => true;
-
     public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
         => base.AddOptions(builder)
             .ConfigureWarnings(b => b
+                .Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)
                 // Derived fixtures may need to ignore some owned navigations that are mapped in this fixture,
                 .Ignore(CoreEventId.MappedNavigationIgnoredWarning)
                 // Cosmos (and possibly others) don't support navigations, so we remove RootReferencingType from the model

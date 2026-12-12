@@ -5,32 +5,6 @@ namespace Microsoft.EntityFrameworkCore.Query.Associations;
 
 public abstract class AssociationsQueryFixtureBase : QueryFixtureBase<PoolableDbContext>
 {
-    public virtual bool IgnoresOwnedEntitiesWithoutOwnerWarning
-        => false;
-
-    public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-        => IgnoresOwnedEntitiesWithoutOwnerWarning
-            ? base.AddOptions(builder).ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning))
-            : base.AddOptions(builder);
-
-    public async Task AssertOwnedTrackingQuery(QueryTrackingBehavior queryTrackingBehavior, Func<Task> test)
-    {
-        if (!IgnoresOwnedEntitiesWithoutOwnerWarning && queryTrackingBehavior == QueryTrackingBehavior.TrackAll)
-        {
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(test);
-            Assert.Equal(
-                CoreStrings.WarningAsErrorTemplate(
-                    CoreEventId.OwnedEntitiesWithoutOwnerWarning,
-                    CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
-                    "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
-                exception.Message);
-        }
-        else
-        {
-            await test();
-        }
-    }
-
     public virtual bool AreCollectionsOrdered
         => true;
 
