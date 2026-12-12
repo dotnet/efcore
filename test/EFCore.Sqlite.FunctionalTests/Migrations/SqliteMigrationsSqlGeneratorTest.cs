@@ -1305,6 +1305,60 @@ PRAGMA foreign_keys = 1;
     }
 
     [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_renamed_then_dropped()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new RenameTableOperation { Name = "Owners", NewName = "RetiredOwners" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "RetiredOwners" });
+
+        AssertSql(
+            """
+ALTER TABLE "Owners" RENAME TO "RetiredOwners";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "RetiredOwners";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_before_index_reuse()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" },
+            new CreateIndexOperation { Table = "Other", Name = "IX_Lookup", Columns = ["Value"] });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Lookup" ON "Other" ("Value");
+""");
+    }
+
+    [Fact]
     public virtual void DropPrimaryKey_throws_when_no_model()
     {
         var ex = Assert.Throws<NotSupportedException>(() => Generate(

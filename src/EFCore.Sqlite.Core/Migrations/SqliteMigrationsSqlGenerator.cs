@@ -478,41 +478,55 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // where the drop is safe regardless of which foreign key was removed. A drop is not deferred if the
         // table is rebuilt in the same migration (the rebuild renames the new table to its name).
         var deferredDropTables = new List<DropTableOperation>();
+        var dropDependencies = new List<((string Name, string? Schema) DroppedTable, int BarrierIndex)>();
+        var firstDeferredDropIndex = int.MaxValue;
         if (hasIgnoredDropForeignKey
             || rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
         {
+            var deferredDropIndices = new List<(DropTableOperation Operation, int Index)>();
             for (var i = operations.Count - 1; i >= 0; i--)
             {
                 if (operations[i] is DropTableOperation dropTableOperation
                     && !rebuilds.ContainsKey((dropTableOperation.Name, dropTableOperation.Schema)))
                 {
-                    deferredDropTables.Add(dropTableOperation);
-                    operations.RemoveAt(i);
+                    deferredDropIndices.Add((dropTableOperation, i));
                 }
+            }
+
+            var barrierOperations = new List<((string Name, string? Schema) DroppedTable, MigrationOperation BarrierOperation)>();
+            foreach (var (dropTableOperation, dropIndex) in deferredDropIndices)
+            {
+                var droppedTable = (dropTableOperation.Name, dropTableOperation.Schema);
+                var barrierIndex = operations.FindIndex(
+                    dropIndex + 1,
+                    o => o is CreateTableOperation createTableOperation
+                        && (createTableOperation.Name, createTableOperation.Schema) == droppedTable
+                        || o is RenameTableOperation renameTableOperation
+                        && (renameTableOperation.NewName, renameTableOperation.NewSchema) == droppedTable);
+                if (barrierIndex >= 0)
+                {
+                    barrierOperations.Add((droppedTable, operations[barrierIndex]));
+                }
+
+                firstDeferredDropIndex = Math.Min(firstDeferredDropIndex, dropIndex);
+                deferredDropTables.Add(dropTableOperation);
+                operations.RemoveAt(dropIndex);
+            }
+
+            foreach (var (droppedTable, barrierOperation) in barrierOperations)
+            {
+                dropDependencies.Add((droppedTable, operations.IndexOf(barrierOperation)));
             }
 
             deferredDropTables.Reverse();
         }
 
         // A deferred drop must still run before any operation that depends on the table being gone, such as
-        // recreating the table under the same name or renaming another table to that name. Those operations,
-        // along with operations on the recreated table and raw SQL (which may reference it), are deferred
-        // with the drop and emitted after it, so the drop stays after the rebuild while the
-        // drop-before-create dependency is preserved. See #39876.
+        // recreating the table under the same name, renaming another table to that name, or creating an index
+        // that may reuse a database-wide index name from a dropped table. Those operations, along with operations
+        // on the recreated table and raw SQL (which may reference it), are deferred with the drop and emitted
+        // after it, so the drop stays after the rebuild while the drop-before-create dependency is preserved. See #39876.
         var deferredOperations = new List<MigrationOperation>();
-        var dropDependencies = deferredDropTables
-            .Select(
-                dropTableOperation =>
-                {
-                    var droppedTable = (dropTableOperation.Name, dropTableOperation.Schema);
-                    return (DroppedTable: droppedTable, BarrierIndex: operations.FindIndex(
-                        o => o is CreateTableOperation createTableOperation
-                            && (createTableOperation.Name, createTableOperation.Schema) == droppedTable
-                            || o is RenameTableOperation renameTableOperation
-                            && (renameTableOperation.NewName, renameTableOperation.NewSchema) == droppedTable));
-                })
-            .Where(d => d.BarrierIndex >= 0)
-            .ToList();
 
         for (var i = operations.Count - 1; i >= 0; i--)
         {
@@ -525,7 +539,8 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 continue;
             }
 
-            if (dropDependencies.Any(
+            if ((i >= firstDeferredDropIndex && operation is CreateIndexOperation)
+                || dropDependencies.Any(
                     d => i >= d.BarrierIndex
                         && (operation is SqlOperation || ReferencesTable(operation, d.DroppedTable))))
             {
