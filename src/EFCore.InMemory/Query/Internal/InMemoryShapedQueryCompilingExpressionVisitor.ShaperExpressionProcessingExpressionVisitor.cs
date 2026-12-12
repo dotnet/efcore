@@ -54,9 +54,7 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
-#pragma warning disable EF1001 // Internal EF Core API usage.
             _inMemoryShapedQueryCompilingExpressionVisitor.PrepareOwnedEntityTracking(shaperExpression);
-#pragma warning restore EF1001
 
             var result = Visit(shaperExpression);
             _expressions.Add(result);
@@ -356,9 +354,7 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
 
         private bool ShouldTrackEntity(IEntityType entityType)
         {
-#pragma warning disable EF1001 // Internal EF Core API usage.
             return _tracking && _inMemoryShapedQueryCompilingExpressionVisitor.ShouldTrackEntity(entityType);
-#pragma warning restore EF1001
         }
 
         private static TResult? MaterializeSingleResult<TResult>(
