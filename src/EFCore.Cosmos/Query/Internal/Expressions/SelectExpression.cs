@@ -263,41 +263,29 @@ public sealed class SelectExpression : Expression, IPrintableExpression
             return null;
         }
 
-        var rootKeyProjectionIndexes = new List<int>();
+        var keyProjectionIndexes = new List<int>();
         foreach (var primaryKeyProperty in primaryKeyProperties)
         {
             for (var i = 0; i < _projection.Count; i++)
             {
-                if (!rootKeyProjectionIndexes.Contains(i)
+                if (!keyProjectionIndexes.Contains(i)
                     && IsRootKeyProjection(_projection[i], rootEntityType, primaryKeyProperty))
                 {
-                    rootKeyProjectionIndexes.Add(i);
+                    keyProjectionIndexes.Add(i);
                     break;
                 }
             }
         }
 
-        var rootEntityProjectionIndexes = Enumerable.Range(0, _projection.Count)
-            .Where(
-                i => _projection[i].Expression is StructuralTypeProjectionExpression
-                {
-                    StructuralType: IEntityType entityType
-                }
-                    && IsRootEntityType(entityType, rootEntityType))
-            .ToArray();
-
-        // Materialize the projected root document before owned projections so its keys are available to their shapers.
-        var rootProjectionIndexes = rootKeyProjectionIndexes.Concat(rootEntityProjectionIndexes).ToArray();
-
-        if (rootProjectionIndexes.Length == 0
-            || rootProjectionIndexes.SequenceEqual(Enumerable.Range(0, rootProjectionIndexes.Length)))
+        if (keyProjectionIndexes.Count == 0
+            || keyProjectionIndexes.SequenceEqual(Enumerable.Range(0, keyProjectionIndexes.Count)))
         {
             return null;
         }
 
-        var rootProjectionIndexSet = rootProjectionIndexes.ToHashSet();
-        var newIndexToOldIndex = rootProjectionIndexes
-            .Concat(Enumerable.Range(0, _projection.Count).Where(i => !rootProjectionIndexSet.Contains(i)))
+        var keyProjectionIndexSet = keyProjectionIndexes.ToHashSet();
+        var newIndexToOldIndex = keyProjectionIndexes
+            .Concat(Enumerable.Range(0, _projection.Count).Where(i => !keyProjectionIndexSet.Contains(i)))
             .ToArray();
 
         var oldIndexToNewIndex = new int[_projection.Count];

@@ -126,7 +126,7 @@ WHERE (c["$type"] = "Basic")
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public Task Tracking_json_projection_of_owner_and_owned_leaf_tracks_implicit_owners(bool async)
+    public Task Tracking_json_projection_of_owner_and_owned_entities_does_not_track_projected_entities(bool async)
         => Fixture.NoSyncTest(
             async, async asyncQuery =>
             {
@@ -136,7 +136,8 @@ WHERE (c["$type"] = "Basic")
                     .Select(x => new
                     {
                         Owner = x,
-                        Leaf = x.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf
+                        Leaf = x.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf,
+                        Branch = x.OwnedReferenceRoot.OwnedReferenceBranch
                     })
                     .AsTracking();
 
@@ -145,11 +146,22 @@ WHERE (c["$type"] = "Basic")
                 Assert.NotEmpty(results);
                 Assert.All(results, result =>
                 {
+                    Assert.NotNull(result.Branch);
                     Assert.Equal(
                         result.Owner.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf.SomethingSomething,
                         result.Leaf.SomethingSomething);
                     Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
-                    Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+                    Assert.NotSame(result.Owner.OwnedReferenceRoot.OwnedReferenceBranch.OwnedReferenceLeaf, result.Leaf);
+                    Assert.Equal(
+                        EntityState.Unchanged,
+                        context.Entry(result.Owner.OwnedReferenceRoot.OwnedReferenceBranch.OwnedReferenceLeaf).State);
+                    Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+                    Assert.Same(result.Branch, result.Branch.OwnedReferenceLeaf.Parent);
+                    Assert.Equal(result.Leaf.SomethingSomething, result.Branch.OwnedReferenceLeaf.SomethingSomething);
+                    Assert.DoesNotContain(
+                        context.ChangeTracker.Entries(),
+                        entry => ReferenceEquals(entry.Entity, result.Branch)
+                            || ReferenceEquals(entry.Entity, result.Branch.OwnedReferenceLeaf));
                 });
 
                 AssertSql(
@@ -157,7 +169,8 @@ WHERE (c["$type"] = "Basic")
 SELECT VALUE
 {
     "Owner" : c,
-    "Leaf" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]["OwnedReferenceLeaf"]
+    "Leaf" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]["OwnedReferenceLeaf"],
+    "Branch" : c["OwnedReferenceRoot"]["OwnedReferenceBranch"]
 }
 FROM root c
 WHERE (c["$type"] = "Basic")
@@ -241,11 +254,12 @@ OFFSET 0 LIMIT 2
             });
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public Task Tracking_json_projection_of_owner_and_nested_owned_entity_tracks_full_key(bool async)
+    public Task Tracking_json_projection_of_owner_and_nested_owned_entity_does_not_track_projected_leaf(bool async)
         => Fixture.NoSyncTest(
             async, async asyncQuery =>
             {
                 var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+                    onConfiguring: options => options.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
                     seed: async context =>
                     {
                         context.AddRange(
@@ -254,6 +268,7 @@ OFFSET 0 LIMIT 2
                                 Id = 1,
                                 KeyedMiddle = new OwnedProjectionKeyedMiddle
                                 {
+                                    MiddleId = 11,
                                     Leaf = new OwnedProjectionKeyedLeaf { Value = "Leaf1" }
                                 }
                             },
@@ -262,8 +277,14 @@ OFFSET 0 LIMIT 2
                                 Id = 2,
                                 KeyedMiddle = new OwnedProjectionKeyedMiddle
                                 {
+                                    MiddleId = 22,
                                     Leaf = new OwnedProjectionKeyedLeaf { Value = "Leaf2" }
                                 }
+                            },
+                            new OwnedProjectionOwner
+                            {
+                                Id = 3,
+                                KeyedMiddle = new OwnedProjectionKeyedMiddle { MiddleId = 33 }
                             });
                         await context.SaveChangesAsync();
                     });
@@ -274,57 +295,100 @@ OFFSET 0 LIMIT 2
                     .Select(owner => new
                     {
                         Leaf = owner.KeyedMiddle!.Leaf,
-                        Owner = owner
+                        Owner = owner,
+                        owner.Id
                     })
                     .AsTracking();
 
                 var results = asyncQuery ? await query.ToListAsync() : query.ToList();
 
-                Assert.Equal(2, results.Count);
+                Assert.Equal(3, results.Count);
                 for (var i = 0; i < results.Count; i++)
                 {
                     var result = results[i];
-                    Assert.NotNull(result.Leaf);
-
-                    var ownerEntry = context.Entry(result.Owner);
                     var middleEntry = context.Entry(result.Owner.KeyedMiddle!);
-                    var leafEntry = context.Entry(result.Leaf);
 
-                    AssertOwnershipKeyValues(middleEntry, ownerEntry);
-                    AssertOwnershipKeyValues(leafEntry, middleEntry);
+                    Assert.Equal(EntityState.Unchanged, context.Entry(result.Owner).State);
+                    Assert.Equal(EntityState.Unchanged, middleEntry.State);
                     Assert.Equal(i + 1, middleEntry.Property("OwnerId").CurrentValue);
-                    Assert.Equal(0, middleEntry.Property("MiddleId").CurrentValue);
-                    Assert.Equal(i + 1, leafEntry.Property("OwnerId").CurrentValue);
-                    Assert.Equal(0, leafEntry.Property("MiddleId").CurrentValue);
-                    Assert.Equal(0, leafEntry.Property("LeafId").CurrentValue);
-                    Assert.Same(result.Owner.KeyedMiddle!.Leaf, result.Leaf);
+                    Assert.Equal((i + 1) * 11, result.Owner.KeyedMiddle!.MiddleId);
+
+                    if (i < 2)
+                    {
+                        Assert.NotNull(result.Leaf);
+                        Assert.Equal($"Leaf{i + 1}", result.Leaf.Value);
+                        Assert.NotSame(result.Owner.KeyedMiddle.Leaf, result.Leaf);
+                        Assert.Equal(EntityState.Detached, context.Entry(result.Leaf).State);
+
+                        var graphLeafEntry = context.Entry(result.Owner.KeyedMiddle.Leaf!);
+                        Assert.Equal(EntityState.Unchanged, graphLeafEntry.State);
+                        Assert.Equal(i + 1, graphLeafEntry.Property("OwnerId").CurrentValue);
+                        Assert.Equal((i + 1) * 11, graphLeafEntry.Property("MiddleId").CurrentValue);
+                    }
+                    else
+                    {
+                        Assert.Null(result.Leaf);
+                        Assert.Null(result.Owner.KeyedMiddle.Leaf);
+                    }
                 }
 
                 AssertSql(
                     """
 SELECT VALUE
 {
-    "Owner" : c,
-    "Leaf" : c["KeyedMiddle"]["Leaf"]
+    "Id" : c["Id"],
+    "Leaf" : c["KeyedMiddle"]["Leaf"],
+    "Owner" : c
 }
 FROM root c
 ORDER BY c["Id"]
 """);
+            });
 
-                static void AssertOwnershipKeyValues(
-                    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry dependentEntry,
-                    Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry principalEntry)
-                {
-                    var ownership = dependentEntry.Metadata.FindOwnership()!;
-                    for (var i = 0; i < ownership.Properties.Count; i++)
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Tracking_json_projection_of_owner_and_nullable_owned_leaf_with_projected_key(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+                    seed: async context =>
                     {
-                        var principalValue = principalEntry.Property(ownership.PrincipalKey.Properties[i].Name).CurrentValue;
-                        var dependentValue = dependentEntry.Property(ownership.Properties[i].Name).CurrentValue;
-                        Assert.True(
-                            Equals(principalValue, dependentValue),
-                            $"Ownership key property {ownership.Properties[i].Name}; principal value {principalValue}, dependent value {dependentValue}.");
-                    }
-                }
+                        context.AddRange(
+                            new OwnedProjectionOwner
+                            {
+                                Id = 1,
+                                Middle = new OwnedProjectionMiddle { Leaf = new OwnedProjectionLeaf { Value = "Leaf" } }
+                            },
+                            new OwnedProjectionOwner { Id = 2, Middle = new OwnedProjectionMiddle() });
+                        await context.SaveChangesAsync();
+                    });
+
+                using var context = contextFactory.CreateDbContext();
+                var query = context.Set<OwnedProjectionOwner>()
+                    .OrderBy(owner => owner.Id)
+                    .Select(owner => new { owner.Id, Leaf = owner.Middle!.Leaf, Owner = owner })
+                    .AsTracking();
+
+                var results = asyncQuery ? await query.ToListAsync() : query.ToList();
+
+                Assert.Equal(2, results.Count);
+                Assert.Equal("Leaf", results[0].Leaf!.Value);
+                Assert.Same(results[0].Owner.Middle!.Leaf, results[0].Leaf);
+                Assert.Equal(EntityState.Unchanged, context.Entry(results[0].Leaf!).State);
+                Assert.Null(results[1].Leaf);
+                Assert.Null(results[1].Owner.Middle!.Leaf);
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "Id" : c["Id"],
+    "Leaf" : c["Middle"]["Leaf"],
+    "Owner" : c
+}
+FROM root c
+ORDER BY c["Id"]
+""");
             });
 
     public override Task Basic_json_projection_owned_reference_duplicated2_NoTrackingWithIdentityResolution(bool async)
@@ -6584,6 +6648,7 @@ WHERE (c["Id"] = 4)
     private class OwnedProjectionKeyedMiddle
     {
         public OwnedProjectionOwner Owner { get; set; } = null!;
+        public int MiddleId { get; set; }
         public OwnedProjectionKeyedLeaf? Leaf { get; set; }
     }
 
@@ -6610,15 +6675,11 @@ WHERE (c["Id"] = 4)
                     entity => entity.KeyedMiddle, middle =>
                     {
                         middle.WithOwner(entity => entity.Owner).HasForeignKey("OwnerId");
-                        middle.Property<int>("MiddleId");
-                        middle.HasKey("OwnerId", "MiddleId");
+                        middle.Property(entity => entity.MiddleId).ValueGeneratedNever();
+                        middle.HasKey("OwnerId", nameof(OwnedProjectionKeyedMiddle.MiddleId));
                         middle.OwnsOne(
-                            entity => entity.Leaf, leaf =>
-                            {
-                                leaf.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId");
-                                leaf.Property<int>("LeafId");
-                                leaf.HasKey("OwnerId", "MiddleId", "LeafId");
-                            });
+                            entity => entity.Leaf,
+                            leaf => leaf.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId"));
                     });
             });
         }

@@ -16,6 +16,10 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 - `ETag` for optimistic concurrency
 - No cross-container joins
 
+## Query Materialization
+
+- Standalone owned projections require complete usable keys before state-manager lookup. Use untracked materializers for unsupported projected subgraphs without disabling tracking of the document's own graph or guessing independent or ancestor-ordinal keys.
+
 ## Azure Cosmos DB Emulator for Tests
 
 - `TestEnvironment.InitializeAsync()` auto-starts a `Testcontainers.CosmosDb` container when `Test__Cosmos__DefaultConnection` is not set. Set the env var to use an existing emulator instead.

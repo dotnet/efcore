@@ -36,7 +36,7 @@ public class CosmosQueryTranslationPostprocessor(
         var afterAliases = queryCompilationContext.AliasManager.PostprocessAliases(afterValueConverterCompensation);
         var afterKeyProjectionOrdering = MoveRootKeyProjectionsFirst(afterAliases);
 
-        ValidateNoTrackingIdentityResolutionOwnedEntityProjection(afterKeyProjectionOrdering);
+        ProcessOwnedEntityProjection(afterKeyProjectionOrdering);
 
         var afterExtraction = new CosmosReadItemAndPartitionKeysExtractor().ExtractPartitionKeysAndId(
             queryCompilationContext, sqlExpressionFactory, afterKeyProjectionOrdering);
@@ -65,9 +65,10 @@ public class CosmosQueryTranslationPostprocessor(
         return ((ShapedQueryExpression)query).UpdateShaperExpression(remappedShaperExpression);
     }
 
-    private void ValidateNoTrackingIdentityResolutionOwnedEntityProjection(Expression query)
+    private void ProcessOwnedEntityProjection(Expression query)
     {
-        if (queryCompilationContext.QueryTrackingBehavior != QueryTrackingBehavior.NoTrackingWithIdentityResolution
+        if (queryCompilationContext.QueryTrackingBehavior is not (QueryTrackingBehavior.TrackAll
+                or QueryTrackingBehavior.NoTrackingWithIdentityResolution)
             || queryCompilationContext.RootEntityType is not { } rootEntityType
             || query is not ShapedQueryExpression
             {
@@ -80,7 +81,7 @@ public class CosmosQueryTranslationPostprocessor(
             return;
         }
 
-        var visitor = new NoTrackingIdentityResolutionProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
+        var visitor = new OwnedEntityProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
         visitor.Visit(shaperExpression);
 
         if (!visitor.ContainsOwnedEntityShaper)
@@ -90,7 +91,9 @@ public class CosmosQueryTranslationPostprocessor(
 
         queryCompilationContext.HasProjectedRootKey = visitor.ProjectedKeyProperties.Count == primaryKeyProperties.Length;
 
-        if (!queryCompilationContext.HasProjectedRootKey && visitor.ContainsRootEntityShaper)
+        if (queryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution
+            && !queryCompilationContext.HasProjectedRootKey
+            && visitor.ContainsRootEntityShaper)
         {
             throw new InvalidOperationException(
                 CosmosStrings.NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(
@@ -101,7 +104,7 @@ public class CosmosQueryTranslationPostprocessor(
         }
     }
 
-    private sealed class NoTrackingIdentityResolutionProjectionVisitor(
+    private sealed class OwnedEntityProjectionVisitor(
         SelectExpression selectExpression,
         IEntityType rootEntityType,
         IReadOnlyList<IProperty> primaryKeyProperties)

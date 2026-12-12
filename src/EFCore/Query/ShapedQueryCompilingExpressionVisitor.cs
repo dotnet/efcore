@@ -464,16 +464,12 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             foreach (var entityType in visitor.EntityTypes)
             {
-                foreach (var baseType in entityType.GetAllBaseTypesInclusive())
-                {
-                    _visitedEntityTypes.Add(baseType);
-                }
+                AddVisited(entityType);
             }
 
             // Owned navigations are materialized with their owner, even when the provider adds their shapers later.
-            var entityTypesToExpand = _visitedEntityTypes.ToArray();
             var expandedEntityTypes = new HashSet<IEntityType>();
-            foreach (var entityType in entityTypesToExpand)
+            foreach (var entityType in _visitedEntityTypes.ToArray())
             {
                 if (HasTrackedOwner(entityType))
                 {
@@ -483,8 +479,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             foreach (var entityType in _visitedEntityTypes)
             {
-                if (entityType.FindOwnership() is { } ownership
-                    && !HasTrackedOwner(ownership.PrincipalEntityType))
+                if (entityType.IsOwned()
+                    && !HasTrackedOwner(entityType))
                 {
                     _ownedEntityTypesWithoutOwner.Add(entityType);
                 }
@@ -519,22 +515,22 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                     return;
                 }
 
-                foreach (var ownerType in owner.GetDerivedTypesInclusive())
+                foreach (var navigation in owner.GetDerivedTypesInclusive().SelectMany(t => t.GetDeclaredNavigations()))
                 {
-                    foreach (var ownership in ownerType.GetReferencingForeignKeys()
-                                 .Where(fk => fk.IsOwnership
-                                     && fk.PrincipalEntityType == ownerType
-                                     && fk.PrincipalToDependent is { } navigation
-                                     && shapedQueryCompiler.ShouldExpandOwnedNavigation(navigation)))
+                    if (navigation is { IsOnDependent: false, ForeignKey.IsOwnership: true }
+                        && shapedQueryCompiler.ShouldExpandOwnedNavigation(navigation))
                     {
-                        var ownedEntityType = ownership.DeclaringEntityType;
-                        foreach (var baseType in ownedEntityType.GetAllBaseTypesInclusive())
-                        {
-                            _visitedEntityTypes.Add(baseType);
-                        }
-
-                        AddOwnedEntityTypes(ownedEntityType);
+                        AddVisited(navigation.TargetEntityType);
+                        AddOwnedEntityTypes(navigation.TargetEntityType);
                     }
+                }
+            }
+
+            void AddVisited(IEntityType entityType)
+            {
+                foreach (var baseType in entityType.GetAllBaseTypesInclusive())
+                {
+                    _visitedEntityTypes.Add(baseType);
                 }
             }
         }
@@ -584,8 +580,8 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             expressions.Add(Assign(instanceVariable, Default(clrType)));
 
             if (_queryStateManager
-                && (typeBase is not IEntityType trackedEntityType || ShouldTrackEntity(trackedEntityType))
-                && primaryKey != null)
+                && primaryKey != null
+                && ShouldTrackEntity((IEntityType)typeBase))
             {
                 var entryVariable = Variable(typeof(InternalEntityEntry), "entry" + _currentEntityIndex);
                 var hasNullKeyVariable = Variable(typeof(bool), "hasNullKey" + _currentEntityIndex);
@@ -638,17 +634,7 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             }
             else
             {
-                if (primaryKey != null
-                    && typeBase is IEntityType ownerlessEntityType
-                    && !ShouldTrackEntity(ownerlessEntityType)
-                    && !shaper.IsNullable)
-                {
-                    expressions.Add(
-                        MaterializeEntity(
-                            shaper, materializationContextVariable, concreteEntityTypeVariable, instanceVariable,
-                            null));
-                }
-                else if (primaryKey != null)
+                if (primaryKey != null)
                 {
                     if (shaper.IsNullable)
                     {
@@ -764,9 +750,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 shadowValuesVariable);
             expressions.Add(Assign(concreteEntityTypeVariable, materializationConditionBody));
 
-            var (primaryKey, concreteStructuralTypes) = structuralType is IEntityType entityType
-                ? (entityType.FindPrimaryKey(), entityType.GetConcreteDerivedTypesInclusive().Cast<ITypeBase>().ToArray())
-                : (null, [structuralType]);
+            var concreteStructuralTypes = structuralType is IEntityType entityType
+                ? entityType.GetConcreteDerivedTypesInclusive().Cast<ITypeBase>().ToArray()
+                : [structuralType];
 
             var switchCases = new SwitchCase[concreteStructuralTypes.Length];
             for (var i = 0; i < concreteStructuralTypes.Length; i++)
@@ -792,33 +778,25 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
             shapedQueryCompiler.AddStructuralTypeInitialization(shaper, instanceVariable, variables, expressions);
 
-            if (_queryStateManager && entryVariable is not null && primaryKey is not null)
+            if (entryVariable != null)
             {
-                if (structuralType is IEntityType entityType2)
-                {
-                    foreach (var et in entityType2.GetAllBaseTypes().Concat(entityType2.GetDerivedTypesInclusive()))
-                    {
-                        _visitedEntityTypes.Add(et);
-                    }
-                }
-
-                var shouldTrackEntity = structuralType is not IEntityType trackedEntityType
-                    || trackedEntityType.GetConcreteDerivedTypesInclusive().All(ShouldTrackEntity);
+                Check.DebugAssert(
+                    structuralType is IEntityType trackedEntityType
+                    && trackedEntityType.GetConcreteDerivedTypesInclusive().All(ShouldTrackEntity),
+                    "Owned types can't be part of a hierarchy, so the caller's check applies to all concrete derived types.");
 
                 expressions.Add(
                     Assign(
-                        entryVariable!,
+                        entryVariable,
                         Condition(
                             Equal(concreteEntityTypeVariable, Default(typeof(IEntityType))),
                             Default(typeof(InternalEntityEntry)),
-                            shouldTrackEntity
-                                ? Call(
-                                    QueryCompilationContext.QueryContextParameter,
-                                    StartTrackingMethodInfo,
-                                    concreteEntityTypeVariable,
-                                    instanceVariable,
-                                    shadowValuesVariable)
-                                : Default(typeof(InternalEntityEntry)))));
+                            Call(
+                                QueryCompilationContext.QueryContextParameter,
+                                StartTrackingMethodInfo,
+                                concreteEntityTypeVariable,
+                                instanceVariable,
+                                shadowValuesVariable))));
             }
 
             expressions.Add(instanceVariable);
