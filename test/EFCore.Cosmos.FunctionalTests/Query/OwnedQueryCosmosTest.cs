@@ -1140,11 +1140,27 @@ WHERE (c["Terminator"] = "Star")
 """);
             });
 
-    public override Task Throw_for_owned_entities_without_owner_in_tracking_query(bool async)
+    public override Task Project_owned_entities_without_owner_in_tracking_query(bool async)
         => CosmosTestHelpers.Instance.NoSyncTest(
             async, async a =>
             {
-                await base.Throw_for_owned_entities_without_owner_in_tracking_query(a);
+                using var context = CreateContext();
+                var query = context.Set<OwnedPerson>()
+                    .AsTracking()
+                    .Select(e => e.PersonAddress!);
+                var result = a
+                    ? await query.ToListAsync()
+                    : query.ToList();
+
+                Assert.Equal(4, result.Count);
+                Assert.All(
+                    result,
+                    address =>
+                    {
+                        Assert.Equal("Land", address.PlaceType);
+                        Assert.Equal("USA", address.Country!.Name);
+                    });
+                Assert.Empty(context.ChangeTracker.Entries());
 
                 AssertSql(
                     """

@@ -65,45 +65,56 @@ FROM root c
     }
 
     [Fact]
-    public void Owned_reference_without_owner_key_throws()
+    public async Task Owned_reference_without_owner_key_is_not_tracked()
     {
-        using var context = CreateContext();
-
-        var exception = Assert.Throws<InvalidOperationException>(() => Translate(
-            context,
-            context.Owners
+        await AssertQuery(
+            ss => ss.Set<Owner>()
                 .Select(owner => owner.OwnedReference)
-                .AsNoTrackingWithIdentityResolution()));
-
-        AssertMissingOwnerKeyMessage(exception);
+                .AsNoTrackingWithIdentityResolution(),
+            elementSorter: result => result.Id,
+            elementAsserter: AssertOwnedReference);
     }
 
     [Fact]
-    public void Owned_collection_without_owner_key_throws()
+    public void Owned_reference_without_owner_key_throws_configurable_warning_by_default()
     {
         using var context = CreateContext();
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Translate(
-            context,
-            context.Owners
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => context.Owners.Select(owner => owner.OwnedReference).AsTracking().ToQueryString());
+
+        Assert.Equal(
+            CoreStrings.WarningAsErrorTemplate(
+                CoreEventId.OwnedEntitiesWithoutOwnerWarning,
+                CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner,
+                "CoreEventId.OwnedEntitiesWithoutOwnerWarning"),
+            exception.Message);
+    }
+
+    [Fact]
+    public async Task Owned_collection_without_owner_key_is_not_tracked()
+    {
+        await AssertQuery(
+            ss => ss.Set<Owner>()
                 .Select(owner => owner.OwnedCollection)
-                .AsNoTrackingWithIdentityResolution()));
-
-        AssertMissingOwnerKeyMessage(exception);
+                .AsNoTrackingWithIdentityResolution(),
+            elementSorter: result => result.First().Id,
+            elementAsserter: (expected, actual) => AssertOwnedCollection(expected, actual));
     }
 
     [Fact]
-    public void SelectMany_owned_collection_throws()
+    public async Task SelectMany_owned_collection_without_owner_key_is_not_tracked()
     {
-        using var context = CreateContext();
-
-        var exception = Assert.Throws<InvalidOperationException>(() => Translate(
-            context,
-            context.Owners
+        await AssertQuery(
+            ss => ss.Set<Owner>()
                 .SelectMany(owner => owner.OwnedCollection)
-                .AsNoTrackingWithIdentityResolution()));
-
-        AssertMissingOwnerKeyMessage(exception);
+                .AsNoTrackingWithIdentityResolution(),
+            elementSorter: result => result.Id,
+            elementAsserter: (expected, actual) =>
+            {
+                Assert.Equal(expected.Id, actual.Id);
+                Assert.Equal(expected.Name, actual.Name);
+            });
     }
 
     [Fact]
@@ -145,10 +156,13 @@ FROM root c
         protected override ITestStoreFactory NonSharedTestStoreFactory
             => CosmosTestStoreFactory.Instance;
 
-        [Fact]
-        public async Task Double_owned_reference_returns_same()
+        [Theory]
+        [InlineData(QueryTrackingBehavior.TrackAll)]
+        [InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        public async Task Double_owned_reference_with_owner_key(QueryTrackingBehavior trackingBehavior)
         {
-            var contextFactory = await InitializeNonSharedTest<ValidationContext>();
+            var contextFactory = await InitializeNonSharedTest<ValidationContext>(
+                onConfiguring: options => options.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)));
 
             await using (var context = contextFactory.CreateDbContext())
             {
@@ -168,7 +182,7 @@ FROM root c
 
             await using (var context = contextFactory.CreateDbContext())
             {
-                var results = await context.Owners.AsNoTrackingWithIdentityResolution()
+                var results = await context.Owners.AsTracking(trackingBehavior)
                     .Select(owner => new
                     {
                         owner.Id,
@@ -182,13 +196,24 @@ FROM root c
                 for (var i = 0; i < results.Count; i++)
                 {
                     var result = results[i];
-                    Assert.Same(result.first, result.second);
+                    AssertOwnedReference(result.first, result.second);
+                    if (trackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
+                    {
+                        Assert.Same(result.first, result.second);
+                    }
+                    else
+                    {
+                        Assert.NotSame(result.first, result.second);
+                    }
+
                     if (i > 0)
                     {
                         var otherResult = results[i - 1];
                         Assert.NotSame(otherResult.first, result.first);
                     }
                 }
+
+                Assert.Empty(context.ChangeTracker.Entries());
             }
         }
 

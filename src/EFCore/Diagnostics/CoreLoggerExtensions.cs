@@ -588,6 +588,29 @@ public static class CoreLoggerExtensions
     }
 
     /// <summary>
+    ///     Logs for the <see cref="CoreEventId.OwnedEntitiesWithoutOwnerWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    public static void OwnedEntitiesWithoutOwnerWarning(this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics)
+    {
+        var definition = CoreResources.LogOwnedEntitiesWithoutOwner(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics);
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new EventData(definition, OwnedEntitiesWithoutOwnerWarning);
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string OwnedEntitiesWithoutOwnerWarning(EventDefinitionBase definition, EventData payload)
+        => ((EventDefinition)definition).GenerateMessage();
+
+    /// <summary>
     ///     Logs for the <see cref="CoreEventId.RowLimitingOperationWithoutOrderByWarning" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>

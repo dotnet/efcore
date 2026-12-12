@@ -120,13 +120,18 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Project_owned_reference_navigation_which_owns_additional(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().OrderBy(o => o.Id).Select(p => p.PersonAddress));
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id).Select(p => p.PersonAddress),
+            assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_owned_reference_navigation_which_does_not_own_additional(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().OrderBy(o => o.Id).Select(p => p.PersonAddress!.Country));
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(o => o.Id)
+                .Select(p => p.PersonAddress!.Country),
+            assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Navigation_rewrite_on_owned_reference_projecting_scalar(bool async)
@@ -195,16 +200,19 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
     public virtual Task Filter_owned_entity_chained_with_regular_entity_followed_by_projecting_owned_collection(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().Where(p => p.PersonAddress!.Country!.Planet.Id != 42).OrderBy(p => p.Id)
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
+            ss => ss.Set<OwnedPerson>().AsTracking()
+                .Where(p => p.PersonAddress!.Country!.Planet.Id != 42).OrderBy(p => p.Id)
                 .Select(p => new { p.Orders }),
             assertOrder: true,
-            elementAsserter: (e, a) => AssertCollection(e.Orders, a.Orders));
+            elementAsserter: (e, a) => AssertCollection(e.Orders, a.Orders, elementSorter: o => o.Id));
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Project_multiple_owned_navigations(bool async)
         => AssertQuery(
             async,
-            ss => ss.Set<OwnedPerson>().OrderBy(p => p.Id)
+            // Override the fixture's NoTracking default to exercise ownerless projections in a tracking query.
+            ss => ss.Set<OwnedPerson>().AsTracking().OrderBy(p => p.Id)
                 .Select(p => new
                 {
                     p.Orders,
@@ -214,7 +222,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             assertOrder: true,
             elementAsserter: (e, a) =>
             {
-                AssertCollection(e.Orders, a.Orders);
+                AssertCollection(e.Orders, a.Orders, elementSorter: o => o.Id);
                 AssertEqual(e.PersonAddress, a.PersonAddress);
                 AssertEqual(e.Planet, a.Planet);
             });
@@ -309,32 +317,32 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             ss => ss.Set<Fink>().Select(e => e.Barton));
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual async Task Throw_for_owned_entities_without_owner_in_tracking_query(bool async)
+    public virtual async Task Project_owned_entities_without_owner_in_tracking_query(bool async)
     {
         using var context = CreateContext();
-        var query = context.Set<OwnedPerson>().Select(e => e.PersonAddress!);
+        var query = context.Set<OwnedPerson>().OrderBy(e => e.Id).Select(e => e.PersonAddress!);
         var noTrackingQuery = query.AsNoTracking();
         var asTrackingQuery = query.AsTracking();
 
         var result = async
             ? await noTrackingQuery.ToListAsync()
-            : query.AsNoTracking().ToList();
+            : noTrackingQuery.ToList();
 
         Assert.Equal(4, result.Count);
         Assert.Empty(context.ChangeTracker.Entries());
 
-        var message = async
-            ? (await Assert.ThrowsAsync<InvalidOperationException>(() => asTrackingQuery.ToListAsync())).Message
-            : Assert.Throws<InvalidOperationException>(() => asTrackingQuery.ToList()).Message;
-        Assert.Empty(context.ChangeTracker.Entries());
-        Assert.Equal(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, message);
+        var tracked = async ? await asTrackingQuery.ToListAsync() : asTrackingQuery.ToList();
+        AssertCollection(result, tracked, ordered: true);
+        Assert.All(
+            tracked,
+            address => Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, address)));
     }
 
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
     public virtual async Task Owned_entity_without_owner_does_not_throw_for_identity_resolution(bool async, bool useAsTracking)
     {
         using var context = CreateContext();
-        var query = context.Set<OwnedPerson>().Select(e => e.PersonAddress!);
+        var query = context.Set<OwnedPerson>().Select(e => new { First = e.PersonAddress!, Second = e.PersonAddress! });
 
         query = useAsTracking
             ? query.AsTracking(QueryTrackingBehavior.NoTrackingWithIdentityResolution)
@@ -345,6 +353,11 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
             : query.ToList();
 
         Assert.Equal(4, result.Count);
+        Assert.All(result, e =>
+        {
+            Assert.NotNull(e.First);
+            Assert.Same(e.First, e.Second);
+        });
         Assert.Empty(context.ChangeTracker.Entries());
     }
 
@@ -1614,7 +1627,7 @@ public abstract class OwnedQueryTestBase<TFixture> : QueryTestBase<TFixture>
         }
 
         public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-            => base.AddOptions(builder).ConfigureWarnings(wcb => wcb.Throw());
+            => base.AddOptions(builder).ConfigureWarnings(wcb => wcb.Throw().Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
 
         public override PoolableDbContext CreateContext()
         {

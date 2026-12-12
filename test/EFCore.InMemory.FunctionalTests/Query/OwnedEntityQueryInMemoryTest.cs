@@ -22,6 +22,24 @@ public class OwnedEntityQueryInMemoryTest(NonSharedFixture fixture) : OwnedEntit
         Assert.NotNull(foo);
     }
 
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Optional_owned_entity_projection_without_owner_returns_null(bool async, bool tracking)
+    {
+        var contextFactory = await InitializeNonSharedTest<MyContext>(
+            seed: c => c.SeedAsync(),
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)));
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Set<Foo>().Select(e => e.Bar!.Baz);
+        query = tracking ? query.AsTracking() : query.AsNoTracking();
+        var result = async
+            ? await query.ToListAsync()
+            : query.ToList();
+
+        Assert.Null(Assert.Single(result));
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
     protected class MyContext(DbContextOptions options) : DbContext(options)
     {
         public Task SeedAsync()

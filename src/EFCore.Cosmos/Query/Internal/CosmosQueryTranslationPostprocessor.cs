@@ -36,7 +36,7 @@ public class CosmosQueryTranslationPostprocessor(
         var afterAliases = queryCompilationContext.AliasManager.PostprocessAliases(afterValueConverterCompensation);
         var afterKeyProjectionOrdering = MoveRootKeyProjectionsFirst(afterAliases);
 
-        ValidateNoTrackingIdentityResolutionOwnedEntityProjection(afterKeyProjectionOrdering);
+        ProcessOwnedEntityProjection(afterKeyProjectionOrdering);
 
         var afterExtraction = new CosmosReadItemAndPartitionKeysExtractor().ExtractPartitionKeysAndId(
             queryCompilationContext, sqlExpressionFactory, afterKeyProjectionOrdering);
@@ -65,9 +65,10 @@ public class CosmosQueryTranslationPostprocessor(
         return ((ShapedQueryExpression)query).UpdateShaperExpression(remappedShaperExpression);
     }
 
-    private void ValidateNoTrackingIdentityResolutionOwnedEntityProjection(Expression query)
+    private void ProcessOwnedEntityProjection(Expression query)
     {
-        if (queryCompilationContext.QueryTrackingBehavior != QueryTrackingBehavior.NoTrackingWithIdentityResolution
+        if (queryCompilationContext.QueryTrackingBehavior is not (QueryTrackingBehavior.TrackAll
+                or QueryTrackingBehavior.NoTrackingWithIdentityResolution)
             || queryCompilationContext.RootEntityType is not { } rootEntityType
             || query is not ShapedQueryExpression
             {
@@ -80,7 +81,7 @@ public class CosmosQueryTranslationPostprocessor(
             return;
         }
 
-        var visitor = new NoTrackingIdentityResolutionProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
+        var visitor = new OwnedEntityProjectionVisitor(selectExpression, rootEntityType, primaryKeyProperties);
         visitor.Visit(shaperExpression);
 
         if (!visitor.ContainsOwnedEntityShaper)
@@ -88,20 +89,22 @@ public class CosmosQueryTranslationPostprocessor(
             return;
         }
 
-        var missingKeyProperties = primaryKeyProperties
-            .Where(property => !visitor.ProjectedKeyProperties.Contains(property))
-            .ToArray();
+        queryCompilationContext.HasProjectedRootKey = visitor.ProjectedKeyProperties.Count == primaryKeyProperties.Length;
 
-        if (missingKeyProperties.Length > 0)
+        if (queryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution
+            && !queryCompilationContext.HasProjectedRootKey
+            && visitor.ContainsRootEntityShaper)
         {
             throw new InvalidOperationException(
                 CosmosStrings.NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(
-                    string.Join(", ", missingKeyProperties.Select(property => property.Name)),
+                    string.Join(", ", primaryKeyProperties
+                        .Where(property => !visitor.ProjectedKeyProperties.Contains(property))
+                        .Select(property => property.Name)),
                     rootEntityType.DisplayName()));
         }
     }
 
-    private sealed class NoTrackingIdentityResolutionProjectionVisitor(
+    private sealed class OwnedEntityProjectionVisitor(
         SelectExpression selectExpression,
         IEntityType rootEntityType,
         IReadOnlyList<IProperty> primaryKeyProperties)
@@ -109,13 +112,9 @@ public class CosmosQueryTranslationPostprocessor(
     {
         public bool ContainsOwnedEntityShaper { get; private set; }
 
-        public HashSet<IProperty> ProjectedKeyProperties { get; } = [];
+        public bool ContainsRootEntityShaper { get; private set; }
 
-        public override Expression? Visit(Expression? node)
-            => ContainsOwnedEntityShaper
-                && ProjectedKeyProperties.Count == primaryKeyProperties.Count
-                    ? node
-                    : base.Visit(node);
+        public HashSet<IProperty> ProjectedKeyProperties { get; } = [];
 
         protected override Expression VisitExtension(Expression node)
         {
@@ -125,6 +124,10 @@ public class CosmosQueryTranslationPostprocessor(
                     if (entityType.IsOwned())
                     {
                         ContainsOwnedEntityShaper = true;
+                    }
+                    else if (IsRootEntityType(entityType))
+                    {
+                        ContainsRootEntityShaper = true;
                     }
 
                     return node;

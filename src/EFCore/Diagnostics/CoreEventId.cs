@@ -77,6 +77,7 @@ public static class CoreEventId
         QueryCanceled = CoreBaseId + 115,
         StringEnumValueInJson = CoreBaseId + 116,
         InconsistentOwnedDataWarning = CoreBaseId + 117,
+        OwnedEntitiesWithoutOwnerWarning = CoreBaseId + 118,
 
         // Infrastructure events
         SensitiveDataLoggingEnabledWarning = CoreBaseId + 400,
@@ -299,6 +300,16 @@ public static class CoreEventId
     /// </remarks>
     public static readonly EventId NavigationBaseIncludeIgnored
         = MakeQueryId(Id.NavigationBaseIncludeIgnored);
+
+    /// <summary>
+    ///     A tracking query projects an owned entity without its owner, or directly projects a relational JSON-owned entity.
+    /// </summary>
+    /// <remarks>
+    ///     This warning throws by default. Suppressing it does not make all owned-entity projections trackable.
+    ///     This event is in the <see cref="DbLoggerCategory.Query" /> category.
+    /// </remarks>
+    public static readonly EventId OwnedEntitiesWithoutOwnerWarning
+        = MakeQueryId(Id.OwnedEntitiesWithoutOwnerWarning);
 
     /// <summary>
     ///     A query uses a row limiting operation (Skip/Take) without OrderBy which may lead to unpredictable results.

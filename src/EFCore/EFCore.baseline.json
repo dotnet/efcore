@@ -2900,6 +2900,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId OptimisticConcurrencyException"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId OwnedEntitiesWithoutOwnerWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning"
         },
         {
@@ -3167,6 +3170,9 @@
         },
         {
           "Member": "static System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> OptimisticConcurrencyExceptionAsync(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Update> diagnostics, Microsoft.EntityFrameworkCore.DbContext context, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry> entries, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException exception, System.Func<Microsoft.EntityFrameworkCore.DbContext, Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Update.IUpdateEntry>, Microsoft.EntityFrameworkCore.Diagnostics.EventDefinition<System.Exception>, Microsoft.EntityFrameworkCore.Diagnostics.ConcurrencyExceptionEventData>? createEventData, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));"
+        },
+        {
+          "Member": "static void OwnedEntitiesWithoutOwnerWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics);"
         },
         {
           "Member": "static void PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IForeignKey foreignKey);"
@@ -22470,6 +22476,18 @@
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression InjectStructuralTypeMaterializers(System.Linq.Expressions.Expression expression);"
+        },
+        {
+          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, bool ownerlessEntitiesCanBeResolved = true);"
+        },
+        {
+          "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
+        },
+        {
+          "Member": "virtual bool ShouldExpandOwnedNavigation(Microsoft.EntityFrameworkCore.Metadata.INavigation navigation);"
+        },
+        {
+          "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
           "Member": "virtual void VerifyNoClientConstant(System.Linq.Expressions.Expression expression);"

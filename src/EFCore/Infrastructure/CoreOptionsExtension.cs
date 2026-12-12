@@ -54,7 +54,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
             .TryWithExplicit(CoreEventId.LazyLoadOnDisposedContextWarning, WarningBehavior.Throw)
             .TryWithExplicit(CoreEventId.DetachedLazyLoadingWarning, WarningBehavior.Throw)
             .TryWithExplicit(CoreEventId.InvalidIncludePathError, WarningBehavior.Throw)
-            .TryWithExplicit(CoreEventId.NavigationBaseIncludeIgnored, WarningBehavior.Throw);
+            .TryWithExplicit(CoreEventId.NavigationBaseIncludeIgnored, WarningBehavior.Throw)
+            .TryWithExplicit(CoreEventId.OwnedEntitiesWithoutOwnerWarning, WarningBehavior.Throw);
 
     private WarningsConfiguration _warningsConfiguration = DefaultWarningsConfiguration;
 
