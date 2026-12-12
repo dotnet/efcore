@@ -83,6 +83,14 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
 
     /// <summary>
+    ///     Determines whether owned entities reachable through the navigation are materialized when the owner is present.
+    /// </summary>
+    /// <param name="navigation">The owned navigation.</param>
+    /// <returns><see langword="true" /> if the navigation is implicitly materialized.</returns>
+    protected virtual bool ShouldExpandOwnedNavigation(INavigation navigation)
+        => navigation.IsEagerLoaded;
+
+    /// <summary>
     ///     Creates a new instance of the <see cref="ShapedQueryCompilingExpressionVisitor" /> class.
     /// </summary>
     /// <param name="dependencies">Parameter object containing dependencies for this class.</param>
@@ -514,7 +522,10 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 foreach (var ownerType in owner.GetDerivedTypesInclusive())
                 {
                     foreach (var ownership in ownerType.GetReferencingForeignKeys()
-                                 .Where(fk => fk.IsOwnership && fk.PrincipalEntityType == ownerType))
+                                 .Where(fk => fk.IsOwnership
+                                     && fk.PrincipalEntityType == ownerType
+                                     && fk.PrincipalToDependent is { } navigation
+                                     && shapedQueryCompiler.ShouldExpandOwnedNavigation(navigation)))
                     {
                         var ownedEntityType = ownership.DeclaringEntityType;
                         foreach (var baseType in ownedEntityType.GetAllBaseTypesInclusive())

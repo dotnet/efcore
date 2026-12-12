@@ -22547,6 +22547,9 @@
           "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
         },
         {
+          "Member": "virtual bool ShouldExpandOwnedNavigation(Microsoft.EntityFrameworkCore.Metadata.INavigation navigation);"
+        },
+        {
           "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {

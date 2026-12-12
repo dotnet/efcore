@@ -197,6 +197,49 @@ ORDER BY c["Id"]
 """);
             });
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public Task Tracking_json_projection_of_owned_entity_with_optional_child(bool async)
+        => Fixture.NoSyncTest(
+            async, async asyncQuery =>
+            {
+                var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+                    seed: async context =>
+                    {
+                        context.AddRange(
+                            new OwnedProjectionOwner
+                            {
+                                Id = 1,
+                                Middle = new OwnedProjectionMiddle { Leaf = new OwnedProjectionLeaf { Value = "Leaf" } }
+                            },
+                            new OwnedProjectionOwner
+                            {
+                                Id = 2,
+                                Middle = new OwnedProjectionMiddle()
+                            });
+
+                        await context.SaveChangesAsync();
+                    });
+
+                using var context = contextFactory.CreateDbContext();
+                var query = context.Set<OwnedProjectionOwner>()
+                    .Where(owner => owner.Id == 2)
+                    .Select(owner => owner.Middle!)
+                    .AsTracking();
+
+                var result = asyncQuery ? await query.SingleAsync() : query.Single();
+
+                Assert.NotNull(result);
+                Assert.Null(result.Leaf);
+                Assert.Empty(context.ChangeTracker.Entries());
+
+                AssertSql(
+                    """
+SELECT VALUE c["Middle"]
+FROM root c
+OFFSET 0 LIMIT 2
+""");
+            });
+
     public override Task Basic_json_projection_owned_reference_duplicated2_NoTrackingWithIdentityResolution(bool async)
     {
         // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
@@ -6431,4 +6474,39 @@ WHERE (c["Id"] = 4)
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
+
+    private class OwnedProjectionOwner
+    {
+        public int Id { get; set; }
+        public OwnedProjectionMiddle? Middle { get; set; }
+    }
+
+    private class OwnedProjectionMiddle
+    {
+        public OwnedProjectionOwner Owner { get; set; } = null!;
+        public OwnedProjectionLeaf? Leaf { get; set; }
+    }
+
+    private class OwnedProjectionLeaf
+    {
+        public string Value { get; set; } = null!;
+        public OwnedProjectionMiddle? Parent { get; set; }
+    }
+
+    private class OwnedProjectionContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<OwnedProjectionOwner>(owner =>
+            {
+                owner.HasPartitionKey(entity => entity.Id);
+                owner.OwnsOne(
+                    entity => entity.Middle, middle =>
+                    {
+                        middle.WithOwner(entity => entity.Owner);
+                        middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                    });
+            });
+        }
+    }
 }
