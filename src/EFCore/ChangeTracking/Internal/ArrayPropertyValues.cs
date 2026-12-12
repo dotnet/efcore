@@ -29,53 +29,7 @@ public class ArrayPropertyValues : PropertyValues
     {
         _values = values;
         _complexCollectionValues = new List<ArrayPropertyValues?>?[ComplexCollectionProperties.Count];
-        _nullComplexPropertyFlags = nullComplexPropertyFlags ?? CreateNullComplexPropertyFlags(values);
-    }
-
-    private bool[]? CreateNullComplexPropertyFlags(object?[] values)
-    {
-        var nullableComplexProperties = NullableComplexProperties;
-        if (nullableComplexProperties == null)
-        {
-            return null;
-        }
-
-        var flags = new bool[nullableComplexProperties.Count];
-        for (var i = 0; i < nullableComplexProperties.Count; i++)
-        {
-            var complexProperty = nullableComplexProperties[i];
-            var scalarProperties = complexProperty.ComplexType.GetFlattenedProperties();
-
-            IProperty? requiredProperty = null;
-            foreach (var property in scalarProperties)
-            {
-                if (!property.IsNullable)
-                {
-                    requiredProperty = property;
-                    break;
-                }
-            }
-
-            if (requiredProperty != null)
-            {
-                flags[i] = values[requiredProperty.GetIndex()] == null;
-                continue;
-            }
-
-            var allNull = true;
-            foreach (var property in scalarProperties)
-            {
-                if (values[property.GetIndex()] != null)
-                {
-                    allNull = false;
-                    break;
-                }
-            }
-
-            flags[i] = allNull;
-        }
-
-        return flags;
+        _nullComplexPropertyFlags = nullComplexPropertyFlags;
     }
 
     /// <summary>
@@ -89,17 +43,7 @@ public class ArrayPropertyValues : PropertyValues
         var structuralObject = StructuralType.GetOrCreateMaterializer(MaterializerSource)(
             new MaterializationContext(new ValueBuffer(_values), InternalEntry.Context));
 
-        if (_nullComplexPropertyFlags != null && NullableComplexProperties != null)
-        {
-            for (var i = 0; i < _nullComplexPropertyFlags.Length; i++)
-            {
-                if (_nullComplexPropertyFlags[i])
-                {
-                    var complexProperty = NullableComplexProperties[i];
-                    structuralObject = SetNestedComplexPropertyValue(structuralObject, complexProperty, null);
-                }
-            }
-        }
+        structuralObject = SetComplexObjects(structuralObject, StructuralType);
 
         for (var i = 0; i < _complexCollectionValues.Length; i++)
         {
@@ -123,6 +67,129 @@ public class ArrayPropertyValues : PropertyValues
         }
 
         return structuralObject;
+    }
+
+    // The materializer creates the complex objects that it reads directly from the values (e.g. table splitting),
+    // inferring from the values whether a nullable one is null, but leaves the others (e.g. those mapped to JSON)
+    // as the constructor set them. So the latter are created here, and the objects created by the materializer
+    // are kept, as is the result of a materialization interceptor, except that those flagged as null are set to null.
+    private object SetComplexObjects(object structuralObject, ITypeBase structuralType)
+        => SetComplexObjects(structuralObject, structuralType, out _);
+
+    // changed is whether a complex property of the given object was set, so that a copy of a value type needs to be set back
+    private object SetComplexObjects(object structuralObject, ITypeBase structuralType, out bool changed)
+    {
+        changed = false;
+        foreach (var complexProperty in structuralType.GetComplexProperties())
+        {
+            if (complexProperty.IsCollection
+                || complexProperty.IsShadowProperty())
+            {
+                continue;
+            }
+
+            var isNull = complexProperty.IsNullable && IsNullComplexProperty(complexProperty);
+            if (!IsCreatedByMaterializer(complexProperty))
+            {
+                structuralObject = SetComplexObject(structuralObject, complexProperty, isNull ? null : CreateComplexObject(complexProperty));
+                changed = true;
+                continue;
+            }
+
+            if (!complexProperty.IsNullable
+                && !NeedsCompletion(complexProperty.ComplexType))
+            {
+                continue;
+            }
+
+            if (isNull)
+            {
+                structuralObject = SetComplexObject(structuralObject, complexProperty, null);
+                changed = true;
+                continue;
+            }
+
+            if (!NeedsCompletion(complexProperty.ComplexType))
+            {
+                continue;
+            }
+
+            var complexObject = GetComplexObject(structuralObject, complexProperty);
+            if (complexObject != null)
+            {
+                var completedObject = SetComplexObjects(complexObject, complexProperty.ComplexType, out var completedObjectChanged);
+                if (completedObjectChanged
+                    && complexProperty.ClrType.IsValueType)
+                {
+                    // A copy of the value was changed
+                    structuralObject = SetComplexObject(structuralObject, complexProperty, completedObject);
+                    changed = true;
+                }
+            }
+        }
+
+        return structuralObject;
+    }
+
+    private object CreateComplexObject(IComplexProperty complexProperty)
+        => SetComplexObjects(
+            complexProperty.ComplexType.GetOrCreateMaterializer(MaterializerSource)(
+                new MaterializationContext(new ValueBuffer(_values), InternalEntry.Context)),
+            complexProperty.ComplexType);
+
+    // The complex object is read the way the materializer sets it, so that a getter that the property access mode
+    // reserves for application code isn't called
+    private static object? GetComplexObject(object structuralObject, IComplexProperty complexProperty)
+        => complexProperty.GetMemberInfo(forMaterialization: true, forSet: false) switch
+        {
+            FieldInfo field => field.GetValue(structuralObject),
+            PropertyInfo property => property.GetValue(structuralObject),
+            _ => complexProperty.GetGetter().GetClrValue(structuralObject)
+        };
+
+    // The complex object is set the same way as when it's materialized by a query
+    private static object SetComplexObject(object structuralObject, IComplexProperty complexProperty, object? complexObject)
+        => ((IRuntimePropertyBase)complexProperty).MaterializationSetter.SetClrValue(structuralObject, complexObject);
+
+    private bool IsCreatedByMaterializer(IComplexProperty complexProperty)
+        => MaterializerSource.ReadComplexTypeDirectly(complexProperty.ComplexType);
+
+    // Whether a complex object created by the materializer contains complex objects that might need to be created or set to null
+    private bool NeedsCompletion(IComplexType complexType)
+    {
+        foreach (var complexProperty in complexType.GetComplexProperties())
+        {
+            if (!complexProperty.IsCollection
+                && !complexProperty.IsShadowProperty()
+                && (complexProperty.IsNullable
+                    || !IsCreatedByMaterializer(complexProperty)
+                    || NeedsCompletion(complexProperty.ComplexType)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsNullComplexProperty(IComplexProperty complexProperty)
+    {
+        var nullableComplexProperties = NullableComplexProperties;
+        if (_nullComplexPropertyFlags == null
+            || nullableComplexProperties == null)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < nullableComplexProperties.Count; i++)
+        {
+            if (nullableComplexProperties[i] == complexProperty)
+            {
+                return _nullComplexPropertyFlags[i];
+            }
+        }
+
+        return false;
     }
 
     private object SetNestedComplexPropertyValue(object structuralObject, IComplexProperty complexProperty, object? value)

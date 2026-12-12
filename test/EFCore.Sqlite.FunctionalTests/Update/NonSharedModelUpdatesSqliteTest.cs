@@ -2050,6 +2050,99 @@ LIMIT 1
         }
     }
 
+    public override async Task Database_values_keep_the_nullness_of_an_optional_json_complex_property(bool async, JsonDocumentState state)
+    {
+        await base.Database_values_keep_the_nullness_of_an_optional_json_complex_property(async, state);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "o"."Id", "o"."Document" ->> 'Title', "o"."Document" IS NULL
+FROM "OptionalJsonDocumentOwner" AS "o"
+WHERE "o"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(
+        bool async,
+        JsonDocumentState state,
+        bool removeDocument)
+    {
+        await base.Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(async, state, removeDocument);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "o"."Id", "o"."Document" ->> 'Title', "o"."Document" IS NULL
+FROM "OptionalJsonDocumentOwner" AS "o"
+WHERE "o"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Database_values_create_json_complex_objects_like_a_query(bool async, bool useDelegatingMaterializer)
+    {
+        await base.Database_values_create_json_complex_objects_like_a_query(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Payload" ->> 'Title', "j"."Document" IS NULL
+FROM "JsonComplexObjectsOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Database_values_create_complex_objects_only_when_converted_to_an_object(bool async)
+    {
+        await base.Database_values_create_complex_objects_only_when_converted_to_an_object(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "c"."Id", "c"."Document" ->> 'Title', "c"."Document" IS NULL
+FROM "CountedJsonDocumentOwner" AS "c"
+WHERE "c"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
+    {
+        await base.Property_values_keep_the_complex_objects_created_by_the_materializer(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "t"."Id", "t"."ClearedDetail_Discriminator", "t"."ClearedDetail_Value", "t"."Detail_Value", "t"."OptionalDetail_Discriminator", "t"."OptionalDetail_Value", "t"."Payload_Detail_Discriminator", "t"."Payload_Detail_Value", "t"."ClearedDetail_Discriminator" IS NULL, "t"."OptionalDetail_Discriminator" IS NULL, "t"."Payload_Detail_Discriminator" IS NULL
+FROM "TableSplitComplexOwner" AS "t"
+WHERE "t"."Id" = @p
+LIMIT 1
+""");
+    }
+
+    public override async Task Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(bool async)
+    {
+        await base.Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "t"."Id", "t"."ClearedDetail_Discriminator", "t"."ClearedDetail_Value", "t"."Detail_Value", "t"."OptionalDetail_Discriminator", "t"."OptionalDetail_Value", "t"."Payload_Detail_Discriminator", "t"."Payload_Detail_Value", "t"."ClearedDetail_Discriminator" IS NULL, "t"."OptionalDetail_Discriminator" IS NULL, "t"."Payload_Detail_Discriminator" IS NULL
+FROM "TableSplitComplexOwner" AS "t"
+WHERE "t"."Id" = @p
+LIMIT 1
+""");
+    }
+
     public override async Task Json_collection_that_is_not_nullable_or_opted_out_stored_as_null_is_loaded_as_empty_with_initializer(
         bool async)
     {
