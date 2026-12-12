@@ -353,9 +353,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 relatedDataLoaders = null;
                 _collectionId = collectionId;
-#pragma warning disable EF1001 // Internal EF Core API usage.
                 _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
-#pragma warning restore EF1001
 
                 if (_indexMapParameter != null)
                 {
@@ -1602,18 +1600,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         {
             if (_isTracking && structuralType is IEntityType)
             {
-#pragma warning disable EF1001 // Internal EF Core API usage.
                 _parentVisitor.ReportOwnedEntitiesWithoutOwner();
-#pragma warning restore EF1001
             }
         }
 
         private bool ShouldTrackEntity(IEntityType entityType)
-        {
-#pragma warning disable EF1001 // Internal EF Core API usage.
-            return _isTracking && _parentVisitor.ShouldTrackEntity(entityType);
-#pragma warning restore EF1001
-        }
+            => _isTracking && _parentVisitor.ShouldTrackEntity(entityType);
 
         private Expression CreateJsonShapers(
             ITypeBase structuralType,
@@ -1644,14 +1636,12 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             var structuralTypeShaperMaterializer =
                 (BlockExpression)_parentVisitor.InjectStructuralTypeMaterializers(structuralTypeShaperExpression);
 
-#pragma warning disable EF1001 // Internal EF Core API usage.
             var entityTracking = _isTracking
                 && structuralType is IEntityType ownerEntityType
                 && _parentVisitor.ShouldTrackEntity(ownerEntityType);
             var queryStateManager = _queryStateManager
                 && (structuralType is not IEntityType stateManagedEntityType
                     || _parentVisitor.ShouldTrackEntity(stateManagedEntityType));
-#pragma warning restore EF1001
 
             var innerShapersMap = new Dictionary<string, Expression>();
             var innerFixupMap = new Dictionary<string, LambdaExpression>();
