@@ -2088,6 +2088,198 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
                 .Select(_ => 42)));
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID == NonExistentID)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
+            elementSorter: x => x.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_projection_positive(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID > 0)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
+            elementSorter: x => x.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(bool async)
+    {
+        var city = "None";
+
+        return AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID == NonExistentID)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)city, EmployeeID = 0u }),
+            elementSorter: x => x.EmployeeID);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>().Where(e => e.EmployeeID == NonExistentID).Select(e => e.EmployeeID).DefaultIfEmpty(42u));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_null_rows(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(c => c.Region == null).Select(c => c.Region).DefaultIfEmpty("None"));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_unfiltered_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
+            elementSorter: x => x.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_with_captured_default(bool async)
+    {
+        var p = new { City = (string?)"None", EmployeeID = 0u };
+
+        return AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.City == p.City)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(p));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_followed_by_filter(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID == NonExistentID)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u })
+                .Where(x => x.City == "None"));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_client_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .Where(o => o.OrderID == -1)
+                .Select(o => new { o.CustomerID, Value = ClientMethod(o.OrderID) })
+                .DefaultIfEmpty(new { CustomerID = (string?)"None", Value = -1 }));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("F"))
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    Max = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).DefaultIfEmpty(-1).Max()
+                }),
+            elementSorter: x => x.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_in_uncorrelated_SelectMany(bool async)
+        => AssertQuery(
+            async,
+            ss => from e in ss.Set<Employee>().Where(e => e.EmployeeID < 3)
+                  from x in ss.Set<Customer>()
+                      .Where(c => c.CustomerID == "NONE")
+                      .Select(c => new { c.City })
+                      .DefaultIfEmpty(new { City = (string?)"None" })
+                  select new { e.EmployeeID, x.City },
+            elementSorter: x => x.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_in_correlated_SelectMany(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F"))
+                  from id in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).DefaultIfEmpty(-1)
+                  select new { c.CustomerID, id },
+            elementSorter: x => (x.CustomerID, x.id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_with_captured_nested_default(bool async)
+    {
+        var p = new { A = new { B = 2u }, A_B = 1u };
+
+        return AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID == NonExistentID)
+                .Select(e => new { A = new { B = e.EmployeeID }, A_B = e.EmployeeID })
+                .DefaultIfEmpty(p),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.A.B, a.A.B);
+                Assert.Equal(e.A_B, a.A_B);
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_over_ordered_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .OrderBy(e => e.EmployeeID)
+                .Take(2)
+                .Select(e => new { e.City, e.EmployeeID })
+                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
+            elementSorter: x => x.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_null_over_rows(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<Employee>().Where(e => e.EmployeeID < 3).Select(e => e.ReportsTo).DefaultIfEmpty(null));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_in_ordered_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("F"))
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    First = ss.Set<Order>()
+                        .Where(o => o.CustomerID == c.CustomerID)
+                        .OrderBy(o => o.OrderID)
+                        .Select(o => o.OrderID)
+                        .DefaultIfEmpty(-1)
+                        .First()
+                }),
+            elementSorter: x => x.CustomerID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_in_projected_collection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID.StartsWith("F"))
+                .Select(c => new
+                {
+                    c.CustomerID,
+                    Ids = ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).DefaultIfEmpty(-1).ToList()
+                }),
+            elementSorter: x => x.CustomerID,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.CustomerID, a.CustomerID);
+                AssertCollection(e.Ids, a.Ids);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task DefaultIfEmpty_top_level_positive(bool async)
         => AssertQuery(
             async,

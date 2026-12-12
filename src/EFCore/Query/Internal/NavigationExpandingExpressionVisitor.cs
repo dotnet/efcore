@@ -695,6 +695,15 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                         when genericMethod == QueryableMethods.DefaultIfEmptyWithoutArgument:
                         return ProcessDefaultIfEmpty(source);
 
+                    case nameof(Queryable.DefaultIfEmpty)
+                        when genericMethod == QueryableMethods.DefaultIfEmptyWithArgument:
+                        if (ProcessDefaultIfEmpty(source, node.Arguments[1]) is { } withDefaultValue)
+                        {
+                            return withDefaultValue;
+                        }
+
+                        goto default;
+
                     default:
                         // Aggregate overloads
                         // GroupJoin overloads
@@ -1034,6 +1043,27 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         var result = Expression.Call(
             QueryableMethods.DefaultIfEmptyWithoutArgument.MakeGenericMethod(queryable.Type.GetSequenceType()),
             queryable);
+
+        var navigationTree = new NavigationTreeExpression(newStructure);
+        var parameterName = GetParameterName("e");
+
+        return new NavigationExpansionExpression(result, navigationTree, navigationTree, parameterName);
+    }
+
+    private NavigationExpansionExpression? ProcessDefaultIfEmpty(NavigationExpansionExpression source, Expression defaultValue)
+    {
+        source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
+        var newStructure = SnapshotExpression(source.PendingSelector);
+        var queryable = Reduce(source);
+
+        // The default value is of the type the query was written with, which an entity with pending navigations no longer has.
+        if (queryable.Type.GetSequenceType() != defaultValue.Type)
+        {
+            return null;
+        }
+
+        var result = Expression.Call(
+            QueryableMethods.DefaultIfEmptyWithArgument.MakeGenericMethod(defaultValue.Type), queryable, Visit(defaultValue));
 
         var navigationTree = new NavigationTreeExpression(newStructure);
         var parameterName = GetParameterName("e");

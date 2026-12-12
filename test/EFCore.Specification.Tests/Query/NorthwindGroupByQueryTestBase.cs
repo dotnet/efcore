@@ -4625,4 +4625,967 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
     }
 
     #endregion
+
+    #region ConcatenatedGroupings
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_aggregate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_total_Select_multiple_aggregates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10300).GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < 10300).GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < 10300)
+                        .GroupBy(o => new { CustomerID = (string?)null, OrderDate = (DateTime?)null }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Sum = g.Sum(o => o.OrderID),
+                    Customers = g.Select(o => o.CustomerID).Distinct().Count()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate, e.Sum));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_over_empty_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < 0)
+                        .GroupBy(o => new { CustomerID = (string?)null, OrderDate = (DateTime?)null }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                }),
+            assertEmpty: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Where_aggregate_Select(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Where(g => g.Count() > 20)
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_composed(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                })
+                .Where(r => r.CustomerID == null)
+                .OrderBy(r => r.Count)
+                .ThenBy(r => r.OrderDate)
+                .Skip(1)
+                .Take(5),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_by_scalar_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Concat(ss.Set<Order>().GroupBy(o => (string?)null))
+                .Select(g => new { g.Key, Max = g.Max(o => o.OrderID) }),
+            elementSorter: e => (e.Key, e.Max));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_null_key_values(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Region, Country = (string?)null })
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Region = (string?)null, c.Country }))
+                .Select(g => new
+                {
+                    g.Key.Region,
+                    g.Key.Country,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Region, e.Country, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_query_syntax(bool async)
+        => AssertQuery(
+            async,
+            ss => from g in ss.Set<Customer>().GroupBy(c => new { c.Region, Country = (string?)null })
+                      .Concat(ss.Set<Customer>().GroupBy(c => new { Region = (string?)null, c.Country }))
+                  where g.Count() > 2
+                  select new
+                  {
+                      g.Key.Region,
+                      g.Key.Country,
+                      Count = g.Count()
+                  },
+            elementSorter: e => (e.Region, e.Country, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_element_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null }, o => o.OrderID)
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }, o => o.OrderID))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Sum = g.Sum()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_right_nested(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Region, Country = (string?)null })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => new { Region = (string?)null, c.Country })
+                        .Concat(ss.Set<Customer>().GroupBy(c => new { Region = (string?)null, Country = (string?)null })))
+                .Select(g => new
+                {
+                    g.Key.Region,
+                    g.Key.Country,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Region, e.Country, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_parameter(bool async)
+    {
+        var orderId = 10300;
+
+        return AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < orderId).GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < orderId)
+                        .GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count(o => o.OrderID != orderId - 1)
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_OrderBy_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                    .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                    .OrderBy(g => g.Key.CustomerID)
+                    .Select(g => new
+                    {
+                        g.Key.CustomerID,
+                        g.Key.OrderDate,
+                        Count = g.Count()
+                    })));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_groupings_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                    .Union(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                    .Select(g => new
+                    {
+                        g.Key.CustomerID,
+                        g.Key.OrderDate,
+                        Count = g.Count()
+                    })));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_by_non_nullable_columns(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)od.ProductID, Quantity = (short?)null })
+                .Concat(ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)null, Quantity = (short?)od.Quantity }))
+                .Select(g => new
+                {
+                    g.Key.ProductID,
+                    g.Key.Quantity,
+                    Count = g.Count()
+                })
+                .Where(r => r.ProductID == null && r.Quantity != null),
+            elementSorter: e => e.Quantity);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_shared_and_repeated_keys(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Country, c.City })
+                .Concat(ss.Set<Customer>().GroupBy(c => new { c.Country, City = (string?)null }))
+                .Concat(ss.Set<Customer>().GroupBy(c => new { c.Country, City = (string?)null }))
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Country = (string?)null, City = (string?)null }))
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    g.Key.City,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Country, e.City, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_by_expression(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { Year = (int?)o.OrderDate!.Value.Year, Month = (int?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { Year = (int?)null, Month = (int?)o.OrderDate!.Value.Month }))
+                .Select(g => new
+                {
+                    g.Key.Year,
+                    g.Key.Month,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Year, e.Month));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_over_different_sources(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10300).GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID > 11000).GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_Count(bool async)
+        => AssertCount(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                })
+                .Where(r => r.Count > 10));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().Where(c => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                })
+                .Any(r => r.CustomerID == c.CustomerID && r.Count > 20)));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_total_over_empty_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < 0)
+                        .GroupBy(o => new { CustomerID = (string?)null, OrderDate = (DateTime?)null }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count()
+                }),
+            assertEmpty: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_by_same_column_in_different_members(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { A = o.CustomerID, B = (string?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { A = (string?)null, B = o.CustomerID }))
+                .Select(g => new
+                {
+                    g.Key.A,
+                    g.Key.B,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.A, e.B));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_element_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    First = g.OrderBy(o => o.OrderID).Select(o => o.OrderID).FirstOrDefault()
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_subquery_correlated_to_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)od.ProductID, Quantity = (short?)null })
+                .Concat(ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)null, Quantity = (short?)od.Quantity }))
+                .Select(g => new
+                {
+                    g.Key.ProductID,
+                    g.Key.Quantity,
+                    Others = ss.Set<Product>().Count(p => p.ProductID != g.Key.ProductID)
+                }),
+            elementSorter: e => (e.ProductID, e.Quantity));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_coalesce_on_non_nullable_key_column(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)od.ProductID, Quantity = (short?)null })
+                .Concat(ss.Set<OrderDetail>().GroupBy(od => new { ProductID = (int?)null, Quantity = (short?)od.Quantity }))
+                .Where(g => (g.Key.ProductID ?? -1) == -1)
+                .Select(g => new
+                {
+                    ProductID = g.Key.ProductID ?? -1,
+                    Quantity = g.Key.Quantity ?? -1,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.ProductID, e.Quantity));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_aggregate_referencing_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => new
+                {
+                    g.Key.CustomerID,
+                    g.Key.OrderDate,
+                    Count = g.Count(o => o.CustomerID == g.Key.CustomerID)
+                }),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_different_keys(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    CustomerID = g.Key,
+                    OrderDate = (DateTime?)null,
+                    Count = g.Count()
+                })
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => o.OrderDate)
+                        .Select(g => new
+                        {
+                            CustomerID = (string?)null,
+                            OrderDate = g.Key,
+                            Count = g.Count()
+                        }))
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => 1)
+                        .Select(g => new
+                        {
+                            CustomerID = (string?)null,
+                            OrderDate = (DateTime?)null,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_composite_and_scalar_keys(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Country, c.City })
+                .Where(g => g.Count() > 1)
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    City = (string?)g.Key.City,
+                    Count = g.Count()
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.Country)
+                        .Where(g => g.Count() > 1)
+                        .Select(g => new
+                        {
+                            Country = g.Key,
+                            City = (string?)null,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_by_non_nullable_columns(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>().GroupBy(od => od.ProductID)
+                .Select(g => new
+                {
+                    ProductID = (int?)g.Key,
+                    Quantity = (short?)null,
+                    Sum = g.Sum(od => od.UnitPrice)
+                })
+                .Concat(
+                    ss.Set<OrderDetail>().GroupBy(od => od.Quantity)
+                        .Select(g => new
+                        {
+                            ProductID = (int?)null,
+                            Quantity = (short?)g.Key,
+                            Sum = g.Sum(od => od.UnitPrice)
+                        })),
+            elementSorter: e => (e.ProductID, e.Quantity));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_different_aggregates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    CustomerID = g.Key,
+                    OrderDate = (DateTime?)null,
+                    Value = g.Count()
+                })
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => o.OrderDate)
+                        .Select(g => new
+                        {
+                            CustomerID = (string?)null,
+                            OrderDate = g.Key,
+                            Value = g.Max(o => o.OrderID)
+                        })),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_not_projecting_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    CustomerID = (string?)null,
+                    OrderDate = (DateTime?)null,
+                    Count = g.Count()
+                })
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => o.OrderDate)
+                        .Select(g => new
+                        {
+                            CustomerID = (string?)null,
+                            OrderDate = g.Key,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.CustomerID, e.OrderDate, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_projected_groupings(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Region)
+                .Select(g => new
+                {
+                    Region = g.Key,
+                    Count = g.Count()
+                })
+                .Union(
+                    ss.Set<Customer>().GroupBy(c => 1)
+                        .Select(g => new
+                        {
+                            Region = (string?)null,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.Region, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_projected_groupings_not_projecting_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => g.Count())
+                .Union(ss.Set<Customer>().GroupBy(c => c.City).Select(g => g.Count())));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_projected_groupings_with_collection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.City)
+                .Select(g => new { City = g.Key, Country = (string?)null })
+                .Union(ss.Set<Customer>().GroupBy(c => c.Country).Select(g => new { City = (string?)null, Country = g.Key }))
+                .Select(e => new
+                {
+                    e.City,
+                    e.Country,
+                    Customers = ss.Set<Customer>().Where(c => c.City == e.City && e.City != null).Select(c => c.CustomerID).ToList()
+                }),
+            elementSorter: e => (e.City, e.Country),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.City, a.City);
+                Assert.Equal(e.Country, a.Country);
+                Assert.Equal(e.Customers.OrderBy(c => c), a.Customers.OrderBy(c => c));
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_different_predicates(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Where(g => g.Count() > 5)
+                .Select(g => new { Country = g.Key, City = (string?)null, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.City)
+                        .Where(g => g.Count() > 2)
+                        .Select(g => new { Country = (string?)null, City = g.Key, Count = g.Count() })),
+            elementSorter: e => (e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_over_empty_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => o.CustomerID)
+                .Select(g => new { CustomerID = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Order>().Where(o => o.OrderID < 0).GroupBy(o => 1)
+                        .Select(g => new { CustomerID = (string?)null, Count = g.Count() })),
+            assertEmpty: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_labels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => new { c.Country, c.City })
+                .Select(g => new
+                {
+                    Level = 2,
+                    g.Key.Country,
+                    g.Key.City,
+                    Count = g.Count()
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.Country)
+                        .Select(g => new
+                        {
+                            Level = 1,
+                            Country = g.Key,
+                            City = (string?)null,
+                            Count = g.Count()
+                        }))
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => 1)
+                        .Select(g => new
+                        {
+                            Level = 0,
+                            Country = (string?)null,
+                            City = (string?)null,
+                            Count = g.Count()
+                        })),
+            elementSorter: e => (e.Level, e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_non_null_padding(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Region)
+                .Select(g => new { Region = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => 1)
+                        .Select(g => new { Region = (string?)"All", Count = g.Count() })),
+            elementSorter: e => (e.Region, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_labels_for_the_same_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new { Label = "First", Country = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.Country)
+                        .Select(g => new { Label = "Second", Country = g.Key, Count = g.Count() })),
+            elementSorter: e => (e.Label, e.Country));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_with_constant_key_member(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => new { Depth = 2, Country = (string?)c.Country, City = (string?)c.City })
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Depth = 1, Country = (string?)c.Country, City = (string?)null }))
+                .Concat(ss.Set<Customer>().GroupBy(c => new { Depth = 0, Country = (string?)null, City = (string?)null }))
+                .Where(g => g.Key.Depth < 2 || g.Count() > 1)
+                .Select(g => new
+                {
+                    g.Key.Depth,
+                    IsCountryTotal = g.Key.Depth < 1,
+                    g.Key.Country,
+                    g.Key.City,
+                    Count = g.Count()
+                }),
+            elementSorter: e => (e.Depth, e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1, 2 }, (c, depth) => new { Customer = c, Depth = depth })
+                .GroupBy(x => new
+                {
+                    x.Depth,
+                    Country = x.Depth >= 1 ? x.Customer.Country : null,
+                    City = x.Depth >= 2 ? x.Customer.City : null
+                })
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    g.Key.City,
+                    Customers = g.Select(x => x.Customer.CustomerID).Distinct().Count()
+                }),
+            elementSorter: e => (e.Country, e.City, e.Customers));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_projecting_level(bool async)
+        => AssertQuery(
+            async,
+            ss => from o in ss.Set<Order>()
+                  from depth in new[] { 0, 1, 2 }
+                  group o by new
+                  {
+                      Depth = depth,
+                      CustomerID = depth >= 1 ? o.CustomerID : null,
+                      OrderDate = depth >= 2 ? o.OrderDate : null
+                  }
+                  into g
+                  where g.Key.Depth < 2 || g.Count() > 1
+                  select new
+                  {
+                      g.Key.Depth,
+                      g.Key.CustomerID,
+                      g.Key.OrderDate,
+                      Count = g.Count(),
+                      LastOrder = g.Max(o => o.OrderID)
+                  },
+            elementSorter: e => (e.Depth, e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_over_inline_masks(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>()
+                  from mask in new[] { 0b11, 0b10, 0b00 }
+                  group c by new
+                  {
+                      Mask = mask,
+                      Country = (mask & 0b01) != 0 ? c.Country : null,
+                      Region = (mask & 0b10) != 0 ? c.Region : null
+                  }
+                  into g
+                  select new
+                  {
+                      g.Key.Mask,
+                      g.Key.Country,
+                      g.Key.Region,
+                      Count = g.Count()
+                  },
+            elementSorter: e => (e.Mask, e.Country, e.Region));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_reading_level_of_elements(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                .GroupBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null })
+                .Select(g => new
+                {
+                    g.Key.Country,
+                    Count = g.Count(),
+                    Depths = g.Sum(x => x.Depth)
+                }),
+            elementSorter: e => (e.Country, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                .SelectMany(a => a.GroupBy(c => c.City)
+                    .Concat(a.GroupBy(_ => (string?)null))
+                    .Select(b => new
+                    {
+                        Country = a.Key,
+                        City = b.Key,
+                        Count = b.Count()
+                    })),
+            elementSorter: e => (e.Country, e.City, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_three_dimensions(bool async)
+        => AssertQuery(
+            async,
+            ss => from a in ss.Set<Customer>().GroupBy(c => c.Country).Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                  from b in a.GroupBy(c => c.Region).Concat(a.GroupBy(_ => (string?)null))
+                  from c in b.GroupBy(c => c.ContactTitle).Concat(b.GroupBy(_ => (string?)null))
+                  select new
+                  {
+                      Country = a.Key,
+                      Region = b.Key,
+                      ContactTitle = c.Key,
+                      Customers = c.Select(x => x.CustomerID).Distinct().Count()
+                  },
+            elementSorter: e => (e.Country, e.Region, e.ContactTitle, e.Customers));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_nested_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                .SelectMany(a => a.GroupBy(c => c.Region)
+                    .Concat(a.GroupBy(_ => (string?)null))
+                    .SelectMany(b => b.GroupBy(c => c.ContactTitle)
+                        .Concat(b.GroupBy(_ => (string?)null))
+                        .Where(c => c.Count() > 1)
+                        .Select(c => new
+                        {
+                            Country = a.Key,
+                            Region = b.Key,
+                            ContactTitle = c.Key,
+                            Count = c.Count()
+                        }))),
+            elementSorter: e => (e.Country, e.Region, e.ContactTitle, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_with_two_from_clauses(bool async)
+        => AssertQuery(
+            async,
+            ss => from a in ss.Set<Customer>().GroupBy(c => c.Country).Concat(ss.Set<Customer>().GroupBy(_ => (string?)null))
+                  from b in a.GroupBy(c => c.City).Concat(a.GroupBy(_ => (string?)null))
+                  select new
+                  {
+                      Country = a.Key,
+                      City = b.Key,
+                      Count = b.Count()
+                  },
+            elementSorter: e => (e.Country, e.City, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Nested_groupings_with_result_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .SelectMany(
+                    a => a.GroupBy(c => c.City).Where(b => b.Count() > 1),
+                    (x, y) => new
+                    {
+                        Country = x.Key,
+                        City = y.Key,
+                        Count = y.Count()
+                    }),
+            elementSorter: e => (e.Country, e.City));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Union_of_projected_groupings_with_labels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new { Level = 1, Count = g.Count() })
+                .Union(ss.Set<Customer>().GroupBy(c => c.City).Select(g => new { Level = 2, Count = g.Count() })),
+            elementSorter: e => (e.Level, e.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_string_aggregate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new
+                {
+                    Country = (string?)g.Key,
+                    City = (string?)null,
+                    Ids = string.Join(",", g.Select(c => c.CustomerID))
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.City)
+                        .Select(g => new
+                        {
+                            Country = (string?)null,
+                            City = (string?)g.Key,
+                            Ids = string.Join(",", g.Select(c => c.CustomerID))
+                        })),
+            elementSorter: e => (e.Country, e.City),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Country, a.Country);
+                Assert.Equal(e.City, a.City);
+                Assert.Equal(e.Ids.Split(',').Order(), a.Ids.Split(',').Order());
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_with_different_aggregate_arguments(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().GroupBy(c => c.Country)
+                .Select(g => new
+                {
+                    Country = (string?)g.Key,
+                    City = (string?)null,
+                    Ids = string.Join(",", g.Select(c => c.CustomerID))
+                })
+                .Concat(
+                    ss.Set<Customer>().GroupBy(c => c.City)
+                        .Select(g => new
+                        {
+                            Country = (string?)null,
+                            City = (string?)g.Key,
+                            Ids = string.Join(";", g.Select(c => c.CustomerID))
+                        })),
+            elementSorter: e => (e.Country, e.City),
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Country, a.Country);
+                Assert.Equal(e.City, a.City);
+                Assert.Equal(e.Ids.Contains(';'), a.Ids.Contains(';'));
+                Assert.Equal(e.Ids.Split(',', ';').Order(), a.Ids.Split(',', ';').Order());
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_projected_groupings_over_volatile_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => EF.Functions.Random() >= 0).GroupBy(o => o.CustomerID)
+                .Select(g => new { CustomerID = g.Key, OrderDate = (DateTime?)null, Count = g.Count() })
+                .Concat(
+                    ss.Set<Order>().Where(o => EF.Functions.Random() >= 0).GroupBy(o => o.OrderDate)
+                        .Select(g => new { CustomerID = (string?)null, OrderDate = g.Key, Count = g.Count() })),
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new { CustomerID = g.Key, OrderDate = (DateTime?)null, Count = g.Count() })
+                .Concat(
+                    ss.Set<Order>().GroupBy(o => o.OrderDate)
+                        .Select(g => new { CustomerID = (string?)null, OrderDate = g.Key, Count = g.Count() })),
+            elementSorter: e => (e.CustomerID, e.OrderDate));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Rollup_over_inline_levels_over_volatile_source_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Where(c => EF.Functions.Random() >= 0)
+                    .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                    .GroupBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null })
+                    .Select(g => new { g.Key.Country, Count = g.Count() })));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Cube_over_nested_groupings_over_volatile_source_is_not_translated(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Customer>().Where(c => EF.Functions.Random() >= 0).GroupBy(c => c.Country)
+                    .SelectMany(a => a.GroupBy(c => c.City)
+                        .Concat(a.GroupBy(_ => (string?)null))
+                        .Select(b => new { Country = a.Key, City = b.Key, Count = b.Count() }))));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_CountBy_with_different_keys(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().CountBy(c => c.Country!)
+                .Concat(ss.Set<Customer>().CountBy(c => c.City!)),
+            elementSorter: e => (e.Key, e.Value),
+            elementAsserter: AssertCountBy);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task CountBy_over_inline_levels(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .SelectMany(_ => new[] { 0, 1 }, (c, depth) => new { Customer = c, Depth = depth })
+                .CountBy(x => new { x.Depth, Country = x.Depth >= 1 ? x.Customer.Country : null }),
+            elementSorter: e => (e.Key.Depth, e.Key.Country),
+            elementAsserter: AssertCountBy);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument_over_empty_source(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .Where(c => c.CustomerID == "NONE")
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(
+                    ss.Set<Customer>()
+                        .Where(c => c.CustomerID == "NONE")
+                        .GroupBy(c => 1)
+                        .Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(ss.Set<Customer>().GroupBy(c => 1).Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Grouping_sets_DefaultIfEmpty_with_argument_after_filter_removing_all_groups(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>()
+                .GroupBy(c => c.Country)
+                .Select(g => new { Country = g.Key, Count = g.Count() })
+                .Concat(ss.Set<Customer>().GroupBy(c => 1).Select(g => new { Country = (string?)null, Count = g.Count() }))
+                .Where(r => r.Count > 1000)
+                .DefaultIfEmpty(new { Country = (string?)null, Count = 0 }),
+            elementSorter: x => (x.Country, x.Count));
+
+    protected static int? ClientIdentity(int? value)
+        => value;
+
+    #endregion
 }

@@ -73,6 +73,89 @@ ORDER BY [t].[State]
 """);
     }
 
+    [Fact]
+    public virtual async Task Concat_of_groupings_as_grouping_sets()
+    {
+        var contextFactory = await InitializeNonSharedTest<WindowFunctionContext>();
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionContext(dbContextOptions);
+context.Employees.AddRange(
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 100 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 200 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Sales", Salary = 50 });
+await context.SaveChangesAsync();
+
+// With more nullable parameters than SQL is pregenerated for, the SQL tree itself is quoted into the generated code.
+string? excluded1 = "Finance", excluded2 = "Legal", excluded3 = "Marketing", excluded4 = "Support";
+var totals = await context.Employees
+    .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+    .GroupBy(e => new { DepartmentName = (string?)e.DepartmentName })
+    .Concat(
+        context.Employees
+            .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+            .GroupBy(e => new { DepartmentName = (string?)null }))
+    .Select(g => new { g.Key.DepartmentName, Total = g.Sum(e => e.Salary) })
+    .ToListAsync();
+
+Assert.Collection(
+    totals.OrderBy(t => t.Total),
+    sales =>
+    {
+        Assert.Equal("Sales", sales.DepartmentName);
+        Assert.Equal(50, sales.Total);
+    },
+    engineering =>
+    {
+        Assert.Equal("Engineering", engineering.DepartmentName);
+        Assert.Equal(300, engineering.Total);
+    },
+    all =>
+    {
+        Assert.Null(all.DepartmentName);
+        Assert.Equal(350, all.Total);
+    });
+""",
+            typeof(WindowFunctionContext),
+            options,
+            interceptorCodeAsserter: code => Assert.Contains("new GroupingSetsExpression(", code));
+
+        AssertSql(
+            """
+@p0='Engineering' (Nullable = false) (Size = 4000)
+@p1='100'
+@p2='Engineering' (Nullable = false) (Size = 4000)
+@p3='200'
+@p4='Sales' (Nullable = false) (Size = 4000)
+@p5='50'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+MERGE [Employees] USING (
+VALUES (@p0, @p1, 0),
+(@p2, @p3, 1),
+(@p4, @p5, 2)) AS i ([DepartmentName], [Salary], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([DepartmentName], [Salary])
+VALUES (i.[DepartmentName], i.[Salary])
+OUTPUT INSERTED.[Id], i._Position;
+""",
+            //
+            """
+@excluded1='Finance' (Size = 4000)
+@excluded2='Legal' (Size = 4000)
+@excluded3='Marketing' (Size = 4000)
+@excluded4='Support' (Size = 4000)
+
+SELECT [e].[DepartmentName], ISNULL(SUM([e].[Salary]), 0) AS [Total]
+FROM [Employees] AS [e]
+WHERE [e].[DepartmentName] <> @excluded1 AND [e].[DepartmentName] <> @excluded2 AND [e].[DepartmentName] <> @excluded3 AND [e].[DepartmentName] <> @excluded4
+GROUP BY GROUPING SETS (([e].[DepartmentName]), ())
+""");
+    }
+
     protected override DbContextOptionsBuilder UseWindowFunctionAggregates(DbContextOptionsBuilder optionsBuilder)
     {
 #pragma warning disable EF9001 // UseWindowFunctionAggregates is experimental

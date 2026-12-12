@@ -281,7 +281,26 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
             return source.UpdateShaperExpression(MarkShaperNullable(source.ShaperExpression));
         }
 
-        return null;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (Microsoft.EntityFrameworkCore.Query.Internal.DefaultIfEmptyValueSplitter.TrySplit(
+                source.ShaperExpression, defaultValue, QueryCompilationContext) is not { } values)
+        {
+            return null;
+        }
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
+        var translatedValues = new Dictionary<ProjectionMember, Expression>();
+        foreach (var (projectionMember, value) in values)
+        {
+            if (TranslateExpression(value, preserveType: true) is not { } translation)
+            {
+                return null;
+            }
+
+            translatedValues[projectionMember] = translation;
+        }
+
+        return ((InMemoryQueryExpression)source.QueryExpression).TryApplyDefaultIfEmpty(translatedValues) ? source : null;
     }
 
     /// <summary>
