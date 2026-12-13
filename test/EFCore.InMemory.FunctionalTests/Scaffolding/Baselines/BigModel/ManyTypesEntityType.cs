@@ -988,10 +988,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
 
         var dateTimeOffsetToBytesConverterProperty = runtimeEntityType.AddProperty(
@@ -1029,10 +1029,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -1111,10 +1111,10 @@ public partial class ManyTypesEntityType
         dateTimeToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
 
         var dateTimeToStringConverterProperty = runtimeEntityType.AddProperty(

@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -199,6 +200,171 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
     }
 
+    [Fact]
+    public virtual Task Where_decimal_as_string_equal_to_parameter_of_another_scale()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_not_equal_to_constant()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString != 10m).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_Equals_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString.Equals(value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_static_Equals_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => Equals(e.DecimalAsString, value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_equal_to_decimal_as_string_column()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString == e.OtherDecimalAsString).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_decimal_as_string_in_inline_values()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => new[] { 10m, 2.1250m }.Contains(e.DecimalAsString)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_decimal_as_string_in_parameter_values()
+    {
+        var values = new[] { 10m, 2.1250m };
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => values.Contains(e.DecimalAsString)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_decimal_as_string_in_subquery()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => ss.Set<ConvertedValuesEntity>().Where(o => o.Id != e.Id).Select(o => o.DecimalAsString).Contains(e.DecimalAsString))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task GroupBy_decimal_as_string()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalAsString).Select(g => g.Count()));
+    }
+
+    [Fact]
+    public virtual Task GroupBy_composite_key_with_decimal_as_string()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => new { e.BoolAsString, e.DecimalAsString }).Select(g => g.Count()));
+    }
+
+    [Fact]
+    public virtual Task Distinct_decimal_as_string()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Select(e => e.DecimalAsString).Distinct());
+    }
+
+    [Fact]
+    public virtual Task Union_decimal_as_string()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalAsString)
+                .Union(ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalAsString)));
+    }
+
+    [Fact]
+    public virtual Task Concat_decimal_as_string_keeps_stored_values()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalAsString)
+                .Concat(ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalAsString)));
+    }
+
+    [Fact]
+    public virtual Task Union_enum_as_string_keeps_stored_values()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Union(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherEnumAsString)));
+    }
+
+    [Fact]
+    public virtual Task Concat_enum_as_string_and_native_enum()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Concat(ss.Set<ConvertedValuesEntity>().Select(e => e.NativeEnum)));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_key_equal_to_parameter_compares_stored_values()
+    {
+        var value = 2.5m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalKeyAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_Equals_parameter_compares_stored_values()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString.Equals(value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task GroupBy_enum_as_string_groups_stored_values()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.EnumAsString).Select(g => g.Count()));
+    }
+
+    [Fact]
+    public virtual Task Where_DateTime_as_binary_equal_to_parameter_compares_stored_values()
+    {
+        var value = new DateTime(2022, 3, 4, 5, 6, 7);
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task GroupBy_DateTime_as_binary_groups_stored_values()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DateTimeAsBinary).Select(g => g.Count()));
+
+    [Fact]
+    public virtual async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_throws()
+    {
+        var value = 10m;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalWithoutFormat == value).Select(e => e.Id)));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
+    }
+
+    [Fact]
+    public virtual async Task GroupBy_value_without_preserved_equality_or_format_throws()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalWithoutFormat).Select(g => g.Count())));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -217,6 +383,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.IntAsString).HasConversion<string>();
                     b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalAsStringWithoutPrecision).HasConversion<string>();
+                    b.Property(e => e.OtherDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                    b.Property(e => e.DecimalKeyAsString).HasConversion<string>().HasPrecision(10, 2);
+                    b.HasAlternateKey(e => e.DecimalKeyAsString);
+                    b.Property(e => e.DecimalWithoutFormat).HasConversion(
+                        new ValueConverter<decimal, string>(
+                            v => v.ToString(CultureInfo.InvariantCulture),
+                            v => decimal.Parse(v, CultureInfo.InvariantCulture),
+                            mappingHints: null,
+                            new StoredValueSemantics(preservesEquality: false, preservesOrder: false)));
                     b.Property(e => e.BoolAsString).HasConversion(new BoolToStringConverter("Off", "Active"));
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
@@ -264,6 +439,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
         public decimal DecimalAsStringWithoutPrecision { get; set; }
+        public decimal OtherDecimalAsString { get; set; }
+        public decimal DecimalKeyAsString { get; set; }
+        public decimal DecimalWithoutFormat { get; set; }
         public bool BoolAsString { get; set; }
         public DateTime DateTimeAsTicks { get; set; }
         public DateTime DateTimeAsBinary { get; set; }
@@ -310,6 +488,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
                 DecimalAsStringWithoutPrecision = decimalValue,
+                OtherDecimalAsString = id % 2 == 0 ? decimalValue + 0.000m : decimalValue + 1,
+                DecimalKeyAsString = id + 0.5m,
+                DecimalWithoutFormat = decimalValue,
                 BoolAsString = boolValue,
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),

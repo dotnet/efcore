@@ -856,6 +856,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 if (left is SqlExpression leftSql
                     && right is SqlExpression rightSql)
                 {
+                    (leftSql, rightSql) = AlignStoredValues(leftSql, rightSql, ordering: false);
                     sqlObject = leftSql;
                     scalarArguments = [rightSql];
                 }
@@ -898,6 +899,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 if (left is SqlExpression leftSql
                     && right is SqlExpression rightSql)
                 {
+                    (leftSql, rightSql) = AlignStoredValues(leftSql, rightSql, ordering: false);
                     scalarArguments = [leftSql, rightSql];
                 }
                 else

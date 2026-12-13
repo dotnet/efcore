@@ -484,6 +484,301 @@ ORDER BY "c"."Address"
         AssertSql();
     }
 
+    public override async Task Where_decimal_as_string_equal_to_parameter_of_another_scale()
+    {
+        await base.Where_decimal_as_string_equal_to_parameter_of_another_scale();
+
+        AssertSql(
+            """
+@value='10'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Where_decimal_as_string_not_equal_to_constant()
+    {
+        await base.Where_decimal_as_string_not_equal_to_constant();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" <> '10.0'
+""");
+    }
+
+    public override async Task Where_decimal_as_string_Equals_parameter()
+    {
+        await base.Where_decimal_as_string_Equals_parameter();
+
+        AssertSql(
+            """
+@value='10'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Where_decimal_as_string_static_Equals_parameter()
+    {
+        await base.Where_decimal_as_string_static_Equals_parameter();
+
+        AssertSql(
+            """
+@value='10'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Where_decimal_as_string_equal_to_decimal_as_string_column()
+    {
+        await base.Where_decimal_as_string_equal_to_decimal_as_string_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = "c"."OtherDecimalAsString" COLLATE "EF_DECIMAL"
+""");
+    }
+
+    public override async Task Contains_decimal_as_string_in_inline_values()
+    {
+        await base.Contains_decimal_as_string_in_inline_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" IN ('10.0', '2.125')
+""");
+    }
+
+    public override async Task Contains_decimal_as_string_in_parameter_values()
+    {
+        await base.Contains_decimal_as_string_in_parameter_values();
+
+        AssertSql(
+            """
+@values1='10'
+@values2='2.1250'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" IN (@values1, @values2)
+""");
+    }
+
+    public override async Task Contains_decimal_as_string_in_subquery()
+    {
+        await base.Contains_decimal_as_string_in_subquery();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" IN (
+    SELECT "c0"."DecimalAsString" COLLATE "EF_DECIMAL"
+    FROM "ConvertedValuesEntity" AS "c0"
+    WHERE "c0"."Id" <> "c"."Id"
+)
+""");
+    }
+
+    public override async Task GroupBy_decimal_as_string()
+    {
+        await base.GroupBy_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT "c"."DecimalAsString" COLLATE "EF_DECIMAL" AS "Key"
+    FROM "ConvertedValuesEntity" AS "c"
+) AS "c0"
+GROUP BY "c0"."Key"
+""");
+    }
+
+    public override async Task GroupBy_composite_key_with_decimal_as_string()
+    {
+        await base.GroupBy_composite_key_with_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT "c"."BoolAsString", "c"."DecimalAsString" COLLATE "EF_DECIMAL" AS "DecimalAsString0"
+    FROM "ConvertedValuesEntity" AS "c"
+) AS "c0"
+GROUP BY "c0"."BoolAsString", "c0"."DecimalAsString0"
+""");
+    }
+
+    public override async Task Distinct_decimal_as_string()
+    {
+        await base.Distinct_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT DISTINCT "c"."DecimalAsString" COLLATE "EF_DECIMAL"
+FROM "ConvertedValuesEntity" AS "c"
+""");
+    }
+
+    public override async Task Union_decimal_as_string()
+    {
+        await base.Union_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."DecimalAsString" COLLATE "EF_DECIMAL" AS "c"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Group" = 1
+UNION
+SELECT "c0"."DecimalAsString" COLLATE "EF_DECIMAL" AS "c"
+FROM "ConvertedValuesEntity" AS "c0"
+WHERE "c0"."Group" = 2
+""");
+    }
+
+    public override async Task Concat_decimal_as_string_keeps_stored_values()
+    {
+        await base.Concat_decimal_as_string_keeps_stored_values();
+
+        AssertSql(
+            """
+SELECT "c"."DecimalAsString"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Group" = 1
+UNION ALL
+SELECT "c0"."DecimalAsString"
+FROM "ConvertedValuesEntity" AS "c0"
+WHERE "c0"."Group" = 2
+""");
+    }
+
+    public override async Task Union_enum_as_string_keeps_stored_values()
+    {
+        await base.Union_enum_as_string_keeps_stored_values();
+
+        AssertSql(
+            """
+SELECT "c"."EnumAsString"
+FROM "ConvertedValuesEntity" AS "c"
+UNION
+SELECT "c0"."OtherEnumAsString" AS "EnumAsString"
+FROM "ConvertedValuesEntity" AS "c0"
+""");
+    }
+
+    public override async Task Concat_enum_as_string_and_native_enum()
+    {
+        await base.Concat_enum_as_string_and_native_enum();
+
+        AssertSql(
+            """
+SELECT CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+END AS "c"
+FROM "ConvertedValuesEntity" AS "c"
+UNION ALL
+SELECT "c0"."NativeEnum" AS "c"
+FROM "ConvertedValuesEntity" AS "c0"
+""");
+    }
+
+    public override async Task Where_decimal_as_string_key_equal_to_parameter_compares_stored_values()
+    {
+        await base.Where_decimal_as_string_key_equal_to_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='2.5' (Nullable = false) (Size = 3)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalKeyAsString" = @value
+""");
+    }
+
+    public override async Task Where_enum_as_string_Equals_parameter_compares_stored_values()
+    {
+        await base.Where_enum_as_string_Equals_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='Alpha' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" = @value
+""");
+    }
+
+    public override async Task GroupBy_enum_as_string_groups_stored_values()
+    {
+        await base.GroupBy_enum_as_string_groups_stored_values();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."EnumAsString"
+""");
+    }
+
+    public override async Task Where_DateTime_as_binary_equal_to_parameter_compares_stored_values()
+    {
+        await base.Where_DateTime_as_binary_equal_to_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='637819671670000000'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsBinary" = @value
+""");
+    }
+
+    public override async Task GroupBy_DateTime_as_binary_groups_stored_values()
+    {
+        await base.GroupBy_DateTime_as_binary_groups_stored_values();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."DateTimeAsBinary"
+""");
+    }
+
+    public override async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_throws()
+    {
+        await base.Where_value_without_preserved_equality_or_format_equal_to_parameter_throws();
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_value_without_preserved_equality_or_format_throws()
+    {
+        await base.GroupBy_value_without_preserved_equality_or_format_throws();
+
+        AssertSql();
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
