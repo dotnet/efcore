@@ -3869,6 +3869,39 @@ FROM (
         }
     }
 
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+            await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate());
+
+            AssertSql();
+        }
+        else
+        {
+            await base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate();
+
+            AssertSql(
+                """
+@values='[2,3,4]' (Size = 4000)
+@values1='2'
+@values2='3'
+@values3='4'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT DISTINCT [p].[Id], @values AS [Values]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    WHERE (
+        SELECT COUNT(*)
+        FROM (VALUES (@values1), (@values2), (@values3)) AS [v]([Value])
+        WHERE [v].[Value] > [p].[Id]) = 2
+) AS [p0]
+""");
+        }
+    }
+
     public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
     {
         if (SqlServerTestEnvironment.IsJsonTypeSupported)
