@@ -617,6 +617,43 @@ public class ProxyAccessibilityTests
         AssertPropertyMapped(context, types);
     }
 
+    [Fact]
+    public void Change_tracking_does_not_validate_indexer_setter_visibility_if_no_indexer_property_is_saved()
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, indexerSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types,
+            useChangeDetection: true,
+            configure: b =>
+            {
+                b.Entity(types.Principal).IndexerProperty(typeof(int), EntityFactory.IndexerPropertyName).ValueGeneratedOnAddOrUpdate();
+                b.Entity(types.Principal).IndexerProperty(typeof(int), "Woodstock").ValueGeneratedOnAddOrUpdate();
+            });
+
+        AssertIndexerMapped(context, types);
+    }
+
+    // The indexer setter is shared, so it matters if any of the properties mapped to it is saved, whichever comes first.
+    [Theory]
+    [InlineData("Linus")]
+    [InlineData("Woodstock")]
+    public void Change_tracking_throws_if_indexer_setter_is_not_visible_and_some_indexer_property_is_saved(string computedProperty)
+    {
+        var types = EntityFactory.Create(
+            MethodAttributes.Public, MethodAttributes.Public, grantInternalsToProxies: false, indexerSetter: MethodAttributes.Assembly);
+
+        using var context = new AccessibilityContext(
+            types,
+            useChangeDetection: true,
+            configure: b => b.Entity(types.Principal).IndexerProperty(typeof(int), computedProperty).ValueGeneratedOnAddOrUpdate());
+
+        Assert.Equal(
+            ProxiesStrings.NonVisibleIndexerProperty(types.Principal.Name),
+            Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+    }
+
     // A property that is saved on update only, or on insert only, can still be changed by the application.
     [Theory]
     [InlineData(PropertySaveBehavior.Ignore, PropertySaveBehavior.Save)]

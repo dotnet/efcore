@@ -211,13 +211,17 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                             ProxiesStrings.NonVirtualIndexerProperty(entityType.DisplayName()));
                                     }
                                 }
-                                else if (proxyNotifiesChanges
-                                         && !entityType.IsKeyless
-                                         && !IsVisibleToProxies(property.PropertyInfo.SetMethod!))
-                                {
-                                    throw new InvalidOperationException(
-                                        ProxiesStrings.NonVisibleIndexerProperty(entityType.DisplayName()));
-                                }
+                            }
+
+                            // The setter is shared by all indexer properties, so it must be visible if any of them can be saved.
+                            if (proxyNotifiesChanges
+                                && !entityType.IsKeyless
+                                && !IsNeverSaved(property)
+                                && property.PropertyInfo!.SetMethod is { } indexerSetMethod
+                                && !IsVisibleToProxies(indexerSetMethod))
+                            {
+                                throw new InvalidOperationException(
+                                    ProxiesStrings.NonVisibleIndexerProperty(entityType.DisplayName()));
                             }
                         }
                         else
