@@ -40,8 +40,7 @@ public class IPAddressToStringConverter : ValueConverter<IPAddress?, string?>
             ToString(),
             ToIPAddress(),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.

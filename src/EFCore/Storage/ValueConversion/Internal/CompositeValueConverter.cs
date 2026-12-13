@@ -29,8 +29,7 @@ public class CompositeValueConverter<TModel, TMiddle, TProvider> : ValueConverte
                 (Expression<Func<TProvider, DbContext?, TMiddle>>)converter2.ConvertFromProviderExpression,
                 (Expression<Func<TMiddle, DbContext?, TModel>>)converter1.ConvertFromProviderExpression),
             mappingHints)
-    {
-    }
+        => StoredValueSemantics = StoredValueSemantics.Compose(converter1.StoredValueSemantics, converter2.StoredValueSemantics);
 
     private static Expression<Func<TIn, DbContext?, TOut>> Compose<TIn, TOut>(
         Expression<Func<TIn, DbContext?, TMiddle>> upper,

@@ -34,8 +34,7 @@ public class TimeSpanToTicksConverter : ValueConverter<TimeSpan, long>
     /// </param>
     public TimeSpanToTicksConverter(ConverterMappingHints? mappingHints)
         : base(v => v.Ticks, v => new TimeSpan(v), mappingHints)
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
 
     /// <summary>
     ///     A cached, default instance of this converter.

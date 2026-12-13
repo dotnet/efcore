@@ -38,8 +38,7 @@ public class DateTimeToBinaryConverter : ValueConverter<DateTime, long>
             v => v.ToBinary(),
             v => DateTime.FromBinary(v),
             mappingHints)
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: false, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.

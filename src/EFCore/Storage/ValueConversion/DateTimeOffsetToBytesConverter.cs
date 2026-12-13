@@ -41,8 +41,7 @@ public class DateTimeOffsetToBytesConverter : ValueConverter<DateTimeOffset, byt
             (v, context) => ToBytes(v, context),
             (v, context) => FromBytes(v, context),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: false, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.

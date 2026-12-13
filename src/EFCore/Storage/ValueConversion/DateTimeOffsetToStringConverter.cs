@@ -39,8 +39,7 @@ public class DateTimeOffsetToStringConverter : StringDateTimeOffsetConverter<Dat
             ToString(),
             ToDateTimeOffset(),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: false, preservesOrder: false, StoredValueFormat.InvariantText);
 
     /// <summary>
     ///     A cached, default instance of this converter.

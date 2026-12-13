@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
@@ -52,8 +54,7 @@ public class EnumToNumberConverter<TEnum, TNumber> : ValueConverter<TEnum, TNumb
             ToNumber(),
             ToEnum(),
             DefaultHints?.With(mappingHints) ?? mappingHints)
-    {
-    }
+        => StoredValueSemantics = StoredValueSemanticsFactory.ForNumericCast(typeof(TEnum), typeof(TNumber));
 
     /// <summary>
     ///     A cached, default instance of this converter.

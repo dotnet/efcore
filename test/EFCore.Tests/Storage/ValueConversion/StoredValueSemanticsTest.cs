@@ -1,0 +1,240 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Collections;
+using System.Net;
+using System.Net.NetworkInformation;
+
+namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+public class StoredValueSemanticsTest
+{
+    private enum Fruit
+    {
+        Pear = 0,
+        Apple = 1,
+        Fig = 2,
+        Banana = 10
+    }
+
+    [Flags]
+    private enum Toppings
+    {
+        None = 0,
+        Nuts = 1,
+        Sauce = 2
+    }
+
+    private static readonly DateTime[] DateTimes =
+    [
+        new(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+        new(2020, 1, 2, 3, 4, 5, DateTimeKind.Unspecified),
+        new(2020, 1, 2, 3, 4, 5, 600, DateTimeKind.Utc),
+        new DateTime(2020, 1, 2, 3, 4, 5, 600, DateTimeKind.Utc).AddTicks(1),
+        new(1999, 12, 31, 23, 59, 59, DateTimeKind.Local),
+        new(9, 10, 11, 0, 0, 0, DateTimeKind.Utc)
+    ];
+
+    private static readonly DateTimeOffset[] DateTimeOffsets =
+    [
+        new(2020, 1, 2, 3, 4, 5, TimeSpan.Zero),
+        new(2020, 1, 2, 5, 4, 5, TimeSpan.FromHours(2)),
+        new(2020, 1, 2, 1, 4, 5, TimeSpan.FromHours(-3)),
+        new DateTimeOffset(2020, 1, 2, 3, 4, 5, TimeSpan.Zero).AddTicks(1),
+        new(1999, 12, 31, 23, 59, 59, TimeSpan.FromHours(14))
+    ];
+
+    private static readonly TimeSpan[] TimeSpans =
+    [
+        TimeSpan.Zero, TimeSpan.FromHours(23), TimeSpan.FromDays(1), TimeSpan.FromDays(10.5), TimeSpan.FromHours(-2), TimeSpan.FromTicks(1)
+    ];
+
+    private static readonly Guid[] Guids =
+    [
+        Guid.Empty,
+        new("01020304-0506-0708-090a-0b0c0d0e0f10"),
+        new("10020304-0506-0708-090a-0b0c0d0e0f01"),
+        new("00000001-ff00-0000-0000-000000000000"),
+        new("ff000000-0000-0001-0000-000000000000"),
+        new("abcdef01-0000-0000-ff00-000000000000")
+    ];
+
+    public static readonly TheoryData<ValueConverter, IEnumerable> Converters = new()
+    {
+        { new BoolToZeroOneConverter<int>(), new[] { false, true } },
+        { new BoolToStringConverter("N", "Y"), new[] { false, true } },
+        { new BoolToStringConverter("Off", "Active"), new[] { false, true } },
+        { new BoolToTwoValuesConverter<int>(7, 3), new[] { false, true } },
+        { new EnumToNumberConverter<Fruit, long>(), Enum.GetValues<Fruit>() },
+        { new EnumToStringConverter<Fruit>(), Enum.GetValues<Fruit>() },
+        { new EnumToStringConverter<Toppings>(), new[] { Toppings.None, Toppings.Nuts, Toppings.Sauce, Toppings.Nuts | Toppings.Sauce } },
+        { new CastingConverter<int, long>(), new[] { int.MinValue, -1, 0, 9, 10, int.MaxValue } },
+        { new CastingConverter<int, double>(), new[] { int.MinValue, -1, 0, 9, 10, int.MaxValue } },
+        { new CastingConverter<float, double>(), new[] { float.MinValue, -1.5f, 0f, 0.1f, float.MaxValue } },
+        { new CastingConverter<long, decimal>(), new[] { long.MinValue, -1, 0, 9, 10, long.MaxValue } },
+        { new NumberToStringConverter<int>(), new[] { int.MinValue, -10, -9, 0, 9, 10, 100, int.MaxValue } },
+        { new NumberToStringConverter<ulong>(), new[] { 0ul, 9ul, 10ul, ulong.MaxValue } },
+        { new NumberToStringConverter<decimal>(), new[] { -3m, 0m, 1m, 1.0m, 1.00m, 9m, 10m } },
+        { new NumberToStringConverter<double>(), new[] { -3.5, -0.0, 0.0, 9, 10, 1e300 } },
+        { new NumberToBytesConverter<byte>(), new byte[] { 0, 1, 127, 128, 255 } },
+        { new NumberToBytesConverter<uint>(), new[] { 0u, 1u, 255u, 256u, uint.MaxValue } },
+        { new NumberToBytesConverter<ulong>(), new[] { 0ul, 1ul, 255ul, 256ul, ulong.MaxValue } },
+        { new NumberToBytesConverter<int>(), new[] { int.MinValue, -1, 0, 1, 255, 256, int.MaxValue } },
+        { new NumberToBytesConverter<long>(), new[] { long.MinValue, -1, 0, 1, 255, 256, long.MaxValue } },
+        { new NumberToBytesConverter<double>(), new[] { -3.5, -0.0, 0.0, 1, 2, 1e300 } },
+        { new NumberToBytesConverter<decimal>(), new[] { -3m, 0m, 1m, 1.0m, 1.00m, 9m, 10m } },
+        { new DateTimeToTicksConverter(), DateTimes },
+        { new DateTimeToStringConverter(), DateTimes },
+        { new DateTimeToBinaryConverter(), DateTimes },
+        { new DateTimeOffsetToStringConverter(), DateTimeOffsets },
+        { new DateTimeOffsetToBinaryConverter(), DateTimeOffsets },
+        { new DateTimeOffsetToBytesConverter(), DateTimeOffsets },
+        { new DateOnlyToStringConverter(), new[] { new DateOnly(9, 10, 11), new DateOnly(1999, 12, 31), new DateOnly(2020, 1, 2) } },
+        {
+            new TimeOnlyToStringConverter(),
+            new[] { TimeOnly.MinValue, new TimeOnly(9, 0), new TimeOnly(10, 0, 0, 5), new TimeOnly(10, 0, 0, 50), TimeOnly.MaxValue }
+        },
+        { new TimeOnlyToTicksConverter(), new[] { TimeOnly.MinValue, new TimeOnly(9, 0), new TimeOnly(10, 0, 0, 5), TimeOnly.MaxValue } },
+        { new TimeSpanToTicksConverter(), TimeSpans },
+        { new GuidToStringConverter(), Guids },
+        { new GuidToBytesConverter(), Guids },
+        { new CharToStringConverter(), new[] { 'A', 'Z', 'a', 'z', '0', 'é', '￿' } },
+        { new BytesToStringConverter(), new[] { Array.Empty<byte>(), [0], [1, 2], [255] } },
+        { new IPAddressToStringConverter(), new[] { IPAddress.Loopback, IPAddress.Parse("10.0.0.9"), IPAddress.IPv6Loopback } },
+        { new IPAddressToBytesConverter(), new[] { IPAddress.Loopback, IPAddress.Parse("10.0.0.9"), IPAddress.IPv6Loopback } },
+        {
+            new PhysicalAddressToStringConverter(),
+            new[] { PhysicalAddress.Parse("001A2B3C4D5E"), PhysicalAddress.Parse("001A2B3C4D5F"), PhysicalAddress.Parse("FF1A2B3C4D5E") }
+        },
+        {
+            new PhysicalAddressToBytesConverter(),
+            new[] { PhysicalAddress.Parse("001A2B3C4D5E"), PhysicalAddress.Parse("001A2B3C4D5F"), PhysicalAddress.Parse("FF1A2B3C4D5E") }
+        }
+    };
+
+    [Theory]
+    [MemberData(nameof(Converters))]
+    public void Claims_hold_for_sample_values(ValueConverter converter, IEnumerable sampleValues)
+    {
+        var semantics = converter.StoredValueSemantics;
+        Assert.NotNull(semantics);
+
+        var values = sampleValues.Cast<object>().ToList();
+        var equalityCounterexample = false;
+        var orderCounterexample = false;
+        var ordered = values[0] is IComparable;
+
+        foreach (var left in values)
+        {
+            foreach (var right in values)
+            {
+                var storedLeft = converter.ConvertToProvider(left)!;
+                var storedRight = converter.ConvertToProvider(right)!;
+                var equalityAgrees = ModelEquals(left, right) == (CompareStored(storedLeft, storedRight) == 0);
+                var orderAgrees = !ordered
+                    || Math.Sign(((IComparable)left).CompareTo(right)) == Math.Sign(CompareStored(storedLeft, storedRight));
+
+                Assert.True(equalityAgrees || !semantics.PreservesEquality, $"Equality of {left} and {right}.");
+                Assert.True(orderAgrees || !semantics.PreservesOrder, $"Order of {left} and {right}.");
+
+                equalityCounterexample |= !equalityAgrees;
+                orderCounterexample |= !orderAgrees;
+            }
+        }
+
+        // A claim that is weaker than it needs to be costs a conversion in every query, so each one has to be shown necessary.
+        Assert.Equal(!semantics.PreservesEquality, equalityCounterexample);
+        if (ordered)
+        {
+            Assert.Equal(!semantics.PreservesOrder, orderCounterexample);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Converters))]
+    public void Value_table_matches_converter(ValueConverter converter, IEnumerable sampleValues)
+    {
+        if (converter.StoredValueSemantics!.Format is not StoredValueTable table)
+        {
+            return;
+        }
+
+        foreach (var (stored, model) in table.Entries)
+        {
+            Assert.Equal(model, converter.ConvertFromProvider(stored));
+        }
+
+        foreach (var value in sampleValues)
+        {
+            Assert.Contains(table.Entries, e => Equals(e.Key, converter.ConvertToProvider(value)) && Equals(e.Value, value));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Converters))]
+    public void Constructor_expression_keeps_semantics(ValueConverter converter, IEnumerable sampleValues)
+    {
+        var expected = converter.StoredValueSemantics!;
+        foreach (var expression in new[] { converter.ConstructorExpression, converter.ConstructorExpressionWithoutMappingHints })
+        {
+            var actual = Expression.Lambda<Func<ValueConverter>>(expression).Compile()().StoredValueSemantics;
+
+            Assert.NotNull(actual);
+            Assert.Equal(expected.PreservesEquality, actual.PreservesEquality);
+            Assert.Equal(expected.PreservesOrder, actual.PreservesOrder);
+            Assert.Equal(expected.Format?.GetType(), actual.Format?.GetType());
+            Assert.Equal((expected.Format as StoredValueTable)?.Entries, (actual.Format as StoredValueTable)?.Entries);
+        }
+
+        Assert.NotEmpty(sampleValues);
+    }
+
+    [Fact]
+    public void Flags_enum_as_string_has_no_value_table()
+        => Assert.Null(new EnumToStringConverter<Toppings>().StoredValueSemantics!.Format);
+
+    [Fact]
+    public void Nothing_is_claimed_for_a_cast_that_can_lose_values()
+    {
+        Assert.Null(new CastingConverter<long, int>().StoredValueSemantics);
+        Assert.Null(new CastingConverter<decimal, double>().StoredValueSemantics);
+        Assert.Null(new CastingConverter<ulong, long>().StoredValueSemantics);
+        Assert.Null(new CastingConverter<long, double>().StoredValueSemantics);
+        Assert.Null(new EnumToNumberConverter<Fruit, byte>().StoredValueSemantics);
+    }
+
+    [Fact]
+    public void Nothing_is_claimed_by_a_converter_that_says_nothing()
+    {
+        Assert.Null(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)).StoredValueSemantics);
+        Assert.Null(new TimeSpanToStringConverter().StoredValueSemantics);
+        Assert.Null(new UriToStringConverter().StoredValueSemantics);
+        Assert.Null(new StringToNumberConverter<int>().StoredValueSemantics);
+    }
+
+    [Fact]
+    public void Composed_converter_claims_only_what_both_parts_do()
+    {
+        var composed = new EnumToNumberConverter<Fruit, int>().ComposeWith(new NumberToStringConverter<int>())!.StoredValueSemantics;
+
+        Assert.NotNull(composed);
+        Assert.True(composed.PreservesEquality);
+        Assert.False(composed.PreservesOrder);
+        Assert.Null(composed.Format);
+
+        Assert.Null(
+            new EnumToNumberConverter<Fruit, int>()
+                .ComposeWith(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)))!.StoredValueSemantics);
+    }
+
+    private static bool ModelEquals(object left, object right)
+        => left is byte[] leftBytes ? leftBytes.SequenceEqual((byte[])right) : Equals(left, right);
+
+    private static int CompareStored(object left, object right)
+        => (left, right) switch
+        {
+            (string l, string r) => string.CompareOrdinal(l, r),
+            (byte[] l, byte[] r) => l.AsSpan().SequenceCompareTo(r),
+            _ => ((IComparable)left).CompareTo(right)
+        };
+}

@@ -39,8 +39,7 @@ public class DateOnlyToStringConverter : StringDateOnlyConverter<DateOnly, strin
             ToString(),
             ToDateOnly(),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
 
     /// <summary>
     ///     A cached, default instance of this converter.
