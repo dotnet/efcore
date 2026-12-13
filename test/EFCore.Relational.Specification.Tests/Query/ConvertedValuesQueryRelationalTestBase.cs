@@ -365,6 +365,69 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             RelationalStrings.StoredValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
     }
 
+    [Fact]
+    public virtual Task Where_enum_as_string_less_than_or_equal_constant()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString <= ConvertedEnum.Mike).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_greatest_constant()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > ConvertedEnum.Bravo).Select(e => e.Id), assertEmpty: true);
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_between_two_parameters()
+    {
+        var low = ConvertedEnum.Alpha;
+        var high = ConvertedEnum.Bravo;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString >= low && e.EnumAsString < high).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_parameter_without_a_name()
+    {
+        var value = (ConvertedEnum)1;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value - 1).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_enum_as_string_greater_than_parameter()
+    {
+        ConvertedEnum? value = ConvertedEnum.Zulu;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableEnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_enum_as_string_greater_than_null_parameter()
+    {
+        ConvertedEnum? value = null;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableEnumAsString > value).Select(e => e.Id), assertEmpty: true);
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_parameter_executed_twice()
+    {
+        var value = ConvertedEnum.Alpha;
+        Expression<Func<ConvertedValuesEntity, bool>> predicate = e => e.EnumAsString > value;
+
+        using var context = Fixture.CreateContext();
+        Assert.Equal([3, 4, 6], context.Set<ConvertedValuesEntity>().Where(predicate).Select(e => e.Id).OrderBy(e => e).ToList());
+
+        value = ConvertedEnum.Mike;
+        Assert.Equal([4], context.Set<ConvertedValuesEntity>().Where(predicate).Select(e => e.Id).OrderBy(e => e).ToList());
+
+        return Task.CompletedTask;
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;

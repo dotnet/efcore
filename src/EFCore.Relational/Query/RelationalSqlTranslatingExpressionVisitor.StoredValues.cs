@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -72,6 +73,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return finder.Property;
     }
 
+    private static readonly MethodInfo FindValuesSatisfyingMethod
+        = typeof(RelationalSqlTranslatingExpressionVisitor).GetMethod(
+            nameof(FindValuesSatisfying), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private int _storedValueListCount;
+
     private SqlExpression? MakeComparison(ExpressionType operatorType, SqlExpression left, SqlExpression right)
     {
         var ordering = operatorType is ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan
@@ -79,11 +86,96 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         if (ordering || operatorType is ExpressionType.Equal or ExpressionType.NotEqual)
         {
+            if (ordering
+                && (TranslateToStoredValueList(operatorType, left, right)
+                    ?? TranslateToStoredValueList(Flip(operatorType), right, left)) is { } valueList)
+            {
+                return valueList;
+            }
+
             (left, right) = AlignStoredValues(left, right, ordering);
         }
 
         return _sqlExpressionFactory.MakeBinary(operatorType, left, right, typeMapping: null);
+
+        static ExpressionType Flip(ExpressionType operatorType)
+            => operatorType switch
+            {
+                ExpressionType.LessThan => ExpressionType.GreaterThan,
+                ExpressionType.LessThanOrEqual => ExpressionType.GreaterThanOrEqual,
+                ExpressionType.GreaterThan => ExpressionType.LessThan,
+                _ => ExpressionType.LessThanOrEqual
+            };
     }
+
+    // An ordering comparison of a value whose stored forms are a known list with a constant or a parameter becomes a test for
+    // the stored forms of the values that satisfy it. Unlike a conversion of the stored value, that can use an index.
+    private SqlExpression? TranslateToStoredValueList(ExpressionType operatorType, SqlExpression storedSide, SqlExpression valueSide)
+    {
+        if (storedSide.TypeMapping is not { StoredValueSemantics.Format: StoredValueTable table, Converter: { } converter }
+            || StoredFormCompares(storedSide, ordering: true))
+        {
+            return null;
+        }
+
+        var modelClrType = converter.ModelClrType.UnwrapNullableType();
+        var modelValues = table.Entries.Select(e => e.Value).Distinct().ToList();
+
+        switch (valueSide)
+        {
+            case SqlConstantExpression { Value: { } value }:
+                value = ToModelValue(value, modelClrType);
+
+                return _sqlExpressionFactory.In(
+                    storedSide,
+                    modelValues
+                        .Where(v => Satisfies(operatorType, Comparer<object>.Default.Compare(v, value)))
+                        .Select(v => _sqlExpressionFactory.Constant(v, modelClrType))
+                        .ToList());
+
+            case SqlParameterExpression parameter:
+                // The values that satisfy the comparison depend on the parameter, so they are found when the query is executed.
+                var valueExtractor = Expression.Lambda(
+                    Expression.Call(
+                        FindValuesSatisfyingMethod.MakeGenericMethod(modelClrType),
+                        QueryCompilationContext.QueryContextParameter,
+                        Expression.Constant(parameter.Name),
+                        Expression.Constant(operatorType),
+                        Expression.NewArrayInit(modelClrType, modelValues.Select(v => Expression.Constant(v, modelClrType)))),
+                    QueryCompilationContext.QueryContextParameter);
+
+                var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
+                    $"{parameter.Name}_values{_storedValueListCount++}", valueExtractor);
+
+                return Visit(queryParameter) is SqlParameterExpression listParameter
+                    ? _sqlExpressionFactory.In(storedSide, listParameter)
+                    : null;
+
+            default:
+                return null;
+        }
+    }
+
+    private static List<T> FindValuesSatisfying<T>(QueryContext queryContext, string parameterName, ExpressionType operatorType, T[] values)
+        => queryContext.Parameters[parameterName] is { } value
+            ? values.Where(v => Satisfies(operatorType, Comparer<T>.Default.Compare(v, (T)ToModelValue(value, typeof(T))))).ToList()
+            : [];
+
+    private static object ToModelValue(object value, Type modelClrType)
+        => modelClrType.IsInstanceOfType(value)
+            ? value
+            : modelClrType.IsEnum
+                ? Enum.ToObject(modelClrType, value)
+                : Convert.ChangeType(value, modelClrType, CultureInfo.InvariantCulture);
+
+    private static bool Satisfies(ExpressionType operatorType, int comparison)
+        => operatorType switch
+        {
+            ExpressionType.LessThan => comparison < 0,
+            ExpressionType.LessThanOrEqual => comparison <= 0,
+            ExpressionType.GreaterThan => comparison > 0,
+            _ => comparison >= 0
+        };
 
     /// <summary>
     ///     Makes two values that the database is to compare with each other comparable by their model values: a

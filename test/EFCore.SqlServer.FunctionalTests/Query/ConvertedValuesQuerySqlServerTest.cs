@@ -101,12 +101,7 @@ OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CASE [c].[EnumAsString]
-    WHEN N'Zulu' THEN 0
-    WHEN N'Alpha' THEN 1
-    WHEN N'Mike' THEN 2
-    WHEN N'Bravo' THEN 10
-END > 1
+WHERE [c].[EnumAsString] IN (N'Mike', N'Bravo')
 """);
     }
 
@@ -116,16 +111,12 @@ END > 1
 
         AssertSql(
             """
-@value='1'
+@value_values01='Mike' (Nullable = false) (Size = 4000)
+@value_values02='Bravo' (Nullable = false) (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CASE [c].[EnumAsString]
-    WHEN N'Zulu' THEN 0
-    WHEN N'Alpha' THEN 1
-    WHEN N'Mike' THEN 2
-    WHEN N'Bravo' THEN 10
-END > @value
+WHERE [c].[EnumAsString] IN (@value_values01, @value_values02)
 """);
     }
 
@@ -135,16 +126,13 @@ END > @value
 
         AssertSql(
             """
-@value='1'
+@value_values01='Alpha' (Nullable = false) (Size = 4000)
+@value_values02='Mike' (Nullable = false) (Size = 4000)
+@value_values03='Bravo' (Nullable = false) (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE @value <= CASE [c].[EnumAsString]
-    WHEN N'Zulu' THEN 0
-    WHEN N'Alpha' THEN 1
-    WHEN N'Mike' THEN 2
-    WHEN N'Bravo' THEN 10
-END
+WHERE [c].[EnumAsString] IN (@value_values01, @value_values02, @value_values03)
 """);
     }
 
@@ -154,16 +142,12 @@ END
 
         AssertSql(
             """
-@value='1'
+@value_values01='Mike' (Nullable = false) (Size = 4000)
+@value_values02='Bravo' (Nullable = false) (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CASE COALESCE([c].[NullableEnumAsString], N'Mike')
-    WHEN N'Zulu' THEN 0
-    WHEN N'Alpha' THEN 1
-    WHEN N'Mike' THEN 2
-    WHEN N'Bravo' THEN 10
-END > @value
+WHERE COALESCE([c].[NullableEnumAsString], N'Mike') IN (@value_values01, @value_values02)
 """);
     }
 
@@ -780,6 +764,118 @@ GROUP BY [c].[DateTimeAsBinary]
         await base.GroupBy_value_without_preserved_equality_or_format_throws();
 
         AssertSql();
+    }
+
+    public override async Task Where_enum_as_string_less_than_or_equal_constant()
+    {
+        await base.Where_enum_as_string_less_than_or_equal_constant();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (N'Zulu', N'Alpha', N'Mike')
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_greatest_constant()
+    {
+        await base.Where_enum_as_string_greater_than_greatest_constant();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE 0 = 1
+""");
+    }
+
+    public override async Task Where_enum_as_string_between_two_parameters()
+    {
+        await base.Where_enum_as_string_between_two_parameters();
+
+        AssertSql(
+            """
+@low_values01='Alpha' (Nullable = false) (Size = 4000)
+@low_values02='Mike' (Nullable = false) (Size = 4000)
+@low_values03='Bravo' (Nullable = false) (Size = 4000)
+@high_values11='Zulu' (Nullable = false) (Size = 4000)
+@high_values12='Alpha' (Nullable = false) (Size = 4000)
+@high_values13='Mike' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@low_values01, @low_values02, @low_values03) AND [c].[EnumAsString] IN (@high_values11, @high_values12, @high_values13)
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_parameter_without_a_name()
+    {
+        await base.Where_enum_as_string_greater_than_parameter_without_a_name();
+
+        AssertSql(
+            """
+@p_values01='Alpha' (Nullable = false) (Size = 4000)
+@p_values02='Mike' (Nullable = false) (Size = 4000)
+@p_values03='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@p_values01, @p_values02, @p_values03)
+""");
+    }
+
+    public override async Task Where_nullable_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_nullable_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_values01='Alpha' (Nullable = false) (Size = 4000)
+@value_values02='Mike' (Nullable = false) (Size = 4000)
+@value_values03='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[NullableEnumAsString] IN (@value_values01, @value_values02, @value_values03)
+""");
+    }
+
+    public override async Task Where_nullable_enum_as_string_greater_than_null_parameter()
+    {
+        await base.Where_nullable_enum_as_string_greater_than_null_parameter();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE 0 = 1
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_parameter_executed_twice()
+    {
+        await base.Where_enum_as_string_greater_than_parameter_executed_twice();
+
+        AssertSql(
+            """
+@value_values01='Mike' (Nullable = false) (Size = 4000)
+@value_values02='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@value_values01, @value_values02)
+ORDER BY [c].[Id]
+""",
+            //
+            """
+@value_values01='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] = @value_values01
+ORDER BY [c].[Id]
+""");
     }
 
     [Fact]
