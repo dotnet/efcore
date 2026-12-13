@@ -61,6 +61,29 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override RelationalTypeMapping? FindNativeTypeMapping(Type modelClrType, SqlExpression convertedValue)
+    {
+        if (modelClrType != typeof(decimal))
+        {
+            return base.FindNativeTypeMapping(modelClrType, convertedValue);
+        }
+
+        // A cast to decimal needs a precision and scale, which only the property can supply. The default of decimal(18, 2)
+        // would round or overflow the values.
+        return FindConvertedProperty(convertedValue) is not { } property
+            ? null
+            : property.GetPrecision() is { } precision
+                ? _typeMappingSource.FindMapping(typeof(decimal), storeTypeName: null, precision: precision, scale: property.GetScale() ?? 0)
+                : throw new InvalidOperationException(
+                    SqlServerStrings.StoredDecimalRequiresPrecision(property.DeclaringType.DisplayName(), property.Name));
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitMember(MemberExpression node)
     {
         switch (node)

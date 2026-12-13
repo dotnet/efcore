@@ -1,0 +1,319 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Net;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Microsoft.EntityFrameworkCore.Query;
+
+#nullable disable
+
+public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture fixture) : QueryTestBase<TFixture>(fixture)
+    where TFixture : ConvertedValuesQueryRelationalTestBase<TFixture>.ConvertedValuesQueryFixtureBase, new()
+{
+    [Fact]
+    public virtual Task OrderBy_enum_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderByDescending_ThenBy_enum_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderByDescending(e => e.OtherEnumAsString).ThenBy(e => e.EnumAsString).ThenBy(e => e.Id)
+                .Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_after_projection()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.Id, Value = e.EnumAsString }).OrderBy(e => e.Value).ThenBy(e => e.Id)
+                .Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_Skip_Take()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Skip(1).Take(3).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_constant()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > ConvertedEnum.Alpha).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_parameter_less_than_or_equal_enum_as_string()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => value <= e.EnumAsString).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_coalesced_nullable_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => (e.NullableEnumAsString ?? ConvertedEnum.Mike) > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_enum_as_string_column()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > e.OtherEnumAsString).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_native_enum_column()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > e.NativeEnum).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_equal_to_native_enum_column()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString == e.NativeEnum).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_equal_to_parameter_compares_stored_values()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Max_enum_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.EnumAsString)));
+
+    [Fact]
+    public virtual Task Min_enum_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Min(e => e.EnumAsString)));
+
+    [Fact]
+    public virtual Task Max_nullable_enum_as_string()
+        => AssertQueryScalar<ConvertedEnum>(
+            async: true, ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.NullableEnumAsString)));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_equal_to_Max_subquery()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => e.EnumAsString == ss.Set<ConvertedValuesEntity>().Select(o => o.EnumAsString).Max())
+                .Select(e => e.Id));
+
+    [Fact]
+    public virtual Task OrderBy_int_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.IntAsString).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_int_as_string_greater_than_parameter()
+    {
+        var value = 9;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_int_as_string_equal_to_parameter_compares_stored_values()
+    {
+        var value = 9;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Max_int_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.IntAsString)));
+
+    [Fact]
+    public virtual Task OrderBy_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_greater_than_parameter()
+    {
+        var value = 10.0m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Max_decimal_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.DecimalAsString)));
+
+    [Fact]
+    public virtual Task OrderBy_decimal_as_string_without_precision()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalAsStringWithoutPrecision).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderBy_bool_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderBy_DateTime_as_ticks_orders_stored_values()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsTicks).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task OrderBy_value_converted_by_default_orders_stored_values()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Address).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Address.ToString(), StringComparer.Ordinal).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual async Task OrderBy_DateTime_as_binary_throws()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsBinary).Select(e => e.Id)));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+    }
+
+    [Fact]
+    public virtual async Task Where_DateTime_as_binary_less_than_parameter_throws()
+    {
+        var value = new DateTime(2024, 1, 1);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary < value).Select(e => e.Id)));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+    }
+
+    [Fact]
+    public virtual async Task Max_DateTime_as_binary_throws()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.DateTimeAsBinary))));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+    }
+
+    public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
+    {
+        private ConvertedValuesData _expectedData;
+
+        protected override string StoreName
+            => "ConvertedValuesQueryTest";
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
+            => modelBuilder.Entity<ConvertedValuesEntity>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.EnumAsString).HasConversion<string>();
+                    b.Property(e => e.NullableEnumAsString).HasConversion<string>();
+                    b.Property(e => e.OtherEnumAsString).HasConversion(new EnumToStringConverter<ConvertedEnum>());
+                    b.Property(e => e.IntAsString).HasConversion<string>();
+                    b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                    b.Property(e => e.DecimalAsStringWithoutPrecision).HasConversion<string>();
+                    b.Property(e => e.BoolAsString).HasConversion(new BoolToStringConverter("Off", "Active"));
+                    b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
+                    b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
+                });
+
+        protected override Task SeedAsync(ConvertedValuesContext context)
+        {
+            context.AddRange(new ConvertedValuesData().Entities);
+            return context.SaveChangesAsync();
+        }
+
+        public override ISetSource GetExpectedData()
+            => _expectedData ??= new ConvertedValuesData();
+
+        public override IReadOnlyDictionary<Type, object> EntitySorters { get; } = new Dictionary<Type, Func<object, object>>
+        {
+            { typeof(ConvertedValuesEntity), e => ((ConvertedValuesEntity)e)?.Id }
+        }.ToDictionary(e => e.Key, e => (object)e.Value);
+
+        public override IReadOnlyDictionary<Type, object> EntityAsserters { get; } = new Dictionary<Type, Action<object, object>>
+        {
+            { typeof(ConvertedValuesEntity), (e, a) => Assert.Equal(((ConvertedValuesEntity)e)?.Id, ((ConvertedValuesEntity)a)?.Id) }
+        }.ToDictionary(e => e.Key, e => (object)e.Value);
+    }
+
+    public class ConvertedValuesContext(DbContextOptions options) : PoolableDbContext(options);
+
+    // The names are deliberately not in the order of the values.
+    public enum ConvertedEnum
+    {
+        Zulu = 0,
+        Alpha = 1,
+        Mike = 2,
+        Bravo = 10
+    }
+
+    public class ConvertedValuesEntity
+    {
+        public int Id { get; set; }
+        public int Group { get; set; }
+        public ConvertedEnum EnumAsString { get; set; }
+        public ConvertedEnum? NullableEnumAsString { get; set; }
+        public ConvertedEnum OtherEnumAsString { get; set; }
+        public ConvertedEnum NativeEnum { get; set; }
+        public int IntAsString { get; set; }
+        public decimal DecimalAsString { get; set; }
+        public decimal DecimalAsStringWithoutPrecision { get; set; }
+        public bool BoolAsString { get; set; }
+        public DateTime DateTimeAsTicks { get; set; }
+        public DateTime DateTimeAsBinary { get; set; }
+        public IPAddress Address { get; set; }
+    }
+
+    public class ConvertedValuesData : ISetSource
+    {
+        public IReadOnlyList<ConvertedValuesEntity> Entities { get; } =
+        [
+            Create(1, 1, ConvertedEnum.Zulu, null, ConvertedEnum.Alpha, ConvertedEnum.Zulu, 9, 10.00m, true, 2021),
+            Create(2, 1, ConvertedEnum.Alpha, ConvertedEnum.Bravo, ConvertedEnum.Alpha, ConvertedEnum.Mike, 10, 9m, false, 2022),
+            Create(3, 1, ConvertedEnum.Mike, ConvertedEnum.Zulu, ConvertedEnum.Bravo, ConvertedEnum.Alpha, 100, 2.125m, true, 2023),
+            Create(4, 2, ConvertedEnum.Bravo, null, ConvertedEnum.Zulu, ConvertedEnum.Bravo, -5, 12345678901234567890.5m, false, 1999),
+            Create(5, 2, ConvertedEnum.Alpha, ConvertedEnum.Mike, ConvertedEnum.Mike, ConvertedEnum.Bravo, 256, -3m, false, 2090),
+            Create(6, 2, ConvertedEnum.Mike, null, ConvertedEnum.Mike, ConvertedEnum.Zulu, 7, 10.0m, true, 987)
+        ];
+
+        public IQueryable<TEntity> Set<TEntity>()
+            where TEntity : class
+            => typeof(TEntity) == typeof(ConvertedValuesEntity)
+                ? (IQueryable<TEntity>)Entities.AsQueryable()
+                : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
+
+        private static ConvertedValuesEntity Create(
+            int id,
+            int group,
+            ConvertedEnum enumValue,
+            ConvertedEnum? nullableEnumValue,
+            ConvertedEnum otherEnumValue,
+            ConvertedEnum nativeEnumValue,
+            int intValue,
+            decimal decimalValue,
+            bool boolValue,
+            int year)
+            => new()
+            {
+                Id = id,
+                Group = group,
+                EnumAsString = enumValue,
+                NullableEnumAsString = nullableEnumValue,
+                OtherEnumAsString = otherEnumValue,
+                NativeEnum = nativeEnumValue,
+                IntAsString = intValue,
+                DecimalAsString = decimalValue,
+                DecimalAsStringWithoutPrecision = decimalValue,
+                BoolAsString = boolValue,
+                DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7),
+                DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
+                Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}")
+            };
+    }
+}

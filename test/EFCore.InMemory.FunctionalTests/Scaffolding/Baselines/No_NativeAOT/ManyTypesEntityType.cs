@@ -78,10 +78,10 @@ public partial class ManyTypesEntityType
         boolToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0]))),
+            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
+                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) })))));
         boolToStringConverterProperty.SetSentinelFromProviderValue("A");
 
         var boolToTwoValuesConverterProperty = runtimeEntityType.AddProperty(
@@ -89,7 +89,7 @@ public partial class ManyTypesEntityType
             typeof(bool),
             propertyInfo: typeof(CompiledModelTestBase.ManyTypes).GetProperty("BoolToTwoValuesConverterProperty", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly),
             fieldInfo: typeof(CompiledModelTestBase.ManyTypes).GetField("<BoolToTwoValuesConverterProperty>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly));
-        boolToTwoValuesConverterProperty.SetValueConverter(new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1));
+        boolToTwoValuesConverterProperty.SetValueConverter(new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }))));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
 
         var boolToZeroOneConverterProperty = runtimeEntityType.AddProperty(

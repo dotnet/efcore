@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -1440,6 +1440,9 @@
   </data>
   <data name="StoredProcedureUnmapped" xml:space="preserve">
     <value>The entity type '{entityType}' was configured to use some stored procedures and is not mapped to any table. An entity type that isn't mapped to a table must be mapped to insert, update and delete stored procedures.</value>
+  </data>
+  <data name="StoredValueOrderingNotSupported" xml:space="preserve">
+    <value>Values of type '{modelType}' stored through the value converter '{converter}' cannot be ordered or compared by the database: their stored form does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
   </data>
   <data name="SubqueryOverComplexTypesNotSupported" xml:space="preserve">
     <value>The query requires a subquery over complex type '{complexType}'. Subqueries over complex types are currently unsupported.</value>

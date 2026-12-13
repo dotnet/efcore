@@ -4980,6 +4980,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer ProviderValueComparer { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueSemantics? StoredValueSemantics { get; }"
         }
       ]
     },

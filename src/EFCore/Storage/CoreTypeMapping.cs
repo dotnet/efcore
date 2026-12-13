@@ -236,6 +236,14 @@ public abstract class CoreTypeMapping
         => Parameters.Converter;
 
     /// <summary>
+    ///     How the values this mapping stores relate to the model values for equality and ordering, which query translation uses
+    ///     to compare and order by the model values. <see langword="null" /> if nothing is known, in which case queries compare
+    ///     and order by the stored values.
+    /// </summary>
+    public virtual StoredValueSemantics? StoredValueSemantics
+        => Converter?.StoredValueSemantics;
+
+    /// <summary>
     ///     A <see cref="ValueComparer" /> adds custom value snapshotting and comparison for
     ///     CLR types that cannot be compared with <see cref="object.Equals(object, object)" />
     ///     and/or need a deep copy when taking a snapshot.

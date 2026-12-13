@@ -447,7 +447,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             _ => node.NodeType
         };
 
-        return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : uncheckedNodeTypeVariant == ExpressionType.Coalesce ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!) : _sqlExpressionFactory.MakeBinary( uncheckedNodeTypeVariant, sqlLeft!, sqlRight!, typeMapping: null) ?? QueryCompilationContext.NotTranslatedExpression;
+        return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : uncheckedNodeTypeVariant == ExpressionType.Coalesce ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!) : MakeComparison(uncheckedNodeTypeVariant, sqlLeft!, sqlRight!) ?? QueryCompilationContext.NotTranslatedExpression;
 
         Expression ProcessGetType(StructuralTypeReferenceExpression typeReference, Type comparisonType, bool match)
         {
@@ -1897,8 +1897,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         refusedGroupingAggregate = null;
 
         var selector = TranslateAggregateArgument(enumerableExpression.Selector);
-        if (selector is SqlExpression)
+        if (selector is SqlExpression sqlSelector)
         {
+            if (method.Name is nameof(Queryable.Min) or nameof(Queryable.Max))
+            {
+                selector = ConvertToOrderable(sqlSelector);
+            }
+
             enumerableExpression = enumerableExpression.ApplySelector(selector);
         }
 

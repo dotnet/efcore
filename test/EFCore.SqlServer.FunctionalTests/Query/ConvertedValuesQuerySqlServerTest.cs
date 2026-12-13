@@ -1,0 +1,508 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+using Microsoft.EntityFrameworkCore.SqlServer.Internal;
+
+namespace Microsoft.EntityFrameworkCore.Query;
+
+#nullable disable
+
+public class ConvertedValuesQuerySqlServerTest : ConvertedValuesQueryRelationalTestBase<ConvertedValuesQuerySqlServerTest.ConvertedValuesQuerySqlServerFixture>
+{
+    public ConvertedValuesQuerySqlServerTest(ConvertedValuesQuerySqlServerFixture fixture, ITestOutputHelper testOutputHelper)
+        : base(fixture)
+    {
+        Fixture.TestSqlLoggerFactory.Clear();
+        Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
+    }
+
+    public override async Task OrderBy_enum_as_string()
+    {
+        await base.OrderBy_enum_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderByDescending_ThenBy_enum_as_string()
+    {
+        await base.OrderByDescending_ThenBy_enum_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[OtherEnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END DESC, CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_after_projection()
+    {
+        await base.OrderBy_enum_as_string_after_projection();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_Skip_Take()
+    {
+        await base.OrderBy_enum_as_string_Skip_Take();
+
+        AssertSql(
+            """
+@p='1'
+@p1='3'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END, [c].[Id]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_constant()
+    {
+        await base.Where_enum_as_string_greater_than_constant();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END > 1
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END > @value
+""");
+    }
+
+    public override async Task Where_parameter_less_than_or_equal_enum_as_string()
+    {
+        await base.Where_parameter_less_than_or_equal_enum_as_string();
+
+        AssertSql(
+            """
+@value='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE @value <= CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END
+""");
+    }
+
+    public override async Task Where_coalesced_nullable_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_coalesced_nullable_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE COALESCE([c].[NullableEnumAsString], N'Mike')
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END > @value
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_enum_as_string_column()
+    {
+        await base.Where_enum_as_string_greater_than_enum_as_string_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END > CASE [c].[OtherEnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_native_enum_column()
+    {
+        await base.Where_enum_as_string_greater_than_native_enum_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END > [c].[NativeEnum]
+""");
+    }
+
+    public override async Task Where_enum_as_string_equal_to_native_enum_column()
+    {
+        await base.Where_enum_as_string_equal_to_native_enum_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END = [c].[NativeEnum]
+""");
+    }
+
+    public override async Task Where_enum_as_string_equal_to_parameter_compares_stored_values()
+    {
+        await base.Where_enum_as_string_equal_to_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='Alpha' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] = @value
+""");
+    }
+
+    public override async Task Max_enum_as_string()
+    {
+        await base.Max_enum_as_string();
+
+        AssertSql(
+            """
+SELECT MAX(CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override async Task Min_enum_as_string()
+    {
+        await base.Min_enum_as_string();
+
+        AssertSql(
+            """
+SELECT MIN(CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override async Task Max_nullable_enum_as_string()
+    {
+        await base.Max_nullable_enum_as_string();
+
+        AssertSql(
+            """
+SELECT MAX(CASE [c].[NullableEnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override async Task Where_enum_as_string_equal_to_Max_subquery()
+    {
+        await base.Where_enum_as_string_equal_to_Max_subquery();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END = (
+    SELECT MAX(CASE [c0].[EnumAsString]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+    END)
+    FROM [ConvertedValuesEntity] AS [c0]) OR (CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END IS NULL AND (
+    SELECT MAX(CASE [c0].[EnumAsString]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+    END)
+    FROM [ConvertedValuesEntity] AS [c0]) IS NULL)
+""");
+    }
+
+    public override async Task OrderBy_int_as_string()
+    {
+        await base.OrderBy_int_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CAST([c].[IntAsString] AS int)
+""");
+    }
+
+    public override async Task Where_int_as_string_greater_than_parameter()
+    {
+        await base.Where_int_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value='9'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CAST([c].[IntAsString] AS int) > @value
+""");
+    }
+
+    public override async Task Where_int_as_string_equal_to_parameter_compares_stored_values()
+    {
+        await base.Where_int_as_string_equal_to_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='9' (Nullable = false) (Size = 64)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[IntAsString] = @value
+""");
+    }
+
+    public override async Task Max_int_as_string()
+    {
+        await base.Max_int_as_string();
+
+        AssertSql(
+            """
+SELECT MAX(CAST([c].[IntAsString] AS int))
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override async Task OrderBy_decimal_as_string()
+    {
+        await base.OrderBy_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CAST([c].[DecimalAsString] AS decimal(30,5)), [c].[Id]
+""");
+    }
+
+    public override async Task Where_decimal_as_string_greater_than_parameter()
+    {
+        await base.Where_decimal_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value='10.0' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) > @value
+""");
+    }
+
+    public override async Task Max_decimal_as_string()
+    {
+        await base.Max_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT MAX(CAST([c].[DecimalAsString] AS decimal(30,5)))
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override async Task OrderBy_decimal_as_string_without_precision()
+    {
+        // A cast to decimal needs a precision and scale, and guessing them would round or overflow the values.
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(base.OrderBy_decimal_as_string_without_precision);
+
+        Assert.Equal(
+            SqlServerStrings.StoredDecimalRequiresPrecision(
+                nameof(ConvertedValuesEntity), nameof(ConvertedValuesEntity.DecimalAsStringWithoutPrecision)),
+            exception.Message);
+
+        AssertSql();
+    }
+
+    public override async Task OrderBy_bool_as_string()
+    {
+        await base.OrderBy_bool_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[BoolAsString]
+    WHEN N'Off' THEN CAST(0 AS bit)
+    WHEN N'Active' THEN CAST(1 AS bit)
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_DateTime_as_ticks_orders_stored_values()
+    {
+        await base.OrderBy_DateTime_as_ticks_orders_stored_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[DateTimeAsTicks]
+""");
+    }
+
+    public override async Task OrderBy_value_converted_by_default_orders_stored_values()
+    {
+        await base.OrderBy_value_converted_by_default_orders_stored_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Address]
+""");
+    }
+
+    public override async Task OrderBy_DateTime_as_binary_throws()
+    {
+        await base.OrderBy_DateTime_as_binary_throws();
+
+        AssertSql();
+    }
+
+    public override async Task Where_DateTime_as_binary_less_than_parameter_throws()
+    {
+        await base.Where_DateTime_as_binary_less_than_parameter_throws();
+
+        AssertSql();
+    }
+
+    public override async Task Max_DateTime_as_binary_throws()
+    {
+        await base.Max_DateTime_as_binary_throws();
+
+        AssertSql();
+    }
+
+    [Fact]
+    public virtual void Check_all_tests_overridden()
+        => TestHelpers.AssertAllMethodsOverridden(GetType());
+
+    private void AssertSql(params string[] expected)
+        => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
+
+    public class ConvertedValuesQuerySqlServerFixture : ConvertedValuesQueryFixtureBase, ITestSqlLoggerFactory
+    {
+        public TestSqlLoggerFactory TestSqlLoggerFactory
+            => (TestSqlLoggerFactory)ListLoggerFactory;
+
+        protected override ITestStoreFactory TestStoreFactory
+            => SqlServerTestStoreFactory.Instance;
+
+        public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+            => SqlServerTestEnvironment.SetCompatibilityLevelFromEnvironment(base.AddOptions(builder));
+    }
+}
