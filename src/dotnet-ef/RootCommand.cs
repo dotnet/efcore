@@ -432,8 +432,9 @@ internal class RootCommand : CommandBase
     internal static string? ResolveMigrationsOutputDir(IList<string> args, string? propertyValue)
         => !string.IsNullOrWhiteSpace(propertyValue)
             && args.Count >= 2
-            && ((args[0] == "migrations" && args[1] is "add" or "remove")
-                || (args[0] == "database" && args[1] == "update" && ContainsOption(args, "--add")))
+            && (IsCommand(args, "migrations", "add")
+                || IsCommand(args, "migrations", "remove")
+                || (IsCommand(args, "database", "update") && ContainsOption(args, "--add")))
             && !ContainsOption(args, "-o", "--output-dir")
                 ? propertyValue
                 : null;
@@ -470,6 +471,11 @@ internal class RootCommand : CommandBase
                 ("migrations", "script") => true,
                 _ => false
             };
+
+    // Command names are not case-sensitive, unlike option names.
+    private static bool IsCommand(IList<string> args, string command, string subcommand)
+        => string.Equals(args[0], command, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(args[1], subcommand, StringComparison.OrdinalIgnoreCase);
 
     private static bool ContainsOption(
         IList<string> args,

@@ -9,6 +9,9 @@ public class MigrationsOutputDirTest
     [InlineData("migrations", "add", "InitialCreate")]
     [InlineData("migrations", "remove")]
     [InlineData("database", "update", "--add", "InitialCreate")]
+    [InlineData("Migrations", "Add", "InitialCreate")]
+    [InlineData("MIGRATIONS", "REMOVE")]
+    [InlineData("Database", "Update", "--add", "InitialCreate")]
     public void Property_is_used_when_output_dir_is_not_specified(params string[] args)
         => Assert.Equal("Data/Migrations", RootCommand.ResolveMigrationsOutputDir(args, "Data/Migrations"));
 

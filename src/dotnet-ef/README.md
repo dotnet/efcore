@@ -40,7 +40,7 @@ Set the `EFMigrationsOutputDir` property in the migrations project to avoid pass
 ```
 
 - The path is relative to the project directory, and an explicit `-o`/`--output-dir` takes precedence.
-- The model snapshot is placed in the same directory, and an existing snapshot elsewhere in the project is moved there.
+- The model snapshot is placed in the same directory. An existing snapshot elsewhere in the project isn't moved for you: move it into the directory before adding a migration, or the project will have two snapshots and fail to build.
 - The property applies to every `DbContext` in the project. If the project has more than one context, leave it unset and pass `--output-dir` per context instead, or the contexts will share one directory.
 - The Package Manager Console `Add-Migration` and `Remove-Migration` commands do not use this property yet.
 - To set other defaults for the tool, such as the context, see the `.config/dotnet-ef.json` file.
