@@ -2007,8 +2007,7 @@ public abstract class InternalTypeBaseBuilder :
                 {
                     rootType.Builder.RemoveProperty(existingProperty, configurationSource);
                 }
-                else if (rootType.FindIgnoredConfigurationSource(name) is { } ignoredConfigurationSource
-                         && configurationSource.Overrides(ignoredConfigurationSource))
+                else if (!rootType.Builder.IsIgnored(name, configurationSource))
                 {
                     rootType.RemoveIgnored(name);
                 }
@@ -2112,7 +2111,8 @@ public abstract class InternalTypeBaseBuilder :
         // GetOrCreateDiscriminatorProperty always adds the property with a Convention type configuration source,
         // so only an explicit call gets past a CLR member of another type (and then throws)
         return configurationSource == ConfigurationSource.Explicit
-            || !IsClrMemberTypeMismatch(propertyType, FindClrMember(name));
+            || (!IsIgnored(name, configurationSource)
+                && !IsClrMemberTypeMismatch(propertyType, FindClrMember(name)));
     }
 
     /// <summary>

@@ -3664,6 +3664,26 @@ public class InternalEntityTypeBuilderTest
     }
 
     [Fact]
+    public void Discriminator_on_ignored_CLR_property_does_not_remove_an_ignore_of_the_same_source()
+    {
+        var entityBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Explicit)!;
+        Assert.NotNull(entityBuilder.Ignore(Order.CustomerIdProperty.Name, ConfigurationSource.DataAnnotation));
+
+        Assert.False(
+            entityBuilder.CanSetDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.DataAnnotation));
+        Assert.Null(
+            entityBuilder.HasDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.DataAnnotation));
+        Assert.Null(((IReadOnlyEntityType)entityBuilder.Metadata).FindDiscriminatorProperty());
+        Assert.Equal(
+            ConfigurationSource.DataAnnotation,
+            entityBuilder.Metadata.FindIgnoredConfigurationSource(Order.CustomerIdProperty.Name));
+
+        Assert.True(entityBuilder.CanSetDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.Explicit));
+        Assert.NotNull(
+            entityBuilder.HasDiscriminator(Order.CustomerIdProperty.Name, typeof(int), ConfigurationSource.Explicit));
+    }
+
+    [Fact]
     public void Discriminator_is_not_set_if_ignored()
     {
         IConventionEntityTypeBuilder typeBuilder = CreateModelBuilder().Entity(typeof(Order), ConfigurationSource.Convention);
