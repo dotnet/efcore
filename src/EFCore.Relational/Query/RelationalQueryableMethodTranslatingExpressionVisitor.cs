@@ -951,7 +951,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return TranslatePrimitiveCollection(column, property: null, _sqlAliasManager.GenerateTableAlias(column.Name));
 
             case SqlParameterExpression parameter:
-                return TranslateParameterCollection(parameter, parameter.TranslationMode, elementType);
+                // As for a query root, leave the type mapping to be inferred from how the collection is queried
+                return TranslateParameterCollection(parameter.ApplyTypeMapping(null), elementType);
 
             case SqlConstantExpression { Value: System.Collections.IEnumerable values }:
                 return TranslateInlineQueryRoot(
@@ -1017,18 +1018,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         Check.DebugAssert(sqlParameterExpression is not null);
 
-        return TranslateParameterCollection(
-            sqlParameterExpression, queryParameter.TranslationMode, parameterQueryRootExpression.ElementType);
+        return TranslateParameterCollection(sqlParameterExpression, parameterQueryRootExpression.ElementType);
     }
 
-    private ShapedQueryExpression? TranslateParameterCollection(
-        SqlParameterExpression sqlParameterExpression,
-        ParameterTranslationMode? translationMode,
-        Type elementType)
+    private ShapedQueryExpression? TranslateParameterCollection(SqlParameterExpression sqlParameterExpression, Type elementType)
     {
         var tableAlias = _sqlAliasManager.GenerateTableAlias(sqlParameterExpression.Name.TrimStart('_'));
 
-        return (translationMode ?? _collectionParameterTranslationMode) switch
+        return (sqlParameterExpression.TranslationMode ?? _collectionParameterTranslationMode) switch
         {
             ParameterTranslationMode.Constant or ParameterTranslationMode.MultipleParameters
                 => CreateShapedQueryExpressionForValuesExpression(

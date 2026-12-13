@@ -2085,6 +2085,14 @@ WHERE ARRAY_CONTAINS(@ints, c["Int"])
         AssertSql();
     }
 
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        // Set operations, DISTINCT and GROUP BY over whole documents aren't supported
+        await AssertTranslationFailed(base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate);
+
+        AssertSql();
+    }
+
     public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
     {
         // Set operations, DISTINCT and GROUP BY over whole documents aren't supported

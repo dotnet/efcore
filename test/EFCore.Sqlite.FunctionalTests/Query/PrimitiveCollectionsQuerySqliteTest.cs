@@ -2693,6 +2693,29 @@ FROM (
 """);
     }
 
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate();
+
+        AssertSql(
+            """
+@values='[2,3,4]' (Size = 7)
+@values1='2'
+@values2='3'
+@values3='4'
+
+SELECT "p0"."Id"
+FROM (
+    SELECT DISTINCT "p"."Id", @values AS "Values"
+    FROM "PrimitiveCollectionsEntity" AS "p"
+    WHERE (
+        SELECT COUNT(*)
+        FROM (SELECT @values1 AS "Value" UNION ALL VALUES (@values2), (@values3)) AS "v"
+        WHERE "v"."Value" > "p"."Id") = 2
+) AS "p0"
+""");
+    }
+
     public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
     {
         await base.Distinct_of_projection_with_inline_collection_then_Contains();

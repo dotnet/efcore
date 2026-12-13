@@ -292,6 +292,14 @@ WHERE JSON_CONTAINS([u].[NullableInts], @value) = 1
         AssertSql();
     }
 
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT
+        await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate());
+
+        AssertSql();
+    }
+
     public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
     {
         // The json data type isn't comparable, so it can't be used with UNION, INTERSECT, EXCEPT or DISTINCT

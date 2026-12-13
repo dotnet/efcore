@@ -1586,6 +1586,17 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
     }
 
     [Fact] // #33258
+    public virtual Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        int[] values = [2, 3, 4];
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = values }).Distinct()
+                .Where(x => x.Values.Count(v => v > x.Id) == 2)
+                .Select(x => x.Id));
+    }
+
+    [Fact] // #33258
     public virtual Task Distinct_of_projection_with_inline_collection_then_Contains()
         => AssertQuery(
             ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => new { c.Id, Values = new[] { 1, 2 } }).Distinct()
