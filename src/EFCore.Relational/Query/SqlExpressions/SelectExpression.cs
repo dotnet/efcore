@@ -2454,6 +2454,10 @@ public sealed partial class SelectExpression : TableExpressionBase
     public void ApplyUnion(SelectExpression source2, bool distinct)
         => ApplySetOperation(SetOperationType.Union, source2, distinct);
 
+    // Set by the translator before a set operation is applied, to make value-converted values from the two sides the same
+    // kind of value. The select expression has no access to the type mapping source that this needs.
+    internal Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)>? SetOperationValueAligner { get; set; }
+
     private void ApplySetOperation(
         SetOperationType setOperationType,
         SelectExpression select2,
@@ -2551,6 +2555,11 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
+
+            if (SetOperationValueAligner is not null)
+            {
+                (innerColumn1, innerColumn2) = SetOperationValueAligner(innerColumn1, innerColumn2);
+            }
 
             var projectionAlias = GenerateUniqueColumnAlias(
                 GetProjectionAlias(projectionMember)

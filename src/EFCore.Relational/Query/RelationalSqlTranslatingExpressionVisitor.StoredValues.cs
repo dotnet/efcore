@@ -85,11 +85,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return _sqlExpressionFactory.MakeBinary(operatorType, left, right, typeMapping: null);
     }
 
-    // Makes the two sides of a comparison comparable by value where their stored forms are not.
-    private (SqlExpression Left, SqlExpression Right) AlignStoredValues(SqlExpression left, SqlExpression right, bool ordering)
+    /// <summary>
+    ///     Makes two values that the database is to compare with each other comparable by their model values: a
+    ///     value-converted side whose stored form does not compare like the model values becomes the value as the database
+    ///     would hold it with no value converter.
+    /// </summary>
+    /// <param name="left">The left side.</param>
+    /// <param name="right">The right side.</param>
+    /// <param name="ordering">
+    ///     <see langword="true" /> for an ordering comparison, <see langword="false" /> for a comparison for equality.
+    /// </param>
+    /// <returns>The two sides to compare.</returns>
+    /// <exception cref="InvalidOperationException">A stored form compares differently and cannot be translated.</exception>
+    public virtual (SqlExpression Left, SqlExpression Right) AlignStoredValues(SqlExpression left, SqlExpression right, bool ordering)
     {
-        var convertLeft = ordering && !PreservesOrder(left);
-        var convertRight = ordering && !PreservesOrder(right);
+        var convertLeft = !StoredFormCompares(left, ordering);
+        var convertRight = !StoredFormCompares(right, ordering);
 
         if (convertLeft || convertRight)
         {
@@ -106,16 +117,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             convertRight = HasFormat(right) && left.TypeMapping is not null && !IsStoredLike(right, left);
         }
 
-        return (convertLeft ? ConvertStoredValueToNative(left) : left, convertRight ? ConvertStoredValueToNative(right) : right);
-
-        static bool HasFormat(SqlExpression expression)
-            => expression.TypeMapping?.StoredValueSemantics?.Format is not null;
-
-        static bool IsStoredLike(SqlExpression expression, SqlExpression other)
-            => StoredClrType(expression) == StoredClrType(other);
-
-        static Type StoredClrType(SqlExpression expression)
-            => (expression.TypeMapping!.Converter?.ProviderClrType ?? expression.TypeMapping.ClrType).UnwrapNullableType();
+        return (convertLeft ? ConvertStoredValueToNative(left, ordering) : left,
+            convertRight ? ConvertStoredValueToNative(right, ordering) : right);
     }
 
     /// <summary>
@@ -127,16 +130,82 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// <returns>The value to sort by.</returns>
     /// <exception cref="InvalidOperationException">The stored form sorts differently and cannot be translated.</exception>
     public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
-        => PreservesOrder(expression) ? expression : ConvertStoredValueToNative(expression);
+        => StoredFormCompares(expression, ordering: true) ? expression : ConvertStoredValueToNative(expression, ordering: true);
 
-    // The stored form may be compared as it is where the converter says it sorts like the model values, and where it is what
-    // the provider stores for this type anyway, in which case there is no other form to compare.
-    private bool PreservesOrder(SqlExpression expression)
-        => expression.TypeMapping is not { StoredValueSemantics.PreservesOrder: false, Converter: { } converter }
-            || FindNativeTypeMapping(converter.ModelClrType.UnwrapNullableType(), expression) is { Converter: { } nativeConverter }
+    /// <summary>
+    ///     Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is
+    ///     value-converted and equal model values can have different stored forms, the result is the value as the database
+    ///     would hold it with no value converter.
+    /// </summary>
+    /// <param name="expression">The value.</param>
+    /// <returns>The value to compare.</returns>
+    /// <exception cref="InvalidOperationException">The stored form compares differently and cannot be translated.</exception>
+    public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
+        => StoredFormCompares(expression, ordering: false) ? expression : ConvertStoredValueToNative(expression, ordering: false);
+
+    /// <summary>
+    ///     Makes the values that two sides of a set operation supply for one column the same kind of value.
+    /// </summary>
+    /// <param name="first">The value from the first source.</param>
+    /// <param name="second">The value from the second source.</param>
+    /// <param name="distinct">Whether the set operation compares the values, as all but <c>Concat</c> do.</param>
+    /// <returns>The two values to combine.</returns>
+    public virtual (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
+        SqlExpression first,
+        SqlExpression second,
+        bool distinct)
+    {
+        if (first.TypeMapping is null
+            || second.TypeMapping is null
+            || (!HasFormat(first) && !HasFormat(second)))
+        {
+            return (first, second);
+        }
+
+        // With one stored form on both sides only the comparison matters. Otherwise the rows would mix two forms in one column.
+        var convert = IsStoredLike(first, second)
+            ? distinct && (!StoredFormCompares(first, ordering: false) || !StoredFormCompares(second, ordering: false))
+            : true;
+
+        return convert
+            ? (HasFormat(first) ? ConvertStoredValueToNative(first, ordering: false) : first,
+                HasFormat(second) ? ConvertStoredValueToNative(second, ordering: false) : second)
+            : (first, second);
+    }
+
+    private static bool HasFormat(SqlExpression expression)
+        => expression.TypeMapping?.StoredValueSemantics?.Format is not null;
+
+    private static bool IsStoredLike(SqlExpression expression, SqlExpression other)
+        => StoredClrType(expression) == StoredClrType(other);
+
+    private static Type StoredClrType(SqlExpression expression)
+        => (expression.TypeMapping!.Converter?.ProviderClrType ?? expression.TypeMapping.ClrType).UnwrapNullableType();
+
+    // The stored form may be compared as it is where the converter says it compares like the model values, and where it is
+    // what the provider stores for this type anyway, in which case there is no other form to compare.
+    private bool StoredFormCompares(SqlExpression expression, bool ordering)
+    {
+        if (expression.TypeMapping is not { StoredValueSemantics: { } semantics, Converter: { } converter }
+            || (ordering ? semantics.PreservesOrder : semantics.PreservesEquality))
+        {
+            return true;
+        }
+
+        // Keys and foreign keys are always compared for equality by their stored values: that is how the database itself
+        // compares them in constraints and how joins use their indexes.
+        if (!ordering
+            && expression is ColumnExpression { Column: { } column }
+            && column.PropertyMappings.Any(m => m.Property.IsKey() || m.Property.IsForeignKey()))
+        {
+            return true;
+        }
+
+        return FindNativeTypeMapping(converter.ModelClrType.UnwrapNullableType(), expression) is { Converter: { } nativeConverter }
             && nativeConverter.ProviderClrType == converter.ProviderClrType;
+    }
 
-    private SqlExpression ConvertStoredValueToNative(SqlExpression expression)
+    private SqlExpression ConvertStoredValueToNative(SqlExpression expression, bool ordering)
     {
         var typeMapping = expression.TypeMapping!;
         var converter = typeMapping.Converter!;
@@ -154,9 +223,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             }
         }
 
+        var modelType = converter.ModelClrType.ShortDisplayName();
+        var converterType = converter.GetType().ShortDisplayName();
+
         throw new InvalidOperationException(
-            RelationalStrings.StoredValueOrderingNotSupported(
-                converter.ModelClrType.ShortDisplayName(), converter.GetType().ShortDisplayName()));
+            ordering
+                ? RelationalStrings.StoredValueOrderingNotSupported(modelType, converterType)
+                : RelationalStrings.StoredValueEqualityNotSupported(modelType, converterType));
     }
 
     private sealed class ConvertedColumnFinder(RelationalTypeMapping? typeMapping) : ExpressionVisitor

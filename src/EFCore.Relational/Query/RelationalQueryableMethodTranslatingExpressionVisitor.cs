@@ -1212,6 +1212,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
+        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
+            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: false);
         ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: false);
 
         return source1.UpdateShaperExpression(
@@ -1251,6 +1253,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
             return TranslateAny(source, anyLambda);
         }
+
+        // Where the item or the values are value-converted and their stored forms cannot be compared for equality, compare the
+        // values as the database would hold them with no value converter.
+        (translatedItem, projection) = _sqlTranslator.AlignStoredValues(translatedItem, projection, ordering: false);
 
         // Pattern-match Contains over ValuesExpression, translating to simplified 'item IN (1, 2, 3)' with constant elements.
         if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter))
@@ -1315,6 +1321,15 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             _queryCompilationContext.Logger.DistinctAfterOrderByWithoutRowLimitingOperatorWarning();
         }
 
+        // Remove duplicates of the model value, not of its stored form, where equal values can be stored differently.
+        if (TryGetProjection(source, out var projection)
+            && _sqlTranslator.ConvertToEquatable(projection) is var equatableProjection
+            && equatableProjection != projection)
+        {
+            selectExpression.ReplaceProjection(
+                new Dictionary<ProjectionMember, Expression> { { new ProjectionMember(), equatableProjection } });
+        }
+
         selectExpression.ApplyDistinct();
         return source;
     }
@@ -1349,6 +1364,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
+        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
+            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
         ((SelectExpression)source1.QueryExpression).ApplyExcept((SelectExpression)source2.QueryExpression, distinct: true);
 
         // Since except has result from source1, we don't need to change shaper
@@ -1797,6 +1814,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return null;
                 }
 
+                // Group by the model value, not by its stored form, where equal values can be stored differently.
+                if (translation is SqlExpression sqlKey)
+                {
+                    translation = _sqlTranslator.ConvertToEquatable(sqlKey);
+                }
+
                 return translation.Type == expression.Type
                     ? translation
                     : Expression.Convert(translation, expression.Type);
@@ -1818,6 +1841,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
+        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
+            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
         ((SelectExpression)source1.QueryExpression).ApplyIntersect((SelectExpression)source2.QueryExpression, distinct: true);
 
         // For intersect since result comes from both sides, if one of them is non-nullable then both are non-nullable
@@ -3307,6 +3332,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
+        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
+            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
         ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: true);
 
         return source1.UpdateShaperExpression(

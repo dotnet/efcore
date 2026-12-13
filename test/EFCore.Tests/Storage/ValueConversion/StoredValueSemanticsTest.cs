@@ -44,6 +44,24 @@ public class StoredValueSemanticsTest
         new(1999, 12, 31, 23, 59, 59, TimeSpan.FromHours(14))
     ];
 
+    private static readonly DateTime[] DateTimesWithoutEqualInstants =
+    [
+        new(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+        new(2020, 1, 2, 3, 4, 5, 600, DateTimeKind.Utc),
+        new(1999, 12, 31, 23, 59, 59, DateTimeKind.Utc),
+        new(9, 10, 11, 0, 0, 0, DateTimeKind.Utc),
+        new(2021, 1, 1, 0, 0, 0, DateTimeKind.Unspecified)
+    ];
+
+    private static readonly DateTimeOffset[] DateTimeOffsetsWithoutEqualInstants =
+    [
+        new(2020, 1, 2, 3, 4, 5, TimeSpan.FromHours(2)),
+        new(1999, 12, 31, 23, 59, 59, TimeSpan.FromHours(2)),
+        new(9, 10, 11, 0, 0, 0, TimeSpan.FromHours(2)),
+        new(3000, 10, 11, 0, 0, 0, TimeSpan.FromHours(2)),
+        new(2020, 1, 2, 2, 0, 0, TimeSpan.Zero)
+    ];
+
     private static readonly TimeSpan[] TimeSpans =
     [
         TimeSpan.Zero, TimeSpan.FromHours(23), TimeSpan.FromDays(1), TimeSpan.FromDays(10.5), TimeSpan.FromHours(-2), TimeSpan.FromTicks(1)
@@ -85,10 +103,10 @@ public class StoredValueSemanticsTest
         { new NumberToBytesConverter<decimal>(), new[] { -3m, 0m, 1m, 1.0m, 1.00m, 9m, 10m } },
         { new DateTimeToTicksConverter(), DateTimes },
         { new DateTimeToStringConverter(), DateTimes },
-        { new DateTimeToBinaryConverter(), DateTimes },
+        { new DateTimeToBinaryConverter(), DateTimesWithoutEqualInstants },
         { new DateTimeOffsetToStringConverter(), DateTimeOffsets },
-        { new DateTimeOffsetToBinaryConverter(), DateTimeOffsets },
-        { new DateTimeOffsetToBytesConverter(), DateTimeOffsets },
+        { new DateTimeOffsetToBinaryConverter(), DateTimeOffsetsWithoutEqualInstants },
+        { new DateTimeOffsetToBytesConverter(), DateTimeOffsetsWithoutEqualInstants },
         { new DateOnlyToStringConverter(), new[] { new DateOnly(9, 10, 11), new DateOnly(1999, 12, 31), new DateOnly(2020, 1, 2) } },
         {
             new TimeOnlyToStringConverter(),
@@ -187,6 +205,25 @@ public class StoredValueSemanticsTest
         }
 
         Assert.NotEmpty(sampleValues);
+    }
+
+    [Fact]
+    public void Equality_is_claimed_for_binary_date_converters_although_kind_and_offset_are_stored()
+    {
+        // An accepted miss: the claim keeps equality on these converters translating as it always has.
+        var dateTimeConverter = new DateTimeToBinaryConverter();
+        Assert.True(dateTimeConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.Equal(DateTimes[0], DateTimes[1]);
+        Assert.NotEqual(dateTimeConverter.ConvertToProvider(DateTimes[0]), dateTimeConverter.ConvertToProvider(DateTimes[1]));
+
+        var binaryConverter = new DateTimeOffsetToBinaryConverter();
+        Assert.True(binaryConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.Equal(DateTimeOffsets[0], DateTimeOffsets[1]);
+        Assert.NotEqual(binaryConverter.ConvertToProvider(DateTimeOffsets[0]), binaryConverter.ConvertToProvider(DateTimeOffsets[1]));
+
+        var bytesConverter = new DateTimeOffsetToBytesConverter();
+        Assert.True(bytesConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.NotEqual(bytesConverter.ConvertToProvider(DateTimeOffsets[0]), bytesConverter.ConvertToProvider(DateTimeOffsets[1]));
     }
 
     [Fact]

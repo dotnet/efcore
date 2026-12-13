@@ -876,10 +876,10 @@ public partial class ManyTypesEntityType
             providerValueComparer: DefaultValueComparer<long>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"),
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeOffsetToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBinaryConverterProperty", "TestNamespace") });
 
@@ -920,10 +920,10 @@ public partial class ManyTypesEntityType
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
             mappingInfo: new RelationalTypeMappingInfo(
                 size: 12),
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         dateTimeOffsetToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBytesConverterProperty", "TestNamespace") });
 
@@ -1008,10 +1008,10 @@ public partial class ManyTypesEntityType
             providerValueComparer: DefaultValueComparer<long>.Default,
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"),
-            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToBinaryConverterProperty", "TestNamespace") });
 

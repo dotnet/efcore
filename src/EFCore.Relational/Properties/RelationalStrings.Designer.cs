@@ -2554,6 +2554,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType);
 
         /// <summary>
+        ///     Values of type '{modelType}' stored through the value converter '{converter}' cannot be compared for equality by the database: equal values can have different stored forms, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static string StoredValueEqualityNotSupported(object? modelType, object? converter)
+            => string.Format(
+                GetString("StoredValueEqualityNotSupported", nameof(modelType), nameof(converter)),
+                modelType, converter);
+
+        /// <summary>
         ///     Values of type '{modelType}' stored through the value converter '{converter}' cannot be ordered or compared by the database: their stored form does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
         /// </summary>
         public static string StoredValueOrderingNotSupported(object? modelType, object? converter)
