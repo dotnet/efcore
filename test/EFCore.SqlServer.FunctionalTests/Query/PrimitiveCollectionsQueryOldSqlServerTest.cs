@@ -1961,6 +1961,22 @@ FROM [TestEntityWithConvertedInts] AS [t0]
 """);
     }
 
+    public override async Task Concat_of_column_collections_with_element_converter_on_one_side_throws()
+    {
+        await base.Concat_of_column_collections_with_element_converter_on_one_side_throws();
+
+        AssertSql();
+    }
+
+    public override Task Concat_of_column_collections_with_element_converters_on_both_sides(bool sameInstance)
+        // With separate converter instances, the warning is raised before the translation fails
+        => sameInstance
+            ? AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_with_element_converters_on_both_sides(sameInstance))
+            : base.Concat_of_column_collections_with_element_converters_on_both_sides(sameInstance);
+
+    public override Task Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn());
+
     public override async Task Concat_of_byte_array_columns_then_Contains()
     {
         await base.Concat_of_byte_array_columns_then_Contains();

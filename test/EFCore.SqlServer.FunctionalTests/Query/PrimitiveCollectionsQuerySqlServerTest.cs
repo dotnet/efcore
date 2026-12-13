@@ -4077,6 +4077,62 @@ FROM [TestEntityWithConvertedInts] AS [t0]
 """);
     }
 
+    public override async Task Concat_of_column_collections_with_element_converter_on_one_side_throws()
+    {
+        await base.Concat_of_column_collections_with_element_converter_on_one_side_throws();
+
+        AssertSql();
+    }
+
+    public override async Task Concat_of_column_collections_with_element_converters_on_both_sides(bool sameInstance)
+    {
+        await base.Concat_of_column_collections_with_element_converters_on_both_sides(sameInstance);
+
+        if (sameInstance)
+        {
+            AssertSql(
+                """
+SELECT [u].[Ints]
+FROM (
+    SELECT [t].[Ints]
+    FROM [TestEntityWithConvertedInts] AS [t]
+    UNION ALL
+    SELECT [o].[Ints]
+    FROM [OtherTestEntityWithConvertedInts] AS [o]
+) AS [u]
+WHERE 101 IN (
+    SELECT [i].[value]
+    FROM OPENJSON([u].[Ints]) WITH ([value] int '$') AS [i]
+)
+""");
+        }
+        else
+        {
+            AssertSql();
+        }
+    }
+
+    public override async Task Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn()
+    {
+        await base.Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn();
+
+        AssertSql(
+            """
+SELECT [u].[Ints]
+FROM (
+    SELECT [t].[Ints]
+    FROM [TestEntityWithConvertedInts] AS [t]
+    UNION ALL
+    SELECT [o].[Ints]
+    FROM [OtherTestEntityWithConvertedInts] AS [o]
+) AS [u]
+WHERE N'1' IN (
+    SELECT [i].[value]
+    FROM OPENJSON([u].[Ints]) WITH ([value] nvarchar(64) '$') AS [i]
+)
+""");
+    }
+
     public override async Task Concat_of_byte_array_columns_then_Contains()
     {
         await base.Concat_of_byte_array_columns_then_Contains();

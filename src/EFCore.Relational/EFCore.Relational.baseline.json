@@ -12353,6 +12353,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId RollingBackToTransactionSavepoint"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId SetOperationOverUnverifiedElementConvertersWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId StoredProcedureConcurrencyTokenNotMapped"
         },
         {
@@ -13122,6 +13125,9 @@
         },
         {
           "Member": "static System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> RollingBackToTransactionSavepointAsync(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Database.Transaction> diagnostics, Microsoft.EntityFrameworkCore.Storage.IRelationalConnection connection, System.Data.Common.DbTransaction transaction, System.Guid transactionId, System.DateTimeOffset startTime, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));"
+        },
+        {
+          "Member": "static void SetOperationOverUnverifiedElementConvertersWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter firstConverter, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter secondConverter);"
         },
         {
           "Member": "static void StoredProcedureConcurrencyTokenNotMapped(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType, Microsoft.EntityFrameworkCore.Metadata.IProperty concurrencyProperty, string storedProcedureName);"
@@ -19553,6 +19559,22 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Right { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.TwoValueConvertersEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
+      "Methods": [
+        {
+          "Member": "TwoValueConvertersEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter firstConverter, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter secondConverter);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter FirstConverter { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter SecondConverter { get; }"
         }
       ]
     },
