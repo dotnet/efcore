@@ -1103,6 +1103,10 @@
     <value>The entity type '{entityType}' is mapped to the stored procedure '{sproc}', but the concurrency token '{token}' is not mapped to any original value parameter.</value>
     <comment>Warning RelationalEventId.StoredProcedureConcurrencyTokenNotMapped string string string</comment>
   </data>
+  <data name="LogStoredValueConvertedInQuery" xml:space="preserve">
+    <value>The query converts '{expression}', which is stored through the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its stored form. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.</value>
+    <comment>Warning RelationalEventId.StoredValueConvertedInQueryWarning string string</comment>
+  </data>
   <data name="LogTpcStoreGeneratedIdentity" xml:space="preserve">
     <value>The entity type '{entityType}' is using the table per concrete type mapping strategy, but property '{property}' is configured with an incompatible database-generated default. Configure a compatible value generation strategy if available, or use non-generated key values.</value>
     <comment>Warning RelationalEventId.TpcStoreGeneratedIdentityWarning string string</comment>

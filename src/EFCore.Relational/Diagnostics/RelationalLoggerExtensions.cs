@@ -2607,6 +2607,43 @@ public static class RelationalLoggerExtensions
     }
 
     /// <summary>
+    ///     Logs for the <see cref="RelationalEventId.StoredValueConvertedInQueryWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="valueConverter">The value converter.</param>
+    /// <param name="expression">The value-converted expression whose stored form is converted.</param>
+    public static void StoredValueConvertedInQueryWarning(
+        this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
+        ValueConverter valueConverter,
+        SqlExpression expression)
+    {
+        var definition = RelationalResources.LogStoredValueConvertedInQuery(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new StoredValueConversionEventData(
+                definition,
+                StoredValueConvertedInQueryWarning,
+                valueConverter,
+                expression);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string StoredValueConvertedInQueryWarning(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string>)definition;
+        var p = (StoredValueConversionEventData)payload;
+        return d.GenerateMessage(p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName());
+    }
+
+    /// <summary>
     ///     Logs for the <see cref="RelationalEventId.ExecuteDeleteFailed" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>

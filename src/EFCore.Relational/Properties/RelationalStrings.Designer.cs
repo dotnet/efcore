@@ -4803,6 +4803,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     The query converts '{expression}', which is stored through the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its stored form. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
+        /// </summary>
+        public static EventDefinition<string, string> LogStoredValueConvertedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogStoredValueConvertedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogStoredValueConvertedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        RelationalEventId.StoredValueConvertedInQueryWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.StoredValueConvertedInQueryWarning",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            RelationalEventId.StoredValueConvertedInQueryWarning,
+                            _resourceManager.GetString("LogStoredValueConvertedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
+        }
+
+        /// <summary>
         ///     The entity type '{entityType}' is using the table per concrete type mapping strategy, but property '{property}' is configured with an incompatible database-generated default. Configure a compatible value generation strategy if available, or use non-generated key values.
         /// </summary>
         public static EventDefinition<string, string> LogTpcStoreGeneratedIdentity(IDiagnosticsLogger logger)
