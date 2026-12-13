@@ -875,6 +875,119 @@ ORDER BY "c"."Id"
 """);
     }
 
+    public override async Task Where_DateTime_as_ticks_less_than_UtcNow()
+    {
+        await base.Where_DateTime_as_ticks_less_than_UtcNow();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.')) AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr(rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now'), '0'), '.'), 21) || '0000000', 1, 7) AS INTEGER)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_UtcNow_with_offset()
+    {
+        await base.Where_DateTime_as_ticks_less_than_UtcNow_with_offset();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now', CAST(-30.0 AS TEXT) || ' days'), '0'), '.')) AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr(rtrim(rtrim(strftime('%Y-%m-%d %H:%M:%f', 'now', CAST(-30.0 AS TEXT) || ' days'), '0'), '.'), 21) || '0000000', 1, 7) AS INTEGER)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_native_column()
+    {
+        await base.Where_DateTime_as_ticks_less_than_native_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', "c"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER)
+""");
+    }
+
+    public override async Task Where_native_column_equal_to_DateTime_as_ticks()
+    {
+        await base.Where_native_column_equal_to_DateTime_as_ticks();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE (CAST(strftime('%s', "c"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER) = "c"."DateTimeAsTicks"
+""");
+    }
+
+    public override async Task Contains_DateTime_as_ticks_in_native_subquery()
+    {
+        await base.Contains_DateTime_as_ticks_in_native_subquery();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" IN (
+    SELECT (CAST(strftime('%s', "c0"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c0"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER)
+    FROM "ConvertedValuesEntity" AS "c0"
+)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_parameter_compares_stored_values()
+    {
+        await base.Where_DateTime_as_ticks_less_than_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='637765920000000000'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" < @value
+""");
+    }
+
+    public override async Task Where_int_as_string_equal_to_computed_value()
+    {
+        await base.Where_int_as_string_equal_to_computed_value();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CAST("c"."IntAsString" AS INTEGER) = "c"."Id" + 8
+""");
+    }
+
+    public override async Task Where_enum_as_string_equal_to_computed_value()
+    {
+        await base.Where_enum_as_string_equal_to_computed_value();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+END = "c"."Id" - 1
+""");
+    }
+
+    public override async Task Where_DateTime_as_binary_equal_to_native_column_throws()
+    {
+        await base.Where_DateTime_as_binary_equal_to_native_column_throws();
+
+        AssertSql();
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

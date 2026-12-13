@@ -112,6 +112,55 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateNativeValueToStored(
+        SqlExpression nativeValue,
+        StoredValueFormat format,
+        RelationalTypeMapping storedTypeMapping)
+    {
+        if (format != StoredValueFormat.Ticks
+            || nativeValue.Type.UnwrapNullableType() != typeof(DateTime))
+        {
+            return base.TranslateNativeValueToStored(nativeValue, format, storedTypeMapping);
+        }
+
+        // A DateTime is text of the form 'yyyy-MM-dd HH:mm:ss[.fffffff]':
+        // (CAST(strftime('%s', x) AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr(x, 21) || '0000000', 1, 7) AS INTEGER)
+        var typeMappingSource = Dependencies.TypeMappingSource;
+        var longTypeMapping = typeMappingSource.FindMapping(typeof(long))!;
+        var intTypeMapping = typeMappingSource.FindMapping(typeof(int))!;
+        var stringTypeMapping = typeMappingSource.FindMapping(typeof(string))!;
+        var seconds = _sqlExpressionFactory.Convert(
+            _sqlExpressionFactory.Function(
+                "strftime", [_sqlExpressionFactory.Constant("%s", stringTypeMapping), nativeValue],
+                nullable: true, argumentsPropagateNullability: [false, true], typeof(string), stringTypeMapping),
+            typeof(long), longTypeMapping);
+        var fractionText = _sqlExpressionFactory.Function(
+            "substr",
+            [
+                _sqlExpressionFactory.Add(
+                    _sqlExpressionFactory.Function(
+                        "substr", [nativeValue, _sqlExpressionFactory.Constant(21, intTypeMapping)],
+                        nullable: true, argumentsPropagateNullability: [true, false], typeof(string), stringTypeMapping),
+                    _sqlExpressionFactory.Constant("0000000", stringTypeMapping), stringTypeMapping),
+                _sqlExpressionFactory.Constant(1, intTypeMapping), _sqlExpressionFactory.Constant(7, intTypeMapping)
+            ],
+            nullable: true, argumentsPropagateNullability: [true, false, false], typeof(string), stringTypeMapping);
+        var ticks = _sqlExpressionFactory.Add(
+            _sqlExpressionFactory.Multiply(
+                _sqlExpressionFactory.Add(seconds, _sqlExpressionFactory.Constant(62135596800L, longTypeMapping), longTypeMapping),
+                _sqlExpressionFactory.Constant(10000000L, longTypeMapping), longTypeMapping),
+            _sqlExpressionFactory.Convert(fractionText, typeof(long), longTypeMapping),
+            longTypeMapping);
+
+        return new ClrTypeChangeExpression(ticks, nativeValue.Type, storedTypeMapping);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override SqlExpression? TranslateStoredValueToNative(
         SqlExpression storedValue,
         StoredValueFormat format,

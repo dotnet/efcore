@@ -34,7 +34,7 @@ public class TimeOnlyToTicksConverter : ValueConverter<TimeOnly, long>
     /// </param>
     public TimeOnlyToTicksConverter(ConverterMappingHints? mappingHints)
         : base(v => v.Ticks, v => new TimeOnly(v), mappingHints)
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true, StoredValueFormat.Ticks);
 
     /// <summary>
     ///     A cached, default instance of this converter.

@@ -61,6 +61,49 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateNativeValueToStored(
+        SqlExpression nativeValue,
+        StoredValueFormat format,
+        RelationalTypeMapping storedTypeMapping)
+    {
+        if (format != StoredValueFormat.Ticks
+            || nativeValue.Type.UnwrapNullableType() != typeof(DateTime))
+        {
+            return base.TranslateNativeValueToStored(nativeValue, format, storedTypeMapping);
+        }
+
+        // DATEDIFF_BIG(microsecond, '0001-01-01', x) * 10 + DATEPART(nanosecond, x) % 1000 / 100, which is exact: a difference
+        // in nanoseconds would overflow, and one in microseconds drops the last digit of a datetime2(7).
+        var longTypeMapping = _typeMappingSource.FindMapping(typeof(long))!;
+        var intTypeMapping = _typeMappingSource.FindMapping(typeof(int))!;
+        var microseconds = _sqlExpressionFactory.Function(
+            "DATEDIFF_BIG",
+            [
+                _sqlExpressionFactory.Fragment("microsecond"),
+                _sqlExpressionFactory.Fragment("CAST('0001-01-01' AS datetime2)"),
+                nativeValue
+            ],
+            nullable: true, argumentsPropagateNullability: [false, false, true], typeof(long), longTypeMapping);
+        var nanoseconds = _sqlExpressionFactory.Function(
+            "DATEPART",
+            [_sqlExpressionFactory.Fragment("nanosecond"), nativeValue],
+            nullable: true, argumentsPropagateNullability: [false, true], typeof(int), intTypeMapping);
+        var ticks = _sqlExpressionFactory.Add(
+            _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping),
+            _sqlExpressionFactory.Divide(
+                _sqlExpressionFactory.Modulo(nanoseconds, _sqlExpressionFactory.Constant(1000, intTypeMapping), intTypeMapping),
+                _sqlExpressionFactory.Constant(100, intTypeMapping), intTypeMapping),
+            longTypeMapping);
+
+        return new ClrTypeChangeExpression(ticks, nativeValue.Type, storedTypeMapping);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override RelationalTypeMapping? FindNativeTypeMapping(Type modelClrType, SqlExpression convertedValue)
     {
         if (modelClrType != typeof(decimal))

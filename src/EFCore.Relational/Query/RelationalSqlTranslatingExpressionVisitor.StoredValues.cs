@@ -4,6 +4,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -50,6 +51,25 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 return null;
         }
     }
+
+    /// <summary>
+    ///     Translates a value as the database would hold it with no value converter into the stored form that a value
+    ///     converter gives it, using the format that the converter's <see cref="StoredValueSemantics" /> describe. This is
+    ///     used where a value-converted column is compared with a value computed by the database, so that the column is
+    ///     compared as it is stored and the comparison can use an index.
+    /// </summary>
+    /// <param name="nativeValue">The value, mapped with no value converter.</param>
+    /// <param name="format">The format of the stored value.</param>
+    /// <param name="storedTypeMapping">The type mapping of the value-converted value that the result is compared with.</param>
+    /// <returns>
+    ///     The translated value with <paramref name="storedTypeMapping" /> as its type mapping, or <see langword="null" /> if the
+    ///     provider cannot translate this format.
+    /// </returns>
+    protected virtual SqlExpression? TranslateNativeValueToStored(
+        SqlExpression nativeValue,
+        StoredValueFormat format,
+        RelationalTypeMapping storedTypeMapping)
+        => null;
 
     /// <summary>
     ///     Finds the type mapping that a value of the given model type has when it is stored with no value converter.
@@ -191,27 +211,90 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// <exception cref="InvalidOperationException">A stored form compares differently and cannot be translated.</exception>
     public virtual (SqlExpression Left, SqlExpression Right) AlignStoredValues(SqlExpression left, SqlExpression right, bool ordering)
     {
-        var convertLeft = !StoredFormCompares(left, ordering);
-        var convertRight = !StoredFormCompares(right, ordering);
+        // A value computed by the database that has no type mapping yet would be given the other side's type mapping by
+        // inference, as if it were a parameter to be converted. It is a native value.
+        left = MapComputedValueNatively(left, right);
+        right = MapComputedValueNatively(right, left);
 
-        if (convertLeft || convertRight)
+        var leftCompares = StoredFormCompares(left, ordering);
+        var rightCompares = StoredFormCompares(right, ordering);
+
+        if (!leftCompares || !rightCompares)
         {
             // The other side has to be the native value too. Where it is a parameter or a constant it has no type mapping yet
             // and gets the native one by inference.
-            convertLeft |= HasFormat(left);
-            convertRight |= HasFormat(right);
-        }
-        else
-        {
-            // Both stored forms work for this comparison, but they differ, for example a column compared with the MAX of
-            // another that had to be converted. Compare the native values.
-            convertLeft = HasFormat(left) && right.TypeMapping is not null && !IsStoredLike(left, right);
-            convertRight = HasFormat(right) && left.TypeMapping is not null && !IsStoredLike(right, left);
+            return (leftCompares ? TryConvertStoredValueToNative(left) ?? left : ConvertStoredValueToNative(left, ordering),
+                rightCompares ? TryConvertStoredValueToNative(right) ?? right : ConvertStoredValueToNative(right, ordering));
         }
 
-        return (convertLeft ? ConvertStoredValueToNative(left, ordering) : left,
-            convertRight ? ConvertStoredValueToNative(right, ordering) : right);
+        if (left.TypeMapping is null
+            || right.TypeMapping is null
+            || IsStoredLike(left, right))
+        {
+            return (left, right);
+        }
+
+        // Two numbers of different types are compared by value by the database. Keys and foreign keys are always compared for
+        // equality as they are stored, also where a foreign key is stored differently from the key it references.
+        if (StoredClrType(left).IsNumeric() && StoredClrType(right).IsNumeric()
+            || !ordering && (IsKeyOrForeignKey(left) || IsKeyOrForeignKey(right)))
+        {
+            return (left, right);
+        }
+
+        // Both stored forms work for this comparison, but they differ. Where one side is a native value, such as another column
+        // or the current time, convert it to the stored form of the other, which is then compared as it is.
+        if (TryConvertNativeValueToStored(right, left) is { } storedRight)
+        {
+            return (left, storedRight);
+        }
+
+        if (TryConvertNativeValueToStored(left, right) is { } storedLeft)
+        {
+            return (storedLeft, right);
+        }
+
+        // Otherwise compare the native values, for example a column with the MAX of another that had to be converted.
+        var nativeLeft = TryConvertStoredValueToNative(left);
+        var nativeRight = TryConvertStoredValueToNative(right);
+
+        if (nativeLeft is null && IsNativeValueOf(right, left)
+            || nativeRight is null && IsNativeValueOf(left, right))
+        {
+            var converter = (nativeLeft is null && IsNativeValueOf(right, left) ? left : right).TypeMapping!.Converter!;
+
+            throw new InvalidOperationException(
+                RelationalStrings.StoredValueMixedComparisonNotSupported(
+                    converter.ModelClrType.ShortDisplayName(), converter.GetType().ShortDisplayName()));
+        }
+
+        return (nativeLeft ?? left, nativeRight ?? right);
     }
+
+    // COALESCE and CASE pass their operands through, so a parameter in them is still converted like the column it is compared
+    // with. A function, arithmetic or a cast computes a new value.
+    private SqlExpression MapComputedValueNatively(SqlExpression expression, SqlExpression other)
+        => expression.TypeMapping is null
+            && other.TypeMapping is { StoredValueSemantics: not null, Converter: { } converter }
+            && !IsDefaultConversion(converter)
+            && expression is SqlFunctionExpression { Name: not "COALESCE" }
+                or SqlBinaryExpression { OperatorType: not ExpressionType.Coalesce }
+                or SqlUnaryExpression { OperatorType: ExpressionType.Negate or ExpressionType.Convert }
+                ? _sqlExpressionFactory.ApplyDefaultTypeMapping(expression)
+                : expression;
+
+    // Whether the value is one of the model type of the other side's value converter, mapped with no value converter.
+    private bool IsNativeValueOf(SqlExpression value, SqlExpression converted)
+        => converted.TypeMapping is { StoredValueSemantics: not null, Converter: { } converter }
+            && !IsDefaultConversion(converter)
+            && value.TypeMapping is { } valueTypeMapping
+            && (valueTypeMapping.Converter is null || IsDefaultConversion(valueTypeMapping.Converter))
+            && value.Type.UnwrapNullableType() == converter.ModelClrType.UnwrapNullableType();
+
+    private SqlExpression? TryConvertNativeValueToStored(SqlExpression value, SqlExpression converted)
+        => IsNativeValueOf(value, converted) && converted.TypeMapping is { StoredValueSemantics.Format: { } format } storedTypeMapping
+            ? TranslateNativeValueToStored(value, format, storedTypeMapping)
+            : null;
 
     /// <summary>
     ///     Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where
@@ -248,8 +331,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         bool distinct)
     {
         if (first.TypeMapping is null
-            || second.TypeMapping is null
-            || (!HasFormat(first) && !HasFormat(second)))
+            || second.TypeMapping is null)
         {
             return (first, second);
         }
@@ -260,13 +342,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             : true;
 
         return convert
-            ? (HasFormat(first) ? ConvertStoredValueToNative(first, ordering: false) : first,
-                HasFormat(second) ? ConvertStoredValueToNative(second, ordering: false) : second)
+            ? (TryConvertStoredValueToNative(first) ?? first, TryConvertStoredValueToNative(second) ?? second)
             : (first, second);
     }
 
-    private static bool HasFormat(SqlExpression expression)
-        => expression.TypeMapping?.StoredValueSemantics?.Format is not null;
+    private static bool IsKeyOrForeignKey(SqlExpression expression)
+        => expression is ColumnExpression { Column: { } column }
+            && column.PropertyMappings.Any(m => m.Property.IsKey() || m.Property.IsForeignKey());
 
     private static bool IsStoredLike(SqlExpression expression, SqlExpression other)
         => StoredClrType(expression) == StoredClrType(other);
@@ -286,37 +368,28 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         // Keys and foreign keys are always compared for equality by their stored values: that is how the database itself
         // compares them in constraints and how joins use their indexes.
-        if (!ordering
-            && expression is ColumnExpression { Column: { } column }
-            && column.PropertyMappings.Any(m => m.Property.IsKey() || m.Property.IsForeignKey()))
+        if (!ordering && IsKeyOrForeignKey(expression))
         {
             return true;
         }
 
-        // This asks only what the provider does for the type by default, so not FindNativeTypeMapping, which finds the mapping
-        // to convert to and can fail for want of facets.
-        return Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } nativeConverter }
-            && nativeConverter.ProviderClrType == converter.ProviderClrType;
+        return IsDefaultConversion(converter);
     }
+
+    // Whether the conversion is what the provider does for the type anyway. This is not FindNativeTypeMapping, which finds
+    // the mapping to convert to and can fail for want of facets.
+    private bool IsDefaultConversion(ValueConverter converter)
+        => Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } nativeConverter }
+            && nativeConverter.ProviderClrType == converter.ProviderClrType;
 
     private SqlExpression ConvertStoredValueToNative(SqlExpression expression, bool ordering)
     {
-        var typeMapping = expression.TypeMapping!;
-        var converter = typeMapping.Converter!;
-
-        if (typeMapping.StoredValueSemantics!.Format is { } format)
+        if (TryConvertStoredValueToNative(expression) is { } native)
         {
-            // The same expression, seen as what is stored.
-            var storedTypeMapping = Dependencies.TypeMappingSource.FindMapping(
-                converter.ProviderClrType, typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size);
-            var storedValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, storedTypeMapping);
-
-            if (TranslateStoredValueToNative(storedValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is { } native)
-            {
-                return _sqlExpressionFactory.ApplyDefaultTypeMapping(native);
-            }
+            return native;
         }
 
+        var converter = expression.TypeMapping!.Converter!;
         var modelType = converter.ModelClrType.ShortDisplayName();
         var converterType = converter.GetType().ShortDisplayName();
 
@@ -324,6 +397,24 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             ordering
                 ? RelationalStrings.StoredValueOrderingNotSupported(modelType, converterType)
                 : RelationalStrings.StoredValueEqualityNotSupported(modelType, converterType));
+    }
+
+    private SqlExpression? TryConvertStoredValueToNative(SqlExpression expression)
+    {
+        if (expression.TypeMapping is not { StoredValueSemantics.Format: { } format, Converter: { } converter } typeMapping
+            || IsDefaultConversion(converter))
+        {
+            return null;
+        }
+
+        // The same expression, seen as what is stored.
+        var storedTypeMapping = Dependencies.TypeMappingSource.FindMapping(
+            converter.ProviderClrType, typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size);
+        var storedValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, storedTypeMapping);
+
+        return TranslateStoredValueToNative(storedValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is { } native
+            ? _sqlExpressionFactory.ApplyDefaultTypeMapping(native)
+            : null;
     }
 
     private sealed class ConvertedColumnFinder(RelationalTypeMapping? typeMapping) : ExpressionVisitor

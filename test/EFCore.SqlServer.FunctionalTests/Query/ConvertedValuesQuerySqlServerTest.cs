@@ -878,6 +878,119 @@ ORDER BY [c].[Id]
 """);
     }
 
+    public override async Task Where_DateTime_as_ticks_less_than_UtcNow()
+    {
+        await base.Where_DateTime_as_ticks_less_than_UtcNow();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] < DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), GETUTCDATE()) * CAST(10 AS bigint) + (DATEPART(nanosecond, GETUTCDATE()) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_UtcNow_with_offset()
+    {
+        await base.Where_DateTime_as_ticks_less_than_UtcNow_with_offset();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] < DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), DATEADD(day, CAST(-30.0E0 AS int), GETUTCDATE())) * CAST(10 AS bigint) + (DATEPART(nanosecond, DATEADD(day, CAST(-30.0E0 AS int), GETUTCDATE())) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_native_column()
+    {
+        await base.Where_DateTime_as_ticks_less_than_native_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] < DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[NativeDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[NativeDateTime]) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_native_column_equal_to_DateTime_as_ticks()
+    {
+        await base.Where_native_column_equal_to_DateTime_as_ticks();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[NativeDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[NativeDateTime]) % 1000) / 100 = [c].[DateTimeAsTicks]
+""");
+    }
+
+    public override async Task Contains_DateTime_as_ticks_in_native_subquery()
+    {
+        await base.Contains_DateTime_as_ticks_in_native_subquery();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] IN (
+    SELECT DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c0].[NativeDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c0].[NativeDateTime]) % 1000) / 100
+    FROM [ConvertedValuesEntity] AS [c0]
+)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_parameter_compares_stored_values()
+    {
+        await base.Where_DateTime_as_ticks_less_than_parameter_compares_stored_values();
+
+        AssertSql(
+            """
+@value='637765920000000000'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] < @value
+""");
+    }
+
+    public override async Task Where_int_as_string_equal_to_computed_value()
+    {
+        await base.Where_int_as_string_equal_to_computed_value();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CAST([c].[IntAsString] AS int) = [c].[Id] + 8
+""");
+    }
+
+    public override async Task Where_enum_as_string_equal_to_computed_value()
+    {
+        await base.Where_enum_as_string_equal_to_computed_value();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END = [c].[Id] - 1
+""");
+    }
+
+    public override async Task Where_DateTime_as_binary_equal_to_native_column_throws()
+    {
+        await base.Where_DateTime_as_binary_equal_to_native_column_throws();
+
+        AssertSql();
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

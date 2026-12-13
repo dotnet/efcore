@@ -12,6 +12,9 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 /// </remarks>
 public abstract class StoredValueFormat
 {
+    private static readonly PropertyInfo TicksProperty
+        = typeof(StoredValueFormat).GetProperty(nameof(Ticks))!;
+
     private static readonly PropertyInfo InvariantTextProperty
         = typeof(StoredValueFormat).GetProperty(nameof(InvariantText))!;
 
@@ -21,9 +24,21 @@ public abstract class StoredValueFormat
     public static StoredValueFormat InvariantText { get; } = new InvariantTextFormat();
 
     /// <summary>
+    ///     The stored value is the number of 100-nanosecond ticks in a date and time, a time of day or a time span, as
+    ///     <see cref="DateTime.Ticks" />, <see cref="TimeOnly.Ticks" /> and <see cref="TimeSpan.Ticks" /> give it.
+    /// </summary>
+    public static StoredValueFormat Ticks { get; } = new TicksFormat();
+
+    /// <summary>
     ///     An expression that creates an equal instance, for use in a compiled model.
     /// </summary>
     public abstract Expression ConstructorExpression { get; }
+
+    private sealed class TicksFormat : StoredValueFormat
+    {
+        public override Expression ConstructorExpression
+            => Expression.Property(null, TicksProperty);
+    }
 
     private sealed class InvariantTextFormat : StoredValueFormat
     {
