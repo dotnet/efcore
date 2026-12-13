@@ -98,6 +98,9 @@ public abstract class PrimitiveCollectionsQueryRelationalTestBase<TFixture>(TFix
         var query = context.Set<TestEntity>().Select(e => e.Ints!)
             .Concat(context.Set<TestEntityWithConvertedInts>().Select(e => e.Ints));
 
+        // The collections can still be read, as long as they aren't queried
+        Assert.Equal(2, (await query.ToListAsync()).Count);
+
         // The stored values have different types, even if the store type is the same (e.g. INTEGER on Sqlite)
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => query.Where(x => x.Contains(1)).ToListAsync());
