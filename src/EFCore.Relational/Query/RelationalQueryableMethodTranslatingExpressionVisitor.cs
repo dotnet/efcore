@@ -2191,7 +2191,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;
@@ -2201,6 +2201,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         return source;
     }
+
+    /// <summary>
+    ///     Translates the key selector of an ordering operator. Where the key is value-converted and its stored form does
+    ///     not sort like the model values, the result is the key as the database would hold it with no value converter.
+    /// </summary>
+    /// <param name="source">The source being ordered.</param>
+    /// <param name="keySelector">The key selector.</param>
+    /// <returns>The translated key, or <see langword="null" /> if the key selector could not be translated.</returns>
+    protected virtual SqlExpression? TranslateOrderingKey(ShapedQueryExpression source, LambdaExpression keySelector)
+        => TranslateLambdaExpression(source, keySelector) is { } translation
+            ? _sqlTranslator.ConvertToOrderable(translation)
+            : null;
 
     /// <inheritdoc />
     protected override ShapedQueryExpression? TranslateReverse(ShapedQueryExpression source)
@@ -3277,7 +3289,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;

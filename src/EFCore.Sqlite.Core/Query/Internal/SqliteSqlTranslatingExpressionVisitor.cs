@@ -112,6 +112,25 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateStoredValueToNative(
+        SqlExpression storedValue,
+        StoredValueFormat format,
+        Type modelClrType,
+        SqlExpression convertedValue)
+        // SQLite holds a decimal as text itself, so there is nothing to cast. The collation is what compares the text by value:
+        // the converter keeps the scale, where the native mapping writes one spelling for each value.
+        => format == StoredValueFormat.InvariantText
+            && modelClrType == typeof(decimal)
+            && FindNativeTypeMapping(modelClrType, convertedValue) is { } nativeTypeMapping
+                ? new CollateExpression(new ClrTypeChangeExpression(storedValue, modelClrType, nativeTypeMapping), "EF_DECIMAL")
+                : base.TranslateStoredValueToNative(storedValue, format, modelClrType, convertedValue);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitUnary(UnaryExpression node)
     {
         var translation = base.VisitUnary(node);

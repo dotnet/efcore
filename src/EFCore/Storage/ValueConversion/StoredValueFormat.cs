@@ -67,6 +67,10 @@ public class StoredValueTable : StoredValueFormat
                 Entries.Select(
                     e => Expression.New(
                         EntryConstructor,
-                        Expression.Convert(Expression.Constant(e.Key), typeof(object)),
-                        Expression.Convert(Expression.Constant(e.Value), typeof(object))))));
+                        Box(e.Key),
+                        Box(e.Value)))));
+
+    // The inner conversion keeps the type of a literal such as a byte, which generated code would otherwise box as an int.
+    private static Expression Box(object value)
+        => Expression.Convert(Expression.Convert(Expression.Constant(value), value.GetType()), typeof(object));
 }

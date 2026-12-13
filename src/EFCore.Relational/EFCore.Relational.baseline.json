@@ -14840,6 +14840,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateLambdaExpression(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression shapedQueryExpression, System.Linq.Expressions.LambdaExpression lambdaExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateOrderingKey(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression source, System.Linq.Expressions.LambdaExpression keySelector);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression? TranslatePrimitiveCollection(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression sqlExpression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property, string tableAlias);"
         },
         {
@@ -15319,6 +15322,15 @@
           "Member": "virtual void AddTranslationErrorDetails(string details);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression ConvertToOrderable(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Metadata.IProperty? FindConvertedProperty(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindNativeTypeMapping(System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? GenerateGreatest(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression> expressions, System.Type resultType);"
         },
         {
@@ -15329,6 +15341,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? Translate(System.Linq.Expressions.Expression expression, bool applyDefaultTypeMapping = true);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateStoredValueToNative(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression storedValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat format, System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         }
       ],
       "Properties": [
@@ -16220,6 +16235,9 @@
         },
         {
           "Member": "static string StoredProcedureUnmapped(object? entityType);"
+        },
+        {
+          "Member": "static string StoredValueOrderingNotSupported(object? modelType, object? converter);"
         },
         {
           "Member": "static string SubqueryOverComplexTypesNotSupported(object? complexType);"
