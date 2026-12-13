@@ -37,5 +37,5 @@ public class DateTimeToTicksConverter : ValueConverter<DateTime, long>
             v => v.Ticks,
             v => new DateTime(v),
             mappingHints)
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true, StoredValueFormat.Ticks);
 }

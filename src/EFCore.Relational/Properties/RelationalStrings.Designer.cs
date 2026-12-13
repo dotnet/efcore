@@ -2554,6 +2554,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 modelType, converter);
 
         /// <summary>
+        ///     A value of type '{modelType}' stored through the value converter '{converter}' is compared with a value of that type that is not stored through it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static string StoredValueMixedComparisonNotSupported(object? modelType, object? converter)
+            => string.Format(
+                GetString("StoredValueMixedComparisonNotSupported", nameof(modelType), nameof(converter)),
+                modelType, converter);
+
+        /// <summary>
         ///     Values of type '{modelType}' stored through the value converter '{converter}' cannot be ordered or compared by the database: their stored form does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
         /// </summary>
         public static string StoredValueOrderingNotSupported(object? modelType, object? converter)

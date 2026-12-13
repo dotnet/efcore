@@ -15352,6 +15352,9 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? Translate(System.Linq.Expressions.Expression expression, bool applyDefaultTypeMapping = true);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateNativeValueToStored(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression nativeValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat format, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping storedTypeMapping);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateStoredValueToNative(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression storedValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat format, System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         }
       ],
@@ -16247,6 +16250,9 @@
         },
         {
           "Member": "static string StoredValueEqualityNotSupported(object? modelType, object? converter);"
+        },
+        {
+          "Member": "static string StoredValueMixedComparisonNotSupported(object? modelType, object? converter);"
         },
         {
           "Member": "static string StoredValueOrderingNotSupported(object? modelType, object? converter);"

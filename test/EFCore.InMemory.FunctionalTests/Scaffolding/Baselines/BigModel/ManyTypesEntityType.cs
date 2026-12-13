@@ -10619,10 +10619,10 @@ public partial class ManyTypesEntityType
         timeOnlyToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks))));
         timeOnlyToTicksConverterProperty.SetSentinelFromProviderValue(0L);
 
         var timeSpan = runtimeEntityType.AddProperty(
@@ -10779,10 +10779,10 @@ public partial class ManyTypesEntityType
         timeSpanToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks))));
         timeSpanToTicksConverterProperty.SetSentinelFromProviderValue(0L);
 
         var uInt16 = runtimeEntityType.AddProperty(

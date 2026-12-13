@@ -428,6 +428,68 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         return Task.CompletedTask;
     }
 
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_less_than_UtcNow()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < DateTime.UtcNow).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_less_than_UtcNow_with_offset()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < DateTime.UtcNow.AddDays(-30)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_less_than_native_column()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < e.NativeDateTime).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_native_column_equal_to_DateTime_as_ticks()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NativeDateTime == e.DateTimeAsTicks).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_DateTime_as_ticks_in_native_subquery()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => ss.Set<ConvertedValuesEntity>().Select(o => o.NativeDateTime).Contains(e.DateTimeAsTicks)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_less_than_parameter_compares_stored_values()
+    {
+        var value = new DateTime(2022, 1, 1);
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_int_as_string_equal_to_computed_value()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsString == e.Id + 8).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_equal_to_computed_value()
+    {
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString == (ConvertedEnum)(e.Id - 1)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task Where_DateTime_as_binary_equal_to_native_column_throws()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.NativeDateTime).Select(e => e.Id)));
+
+        Assert.Equal(
+            RelationalStrings.StoredValueMixedComparisonNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)),
+            exception.Message);
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -508,6 +570,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public bool BoolAsString { get; set; }
         public DateTime DateTimeAsTicks { get; set; }
         public DateTime DateTimeAsBinary { get; set; }
+        public DateTime NativeDateTime { get; set; }
         public IPAddress Address { get; set; }
     }
 
@@ -555,8 +618,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DecimalKeyAsString = id + 0.5m,
                 DecimalWithoutFormat = decimalValue,
                 BoolAsString = boolValue,
-                DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7),
+                DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
+                NativeDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
                 Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}")
             };
     }

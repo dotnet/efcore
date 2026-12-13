@@ -22737,6 +22737,9 @@
         },
         {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat InvariantText { get; }"
+        },
+        {
+          "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat Ticks { get; }"
         }
       ]
     },
