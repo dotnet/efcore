@@ -901,6 +901,26 @@ public class RelationalConnectionTest
         Assert.Equal(1, dbConnection.CloseCount);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task BeginTransaction_does_not_close_externally_opened_connection_when_it_fails(bool async)
+    {
+        var interceptor = new ThrowingTransactionInterceptor();
+        using var dbConnection = new FakeDbConnection("Database=FrodoLives", state: ConnectionState.Open);
+        using var context = FakeRelationalTestHelpers.Instance.CreateContext(
+            new DbContextOptionsBuilder().UseFakeRelational(dbConnection).AddInterceptors(interceptor).Options);
+        using var connection = new InterceptedRelationalConnection(context.GetService<RelationalConnectionDependencies>());
+
+        var exception = async
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => connection.BeginTransactionAsync())
+            : Assert.Throws<InvalidOperationException>(() => connection.BeginTransaction());
+
+        Assert.Same(interceptor.Exception, exception);
+        Assert.Null(connection.CurrentTransaction);
+        Assert.Equal(ConnectionState.Open, dbConnection.State);
+        Assert.Equal(0, dbConnection.OpenCount);
+        Assert.Equal(0, dbConnection.CloseCount);
+    }
+
     private class BeginTransactionFailingRelationalConnection(IDbContextOptions options) : FakeRelationalConnection(options)
     {
         public InvalidOperationException Exception { get; } = new("Boom");
