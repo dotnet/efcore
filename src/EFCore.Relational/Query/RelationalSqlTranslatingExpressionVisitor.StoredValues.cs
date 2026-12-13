@@ -201,7 +201,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return true;
         }
 
-        return FindNativeTypeMapping(converter.ModelClrType.UnwrapNullableType(), expression) is { Converter: { } nativeConverter }
+        // This asks only what the provider does for the type by default, so not FindNativeTypeMapping, which finds the mapping
+        // to convert to and can fail for want of facets.
+        return Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } nativeConverter }
             && nativeConverter.ProviderClrType == converter.ProviderClrType;
     }
 
