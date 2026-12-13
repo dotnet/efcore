@@ -38,8 +38,7 @@ public class DateTimeOffsetToBinaryConverter : ValueConverter<DateTimeOffset, lo
             v => ToLong(v),
             v => ToDateTimeOffset(v),
             mappingHints)
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: false, preservesOrder: false);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

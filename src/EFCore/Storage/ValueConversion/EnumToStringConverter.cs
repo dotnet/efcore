@@ -40,8 +40,7 @@ public class EnumToStringConverter<TEnum> : StringEnumConverter<TEnum, string, T
             ToString(),
             ToEnum(),
             mappingHints)
-    {
-    }
+        => StoredValueSemantics = StoredValueSemanticsFactory.ForEnumAsString<TEnum>();
 
     /// <summary>
     ///     A cached, default instance of this converter.

@@ -42,8 +42,7 @@ public class IPAddressToBytesConverter : ValueConverter<IPAddress?, byte[]?>
             v => v!.GetAddressBytes(),
             v => new IPAddress(v!),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.

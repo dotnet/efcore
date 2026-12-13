@@ -58,6 +58,30 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     }
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="mappingHints">
+    ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
+    ///     facets for the converted data.
+    /// </param>
+    /// <param name="storedValueSemantics">
+    ///     How the stored values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the stored values.
+    /// </param>
+    public ValueConverter(
+        Expression<Func<TModel, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, TModel>> convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        StoredValueSemantics? storedValueSemantics)
+        : base(convertToProviderExpression, convertFromProviderExpression, mappingHints)
+        => StoredValueSemantics = storedValueSemantics;
+
+    /// <summary>
     ///     <para>
     ///         Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class, allowing conversion of
     ///         nulls.
@@ -402,8 +426,35 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
             typeof(bool)
         ])!;
 
+    private readonly ConstructorInfo _constructorInfoWithStoredValueSemantics = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    [
+        typeof(Expression<Func<TModel, TProvider>>),
+        typeof(Expression<Func<TProvider, TModel>>),
+        typeof(ConverterMappingHints),
+        typeof(StoredValueSemantics)
+    ])!;
+
     private Expression ConstructorExpressionCore(bool includeMappingHints)
     {
+        // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
+        if (StoredValueSemantics is { } storedValueSemantics
+            && !ConvertsNulls)
+        {
+            return Expression.New(
+                _constructorInfoWithStoredValueSemantics,
+                ConvertToProviderExpression,
+                ConvertFromProviderExpression,
+                includeMappingHints && MappingHints != null
+                    ? Expression.New(
+                        MappingHintsCtor,
+                        Expression.Constant(MappingHints.Size, typeof(int?)),
+                        Expression.Constant(MappingHints.Precision, typeof(int?)),
+                        Expression.Constant(MappingHints.Scale, typeof(int?)),
+                        Expression.Constant(MappingHints.IsUnicode, typeof(bool?)))
+                    : Expression.Default(typeof(ConverterMappingHints)),
+                storedValueSemantics.ConstructorExpression);
+        }
+
         if (!includeMappingHints)
         {
             return ConvertsNulls

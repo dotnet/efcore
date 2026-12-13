@@ -39,8 +39,7 @@ public class NumberToStringConverter<TNumber> : StringNumberConverter<TNumber, s
             ToString(),
             ToNumber(),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = StoredValueSemanticsFactory.ForNumberAsString(typeof(TNumber));
 
     /// <summary>
     ///     A cached, default instance of this converter.

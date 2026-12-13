@@ -39,8 +39,7 @@ public class DateTimeToStringConverter : StringDateTimeConverter<DateTime, strin
             ToString(),
             ToDateTime(),
             DefaultHints.With(mappingHints))
-    {
-    }
+        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
 
     /// <summary>
     ///     A cached, default instance of this converter.
