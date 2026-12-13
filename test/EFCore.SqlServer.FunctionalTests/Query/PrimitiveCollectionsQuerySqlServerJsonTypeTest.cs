@@ -387,7 +387,14 @@ WHERE N'10' IN (
     {
         await base.Concat_of_column_collections_with_different_element_provider_types_throws();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [t].[Ints]
+FROM [TestEntity] AS [t]
+UNION ALL
+SELECT [t0].[Ints]
+FROM [TestEntityWithConvertedInts] AS [t0]
+""");
     }
 
     public override async Task Concat_of_byte_array_columns_then_Contains()
