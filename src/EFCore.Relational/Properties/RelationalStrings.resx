@@ -1102,6 +1102,10 @@
     <value>Rolling back transaction.</value>
     <comment>Debug RelationalEventId.TransactionRollingBack</comment>
   </data>
+  <data name="LogSetOperationOverUnverifiedElementConverters" xml:space="preserve">
+    <value>A set operation combines primitive collections whose elements are converted by different value converter instances ('{converterType1}' and '{converterType2}'). EF can't verify that they convert values in the same way, and uses only one of them for the result. Validate that the converters are compatible.</value>
+    <comment>Warning RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning string string</comment>
+  </data>
   <data name="LogStoredProcedureConcurrencyTokenNotMapped" xml:space="preserve">
     <value>The entity type '{entityType}' is mapped to the stored procedure '{sproc}', but the concurrency token '{token}' is not mapped to any original value parameter.</value>
     <comment>Warning RelationalEventId.StoredProcedureConcurrencyTokenNotMapped string string string</comment>

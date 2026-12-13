@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -2454,11 +2455,17 @@ public sealed partial class SelectExpression : TableExpressionBase
     public void ApplyUnion(SelectExpression source2, bool distinct)
         => ApplySetOperation(SetOperationType.Union, source2, distinct);
 
+    // The element converters of the primitive collections combined by the last set operation, when it can't be verified that they
+    // convert in the same way. The translator warns about them, since there's no logger here.
+    internal List<(ValueConverter First, ValueConverter Second)> UnverifiedElementConverters { get; } = [];
+
     private void ApplySetOperation(
         SetOperationType setOperationType,
         SelectExpression select2,
         bool distinct)
     {
+        UnverifiedElementConverters.Clear();
+
         var select1 = new SelectExpression(
             alias: null, tables: _tables.ToList(), groupBy: _groupBy.ToList(), projections: [], orderings: _orderings.ToList(),
             annotations: Annotations, sqlAliasManager: _sqlAliasManager)
@@ -2566,18 +2573,27 @@ public sealed partial class SelectExpression : TableExpressionBase
 
                 if (incompatibleMapping is null)
                 {
+                    var converter1 = elementTypeMapping1.Converter;
+                    var converter2 = elementTypeMapping2.Converter;
+
+                    // With a converter on only one side, the elements are very likely stored differently
                     var compatible = string.Equals(
                             elementTypeMapping1.StoreTypeNameBase, elementTypeMapping2.StoreTypeNameBase,
                             StringComparison.OrdinalIgnoreCase)
-                        && (elementTypeMapping1.Converter?.ProviderClrType ?? elementTypeMapping1.ClrType)
-                        == (elementTypeMapping2.Converter?.ProviderClrType ?? elementTypeMapping2.ClrType);
+                        && (converter1?.ProviderClrType ?? elementTypeMapping1.ClrType)
+                        == (converter2?.ProviderClrType ?? elementTypeMapping2.ClrType)
+                        && (converter1 is null) == (converter2 is null);
 
                     if (compatible && !CanHoldValuesOf(elementTypeMapping1, elementTypeMapping2))
                     {
-                        // The elements of both collections would be read using the second mapping, so it has to convert them the same way
-                        compatible = elementTypeMapping1.Converter?.GetType() == elementTypeMapping2.Converter?.GetType()
-                            && CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
+                        compatible = CanHoldValuesOf(elementTypeMapping2, elementTypeMapping1);
                         resultTypeMapping = innerColumn2.TypeMapping;
+                    }
+
+                    // Whether two converters convert in the same way can't be determined, not even from their types, so warn
+                    if (compatible && !ReferenceEquals(converter1, converter2))
+                    {
+                        UnverifiedElementConverters.Add((converter1!, converter2!));
                     }
 
                     if (!compatible)

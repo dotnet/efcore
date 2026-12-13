@@ -97,6 +97,7 @@ public static class RelationalEventId
         NonQueryOperationFailed = CoreEventId.RelationalBaseId + 505,
         ExecuteDeleteFailed = CoreEventId.RelationalBaseId + 506,
         ExecuteUpdateFailed = CoreEventId.RelationalBaseId + 507,
+        SetOperationOverUnverifiedElementConvertersWarning = CoreEventId.RelationalBaseId + 508,
 
         // Model validation events
         ModelValidationKeyDefaultValueWarning = CoreEventId.RelationalBaseId + 600,
@@ -855,6 +856,21 @@ public static class RelationalEventId
     /// </remarks>
     public static readonly EventId QueryPossibleUnintendedUseOfEqualsWarning =
         MakeQueryId(Id.QueryPossibleUnintendedUseOfEqualsWarning);
+
+    /// <summary>
+    ///     A set operation combines primitive collections whose elements are converted by different value converter instances, so EF
+    ///     can't verify that the elements are stored in the same way.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
+    ///     </para>
+    ///     <para>
+    ///         This event uses the <see cref="TwoValueConvertersEventData" /> payload when used with a <see cref="DiagnosticSource" />.
+    ///     </para>
+    /// </remarks>
+    public static readonly EventId SetOperationOverUnverifiedElementConvertersWarning =
+        MakeQueryId(Id.SetOperationOverUnverifiedElementConvertersWarning);
 
     /// <summary>
     ///     A query is loading multiple related collections without configuring a <see cref="QuerySplittingBehavior" />.

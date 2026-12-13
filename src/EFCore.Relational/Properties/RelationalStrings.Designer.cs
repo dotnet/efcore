@@ -4770,6 +4770,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     A set operation combines primitive collections whose elements are converted by different value converter instances ('{converterType1}' and '{converterType2}'). EF can't verify that they convert values in the same way, and uses only one of them for the result. Validate that the converters are compatible.
+        /// </summary>
+        public static EventDefinition<string, string> LogSetOperationOverUnverifiedElementConverters(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogSetOperationOverUnverifiedElementConverters;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogSetOperationOverUnverifiedElementConverters,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning,
+                            _resourceManager.GetString("LogSetOperationOverUnverifiedElementConverters")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
+        }
+
+        /// <summary>
         ///     The entity type '{entityType}' is mapped to the stored procedure '{sproc}', but the concurrency token '{token}' is not mapped to any original value parameter.
         /// </summary>
         public static EventDefinition<string, string, string> LogStoredProcedureConcurrencyTokenNotMapped(IDiagnosticsLogger logger)

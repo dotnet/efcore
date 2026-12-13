@@ -935,6 +935,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         return translated;
     }
 
+    private void LogUnverifiedElementConverters(SelectExpression selectExpression)
+    {
+        foreach (var (first, second) in selectExpression.UnverifiedElementConverters)
+        {
+            _queryCompilationContext.Logger.SetOperationOverUnverifiedElementConvertersWarning(first, second);
+        }
+    }
+
     // The collection is either a column, or a parameter or a constant that was projected from the query, in which case it's translated like
     // the same collection would be as a query root.
     private ShapedQueryExpression? TranslateProjectedPrimitiveCollection(SqlExpression collection)
@@ -1264,6 +1272,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source2 = TranslateSetOperationOperand(source2);
 
         ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: false);
+        LogUnverifiedElementConverters((SelectExpression)source1.QueryExpression);
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));
@@ -1401,6 +1410,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source2 = TranslateSetOperationOperand(source2);
 
         ((SelectExpression)source1.QueryExpression).ApplyExcept((SelectExpression)source2.QueryExpression, distinct: true);
+        LogUnverifiedElementConverters((SelectExpression)source1.QueryExpression);
 
         // Since except has result from source1, we don't need to change shaper
         return source1;
@@ -1870,6 +1880,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source2 = TranslateSetOperationOperand(source2);
 
         ((SelectExpression)source1.QueryExpression).ApplyIntersect((SelectExpression)source2.QueryExpression, distinct: true);
+        LogUnverifiedElementConverters((SelectExpression)source1.QueryExpression);
 
         // For intersect since result comes from both sides, if one of them is non-nullable then both are non-nullable
         return source1.UpdateShaperExpression(
@@ -3347,6 +3358,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source2 = TranslateSetOperationOperand(source2);
 
         ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: true);
+        LogUnverifiedElementConverters((SelectExpression)source1.QueryExpression);
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));
