@@ -412,9 +412,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             converter.ProviderClrType, typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size);
         var storedValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, storedTypeMapping);
 
-        return TranslateStoredValueToNative(storedValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is { } native
-            ? _sqlExpressionFactory.ApplyDefaultTypeMapping(native)
-            : null;
+        if (TranslateStoredValueToNative(storedValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is not { } native)
+        {
+            return null;
+        }
+
+        if (FindConvertedProperty(expression) is not null)
+        {
+            _queryCompilationContext.Logger.StoredValueConvertedInQueryWarning(converter, expression);
+        }
+
+        return _sqlExpressionFactory.ApplyDefaultTypeMapping(native);
     }
 
     private sealed class ConvertedColumnFinder(RelationalTypeMapping? typeMapping) : ExpressionVisitor

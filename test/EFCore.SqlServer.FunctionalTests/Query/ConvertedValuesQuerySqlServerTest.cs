@@ -991,6 +991,42 @@ END = [c].[Id] - 1
         AssertSql();
     }
 
+    public override async Task Converting_a_stored_value_logs_a_warning()
+    {
+        await base.Converting_a_stored_value_logs_a_warning();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+END, [c].[Id]
+OFFSET @p ROWS
+""");
+    }
+
+    public override async Task Comparing_a_stored_value_through_a_value_list_logs_no_warning()
+    {
+        await base.Comparing_a_stored_value_through_a_value_list_logs_no_warning();
+
+        AssertSql(
+            """
+@value_values01='Alpha' (Nullable = false) (Size = 4000)
+@value_values02='Mike' (Nullable = false) (Size = 4000)
+@value_values03='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@value_values01, @value_values02, @value_values03) AND [c].[Id] > 1
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

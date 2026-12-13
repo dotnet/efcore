@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Net;
+using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -490,6 +491,31 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             exception.Message);
     }
 
+    [Fact]
+    public virtual async Task Converting_a_stored_value_logs_a_warning()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Skip(2).Select(e => e.Id), assertOrder: true);
+
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.StoredValueConvertedInQueryWarning)
+            .Message;
+
+        Assert.Equal(
+            RelationalResources.LogStoredValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+                .GenerateMessage("c.EnumAsString", "EnumToStringConverter<ConvertedEnum>"),
+            message);
+    }
+
+    [Fact]
+    public virtual async Task Comparing_a_stored_value_through_a_value_list_logs_no_warning()
+    {
+        var value = ConvertedEnum.Zulu;
+
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.Id > 1).Select(e => e.Id));
+
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.StoredValueConvertedInQueryWarning);
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -521,6 +547,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
                 });
+
+        protected override bool ShouldLogCategory(string logCategory)
+            => logCategory == DbLoggerCategory.Query.Name;
+
+        public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+            => base.AddOptions(builder).ConfigureWarnings(w => w.Log(RelationalEventId.StoredValueConvertedInQueryWarning));
 
         protected override Task SeedAsync(ConvertedValuesContext context)
         {

@@ -12366,6 +12366,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId StoredProcedureConcurrencyTokenNotMapped"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId StoredValueConvertedInQueryWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId TpcStoreGeneratedIdentityWarning"
         },
         {
@@ -13171,6 +13174,9 @@
         },
         {
           "Member": "static void StoredProcedureConcurrencyTokenNotMapped(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType, Microsoft.EntityFrameworkCore.Metadata.IProperty concurrencyProperty, string storedProcedureName);"
+        },
+        {
+          "Member": "static void StoredValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
         },
         {
           "Member": "static void TpcStoreGeneratedIdentityWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IProperty property);"
@@ -18905,6 +18911,22 @@
       "Properties": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IMutableStoredProcedureResultColumn Metadata { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.StoredValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
+      "Methods": [
+        {
+          "Member": "StoredValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Expression { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
         }
       ]
     },
