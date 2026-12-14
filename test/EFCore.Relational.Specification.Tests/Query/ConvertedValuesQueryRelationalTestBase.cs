@@ -71,15 +71,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > e.OtherEnumAsString).Select(e => e.Id));
 
     [Fact]
-    public virtual Task Where_enum_as_string_greater_than_native_enum_column()
-        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > e.NativeEnum).Select(e => e.Id));
+    public virtual Task Where_enum_as_string_greater_than_unconverted_enum_column()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > e.UnconvertedEnum).Select(e => e.Id));
 
     [Fact]
-    public virtual Task Where_enum_as_string_equal_to_native_enum_column()
-        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString == e.NativeEnum).Select(e => e.Id));
+    public virtual Task Where_enum_as_string_equal_to_unconverted_enum_column()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString == e.UnconvertedEnum).Select(e => e.Id));
 
     [Fact]
-    public virtual Task Where_enum_as_string_equal_to_parameter_compares_stored_values()
+    public virtual Task Where_enum_as_string_equal_to_parameter_compares_provider_values()
     {
         var value = ConvertedEnum.Alpha;
 
@@ -119,7 +119,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Where_int_as_string_equal_to_parameter_compares_stored_values()
+    public virtual Task Where_int_as_string_equal_to_parameter_compares_provider_values()
     {
         var value = 9;
 
@@ -159,11 +159,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
 
     [Fact]
-    public virtual Task OrderBy_DateTime_as_ticks_orders_stored_values()
+    public virtual Task OrderBy_DateTime_as_ticks_orders_provider_values()
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsTicks).Select(e => e.Id), assertOrder: true);
 
     [Fact]
-    public virtual Task OrderBy_value_converted_by_default_orders_stored_values()
+    public virtual Task OrderBy_value_converted_by_default_orders_provider_values()
         => AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Address).Select(e => e.Id),
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Address.ToString(), StringComparer.Ordinal).Select(e => e.Id),
@@ -176,7 +176,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsBinary).Select(e => e.Id)));
 
         Assert.Equal(
-            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+            RelationalStrings.ProviderValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary < value).Select(e => e.Id)));
 
         Assert.Equal(
-            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+            RelationalStrings.ProviderValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.DateTimeAsBinary))));
 
         Assert.Equal(
-            RelationalStrings.StoredValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
+            RelationalStrings.ProviderValueOrderingNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)), exception.Message);
     }
 
     [Fact]
@@ -289,7 +289,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Concat_decimal_as_string_keeps_stored_values()
+    public virtual Task Concat_decimal_as_string_keeps_provider_values()
     {
         return AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalAsString)
@@ -297,21 +297,21 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Union_enum_as_string_keeps_stored_values()
+    public virtual Task Union_enum_as_string_keeps_provider_values()
     {
         return AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Union(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherEnumAsString)));
     }
 
     [Fact]
-    public virtual Task Concat_enum_as_string_and_native_enum()
+    public virtual Task Concat_enum_as_string_and_unconverted_enum()
     {
         return AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Concat(ss.Set<ConvertedValuesEntity>().Select(e => e.NativeEnum)));
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Concat(ss.Set<ConvertedValuesEntity>().Select(e => e.UnconvertedEnum)));
     }
 
     [Fact]
-    public virtual Task Where_decimal_as_string_key_equal_to_parameter_compares_stored_values()
+    public virtual Task Where_decimal_as_string_key_equal_to_parameter_compares_provider_values()
     {
         var value = 2.5m;
 
@@ -319,7 +319,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Where_enum_as_string_Equals_parameter_compares_stored_values()
+    public virtual Task Where_enum_as_string_Equals_parameter_compares_provider_values()
     {
         var value = ConvertedEnum.Alpha;
 
@@ -327,13 +327,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task GroupBy_enum_as_string_groups_stored_values()
+    public virtual Task GroupBy_enum_as_string_groups_provider_values()
     {
         return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.EnumAsString).Select(g => g.Count()));
     }
 
     [Fact]
-    public virtual Task Where_DateTime_as_binary_equal_to_parameter_compares_stored_values()
+    public virtual Task Where_DateTime_as_binary_equal_to_parameter_compares_provider_values()
     {
         var value = new DateTime(2022, 3, 4, 5, 6, 7);
 
@@ -341,7 +341,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task GroupBy_DateTime_as_binary_groups_stored_values()
+    public virtual Task GroupBy_DateTime_as_binary_groups_provider_values()
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DateTimeAsBinary).Select(g => g.Count()));
 
     [Fact]
@@ -353,7 +353,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalWithoutFormat == value).Select(e => e.Id)));
 
         Assert.Equal(
-            RelationalStrings.StoredValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
+            RelationalStrings.ProviderValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalWithoutFormat).Select(g => g.Count())));
 
         Assert.Equal(
-            RelationalStrings.StoredValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
+            RelationalStrings.ProviderValueEqualityNotSupported("decimal", "ValueConverter<decimal, string>"), exception.Message);
     }
 
     [Fact]
@@ -442,26 +442,26 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Where_DateTime_as_ticks_less_than_native_column()
+    public virtual Task Where_DateTime_as_ticks_less_than_unconverted_column()
     {
-        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < e.NativeDateTime).Select(e => e.Id));
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < e.UnconvertedDateTime).Select(e => e.Id));
     }
 
     [Fact]
-    public virtual Task Where_native_column_equal_to_DateTime_as_ticks()
+    public virtual Task Where_unconverted_column_equal_to_DateTime_as_ticks()
     {
-        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NativeDateTime == e.DateTimeAsTicks).Select(e => e.Id));
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.UnconvertedDateTime == e.DateTimeAsTicks).Select(e => e.Id));
     }
 
     [Fact]
-    public virtual Task Contains_DateTime_as_ticks_in_native_subquery()
+    public virtual Task Contains_DateTime_as_ticks_in_unconverted_subquery()
     {
         return AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().Where(e => ss.Set<ConvertedValuesEntity>().Select(o => o.NativeDateTime).Contains(e.DateTimeAsTicks)).Select(e => e.Id));
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => ss.Set<ConvertedValuesEntity>().Select(o => o.UnconvertedDateTime).Contains(e.DateTimeAsTicks)).Select(e => e.Id));
     }
 
     [Fact]
-    public virtual Task Where_DateTime_as_ticks_less_than_parameter_compares_stored_values()
+    public virtual Task Where_DateTime_as_ticks_less_than_parameter_compares_provider_values()
     {
         var value = new DateTime(2022, 1, 1);
 
@@ -481,39 +481,39 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual async Task Where_DateTime_as_binary_equal_to_native_column_throws()
+    public virtual async Task Where_DateTime_as_binary_equal_to_unconverted_column_throws()
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.NativeDateTime).Select(e => e.Id)));
+            () => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.UnconvertedDateTime).Select(e => e.Id)));
 
         Assert.Equal(
-            RelationalStrings.StoredValueMixedComparisonNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)),
+            RelationalStrings.ProviderValueMixedComparisonNotSupported(nameof(DateTime), nameof(DateTimeToBinaryConverter)),
             exception.Message);
     }
 
     [Fact]
-    public virtual async Task Converting_a_stored_value_logs_a_warning()
+    public virtual async Task Converting_a_provider_value_logs_a_warning()
     {
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Skip(2).Select(e => e.Id), assertOrder: true);
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.StoredValueConvertedInQueryWarning)
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning)
             .Message;
 
         Assert.Equal(
-            RelationalResources.LogStoredValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            RelationalResources.LogProviderValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.EnumAsString", "EnumToStringConverter<ConvertedEnum>"),
             message);
     }
 
     [Fact]
-    public virtual async Task Comparing_a_stored_value_through_a_value_list_logs_no_warning()
+    public virtual async Task Comparing_a_provider_value_through_a_value_list_logs_no_warning()
     {
         var value = ConvertedEnum.Zulu;
 
         await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.Id > 1).Select(e => e.Id));
 
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.StoredValueConvertedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
     }
 
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
@@ -542,7 +542,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                             v => v.ToString(CultureInfo.InvariantCulture),
                             v => decimal.Parse(v, CultureInfo.InvariantCulture),
                             mappingHints: null,
-                            new StoredValueSemantics(preservesEquality: false, preservesOrder: false)));
+                            new ProviderValueSemantics(preservesEquality: false, preservesOrder: false)));
                     b.Property(e => e.BoolAsString).HasConversion(new BoolToStringConverter("Off", "Active"));
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
@@ -552,7 +552,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             => logCategory == DbLoggerCategory.Query.Name;
 
         public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-            => base.AddOptions(builder).ConfigureWarnings(w => w.Log(RelationalEventId.StoredValueConvertedInQueryWarning));
+            => base.AddOptions(builder).ConfigureWarnings(w => w.Log(RelationalEventId.ProviderValueConvertedInQueryWarning));
 
         protected override Task SeedAsync(ConvertedValuesContext context)
         {
@@ -592,7 +592,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ConvertedEnum EnumAsString { get; set; }
         public ConvertedEnum? NullableEnumAsString { get; set; }
         public ConvertedEnum OtherEnumAsString { get; set; }
-        public ConvertedEnum NativeEnum { get; set; }
+        public ConvertedEnum UnconvertedEnum { get; set; }
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
         public decimal DecimalAsStringWithoutPrecision { get; set; }
@@ -602,7 +602,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public bool BoolAsString { get; set; }
         public DateTime DateTimeAsTicks { get; set; }
         public DateTime DateTimeAsBinary { get; set; }
-        public DateTime NativeDateTime { get; set; }
+        public DateTime UnconvertedDateTime { get; set; }
         public IPAddress Address { get; set; }
     }
 
@@ -630,7 +630,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ConvertedEnum enumValue,
             ConvertedEnum? nullableEnumValue,
             ConvertedEnum otherEnumValue,
-            ConvertedEnum nativeEnumValue,
+            ConvertedEnum unconvertedEnumValue,
             int intValue,
             decimal decimalValue,
             bool boolValue,
@@ -642,7 +642,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 EnumAsString = enumValue,
                 NullableEnumAsString = nullableEnumValue,
                 OtherEnumAsString = otherEnumValue,
-                NativeEnum = nativeEnumValue,
+                UnconvertedEnum = unconvertedEnumValue,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
                 DecimalAsStringWithoutPrecision = decimalValue,
@@ -652,7 +652,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 BoolAsString = boolValue,
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
-                NativeDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
+                UnconvertedDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
                 Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}")
             };
     }

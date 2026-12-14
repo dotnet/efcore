@@ -171,9 +171,9 @@ END
 """);
     }
 
-    public override async Task Where_enum_as_string_greater_than_native_enum_column()
+    public override async Task Where_enum_as_string_greater_than_unconverted_enum_column()
     {
-        await base.Where_enum_as_string_greater_than_native_enum_column();
+        await base.Where_enum_as_string_greater_than_unconverted_enum_column();
 
         AssertSql(
             """
@@ -184,13 +184,13 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
-END > "c"."NativeEnum"
+END > "c"."UnconvertedEnum"
 """);
     }
 
-    public override async Task Where_enum_as_string_equal_to_native_enum_column()
+    public override async Task Where_enum_as_string_equal_to_unconverted_enum_column()
     {
-        await base.Where_enum_as_string_equal_to_native_enum_column();
+        await base.Where_enum_as_string_equal_to_unconverted_enum_column();
 
         AssertSql(
             """
@@ -201,13 +201,13 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
-END = "c"."NativeEnum"
+END = "c"."UnconvertedEnum"
 """);
     }
 
-    public override async Task Where_enum_as_string_equal_to_parameter_compares_stored_values()
+    public override async Task Where_enum_as_string_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_enum_as_string_equal_to_parameter_compares_stored_values();
+        await base.Where_enum_as_string_equal_to_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -332,9 +332,9 @@ WHERE CAST("c"."IntAsString" AS INTEGER) > @value
 """);
     }
 
-    public override async Task Where_int_as_string_equal_to_parameter_compares_stored_values()
+    public override async Task Where_int_as_string_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_int_as_string_equal_to_parameter_compares_stored_values();
+        await base.Where_int_as_string_equal_to_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -423,9 +423,9 @@ END, "c"."Id"
 """);
     }
 
-    public override async Task OrderBy_DateTime_as_ticks_orders_stored_values()
+    public override async Task OrderBy_DateTime_as_ticks_orders_provider_values()
     {
-        await base.OrderBy_DateTime_as_ticks_orders_stored_values();
+        await base.OrderBy_DateTime_as_ticks_orders_provider_values();
 
         AssertSql(
             """
@@ -435,9 +435,9 @@ ORDER BY "c"."DateTimeAsTicks"
 """);
     }
 
-    public override async Task OrderBy_value_converted_by_default_orders_stored_values()
+    public override async Task OrderBy_value_converted_by_default_orders_provider_values()
     {
-        await base.OrderBy_value_converted_by_default_orders_stored_values();
+        await base.OrderBy_value_converted_by_default_orders_provider_values();
 
         AssertSql(
             """
@@ -634,9 +634,9 @@ WHERE "c0"."Group" = 2
 """);
     }
 
-    public override async Task Concat_decimal_as_string_keeps_stored_values()
+    public override async Task Concat_decimal_as_string_keeps_provider_values()
     {
-        await base.Concat_decimal_as_string_keeps_stored_values();
+        await base.Concat_decimal_as_string_keeps_provider_values();
 
         AssertSql(
             """
@@ -650,9 +650,9 @@ WHERE "c0"."Group" = 2
 """);
     }
 
-    public override async Task Union_enum_as_string_keeps_stored_values()
+    public override async Task Union_enum_as_string_keeps_provider_values()
     {
-        await base.Union_enum_as_string_keeps_stored_values();
+        await base.Union_enum_as_string_keeps_provider_values();
 
         AssertSql(
             """
@@ -664,9 +664,9 @@ FROM "ConvertedValuesEntity" AS "c0"
 """);
     }
 
-    public override async Task Concat_enum_as_string_and_native_enum()
+    public override async Task Concat_enum_as_string_and_unconverted_enum()
     {
-        await base.Concat_enum_as_string_and_native_enum();
+        await base.Concat_enum_as_string_and_unconverted_enum();
 
         AssertSql(
             """
@@ -678,14 +678,14 @@ SELECT CASE "c"."EnumAsString"
 END AS "c"
 FROM "ConvertedValuesEntity" AS "c"
 UNION ALL
-SELECT "c0"."NativeEnum" AS "c"
+SELECT "c0"."UnconvertedEnum" AS "c"
 FROM "ConvertedValuesEntity" AS "c0"
 """);
     }
 
-    public override async Task Where_decimal_as_string_key_equal_to_parameter_compares_stored_values()
+    public override async Task Where_decimal_as_string_key_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_decimal_as_string_key_equal_to_parameter_compares_stored_values();
+        await base.Where_decimal_as_string_key_equal_to_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -697,9 +697,9 @@ WHERE "c"."DecimalKeyAsString" = @value
 """);
     }
 
-    public override async Task Where_enum_as_string_Equals_parameter_compares_stored_values()
+    public override async Task Where_enum_as_string_Equals_parameter_compares_provider_values()
     {
-        await base.Where_enum_as_string_Equals_parameter_compares_stored_values();
+        await base.Where_enum_as_string_Equals_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -711,9 +711,9 @@ WHERE "c"."EnumAsString" = @value
 """);
     }
 
-    public override async Task GroupBy_enum_as_string_groups_stored_values()
+    public override async Task GroupBy_enum_as_string_groups_provider_values()
     {
-        await base.GroupBy_enum_as_string_groups_stored_values();
+        await base.GroupBy_enum_as_string_groups_provider_values();
 
         AssertSql(
             """
@@ -723,9 +723,9 @@ GROUP BY "c"."EnumAsString"
 """);
     }
 
-    public override async Task Where_DateTime_as_binary_equal_to_parameter_compares_stored_values()
+    public override async Task Where_DateTime_as_binary_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_DateTime_as_binary_equal_to_parameter_compares_stored_values();
+        await base.Where_DateTime_as_binary_equal_to_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -737,9 +737,9 @@ WHERE "c"."DateTimeAsBinary" = @value
 """);
     }
 
-    public override async Task GroupBy_DateTime_as_binary_groups_stored_values()
+    public override async Task GroupBy_DateTime_as_binary_groups_provider_values()
     {
-        await base.GroupBy_DateTime_as_binary_groups_stored_values();
+        await base.GroupBy_DateTime_as_binary_groups_provider_values();
 
         AssertSql(
             """
@@ -899,48 +899,48 @@ WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', rtrim(rtrim(strftime('%Y-%m-%
 """);
     }
 
-    public override async Task Where_DateTime_as_ticks_less_than_native_column()
+    public override async Task Where_DateTime_as_ticks_less_than_unconverted_column()
     {
-        await base.Where_DateTime_as_ticks_less_than_native_column();
+        await base.Where_DateTime_as_ticks_less_than_unconverted_column();
 
         AssertSql(
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', "c"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER)
+WHERE "c"."DateTimeAsTicks" < (CAST(strftime('%s', "c"."UnconvertedDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."UnconvertedDateTime", 21) || '0000000', 1, 7) AS INTEGER)
 """);
     }
 
-    public override async Task Where_native_column_equal_to_DateTime_as_ticks()
+    public override async Task Where_unconverted_column_equal_to_DateTime_as_ticks()
     {
-        await base.Where_native_column_equal_to_DateTime_as_ticks();
+        await base.Where_unconverted_column_equal_to_DateTime_as_ticks();
 
         AssertSql(
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-WHERE (CAST(strftime('%s', "c"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER) = "c"."DateTimeAsTicks"
+WHERE (CAST(strftime('%s', "c"."UnconvertedDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c"."UnconvertedDateTime", 21) || '0000000', 1, 7) AS INTEGER) = "c"."DateTimeAsTicks"
 """);
     }
 
-    public override async Task Contains_DateTime_as_ticks_in_native_subquery()
+    public override async Task Contains_DateTime_as_ticks_in_unconverted_subquery()
     {
-        await base.Contains_DateTime_as_ticks_in_native_subquery();
+        await base.Contains_DateTime_as_ticks_in_unconverted_subquery();
 
         AssertSql(
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
 WHERE "c"."DateTimeAsTicks" IN (
-    SELECT (CAST(strftime('%s', "c0"."NativeDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c0"."NativeDateTime", 21) || '0000000', 1, 7) AS INTEGER)
+    SELECT (CAST(strftime('%s', "c0"."UnconvertedDateTime") AS INTEGER) + 62135596800) * 10000000 + CAST(substr(substr("c0"."UnconvertedDateTime", 21) || '0000000', 1, 7) AS INTEGER)
     FROM "ConvertedValuesEntity" AS "c0"
 )
 """);
     }
 
-    public override async Task Where_DateTime_as_ticks_less_than_parameter_compares_stored_values()
+    public override async Task Where_DateTime_as_ticks_less_than_parameter_compares_provider_values()
     {
-        await base.Where_DateTime_as_ticks_less_than_parameter_compares_stored_values();
+        await base.Where_DateTime_as_ticks_less_than_parameter_compares_provider_values();
 
         AssertSql(
             """
@@ -981,16 +981,16 @@ END = "c"."Id" - 1
 """);
     }
 
-    public override async Task Where_DateTime_as_binary_equal_to_native_column_throws()
+    public override async Task Where_DateTime_as_binary_equal_to_unconverted_column_throws()
     {
-        await base.Where_DateTime_as_binary_equal_to_native_column_throws();
+        await base.Where_DateTime_as_binary_equal_to_unconverted_column_throws();
 
         AssertSql();
     }
 
-    public override async Task Converting_a_stored_value_logs_a_warning()
+    public override async Task Converting_a_provider_value_logs_a_warning()
     {
-        await base.Converting_a_stored_value_logs_a_warning();
+        await base.Converting_a_provider_value_logs_a_warning();
 
         AssertSql(
             """
@@ -1008,9 +1008,9 @@ LIMIT -1 OFFSET @p
 """);
     }
 
-    public override async Task Comparing_a_stored_value_through_a_value_list_logs_no_warning()
+    public override async Task Comparing_a_provider_value_through_a_value_list_logs_no_warning()
     {
-        await base.Comparing_a_stored_value_through_a_value_list_logs_no_warning();
+        await base.Comparing_a_provider_value_through_a_value_list_logs_no_warning();
 
         AssertSql(
             """

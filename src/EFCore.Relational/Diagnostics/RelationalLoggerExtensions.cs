@@ -2607,17 +2607,17 @@ public static class RelationalLoggerExtensions
     }
 
     /// <summary>
-    ///     Logs for the <see cref="RelationalEventId.StoredValueConvertedInQueryWarning" /> event.
+    ///     Logs for the <see cref="RelationalEventId.ProviderValueConvertedInQueryWarning" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>
     /// <param name="valueConverter">The value converter.</param>
-    /// <param name="expression">The value-converted expression whose stored form is converted.</param>
-    public static void StoredValueConvertedInQueryWarning(
+    /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    public static void ProviderValueConvertedInQueryWarning(
         this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
         ValueConverter valueConverter,
         SqlExpression expression)
     {
-        var definition = RelationalResources.LogStoredValueConvertedInQuery(diagnostics);
+        var definition = RelationalResources.LogProviderValueConvertedInQuery(diagnostics);
 
         if (diagnostics.ShouldLog(definition))
         {
@@ -2626,9 +2626,9 @@ public static class RelationalLoggerExtensions
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
         {
-            var eventData = new StoredValueConversionEventData(
+            var eventData = new ProviderValueConversionEventData(
                 definition,
-                StoredValueConvertedInQueryWarning,
+                ProviderValueConvertedInQueryWarning,
                 valueConverter,
                 expression);
 
@@ -2636,10 +2636,10 @@ public static class RelationalLoggerExtensions
         }
     }
 
-    private static string StoredValueConvertedInQueryWarning(EventDefinitionBase definition, EventData payload)
+    private static string ProviderValueConvertedInQueryWarning(EventDefinitionBase definition, EventData payload)
     {
         var d = (EventDefinition<string, string>)definition;
-        var p = (StoredValueConversionEventData)payload;
+        var p = (ProviderValueConversionEventData)payload;
         return d.GenerateMessage(p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName());
     }
 

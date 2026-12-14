@@ -9030,6 +9030,22 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.ProviderValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
+      "Methods": [
+        {
+          "Member": "ProviderValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Expression { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
+        }
+      ]
+    },
+    {
       "Type": "enum Microsoft.EntityFrameworkCore.QuerySplittingBehavior",
       "Methods": [
         {
@@ -12338,6 +12354,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId PendingModelChangesWarning"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueConvertedInQueryWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId QueryPossibleUnintendedUseOfEqualsWarning"
         },
         {
@@ -12354,9 +12373,6 @@
         },
         {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId StoredProcedureConcurrencyTokenNotMapped"
-        },
-        {
-          "Member": "static readonly Microsoft.Extensions.Logging.EventId StoredValueConvertedInQueryWarning"
         },
         {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId TpcStoreGeneratedIdentityWarning"
@@ -13100,6 +13116,9 @@
           "Member": "static void PendingModelChangesWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Migrations> diagnostics, System.Type contextType);"
         },
         {
+          "Member": "static void ProviderValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+        },
+        {
           "Member": "static void QueryPossibleUnintendedUseOfEqualsWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression right);"
         },
         {
@@ -13128,9 +13147,6 @@
         },
         {
           "Member": "static void StoredProcedureConcurrencyTokenNotMapped(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType, Microsoft.EntityFrameworkCore.Metadata.IProperty concurrencyProperty, string storedProcedureName);"
-        },
-        {
-          "Member": "static void StoredValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
         },
         {
           "Member": "static void TpcStoreGeneratedIdentityWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Model.Validation> diagnostics, Microsoft.EntityFrameworkCore.Metadata.IProperty property);"
@@ -15328,10 +15344,10 @@
           "Member": "virtual void AddTranslationErrorDetails(string details);"
         },
         {
-          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression First, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Second) AlignSetOperationValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression first, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression second, bool distinct);"
+          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Right) AlignProviderValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression right, bool ordering);"
         },
         {
-          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Right) AlignStoredValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression right, bool ordering);"
+          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression First, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Second) AlignSetOperationValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression first, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression second, bool distinct);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression ConvertToEquatable(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
@@ -15343,7 +15359,7 @@
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.IProperty? FindConvertedProperty(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindNativeTypeMapping(System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindUnconvertedTypeMapping(System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? GenerateGreatest(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression> expressions, System.Type resultType);"
@@ -15358,10 +15374,10 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? Translate(System.Linq.Expressions.Expression expression, bool applyDefaultTypeMapping = true);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateNativeValueToStored(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression nativeValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat format, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping storedTypeMapping);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateFromProviderValue(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression providerValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat format, System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateStoredValueToNative(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression storedValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.StoredValueFormat format, System.Type modelClrType, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateToProviderValue(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression unconvertedValue, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat format, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping providerTypeMapping);"
         }
       ],
       "Properties": [
@@ -16135,6 +16151,15 @@
           "Member": "static string PropertyNotMappedToTable(object? property, object? entityType, object? table);"
         },
         {
+          "Member": "static string ProviderValueEqualityNotSupported(object? modelType, object? converter);"
+        },
+        {
+          "Member": "static string ProviderValueMixedComparisonNotSupported(object? modelType, object? converter);"
+        },
+        {
+          "Member": "static string ProviderValueOrderingNotSupported(object? modelType, object? converter);"
+        },
+        {
           "Member": "static string ReadonlyEntitySaved(object? entityType);"
         },
         {
@@ -16253,15 +16278,6 @@
         },
         {
           "Member": "static string StoredProcedureUnmapped(object? entityType);"
-        },
-        {
-          "Member": "static string StoredValueEqualityNotSupported(object? modelType, object? converter);"
-        },
-        {
-          "Member": "static string StoredValueMixedComparisonNotSupported(object? modelType, object? converter);"
-        },
-        {
-          "Member": "static string StoredValueOrderingNotSupported(object? modelType, object? converter);"
         },
         {
           "Member": "static string SubqueryOverComplexTypesNotSupported(object? complexType);"
@@ -18862,22 +18878,6 @@
       "Properties": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IMutableStoredProcedureResultColumn Metadata { get; }"
-        }
-      ]
-    },
-    {
-      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.StoredValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
-      "Methods": [
-        {
-          "Member": "StoredValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
-        }
-      ],
-      "Properties": [
-        {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Expression { get; }"
-        },
-        {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
         }
       ]
     },

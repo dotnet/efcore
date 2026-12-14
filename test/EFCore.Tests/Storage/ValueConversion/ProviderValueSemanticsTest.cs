@@ -7,7 +7,7 @@ using System.Net.NetworkInformation;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
-public class StoredValueSemanticsTest
+public class ProviderValueSemanticsTest
 {
     private enum Fruit
     {
@@ -134,7 +134,7 @@ public class StoredValueSemanticsTest
     [MemberData(nameof(Converters))]
     public void Claims_hold_for_sample_values(ValueConverter converter, IEnumerable sampleValues)
     {
-        var semantics = converter.StoredValueSemantics;
+        var semantics = converter.ProviderValueSemantics;
         Assert.NotNull(semantics);
 
         var values = sampleValues.Cast<object>().ToList();
@@ -146,11 +146,11 @@ public class StoredValueSemanticsTest
         {
             foreach (var right in values)
             {
-                var storedLeft = converter.ConvertToProvider(left)!;
-                var storedRight = converter.ConvertToProvider(right)!;
-                var equalityAgrees = ModelEquals(left, right) == (CompareStored(storedLeft, storedRight) == 0);
+                var providerLeft = converter.ConvertToProvider(left)!;
+                var providerRight = converter.ConvertToProvider(right)!;
+                var equalityAgrees = ModelEquals(left, right) == (CompareProvider(providerLeft, providerRight) == 0);
                 var orderAgrees = !ordered
-                    || Math.Sign(((IComparable)left).CompareTo(right)) == Math.Sign(CompareStored(storedLeft, storedRight));
+                    || Math.Sign(((IComparable)left).CompareTo(right)) == Math.Sign(CompareProvider(providerLeft, providerRight));
 
                 Assert.True(equalityAgrees || !semantics.PreservesEquality, $"Equality of {left} and {right}.");
                 Assert.True(orderAgrees || !semantics.PreservesOrder, $"Order of {left} and {right}.");
@@ -172,14 +172,14 @@ public class StoredValueSemanticsTest
     [MemberData(nameof(Converters))]
     public void Value_table_matches_converter(ValueConverter converter, IEnumerable sampleValues)
     {
-        if (converter.StoredValueSemantics!.Format is not StoredValueTable table)
+        if (converter.ProviderValueSemantics!.Format is not ProviderValueMapFormat table)
         {
             return;
         }
 
-        foreach (var (stored, model) in table.Entries)
+        foreach (var (provider, model) in table.Entries)
         {
-            Assert.Equal(model, converter.ConvertFromProvider(stored));
+            Assert.Equal(model, converter.ConvertFromProvider(provider));
         }
 
         foreach (var value in sampleValues)
@@ -192,16 +192,16 @@ public class StoredValueSemanticsTest
     [MemberData(nameof(Converters))]
     public void Constructor_expression_keeps_semantics(ValueConverter converter, IEnumerable sampleValues)
     {
-        var expected = converter.StoredValueSemantics!;
+        var expected = converter.ProviderValueSemantics!;
         foreach (var expression in new[] { converter.ConstructorExpression, converter.ConstructorExpressionWithoutMappingHints })
         {
-            var actual = Expression.Lambda<Func<ValueConverter>>(expression).Compile()().StoredValueSemantics;
+            var actual = Expression.Lambda<Func<ValueConverter>>(expression).Compile()().ProviderValueSemantics;
 
             Assert.NotNull(actual);
             Assert.Equal(expected.PreservesEquality, actual.PreservesEquality);
             Assert.Equal(expected.PreservesOrder, actual.PreservesOrder);
             Assert.Equal(expected.Format?.GetType(), actual.Format?.GetType());
-            Assert.Equal((expected.Format as StoredValueTable)?.Entries, (actual.Format as StoredValueTable)?.Entries);
+            Assert.Equal((expected.Format as ProviderValueMapFormat)?.Entries, (actual.Format as ProviderValueMapFormat)?.Entries);
         }
 
         Assert.NotEmpty(sampleValues);
@@ -212,47 +212,47 @@ public class StoredValueSemanticsTest
     {
         // An accepted miss: the claim keeps equality on these converters translating as it always has.
         var dateTimeConverter = new DateTimeToBinaryConverter();
-        Assert.True(dateTimeConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.True(dateTimeConverter.ProviderValueSemantics!.PreservesEquality);
         Assert.Equal(DateTimes[0], DateTimes[1]);
         Assert.NotEqual(dateTimeConverter.ConvertToProvider(DateTimes[0]), dateTimeConverter.ConvertToProvider(DateTimes[1]));
 
         var binaryConverter = new DateTimeOffsetToBinaryConverter();
-        Assert.True(binaryConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.True(binaryConverter.ProviderValueSemantics!.PreservesEquality);
         Assert.Equal(DateTimeOffsets[0], DateTimeOffsets[1]);
         Assert.NotEqual(binaryConverter.ConvertToProvider(DateTimeOffsets[0]), binaryConverter.ConvertToProvider(DateTimeOffsets[1]));
 
         var bytesConverter = new DateTimeOffsetToBytesConverter();
-        Assert.True(bytesConverter.StoredValueSemantics!.PreservesEquality);
+        Assert.True(bytesConverter.ProviderValueSemantics!.PreservesEquality);
         Assert.NotEqual(bytesConverter.ConvertToProvider(DateTimeOffsets[0]), bytesConverter.ConvertToProvider(DateTimeOffsets[1]));
     }
 
     [Fact]
     public void Flags_enum_as_string_has_no_value_table()
-        => Assert.Null(new EnumToStringConverter<Toppings>().StoredValueSemantics!.Format);
+        => Assert.Null(new EnumToStringConverter<Toppings>().ProviderValueSemantics!.Format);
 
     [Fact]
     public void Nothing_is_claimed_for_a_cast_that_can_lose_values()
     {
-        Assert.Null(new CastingConverter<long, int>().StoredValueSemantics);
-        Assert.Null(new CastingConverter<decimal, double>().StoredValueSemantics);
-        Assert.Null(new CastingConverter<ulong, long>().StoredValueSemantics);
-        Assert.Null(new CastingConverter<long, double>().StoredValueSemantics);
-        Assert.Null(new EnumToNumberConverter<Fruit, byte>().StoredValueSemantics);
+        Assert.Null(new CastingConverter<long, int>().ProviderValueSemantics);
+        Assert.Null(new CastingConverter<decimal, double>().ProviderValueSemantics);
+        Assert.Null(new CastingConverter<ulong, long>().ProviderValueSemantics);
+        Assert.Null(new CastingConverter<long, double>().ProviderValueSemantics);
+        Assert.Null(new EnumToNumberConverter<Fruit, byte>().ProviderValueSemantics);
     }
 
     [Fact]
     public void Nothing_is_claimed_by_a_converter_that_says_nothing()
     {
-        Assert.Null(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)).StoredValueSemantics);
-        Assert.Null(new TimeSpanToStringConverter().StoredValueSemantics);
-        Assert.Null(new UriToStringConverter().StoredValueSemantics);
-        Assert.Null(new StringToNumberConverter<int>().StoredValueSemantics);
+        Assert.Null(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)).ProviderValueSemantics);
+        Assert.Null(new TimeSpanToStringConverter().ProviderValueSemantics);
+        Assert.Null(new UriToStringConverter().ProviderValueSemantics);
+        Assert.Null(new StringToNumberConverter<int>().ProviderValueSemantics);
     }
 
     [Fact]
     public void Composed_converter_claims_only_what_both_parts_do()
     {
-        var composed = new EnumToNumberConverter<Fruit, int>().ComposeWith(new NumberToStringConverter<int>())!.StoredValueSemantics;
+        var composed = new EnumToNumberConverter<Fruit, int>().ComposeWith(new NumberToStringConverter<int>())!.ProviderValueSemantics;
 
         Assert.NotNull(composed);
         Assert.True(composed.PreservesEquality);
@@ -261,13 +261,13 @@ public class StoredValueSemanticsTest
 
         Assert.Null(
             new EnumToNumberConverter<Fruit, int>()
-                .ComposeWith(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)))!.StoredValueSemantics);
+                .ComposeWith(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)))!.ProviderValueSemantics);
     }
 
     private static bool ModelEquals(object left, object right)
         => left is byte[] leftBytes ? leftBytes.SequenceEqual((byte[])right) : Equals(left, right);
 
-    private static int CompareStored(object left, object right)
+    private static int CompareProvider(object left, object right)
         => (left, right) switch
         {
             (string l, string r) => string.CompareOrdinal(l, r),

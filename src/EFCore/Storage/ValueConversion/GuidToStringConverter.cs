@@ -40,7 +40,7 @@ public class GuidToStringConverter : StringGuidConverter<Guid, string>
             ToString(),
             ToGuid(),
             DefaultHints.With(mappingHints))
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
+        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: true);
 
     /// <summary>
     ///     A cached, default instance of this converter.

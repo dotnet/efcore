@@ -251,10 +251,10 @@ public partial class ManyTypesEntityType
                 size: 1,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }))),
+            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) })))));
+                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) })))));
         boolToStringConverterProperty.SetSentinelFromProviderValue("A");
         boolToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -292,10 +292,10 @@ public partial class ManyTypesEntityType
         boolToTwoValuesConverterProperty.TypeMapping = SqlServerByteTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<byte>.Default,
-            converter: new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }))),
+            converter: new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, byte>(
                 JsonByteReaderWriter.Instance,
-                new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) })))));
+                new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) })))));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
         boolToTwoValuesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -334,10 +334,10 @@ public partial class ManyTypesEntityType
         boolToZeroOneConverterProperty.TypeMapping = SqlServerShortTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<short>.Default,
-            converter: new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) }))),
+            converter: new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) }))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, short>(
                 JsonInt16ReaderWriter.Instance,
-                new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new StoredValueSemantics(true, true, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) })))));
+                new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) })))));
         boolToZeroOneConverterProperty.SetSentinelFromProviderValue((short)0);
         boolToZeroOneConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -470,11 +470,11 @@ public partial class ManyTypesEntityType
                 storeTypeName: "nvarchar(max)",
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<byte[], string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         bytesToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var castingConverterProperty = runtimeEntityType.AddProperty(
@@ -512,10 +512,10 @@ public partial class ManyTypesEntityType
         castingConverterProperty.TypeMapping = SqlServerDecimalTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<decimal>.Default,
-            converter: new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, decimal>(
                 JsonDecimalReaderWriter.Instance,
-                new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         castingConverterProperty.SetSentinelFromProviderValue(0m);
         castingConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -669,10 +669,10 @@ public partial class ManyTypesEntityType
                 unicode: true,
                 fixedLength: true,
                 dbType: System.Data.DbType.StringFixedLength),
-            converter: new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<char, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         charToStringConverterProperty.SetSentinelFromProviderValue("\0");
         charToStringConverterProperty.AddAnnotation("Relational:IsFixedLength", true);
         charToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
@@ -800,10 +800,10 @@ public partial class ManyTypesEntityType
                 size: 10,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         dateOnlyToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01");
         dateOnlyToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -925,10 +925,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBinaryConverterProperty.TypeMapping = SqlServerLongTypeMapping.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeOffsetToBinaryConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -970,10 +970,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(12)",
                 size: 12),
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         dateTimeOffsetToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1017,10 +1017,10 @@ public partial class ManyTypesEntityType
                 size: 48,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText)),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText))));
+                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
         dateTimeOffsetToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00+00:00");
         dateTimeOffsetToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1059,10 +1059,10 @@ public partial class ManyTypesEntityType
         dateTimeToBinaryConverterProperty.TypeMapping = SqlServerLongTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeToBinaryConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1106,10 +1106,10 @@ public partial class ManyTypesEntityType
                 size: 48,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         dateTimeToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00");
         dateTimeToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1269,10 +1269,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(16)",
                 size: 16),
-            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat)))));
         decimalNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         decimalNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1316,10 +1316,10 @@ public partial class ManyTypesEntityType
                 size: 64,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText)),
+            converter: new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText))));
+                new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
         decimalNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         decimalNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1444,10 +1444,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(8)",
                 size: 8),
-            converter: new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat))),
+            converter: new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new StoredValueSemantics(false, false, default(StoredValueFormat)))));
+                new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat)))));
         doubleNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
         doubleNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -1491,10 +1491,10 @@ public partial class ManyTypesEntityType
                 size: 64,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText)),
+            converter: new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(false, false, StoredValueFormat.InvariantText))));
+                new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
         doubleNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         doubleNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -2861,10 +2861,10 @@ public partial class ManyTypesEntityType
         enumToNumberConverterProperty.TypeMapping = IntTypeMapping.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                 JsonInt32ReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         enumToNumberConverterProperty.SetSentinelFromProviderValue(0);
         enumToNumberConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -2907,11 +2907,11 @@ public partial class ManyTypesEntityType
                 storeTypeName: "nvarchar(max)",
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) }))),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) }))),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, new StoredValueTable(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) })))));
+                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) })))));
         enumToStringConverterProperty.SetSentinelFromProviderValue("Default");
         enumToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -4463,10 +4463,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(16)",
                 size: 16),
-            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         guidToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         guidToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -4510,10 +4510,10 @@ public partial class ManyTypesEntityType
                 size: 36,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         guidToStringConverterProperty.SetSentinelFromProviderValue("00000000-0000-0000-0000-000000000000");
         guidToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -4727,10 +4727,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(16)",
                 size: 16),
-            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         iPAddressToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var iPAddressToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -4773,10 +4773,10 @@ public partial class ManyTypesEntityType
                 size: 45,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         iPAddressToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var int16 = runtimeEntityType.AddProperty(
@@ -5213,10 +5213,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(4)",
                 size: 4),
-            converter: new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         intNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0 });
         intNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -5260,10 +5260,10 @@ public partial class ManyTypesEntityType
                 size: 64,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(true, false, StoredValueFormat.InvariantText)),
+            converter: new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, false, ProviderValueFormat.InvariantText)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new StoredValueSemantics(true, false, StoredValueFormat.InvariantText))));
+                new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, false, ProviderValueFormat.InvariantText))));
         intNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         intNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -10241,10 +10241,10 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "varbinary(8)",
                 size: 8),
-            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         physicalAddressToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var physicalAddressToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -10287,10 +10287,10 @@ public partial class ManyTypesEntityType
                 size: 20,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat))),
+            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new StoredValueSemantics(true, false, default(StoredValueFormat)))));
+                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
         physicalAddressToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
         var @string = runtimeEntityType.AddProperty(
@@ -11160,10 +11160,10 @@ public partial class ManyTypesEntityType
                 size: 48,
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat))),
+            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new StoredValueSemantics(true, true, default(StoredValueFormat)))));
+                new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
         timeOnlyToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
         timeOnlyToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -11202,10 +11202,10 @@ public partial class ManyTypesEntityType
         timeOnlyToTicksConverterProperty.TypeMapping = SqlServerLongTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks)),
+            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks))));
+                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks))));
         timeOnlyToTicksConverterProperty.SetSentinelFromProviderValue(0L);
         timeOnlyToTicksConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
@@ -11374,10 +11374,10 @@ public partial class ManyTypesEntityType
         timeSpanToTicksConverterProperty.TypeMapping = SqlServerLongTypeMapping.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks)),
+            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new StoredValueSemantics(true, true, StoredValueFormat.Ticks))));
+                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks))));
         timeSpanToTicksConverterProperty.SetSentinelFromProviderValue(0L);
         timeSpanToTicksConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 

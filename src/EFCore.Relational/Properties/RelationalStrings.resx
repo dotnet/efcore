@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -1103,9 +1103,9 @@
     <value>The entity type '{entityType}' is mapped to the stored procedure '{sproc}', but the concurrency token '{token}' is not mapped to any original value parameter.</value>
     <comment>Warning RelationalEventId.StoredProcedureConcurrencyTokenNotMapped string string string</comment>
   </data>
-  <data name="LogStoredValueConvertedInQuery" xml:space="preserve">
-    <value>The query converts '{expression}', which is stored through the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its stored form. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.</value>
-    <comment>Warning RelationalEventId.StoredValueConvertedInQueryWarning string string</comment>
+  <data name="LogProviderValueConvertedInQuery" xml:space="preserve">
+    <value>The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its provider value. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.</value>
+    <comment>Warning RelationalEventId.ProviderValueConvertedInQueryWarning string string</comment>
   </data>
   <data name="LogTpcStoreGeneratedIdentity" xml:space="preserve">
     <value>The entity type '{entityType}' is using the table per concrete type mapping strategy, but property '{property}' is configured with an incompatible database-generated default. Configure a compatible value generation strategy if available, or use non-generated key values.</value>
@@ -1442,14 +1442,14 @@
   <data name="StoredProcedureUnmapped" xml:space="preserve">
     <value>The entity type '{entityType}' was configured to use some stored procedures and is not mapped to any table. An entity type that isn't mapped to a table must be mapped to insert, update and delete stored procedures.</value>
   </data>
-  <data name="StoredValueEqualityNotSupported" xml:space="preserve">
-    <value>Values of type '{modelType}' stored through the value converter '{converter}' cannot be compared for equality by the database: equal values can have different stored forms, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
+  <data name="ProviderValueEqualityNotSupported" xml:space="preserve">
+    <value>Values of type '{modelType}' converted by the value converter '{converter}' cannot be compared for equality by the database: equal values can have different provider values, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
   </data>
-  <data name="StoredValueMixedComparisonNotSupported" xml:space="preserve">
-    <value>A value of type '{modelType}' stored through the value converter '{converter}' is compared with a value of that type that is not stored through it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
+  <data name="ProviderValueMixedComparisonNotSupported" xml:space="preserve">
+    <value>A value of type '{modelType}' converted by the value converter '{converter}' is compared with a value of that type that is not converted by it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
   </data>
-  <data name="StoredValueOrderingNotSupported" xml:space="preserve">
-    <value>Values of type '{modelType}' stored through the value converter '{converter}' cannot be ordered or compared by the database: their stored form does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
+  <data name="ProviderValueOrderingNotSupported" xml:space="preserve">
+    <value>Values of type '{modelType}' converted by the value converter '{converter}' cannot be ordered or compared by the database: their provider value does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.</value>
   </data>
   <data name="SubqueryOverComplexTypesNotSupported" xml:space="preserve">
     <value>The query requires a subquery over complex type '{complexType}'. Subqueries over complex types are currently unsupported.</value>

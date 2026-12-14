@@ -55,7 +55,7 @@ public class NumberToBytesConverter<TNumber> : ValueConverter<TNumber, byte[]>
     /// </param>
     public NumberToBytesConverter(ConverterMappingHints? mappingHints)
         : base(ToBytes(), ToNumber(), DefaultHints.With(mappingHints))
-        => StoredValueSemantics = StoredValueSemanticsFactory.ForNumberAsBytes(typeof(TNumber));
+        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForNumberAsBytes(typeof(TNumber));
 
     /// <summary>
     ///     A <see cref="ValueConverterInfo" /> for the default use of this converter.

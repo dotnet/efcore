@@ -69,17 +69,17 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
     ///     facets for the converted data.
     /// </param>
-    /// <param name="storedValueSemantics">
-    ///     How the stored values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
-    ///     compare and order by the stored values.
+    /// <param name="providerValueSemantics">
+    ///     How the provider values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the provider values.
     /// </param>
     public ValueConverter(
         Expression<Func<TModel, TProvider>> convertToProviderExpression,
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
         ConverterMappingHints? mappingHints,
-        StoredValueSemantics? storedValueSemantics)
+        ProviderValueSemantics? providerValueSemantics)
         : base(convertToProviderExpression, convertFromProviderExpression, mappingHints)
-        => StoredValueSemantics = storedValueSemantics;
+        => ProviderValueSemantics = providerValueSemantics;
 
     /// <summary>
     ///     <para>
@@ -426,22 +426,22 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
             typeof(bool)
         ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithStoredValueSemantics = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    private readonly ConstructorInfo _constructorInfoWithProviderValueSemantics = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
         typeof(Expression<Func<TModel, TProvider>>),
         typeof(Expression<Func<TProvider, TModel>>),
         typeof(ConverterMappingHints),
-        typeof(StoredValueSemantics)
+        typeof(ProviderValueSemantics)
     ])!;
 
     private Expression ConstructorExpressionCore(bool includeMappingHints)
     {
         // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
-        if (StoredValueSemantics is { } storedValueSemantics
+        if (ProviderValueSemantics is { } providerValueSemantics
             && !ConvertsNulls)
         {
             return Expression.New(
-                _constructorInfoWithStoredValueSemantics,
+                _constructorInfoWithProviderValueSemantics,
                 ConvertToProviderExpression,
                 ConvertFromProviderExpression,
                 includeMappingHints && MappingHints != null
@@ -452,7 +452,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
                         Expression.Constant(MappingHints.Scale, typeof(int?)),
                         Expression.Constant(MappingHints.IsUnicode, typeof(bool?)))
                     : Expression.Default(typeof(ConverterMappingHints)),
-                storedValueSemantics.ConstructorExpression);
+                providerValueSemantics.ConstructorExpression);
         }
 
         if (!includeMappingHints)

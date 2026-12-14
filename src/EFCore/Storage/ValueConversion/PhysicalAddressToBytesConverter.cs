@@ -41,7 +41,7 @@ public class PhysicalAddressToBytesConverter : ValueConverter<PhysicalAddress?, 
             v => v!.GetAddressBytes(),
             v => new PhysicalAddress(v!),
             DefaultHints.With(mappingHints))
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: false);
+        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.
