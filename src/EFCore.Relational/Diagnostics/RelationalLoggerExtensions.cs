@@ -2612,10 +2612,12 @@ public static class RelationalLoggerExtensions
     /// <param name="diagnostics">The diagnostics logger to use.</param>
     /// <param name="valueConverter">The value converter.</param>
     /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    /// <param name="property">The property that the expression gets its value from, if any.</param>
     public static void ProviderValueConvertedInQueryWarning(
         this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
         ValueConverter valueConverter,
-        SqlExpression expression)
+        SqlExpression expression,
+        IProperty? property)
     {
         var definition = RelationalResources.LogProviderValueConvertedInQuery(diagnostics);
 
@@ -2630,7 +2632,8 @@ public static class RelationalLoggerExtensions
                 definition,
                 ProviderValueConvertedInQueryWarning,
                 valueConverter,
-                expression);
+                expression,
+                property);
 
             diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
         }
@@ -2649,10 +2652,12 @@ public static class RelationalLoggerExtensions
     /// <param name="diagnostics">The diagnostics logger to use.</param>
     /// <param name="valueConverter">The value converter.</param>
     /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    /// <param name="property">The property that the expression gets its value from, if any.</param>
     public static void ProviderValueComparedInQueryWarning(
         this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
         ValueConverter valueConverter,
-        SqlExpression expression)
+        SqlExpression expression,
+        IProperty? property)
     {
         var definition = RelationalResources.LogProviderValueComparedInQuery(diagnostics);
 
@@ -2668,7 +2673,8 @@ public static class RelationalLoggerExtensions
                 definition,
                 ProviderValueComparedInQueryWarning,
                 valueConverter,
-                expression);
+                expression,
+                property);
 
             diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
         }

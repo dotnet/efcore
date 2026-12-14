@@ -1365,6 +1365,217 @@ GROUP BY "c"."Group"
 """);
     }
 
+    public override async Task ExecuteUpdate_where_enum_as_string_greater_than_parameter()
+    {
+        await base.ExecuteUpdate_where_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4)
+@value_gt2='Bravo' (Nullable = false) (Size = 5)
+
+UPDATE "ConvertedValuesEntity" AS "c"
+SET "Group" = "c"."Group"
+WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task ExecuteUpdate_where_decimal_as_string_equal_to_parameter()
+    {
+        await base.ExecuteUpdate_where_decimal_as_string_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10.000'
+
+UPDATE "ConvertedValuesEntity" AS "c"
+SET "Group" = "c"."Group"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task ExecuteDelete_where_enum_as_string_greater_than_greatest_parameter()
+    {
+        await base.ExecuteDelete_where_enum_as_string_greater_than_greatest_parameter();
+
+        AssertSql(
+            """
+DELETE FROM "ConvertedValuesEntity" AS "c"
+WHERE 0
+""");
+    }
+
+    public override async Task Compiled_query_where_enum_as_string_greater_than_parameter()
+    {
+        await base.Compiled_query_where_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4)
+@value_gt2='Bravo' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2)
+""",
+            //
+            """
+@value_gt1='Bravo' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" = @value_gt1
+""");
+    }
+
+    public override async Task Join_on_decimal_as_string_key_compares_provider_values()
+    {
+        await base.Join_on_decimal_as_string_key_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+INNER JOIN "ConvertedValuesEntity" AS "c0" ON "c"."DecimalKeyAsString" = "c0"."DecimalKeyAsString"
+""");
+    }
+
+    public override async Task Join_on_decimal_as_string()
+    {
+        await base.Join_on_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."Id" * 10 + "c0"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+INNER JOIN "ConvertedValuesEntity" AS "c0" ON "c"."DecimalAsString" COLLATE "EF_DECIMAL" = "c0"."OtherDecimalAsString" COLLATE "EF_DECIMAL"
+""");
+    }
+
+    public override async Task Join_on_enum_as_string_compares_provider_values()
+    {
+        await base.Join_on_enum_as_string_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id" * 10 + "c0"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+INNER JOIN "ConvertedValuesEntity" AS "c0" ON "c"."EnumAsString" = "c0"."OtherEnumAsString"
+""");
+    }
+
+    public override async Task OrderBy_enum_as_non_unicode_string_with_length()
+    {
+        await base.OrderBy_enum_as_non_unicode_string_with_length();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumAsNonUnicodeString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsNonUnicodeString" AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_enum_as_non_unicode_string_with_length_greater_than_parameter()
+    {
+        await base.Where_enum_as_non_unicode_string_with_length_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4)
+@value_gt2='Bravo' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsNonUnicodeString" IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_in_complex_type()
+    {
+        await base.OrderBy_enum_as_string_in_complex_type();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."Details_Status"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."Details_Status" AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_decimal_as_string_in_complex_type_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_in_complex_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10.000'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Details_Amount" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_in_json()
+    {
+        await base.OrderBy_enum_as_string_in_json();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."JsonDetails" ->> 'Status'
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."JsonDetails" ->> 'Status' AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_enum_as_string_in_json_greater_than_parameter()
+    {
+        await base.Where_enum_as_string_in_json_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4)
+@value_gt2='Bravo' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."JsonDetails" ->> 'Status' IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Where_decimal_as_string_in_json_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_in_json_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10.000'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."JsonDetails" ->> 'Amount' COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

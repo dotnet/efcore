@@ -644,6 +644,128 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.EnumWithUnnamedValuesAsString)));
 
     [Fact]
+    public virtual async Task ExecuteUpdate_where_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+        using var context = Fixture.CreateContext();
+
+        // Sets a column to itself, so that the rows the predicate selects are counted and nothing changes.
+        var updated = await context.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Group, e => e.Group));
+
+        Assert.Equal(3, updated);
+    }
+
+    [Fact]
+    public virtual async Task ExecuteUpdate_where_decimal_as_string_equal_to_parameter()
+    {
+        var value = 10.000m;
+        using var context = Fixture.CreateContext();
+
+        var updated = await context.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString == value)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Group, e => e.Group));
+
+        Assert.Equal(2, updated);
+    }
+
+    [Fact]
+    public virtual async Task ExecuteDelete_where_enum_as_string_greater_than_greatest_parameter()
+    {
+        var value = ConvertedEnum.Bravo;
+        using var context = Fixture.CreateContext();
+
+        var deleted = await context.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).ExecuteDeleteAsync();
+
+        Assert.Equal(0, deleted);
+    }
+
+    private static readonly Func<ConvertedValuesContext, ConvertedEnum, IAsyncEnumerable<int>> CompiledEnumComparison
+        = EF.CompileAsyncQuery(
+            (ConvertedValuesContext context, ConvertedEnum value)
+                => context.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+
+    [Fact]
+    public virtual async Task Compiled_query_where_enum_as_string_greater_than_parameter()
+    {
+        using var context = Fixture.CreateContext();
+
+        Assert.Equal([3, 4, 6], (await CompiledEnumComparison(context, ConvertedEnum.Alpha).ToListAsync()).Order());
+        Assert.Equal([4], await CompiledEnumComparison(context, ConvertedEnum.Mike).ToListAsync());
+    }
+
+    [Fact]
+    public virtual Task Join_on_decimal_as_string_key_compares_provider_values()
+        => AssertQueryScalar(
+            ss => from e in ss.Set<ConvertedValuesEntity>()
+                  join o in ss.Set<ConvertedValuesEntity>() on e.DecimalKeyAsString equals o.DecimalKeyAsString
+                  select e.Id);
+
+    [Fact]
+    public virtual Task Join_on_decimal_as_string()
+        => AssertQueryScalar(
+            ss => from e in ss.Set<ConvertedValuesEntity>()
+                  join o in ss.Set<ConvertedValuesEntity>() on e.DecimalAsString equals o.OtherDecimalAsString
+                  select e.Id * 10 + o.Id);
+
+    [Fact]
+    public virtual Task Join_on_enum_as_string_compares_provider_values()
+        => AssertQueryScalar(
+            ss => from e in ss.Set<ConvertedValuesEntity>()
+                  join o in ss.Set<ConvertedValuesEntity>() on e.EnumAsString equals o.OtherEnumAsString
+                  select e.Id * 10 + o.Id);
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_non_unicode_string_with_length()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsNonUnicodeString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_enum_as_non_unicode_string_with_length_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsNonUnicodeString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_in_complex_type()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Details.Status).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_in_complex_type_equal_to_parameter()
+    {
+        var value = 10.000m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Details.Amount == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_in_json()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.JsonDetails.Status).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_enum_as_string_in_json_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.JsonDetails.Status > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_in_json_equal_to_parameter()
+    {
+        var value = 10.000m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.JsonDetails.Amount == value).Select(e => e.Id));
+    }
+
+    [Fact]
     public virtual async Task Converting_a_provider_value_logs_a_warning()
     {
         await AssertQueryScalar(
@@ -700,6 +822,20 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.BoolAsString).HasConversion(new BoolToStringConverter("Off", "Active"));
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
+                    b.Property(e => e.EnumAsNonUnicodeString).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+                    b.ComplexProperty(
+                        e => e.Details, c =>
+                        {
+                            c.Property(d => d.Status).HasConversion<string>();
+                            c.Property(d => d.Amount).HasConversion<string>().HasPrecision(30, 5);
+                        });
+                    b.ComplexProperty(
+                        e => e.JsonDetails, c =>
+                        {
+                            c.ToJson();
+                            c.Property(d => d.Status).HasConversion<string>();
+                            c.Property(d => d.Amount).HasConversion<string>().HasPrecision(30, 5);
+                        });
                 });
 
         protected override bool ShouldLogCategory(string logCategory)
@@ -747,6 +883,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ConvertedEnum EnumAsString { get; set; }
         public ConvertedEnum? NullableEnumAsString { get; set; }
         public ConvertedEnum OtherEnumAsString { get; set; }
+        public ConvertedEnum EnumAsNonUnicodeString { get; set; }
         public ConvertedEnum EnumWithUnnamedValuesAsString { get; set; }
         public ConvertedEnum UnconvertedEnum { get; set; }
         public int IntAsString { get; set; }
@@ -761,6 +898,14 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public DateTime DateTimeAsBinary { get; set; }
         public DateTime UnconvertedDateTime { get; set; }
         public IPAddress Address { get; set; }
+        public ConvertedValuesDetails Details { get; set; }
+        public ConvertedValuesDetails JsonDetails { get; set; }
+    }
+
+    public class ConvertedValuesDetails
+    {
+        public ConvertedEnum Status { get; set; }
+        public decimal Amount { get; set; }
     }
 
     public class ConvertedValuesData : ISetSource
@@ -799,6 +944,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 EnumAsString = enumValue,
                 NullableEnumAsString = nullableEnumValue,
                 OtherEnumAsString = otherEnumValue,
+                EnumAsNonUnicodeString = enumValue,
 
                 // 5 and 30 have no name and are stored as the text of the number.
                 EnumWithUnnamedValuesAsString = id == 2 ? (ConvertedEnum)5 : id == 5 ? (ConvertedEnum)30 : enumValue,
@@ -814,7 +960,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
                 UnconvertedDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
-                Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}")
+                Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
+                Details = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
+                JsonDetails = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue }
             };
     }
 }

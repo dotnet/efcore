@@ -78,8 +78,9 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
         ConverterMappingHints? mappingHints,
         ProviderValueSemantics? providerValueSemantics)
-        : base(convertToProviderExpression, convertFromProviderExpression, mappingHints)
-        => ProviderValueSemantics = providerValueSemantics;
+        : base(convertToProviderExpression, convertFromProviderExpression, convertsNulls: false, mappingHints, providerValueSemantics)
+    {
+    }
 
     /// <summary>
     ///     <para>

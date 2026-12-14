@@ -53,8 +53,10 @@ public class EnumToNumberConverter<TEnum, TNumber> : ValueConverter<TEnum, TNumb
         : base(
             ToNumber(),
             ToEnum(),
-            DefaultHints?.With(mappingHints) ?? mappingHints)
-        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForNumericCast(typeof(TEnum), typeof(TNumber));
+            DefaultHints?.With(mappingHints) ?? mappingHints,
+            ProviderValueSemanticsFactory.ForNumericCast(typeof(TEnum), typeof(TNumber)))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

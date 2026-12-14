@@ -40,8 +40,10 @@ public class PhysicalAddressToBytesConverter : ValueConverter<PhysicalAddress?, 
         : base(
             v => v!.GetAddressBytes(),
             v => new PhysicalAddress(v!),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

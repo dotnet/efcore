@@ -20247,9 +20247,6 @@
       "Methods": [
         {
           "Member": "ProviderValueSemantics(bool preservesEquality, bool preservesOrder, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? format = null);"
-        },
-        {
-          "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? Compose(Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? first, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? second);"
         }
       ],
       "Properties": [
@@ -23991,7 +23988,7 @@
           "Member": "abstract System.Type ProviderClrType { get; }"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? ProviderValueSemantics { get; init; }"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? ProviderValueSemantics { get; }"
         }
       ]
     },

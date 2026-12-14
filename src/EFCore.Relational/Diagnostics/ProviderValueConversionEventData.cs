@@ -7,7 +7,7 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics;
 
 /// <summary>
 ///     A <see cref="DiagnosticSource" /> event payload class for events about a value-converted value whose provider value is
-///     converted in a query.
+///     converted or compared in a query.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-diagnostics">Logging, events, and diagnostics</see> for more information and examples.
@@ -20,16 +20,19 @@ public class ProviderValueConversionEventData : EventData
     /// <param name="eventDefinition">The event definition.</param>
     /// <param name="messageGenerator">A delegate that generates a log message for this event.</param>
     /// <param name="valueConverter">The value converter.</param>
-    /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    /// <param name="expression">The value-converted expression.</param>
+    /// <param name="property">The property that the expression gets its value from, or <see langword="null" /> if there is none.</param>
     public ProviderValueConversionEventData(
         EventDefinitionBase eventDefinition,
         Func<EventDefinitionBase, EventData, string> messageGenerator,
         ValueConverter valueConverter,
-        SqlExpression expression)
+        SqlExpression expression,
+        IProperty? property)
         : base(eventDefinition, messageGenerator)
     {
         ValueConverter = valueConverter;
         Expression = expression;
+        Property = property;
     }
 
     /// <summary>
@@ -38,7 +41,12 @@ public class ProviderValueConversionEventData : EventData
     public virtual ValueConverter ValueConverter { get; }
 
     /// <summary>
-    ///     The value-converted expression whose provider value is converted.
+    ///     The value-converted expression.
     /// </summary>
     public virtual SqlExpression Expression { get; }
+
+    /// <summary>
+    ///     The property that the expression gets its value from, or <see langword="null" /> if there is none.
+    /// </summary>
+    public virtual IProperty? Property { get; }
 }

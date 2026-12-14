@@ -38,8 +38,10 @@ public class DateTimeOffsetToStringConverter : StringDateTimeOffsetConverter<Dat
         : base(
             ToString(),
             ToDateTimeOffset(),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: false, preservesOrder: false, ProviderValueFormat.InvariantText);
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: false, preservesOrder: false, ProviderValueFormat.InvariantText))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

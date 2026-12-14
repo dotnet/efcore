@@ -1211,9 +1211,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
-            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: false);
-        ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: false);
+        ((SelectExpression)source1.QueryExpression).ApplyUnion(
+            (SelectExpression)source2.QueryExpression,
+            distinct: false,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: false));
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));
@@ -1363,9 +1364,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
-            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
-        ((SelectExpression)source1.QueryExpression).ApplyExcept((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyExcept(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         // Since except has result from source1, we don't need to change shaper
         return source1;
@@ -1840,9 +1842,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
-            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
-        ((SelectExpression)source1.QueryExpression).ApplyIntersect((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyIntersect(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         // For intersect since result comes from both sides, if one of them is non-nullable then both are non-nullable
         return source1.UpdateShaperExpression(
@@ -3331,9 +3334,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).SetOperationValueAligner
-            = (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true);
-        ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyUnion(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));

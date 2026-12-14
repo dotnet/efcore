@@ -60,8 +60,10 @@ public class CastingConverter<TModel, TProvider> : ValueConverter<TModel, TProvi
         : base(
             Convert<TModel, TProvider>(),
             Convert<TProvider, TModel>(),
-            DefaultHints?.With(mappingHints) ?? mappingHints)
-        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForNumericCast(typeof(TModel), typeof(TProvider));
+            DefaultHints?.With(mappingHints) ?? mappingHints,
+            ProviderValueSemanticsFactory.ForNumericCast(typeof(TModel), typeof(TProvider)))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

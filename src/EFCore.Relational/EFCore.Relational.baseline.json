@@ -9033,12 +9033,15 @@
       "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.ProviderValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
       "Methods": [
         {
-          "Member": "ProviderValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+          "Member": "ProviderValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
         }
       ],
       "Properties": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Expression { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IProperty? Property { get; }"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
@@ -13119,10 +13122,10 @@
           "Member": "static void PendingModelChangesWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Migrations> diagnostics, System.Type contextType);"
         },
         {
-          "Member": "static void ProviderValueComparedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+          "Member": "static void ProviderValueComparedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
         },
         {
-          "Member": "static void ProviderValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
+          "Member": "static void ProviderValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
         },
         {
           "Member": "static void QueryPossibleUnintendedUseOfEqualsWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression right);"
@@ -15375,6 +15378,9 @@
         },
         {
           "Member": "virtual bool IsCountOverNullableColumnSupported(Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnExpression column, System.Linq.Expressions.Expression? selector);"
+        },
+        {
+          "Member": "virtual bool PassesOperandThrough(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? Translate(System.Linq.Expressions.Expression expression, bool applyDefaultTypeMapping = true);"

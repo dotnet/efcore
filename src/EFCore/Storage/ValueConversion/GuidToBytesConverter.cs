@@ -53,8 +53,10 @@ public class GuidToBytesConverter : ValueConverter<Guid, byte[]>
         : base(
             v => v.ToByteArray(),
             v => new Guid(v),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

@@ -2364,7 +2364,13 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyExcept(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Except, source2, distinct);
+        => ApplySetOperation(SetOperationType.Except, source2, distinct, valueAligner: null);
+
+    internal void ApplyExcept(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Except, source2, distinct, valueAligner);
 
     /// <summary>
     ///     Applies INTERSECT operation to the <see cref="SelectExpression" />.
@@ -2372,7 +2378,13 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyIntersect(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Intersect, source2, distinct);
+        => ApplySetOperation(SetOperationType.Intersect, source2, distinct, valueAligner: null);
+
+    internal void ApplyIntersect(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Intersect, source2, distinct, valueAligner);
 
     /// <summary>
     ///     Applies UNION operation to the <see cref="SelectExpression" />.
@@ -2380,16 +2392,21 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyUnion(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Union, source2, distinct);
+        => ApplySetOperation(SetOperationType.Union, source2, distinct, valueAligner: null);
 
-    // Set by the translator before a set operation is applied, to make value-converted values from the two sides the same
-    // kind of value. The select expression has no access to the type mapping source that this needs.
-    internal Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)>? SetOperationValueAligner { get; set; }
+    internal void ApplyUnion(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Union, source2, distinct, valueAligner);
 
+    // The value aligner is supplied by the translator to make value-converted values from the two sides the same kind of
+    // value. The select expression has no access to the type mapping source that this needs.
     private void ApplySetOperation(
         SetOperationType setOperationType,
         SelectExpression select2,
-        bool distinct)
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)>? valueAligner)
     {
         var select1 = new SelectExpression(
             alias: null, tables: _tables.ToList(), groupBy: _groupBy.ToList(), projections: [], orderings: _orderings.ToList(),
@@ -2484,9 +2501,9 @@ public sealed partial class SelectExpression : TableExpressionBase
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
 
-            if (SetOperationValueAligner is not null)
+            if (valueAligner is not null)
             {
-                (innerColumn1, innerColumn2) = SetOperationValueAligner(innerColumn1, innerColumn2);
+                (innerColumn1, innerColumn2) = valueAligner(innerColumn1, innerColumn2);
             }
 
             var projectionAlias = GenerateUniqueColumnAlias(

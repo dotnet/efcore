@@ -39,8 +39,10 @@ public class GuidToStringConverter : StringGuidConverter<Guid, string>
         : base(
             ToString(),
             ToGuid(),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: true);
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.
