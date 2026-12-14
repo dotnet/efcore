@@ -19,7 +19,6 @@ const componentIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const componentPatterns = [
   { directory: '.github/instructions', suffixes: ['.instructions.md'], kind: 'instruction', evalDirectory: 'instructions' },
   { directory: '.github/agents', suffixes: ['.agent.md', '.md'], kind: 'agent', evalDirectory: 'agents' },
-  { directory: '.github/workflows', suffixes: ['.md'], kind: 'agentic-workflow', evalDirectory: 'workflows' },
   { directory: '.github/prompts', suffixes: ['.prompt.md'], kind: 'prompt', evalDirectory: 'prompts' },
 ];
 
@@ -150,11 +149,12 @@ async function discoverNonMcpComponents(repoRoot) {
     )) {
       const source = toPosix(relative(repoRoot, absolutePath));
       const id = componentIdFromPath(source, componentPattern.directory, componentPattern.suffixes);
+      const evalPath = `${evaluationRoot}/${componentPattern.evalDirectory}/${id}/eval.yaml`;
       result.push({
         id,
         kind: componentPattern.kind,
         source,
-        eval: `${evaluationRoot}/${componentPattern.evalDirectory}/${id}/eval.yaml`,
+        eval: evalPath,
       });
     }
   }
@@ -273,7 +273,7 @@ export async function validateInventory(repoRoot = defaultRepoRoot) {
     }
   }
 
-  for (const directory of ['skills', 'instructions', 'agents', 'workflows', 'prompts']) {
+  for (const directory of ['skills', 'instructions', 'agents', 'prompts']) {
     for (const absolutePath of await filesRecursively(
       join(repoRoot, evaluationRoot, directory),
       (path) => path.endsWith('eval.yaml'),

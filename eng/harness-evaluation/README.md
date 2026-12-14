@@ -1,16 +1,15 @@
 # Agent harness evaluations
 
-This directory contains Vally evaluations for repository-owned Copilot instructions, skills, agents, agentic workflows, and prompts.
+This directory contains Vally evaluations for repository-owned Copilot instructions, skills, agents, and prompts.
 
 ## Layout
 
 - `instructions/<id>/eval.yaml` evaluates a repository instruction file.
 - `skills/<skill-name>/eval.yaml` evaluates `.agents/skills/<skill-name>/SKILL.md`.
 - `agents/<id>/eval.yaml` evaluates `.github/agents/<path>.agent.md` or `.md`.
-- `workflows/<id>/eval.yaml` evaluates a `.github/workflows/<path>.md` agentic workflow source, not its compiled `.lock.yml`.
 - `prompts/<id>/eval.yaml` evaluates `.github/prompts/<path>.prompt.md`.
 
-Component IDs and eval paths are derived from these conventions. Nested instruction, agent, agentic-workflow, or prompt paths use `--` between path segments.
+Component IDs and eval paths are derived from these conventions. Nested instruction, agent, or prompt paths use `--` between path segments.
 
 MCP servers and plugins are explicitly outside behavioral-eval coverage. Prefer shared plugins over repository-owned MCP servers or skills when one owns the capability. This repository enables `dotnet`, `dotnet-test`, `dotnet-diag`, `dotnet-msbuild`, and `dotnet-nuget` from `dotnet/skills`, plus `dotnet-helix`, `dotnet-codeflow`, and `dotnet-dnceng` from `dotnet/arcade-skills`. `dotnet-msbuild` supplies binlog tooling; enabling Arcade's `dotnet-binlog` too would register a second MCP named `binlog`. The Microsoft Docs plugin supplies the Microsoft Learn MCP endpoint and its usage skills. `eng/common/AGENTS.md` is generated Arcade guidance and is also outside the inventory.
 
@@ -49,11 +48,11 @@ Both runs use the same evidence policy. Reports are retained in full, not trunca
 
 `comparison-input/preparation.json` records source hashes, requested and graded paths, artifact kinds (`final-content`, `diff`, or `unavailable`), output lengths, and whether ranged reads are needed. Original results and patches remain the audit source; grades, timelines, completion, activation, regression, and conservative position-swap gates are unchanged. Preparation neither regrades nor selects favorable verdicts. It does not control the judge's read order or its 64,000-character total retrieval budget. Fewer inconsistent behavioral verdicts require a behavioral rerun to establish; unit tests verify evidence delivery and policy preservation.
 
-**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summarys. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder when affected evaluations need a maintainer to trigger them because the author lacks write access or using a fork.
+**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summary. Its separate notification workflow checks the current PR through the GitHub API and explains when evaluation must be triggered by a maintainer or deferred until after merge.
 
-**Agent Harness Evaluation** uses the built-in `GITHUB_TOKEN` with `copilot-requests: write` for Vally trials and judges. It selects components independently of coverage and runs automatically when a non-draft PR is opened, reopened, or marked ready for review. Fork `pull_request` runs do not get the required write permissions, so the evaluation needs to be triggered manually or it will run post-merge.
+**Agent Harness Evaluation** uses `pull_request_target` for PR events and the `COPILOT_CLI_TOKEN` secret for Vally trials and judges. It selects components independently of coverage and runs automatically when a non-draft PR from an author with write access is opened, reopened, or marked ready for review. Pre-merge runs use the target commit's runner, SDK setup, and dependencies. Fork PRs can also be evaluated manually by an authorized user.
 
-A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one. To select an earlier candidate, use `/eval <full-sha>` or `/eval <component> <full-sha>`.
+A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one. For fork PRs, include the full head SHA as shown in the reminder. To select an earlier candidate, use `/eval <full-sha>` or `/eval <component> <full-sha>`.
 
 ## Local validation
 
@@ -141,6 +140,7 @@ Repository skills must demonstrate comparative value, not merely pass their trea
 ## Adding components
 
 - **Skill:** add `.agents/skills/<name>/SKILL.md` and `eng/harness-evaluation/skills/<name>/eval.yaml`.
-- **Instruction, agent, agentic workflow, or prompt:** add the customization and a same-ID eval under the corresponding `eng/harness-evaluation/` directory.
+- **Instruction, agent, or prompt:** add the customization and a same-ID eval under the corresponding `eng/harness-evaluation/` directory.
+- Agentic workflows and their eval files are excluded from harness discovery and validation.
 
-The required coverage workflow rejects missing or orphaned repository-customization evals. MCP and plugin changes do not require eval coverage.
+The required coverage workflow rejects missing evals for supported components and orphaned evals in supported categories. MCP, plugin, and agentic-workflow changes do not require eval coverage.
