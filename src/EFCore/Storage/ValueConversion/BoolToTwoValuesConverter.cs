@@ -38,7 +38,7 @@ public class BoolToTwoValuesConverter<TProvider> : ValueConverter<bool, TProvide
         Expression<Func<TProvider, bool>>? fromProvider = null,
         ConverterMappingHints? mappingHints = null)
         : base(ToProvider(falseValue, trueValue), fromProvider ?? ToBool(trueValue), mappingHints)
-        => StoredValueSemantics = StoredValueSemanticsFactory.ForTwoValues(falseValue, trueValue);
+        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForTwoValues(falseValue, trueValue);
 
     private static Expression<Func<bool, TProvider>> ToProvider(TProvider falseValue, TProvider trueValue)
     {

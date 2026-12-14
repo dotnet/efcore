@@ -1254,9 +1254,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return TranslateAny(source, anyLambda);
         }
 
-        // Where the item or the values are value-converted and their stored forms cannot be compared for equality, compare the
+        // Where the item or the values are value-converted and their provider values cannot be compared for equality, compare the
         // values as the database would hold them with no value converter.
-        (translatedItem, projection) = _sqlTranslator.AlignStoredValues(translatedItem, projection, ordering: false);
+        (translatedItem, projection) = _sqlTranslator.AlignProviderValues(translatedItem, projection, ordering: false);
 
         // Pattern-match Contains over ValuesExpression, translating to simplified 'item IN (1, 2, 3)' with constant elements.
         if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter))
@@ -1321,7 +1321,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             _queryCompilationContext.Logger.DistinctAfterOrderByWithoutRowLimitingOperatorWarning();
         }
 
-        // Remove duplicates of the model value, not of its stored form, where equal values can be stored differently.
+        // Remove duplicates of the model value, not of its provider value, where equal values can be stored differently.
         if (TryGetProjection(source, out var projection)
             && _sqlTranslator.ConvertToEquatable(projection) is var equatableProjection
             && equatableProjection != projection)
@@ -1814,7 +1814,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return null;
                 }
 
-                // Group by the model value, not by its stored form, where equal values can be stored differently.
+                // Group by the model value, not by its provider value, where equal values can be stored differently.
                 if (translation is SqlExpression sqlKey)
                 {
                     translation = _sqlTranslator.ConvertToEquatable(sqlKey);
@@ -2229,7 +2229,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     }
 
     /// <summary>
-    ///     Translates the key selector of an ordering operator. Where the key is value-converted and its stored form does
+    ///     Translates the key selector of an ordering operator. Where the key is value-converted and its provider value does
     ///     not sort like the model values, the result is the key as the database would hold it with no value converter.
     /// </summary>
     /// <param name="source">The source being ordered.</param>

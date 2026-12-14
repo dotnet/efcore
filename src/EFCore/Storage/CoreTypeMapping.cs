@@ -238,10 +238,10 @@ public abstract class CoreTypeMapping
     /// <summary>
     ///     How the values this mapping stores relate to the model values for equality and ordering, which query translation uses
     ///     to compare and order by the model values. <see langword="null" /> if nothing is known, in which case queries compare
-    ///     and order by the stored values.
+    ///     and order by the provider values.
     /// </summary>
-    public virtual StoredValueSemantics? StoredValueSemantics
-        => Converter?.StoredValueSemantics;
+    public virtual ProviderValueSemantics? ProviderValueSemantics
+        => Converter?.ProviderValueSemantics;
 
     /// <summary>
     ///     A <see cref="ValueComparer" /> adds custom value snapshotting and comparison for

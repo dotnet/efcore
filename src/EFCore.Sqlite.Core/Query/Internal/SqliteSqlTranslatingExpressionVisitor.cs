@@ -112,15 +112,15 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override SqlExpression? TranslateNativeValueToStored(
-        SqlExpression nativeValue,
-        StoredValueFormat format,
-        RelationalTypeMapping storedTypeMapping)
+    protected override SqlExpression? TranslateToProviderValue(
+        SqlExpression unconvertedValue,
+        ProviderValueFormat format,
+        RelationalTypeMapping providerTypeMapping)
     {
-        if (format != StoredValueFormat.Ticks
-            || nativeValue.Type.UnwrapNullableType() != typeof(DateTime))
+        if (format != ProviderValueFormat.Ticks
+            || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
         {
-            return base.TranslateNativeValueToStored(nativeValue, format, storedTypeMapping);
+            return base.TranslateToProviderValue(unconvertedValue, format, providerTypeMapping);
         }
 
         // A DateTime is text of the form 'yyyy-MM-dd HH:mm:ss[.fffffff]':
@@ -131,7 +131,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
         var stringTypeMapping = typeMappingSource.FindMapping(typeof(string))!;
         var seconds = _sqlExpressionFactory.Convert(
             _sqlExpressionFactory.Function(
-                "strftime", [_sqlExpressionFactory.Constant("%s", stringTypeMapping), nativeValue],
+                "strftime", [_sqlExpressionFactory.Constant("%s", stringTypeMapping), unconvertedValue],
                 nullable: true, argumentsPropagateNullability: [false, true], typeof(string), stringTypeMapping),
             typeof(long), longTypeMapping);
         var fractionText = _sqlExpressionFactory.Function(
@@ -139,7 +139,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             [
                 _sqlExpressionFactory.Add(
                     _sqlExpressionFactory.Function(
-                        "substr", [nativeValue, _sqlExpressionFactory.Constant(21, intTypeMapping)],
+                        "substr", [unconvertedValue, _sqlExpressionFactory.Constant(21, intTypeMapping)],
                         nullable: true, argumentsPropagateNullability: [true, false], typeof(string), stringTypeMapping),
                     _sqlExpressionFactory.Constant("0000000", stringTypeMapping), stringTypeMapping),
                 _sqlExpressionFactory.Constant(1, intTypeMapping), _sqlExpressionFactory.Constant(7, intTypeMapping)
@@ -152,7 +152,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             _sqlExpressionFactory.Convert(fractionText, typeof(long), longTypeMapping),
             longTypeMapping);
 
-        return new ClrTypeChangeExpression(ticks, nativeValue.Type, storedTypeMapping);
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, providerTypeMapping);
     }
 
     /// <summary>
@@ -161,18 +161,18 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override SqlExpression? TranslateStoredValueToNative(
-        SqlExpression storedValue,
-        StoredValueFormat format,
+    protected override SqlExpression? TranslateFromProviderValue(
+        SqlExpression providerValue,
+        ProviderValueFormat format,
         Type modelClrType,
         SqlExpression convertedValue)
         // SQLite holds a decimal as text itself, so there is nothing to cast. The collation is what compares the text by value:
-        // the converter keeps the scale, where the native mapping writes one spelling for each value.
-        => format == StoredValueFormat.InvariantText
+        // the converter keeps the scale, where the unconverted mapping writes one spelling for each value.
+        => format == ProviderValueFormat.InvariantText
             && modelClrType == typeof(decimal)
-            && FindNativeTypeMapping(modelClrType, convertedValue) is { } nativeTypeMapping
-                ? new CollateExpression(new ClrTypeChangeExpression(storedValue, modelClrType, nativeTypeMapping), "EF_DECIMAL")
-                : base.TranslateStoredValueToNative(storedValue, format, modelClrType, convertedValue);
+            && FindUnconvertedTypeMapping(modelClrType, convertedValue) is { } unconvertedTypeMapping
+                ? new CollateExpression(new ClrTypeChangeExpression(providerValue, modelClrType, unconvertedTypeMapping), "EF_DECIMAL")
+                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedValue);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

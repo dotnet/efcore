@@ -40,7 +40,7 @@ public class DateTimeToBinaryConverter : ValueConverter<DateTime, long>
             mappingHints)
         // Equality is taken as preserved, although two values that differ only in their DateTimeKind are equal and stored
         // differently: values written by one application rarely mix them, and nothing can be translated to tell them apart.
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: false);
+        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
 
     /// <summary>
     ///     A cached, default instance of this converter.

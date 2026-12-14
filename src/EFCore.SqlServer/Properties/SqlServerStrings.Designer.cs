@@ -408,9 +408,9 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Internal
         /// <summary>
         ///     The property '{entityType}.{property}' is a decimal stored as a string, which SQL Server can only order or compare by value when the property has a precision and scale. Configure them using 'HasPrecision'.
         /// </summary>
-        public static string StoredDecimalRequiresPrecision(object? entityType, object? property)
+        public static string DecimalAsStringRequiresPrecision(object? entityType, object? property)
             => string.Format(
-                GetString("StoredDecimalRequiresPrecision", nameof(entityType), nameof(property)),
+                GetString("DecimalAsStringRequiresPrecision", nameof(entityType), nameof(property)),
                 entityType, property);
 
         /// <summary>

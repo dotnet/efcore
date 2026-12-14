@@ -6,13 +6,13 @@ using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 namespace Microsoft.EntityFrameworkCore.Diagnostics;
 
 /// <summary>
-///     A <see cref="DiagnosticSource" /> event payload class for events about a value-converted value whose stored form is
+///     A <see cref="DiagnosticSource" /> event payload class for events about a value-converted value whose provider value is
 ///     converted in a query.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-diagnostics">Logging, events, and diagnostics</see> for more information and examples.
 /// </remarks>
-public class StoredValueConversionEventData : EventData
+public class ProviderValueConversionEventData : EventData
 {
     /// <summary>
     ///     Constructs the event payload.
@@ -20,8 +20,8 @@ public class StoredValueConversionEventData : EventData
     /// <param name="eventDefinition">The event definition.</param>
     /// <param name="messageGenerator">A delegate that generates a log message for this event.</param>
     /// <param name="valueConverter">The value converter.</param>
-    /// <param name="expression">The value-converted expression whose stored form is converted.</param>
-    public StoredValueConversionEventData(
+    /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    public ProviderValueConversionEventData(
         EventDefinitionBase eventDefinition,
         Func<EventDefinitionBase, EventData, string> messageGenerator,
         ValueConverter valueConverter,
@@ -38,7 +38,7 @@ public class StoredValueConversionEventData : EventData
     public virtual ValueConverter ValueConverter { get; }
 
     /// <summary>
-    ///     The value-converted expression whose stored form is converted.
+    ///     The value-converted expression whose provider value is converted.
     /// </summary>
     public virtual SqlExpression Expression { get; }
 }

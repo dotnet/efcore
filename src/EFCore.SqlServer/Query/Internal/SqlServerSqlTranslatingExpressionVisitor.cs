@@ -61,15 +61,15 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override SqlExpression? TranslateNativeValueToStored(
-        SqlExpression nativeValue,
-        StoredValueFormat format,
-        RelationalTypeMapping storedTypeMapping)
+    protected override SqlExpression? TranslateToProviderValue(
+        SqlExpression unconvertedValue,
+        ProviderValueFormat format,
+        RelationalTypeMapping providerTypeMapping)
     {
-        if (format != StoredValueFormat.Ticks
-            || nativeValue.Type.UnwrapNullableType() != typeof(DateTime))
+        if (format != ProviderValueFormat.Ticks
+            || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
         {
-            return base.TranslateNativeValueToStored(nativeValue, format, storedTypeMapping);
+            return base.TranslateToProviderValue(unconvertedValue, format, providerTypeMapping);
         }
 
         // DATEDIFF_BIG(microsecond, '0001-01-01', x) * 10 + DATEPART(nanosecond, x) % 1000 / 100, which is exact: a difference
@@ -81,12 +81,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             [
                 _sqlExpressionFactory.Fragment("microsecond"),
                 _sqlExpressionFactory.Fragment("CAST('0001-01-01' AS datetime2)"),
-                nativeValue
+                unconvertedValue
             ],
             nullable: true, argumentsPropagateNullability: [false, false, true], typeof(long), longTypeMapping);
         var nanoseconds = _sqlExpressionFactory.Function(
             "DATEPART",
-            [_sqlExpressionFactory.Fragment("nanosecond"), nativeValue],
+            [_sqlExpressionFactory.Fragment("nanosecond"), unconvertedValue],
             nullable: true, argumentsPropagateNullability: [false, true], typeof(int), intTypeMapping);
         var ticks = _sqlExpressionFactory.Add(
             _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping),
@@ -95,7 +95,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 _sqlExpressionFactory.Constant(100, intTypeMapping), intTypeMapping),
             longTypeMapping);
 
-        return new ClrTypeChangeExpression(ticks, nativeValue.Type, storedTypeMapping);
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, providerTypeMapping);
     }
 
     /// <summary>
@@ -104,11 +104,11 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override RelationalTypeMapping? FindNativeTypeMapping(Type modelClrType, SqlExpression convertedValue)
+    protected override RelationalTypeMapping? FindUnconvertedTypeMapping(Type modelClrType, SqlExpression convertedValue)
     {
         if (modelClrType != typeof(decimal))
         {
-            return base.FindNativeTypeMapping(modelClrType, convertedValue);
+            return base.FindUnconvertedTypeMapping(modelClrType, convertedValue);
         }
 
         // A cast to decimal needs a precision and scale, which only the property can supply. The default of decimal(18, 2)
@@ -118,7 +118,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             : property.GetPrecision() is { } precision
                 ? _typeMappingSource.FindMapping(typeof(decimal), storeTypeName: null, precision: precision, scale: property.GetScale() ?? 0)
                 : throw new InvalidOperationException(
-                    SqlServerStrings.StoredDecimalRequiresPrecision(property.DeclaringType.DisplayName(), property.Name));
+                    SqlServerStrings.DecimalAsStringRequiresPrecision(property.DeclaringType.DisplayName(), property.Name));
     }
 
     /// <summary>

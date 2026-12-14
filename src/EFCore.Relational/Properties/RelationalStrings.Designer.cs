@@ -2554,27 +2554,27 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType);
 
         /// <summary>
-        ///     Values of type '{modelType}' stored through the value converter '{converter}' cannot be compared for equality by the database: equal values can have different stored forms, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
+        ///     Values of type '{modelType}' converted by the value converter '{converter}' cannot be compared for equality by the database: equal values can have different provider values, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
         /// </summary>
-        public static string StoredValueEqualityNotSupported(object? modelType, object? converter)
+        public static string ProviderValueEqualityNotSupported(object? modelType, object? converter)
             => string.Format(
-                GetString("StoredValueEqualityNotSupported", nameof(modelType), nameof(converter)),
+                GetString("ProviderValueEqualityNotSupported", nameof(modelType), nameof(converter)),
                 modelType, converter);
 
         /// <summary>
-        ///     A value of type '{modelType}' stored through the value converter '{converter}' is compared with a value of that type that is not stored through it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
+        ///     A value of type '{modelType}' converted by the value converter '{converter}' is compared with a value of that type that is not converted by it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
         /// </summary>
-        public static string StoredValueMixedComparisonNotSupported(object? modelType, object? converter)
+        public static string ProviderValueMixedComparisonNotSupported(object? modelType, object? converter)
             => string.Format(
-                GetString("StoredValueMixedComparisonNotSupported", nameof(modelType), nameof(converter)),
+                GetString("ProviderValueMixedComparisonNotSupported", nameof(modelType), nameof(converter)),
                 modelType, converter);
 
         /// <summary>
-        ///     Values of type '{modelType}' stored through the value converter '{converter}' cannot be ordered or compared by the database: their stored form does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
+        ///     Values of type '{modelType}' converted by the value converter '{converter}' cannot be ordered or compared by the database: their provider value does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
         /// </summary>
-        public static string StoredValueOrderingNotSupported(object? modelType, object? converter)
+        public static string ProviderValueOrderingNotSupported(object? modelType, object? converter)
             => string.Format(
-                GetString("StoredValueOrderingNotSupported", nameof(modelType), nameof(converter)),
+                GetString("ProviderValueOrderingNotSupported", nameof(modelType), nameof(converter)),
                 modelType, converter);
 
         /// <summary>
@@ -4811,25 +4811,25 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
-        ///     The query converts '{expression}', which is stored through the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its stored form. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
+        ///     The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its provider value. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
         /// </summary>
-        public static EventDefinition<string, string> LogStoredValueConvertedInQuery(IDiagnosticsLogger logger)
+        public static EventDefinition<string, string> LogProviderValueConvertedInQuery(IDiagnosticsLogger logger)
         {
-            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogStoredValueConvertedInQuery;
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery;
             if (definition == null)
             {
                 definition = NonCapturingLazyInitializer.EnsureInitialized(
-                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogStoredValueConvertedInQuery,
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery,
                     logger,
                     static logger => new EventDefinition<string, string>(
                         logger.Options,
-                        RelationalEventId.StoredValueConvertedInQueryWarning,
+                        RelationalEventId.ProviderValueConvertedInQueryWarning,
                         LogLevel.Warning,
-                        "RelationalEventId.StoredValueConvertedInQueryWarning",
+                        "RelationalEventId.ProviderValueConvertedInQueryWarning",
                         level => LoggerMessage.Define<string, string>(
                             level,
-                            RelationalEventId.StoredValueConvertedInQueryWarning,
-                            _resourceManager.GetString("LogStoredValueConvertedInQuery")!)));
+                            RelationalEventId.ProviderValueConvertedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueConvertedInQuery")!)));
             }
 
             return (EventDefinition<string, string>)definition;

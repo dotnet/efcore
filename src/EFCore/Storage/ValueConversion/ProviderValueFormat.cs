@@ -5,42 +5,42 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
 ///     Describes the values a <see cref="ValueConverter" /> writes to the store in terms that a database provider can turn
-///     back into the natively mapped value inside a query.
+///     back into the unconverted value inside a query.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 /// </remarks>
-public abstract class StoredValueFormat
+public abstract class ProviderValueFormat
 {
     private static readonly PropertyInfo TicksProperty
-        = typeof(StoredValueFormat).GetProperty(nameof(Ticks))!;
+        = typeof(ProviderValueFormat).GetProperty(nameof(Ticks))!;
 
     private static readonly PropertyInfo InvariantTextProperty
-        = typeof(StoredValueFormat).GetProperty(nameof(InvariantText))!;
+        = typeof(ProviderValueFormat).GetProperty(nameof(InvariantText))!;
 
     /// <summary>
-    ///     The stored value is the invariant-culture text of the model value.
+    ///     The provider value is the invariant-culture text of the model value.
     /// </summary>
-    public static StoredValueFormat InvariantText { get; } = new InvariantTextFormat();
+    public static ProviderValueFormat InvariantText { get; } = new InvariantTextFormat();
 
     /// <summary>
-    ///     The stored value is the number of 100-nanosecond ticks in a date and time, a time of day or a time span, as
+    ///     The provider value is the number of 100-nanosecond ticks in a date and time, a time of day or a time span, as
     ///     <see cref="DateTime.Ticks" />, <see cref="TimeOnly.Ticks" /> and <see cref="TimeSpan.Ticks" /> give it.
     /// </summary>
-    public static StoredValueFormat Ticks { get; } = new TicksFormat();
+    public static ProviderValueFormat Ticks { get; } = new TicksFormat();
 
     /// <summary>
     ///     An expression that creates an equal instance, for use in a compiled model.
     /// </summary>
     public abstract Expression ConstructorExpression { get; }
 
-    private sealed class TicksFormat : StoredValueFormat
+    private sealed class TicksFormat : ProviderValueFormat
     {
         public override Expression ConstructorExpression
             => Expression.Property(null, TicksProperty);
     }
 
-    private sealed class InvariantTextFormat : StoredValueFormat
+    private sealed class InvariantTextFormat : ProviderValueFormat
     {
         public override Expression ConstructorExpression
             => Expression.Property(null, InvariantTextProperty);
@@ -48,28 +48,28 @@ public abstract class StoredValueFormat
 }
 
 /// <summary>
-///     The stored values are a known, finite list, each standing for one model value.
+///     The provider values are a known, finite list, each standing for one model value.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 /// </remarks>
-public class StoredValueTable : StoredValueFormat
+public class ProviderValueMapFormat : ProviderValueFormat
 {
     private static readonly ConstructorInfo Constructor
-        = typeof(StoredValueTable).GetConstructor([typeof(KeyValuePair<object, object>[])])!;
+        = typeof(ProviderValueMapFormat).GetConstructor([typeof(KeyValuePair<object, object>[])])!;
 
     private static readonly ConstructorInfo EntryConstructor
         = typeof(KeyValuePair<object, object>).GetConstructor([typeof(object), typeof(object)])!;
 
     /// <summary>
-    ///     Creates a new <see cref="StoredValueTable" /> instance.
+    ///     Creates a new <see cref="ProviderValueMapFormat" /> instance.
     /// </summary>
-    /// <param name="entries">Each stored value with the model value it stands for.</param>
-    public StoredValueTable(params KeyValuePair<object, object>[] entries)
+    /// <param name="entries">Each provider value with the model value it stands for.</param>
+    public ProviderValueMapFormat(params KeyValuePair<object, object>[] entries)
         => Entries = entries;
 
     /// <summary>
-    ///     Each stored value with the model value it stands for. More than one stored value can stand for the same model value.
+    ///     Each provider value with the model value it stands for. More than one provider value can stand for the same model value.
     /// </summary>
     public virtual IReadOnlyList<KeyValuePair<object, object>> Entries { get; }
 

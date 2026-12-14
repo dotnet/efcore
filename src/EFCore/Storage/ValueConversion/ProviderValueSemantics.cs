@@ -9,32 +9,32 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         A converter that supplies none of this is queried against its stored values.
+///         A converter that supplies none of this is queried against its provider values.
 ///     </para>
 ///     <para>
 ///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 ///     </para>
 /// </remarks>
-public class StoredValueSemantics
+public class ProviderValueSemantics
 {
     private static readonly ConstructorInfo Constructor
-        = typeof(StoredValueSemantics).GetConstructor([typeof(bool), typeof(bool), typeof(StoredValueFormat)])!;
+        = typeof(ProviderValueSemantics).GetConstructor([typeof(bool), typeof(bool), typeof(ProviderValueFormat)])!;
 
     /// <summary>
-    ///     Creates a new <see cref="StoredValueSemantics" /> instance.
+    ///     Creates a new <see cref="ProviderValueSemantics" /> instance.
     /// </summary>
     /// <param name="preservesEquality">
-    ///     <see langword="true" /> if two model values are equal exactly when their stored values are equal.
+    ///     <see langword="true" /> if two model values are equal exactly when their provider values are equal.
     /// </param>
     /// <param name="preservesOrder">
-    ///     <see langword="true" /> if stored values sort in the same order as the model values, where strings are compared by
+    ///     <see langword="true" /> if provider values sort in the same order as the model values, where strings are compared by
     ///     ordinal and byte arrays byte by byte.
     /// </param>
     /// <param name="format">
-    ///     A description of the stored values from which a database provider can obtain the natively mapped value, or
+    ///     A description of the provider values from which a database provider can obtain the unconverted value, or
     ///     <see langword="null" /> if there is none.
     /// </param>
-    public StoredValueSemantics(bool preservesEquality, bool preservesOrder, StoredValueFormat? format = null)
+    public ProviderValueSemantics(bool preservesEquality, bool preservesOrder, ProviderValueFormat? format = null)
     {
         PreservesEquality = preservesEquality;
         PreservesOrder = preservesOrder;
@@ -42,21 +42,21 @@ public class StoredValueSemantics
     }
 
     /// <summary>
-    ///     <see langword="true" /> if two model values are equal exactly when their stored values are equal.
+    ///     <see langword="true" /> if two model values are equal exactly when their provider values are equal.
     /// </summary>
     public virtual bool PreservesEquality { get; }
 
     /// <summary>
-    ///     <see langword="true" /> if stored values sort in the same order as the model values, where strings are compared by
+    ///     <see langword="true" /> if provider values sort in the same order as the model values, where strings are compared by
     ///     ordinal and byte arrays byte by byte.
     /// </summary>
     public virtual bool PreservesOrder { get; }
 
     /// <summary>
-    ///     A description of the stored values from which a database provider can obtain the natively mapped value, or
+    ///     A description of the provider values from which a database provider can obtain the unconverted value, or
     ///     <see langword="null" /> if there is none.
     /// </summary>
-    public virtual StoredValueFormat? Format { get; }
+    public virtual ProviderValueFormat? Format { get; }
 
     /// <summary>
     ///     Combines the semantics of two conversions applied one after the other.
@@ -64,10 +64,10 @@ public class StoredValueSemantics
     /// <param name="first">The semantics of the conversion applied to the model value.</param>
     /// <param name="second">The semantics of the conversion applied to the result of the first.</param>
     /// <returns>The combined semantics, or <see langword="null" /> if either conversion supplies none.</returns>
-    public static StoredValueSemantics? Compose(StoredValueSemantics? first, StoredValueSemantics? second)
+    public static ProviderValueSemantics? Compose(ProviderValueSemantics? first, ProviderValueSemantics? second)
         => first is null || second is null
             ? null
-            : new StoredValueSemantics(
+            : new ProviderValueSemantics(
                 first.PreservesEquality && second.PreservesEquality,
                 first.PreservesOrder && second.PreservesOrder);
 
@@ -79,5 +79,5 @@ public class StoredValueSemantics
             Constructor,
             Expression.Constant(PreservesEquality),
             Expression.Constant(PreservesOrder),
-            Format?.ConstructorExpression ?? Expression.Default(typeof(StoredValueFormat)));
+            Format?.ConstructorExpression ?? Expression.Default(typeof(ProviderValueFormat)));
 }

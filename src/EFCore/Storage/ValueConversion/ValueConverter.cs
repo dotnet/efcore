@@ -181,14 +181,14 @@ public abstract class ValueConverter
     public virtual ConverterMappingHints? MappingHints { get; }
 
     /// <summary>
-    ///     How the stored values relate to the model values for equality and ordering, which query translation uses to compare
+    ///     How the provider values relate to the model values for equality and ordering, which query translation uses to compare
     ///     and order by the model values. <see langword="null" /> if the converter says nothing, in which case queries compare
-    ///     and order by the stored values.
+    ///     and order by the provider values.
     /// </summary>
     /// <remarks>
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
-    public virtual StoredValueSemantics? StoredValueSemantics { get; protected init; }
+    public virtual ProviderValueSemantics? ProviderValueSemantics { get; protected init; }
 
     /// <summary>
     ///     If <see langword="true" />, then the nulls will be passed to the converter for conversion. Otherwise null

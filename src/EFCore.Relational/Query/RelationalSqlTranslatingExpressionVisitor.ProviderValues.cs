@@ -11,41 +11,41 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public partial class RelationalSqlTranslatingExpressionVisitor
 {
     /// <summary>
-    ///     Translates the stored form of a value-converted value into the value as the database would hold it with no value
-    ///     converter, using the format that the converter's <see cref="StoredValueSemantics" /> describe.
+    ///     Translates the provider value of a value-converted value into the value as the database would hold it with no value
+    ///     converter, using the format that the converter's <see cref="ProviderValueSemantics" /> describe.
     /// </summary>
-    /// <param name="storedValue">The stored value, typed and mapped as what is in the database.</param>
-    /// <param name="format">The format of the stored value.</param>
+    /// <param name="providerValue">The provider value, typed and mapped as what is in the database.</param>
+    /// <param name="format">The format of the provider value.</param>
     /// <param name="modelClrType">The type of the value in the model.</param>
-    /// <param name="convertedValue">The value-converted expression that <paramref name="storedValue" /> was made from.</param>
+    /// <param name="convertedValue">The value-converted expression that <paramref name="providerValue" /> was made from.</param>
     /// <returns>The translated value, or <see langword="null" /> if the provider cannot translate this format.</returns>
-    protected virtual SqlExpression? TranslateStoredValueToNative(
-        SqlExpression storedValue,
-        StoredValueFormat format,
+    protected virtual SqlExpression? TranslateFromProviderValue(
+        SqlExpression providerValue,
+        ProviderValueFormat format,
         Type modelClrType,
         SqlExpression convertedValue)
     {
-        if (FindNativeTypeMapping(modelClrType, convertedValue) is not { } nativeTypeMapping)
+        if (FindUnconvertedTypeMapping(modelClrType, convertedValue) is not { } unconvertedTypeMapping)
         {
             return null;
         }
 
         switch (format)
         {
-            case StoredValueTable table:
+            case ProviderValueMapFormat table:
                 var whenClauses = new List<CaseWhenClause>(table.Entries.Count);
-                foreach (var (stored, model) in table.Entries)
+                foreach (var (provider, model) in table.Entries)
                 {
                     whenClauses.Add(
                         new CaseWhenClause(
-                            _sqlExpressionFactory.Constant(stored, storedValue.Type, storedValue.TypeMapping),
-                            _sqlExpressionFactory.Constant(model, modelClrType, nativeTypeMapping)));
+                            _sqlExpressionFactory.Constant(provider, providerValue.Type, providerValue.TypeMapping),
+                            _sqlExpressionFactory.Constant(model, modelClrType, unconvertedTypeMapping)));
                 }
 
-                return _sqlExpressionFactory.Case(storedValue, whenClauses, elseResult: null);
+                return _sqlExpressionFactory.Case(providerValue, whenClauses, elseResult: null);
 
-            case var _ when format == StoredValueFormat.InvariantText:
-                return _sqlExpressionFactory.Convert(storedValue, modelClrType, nativeTypeMapping);
+            case var _ when format == ProviderValueFormat.InvariantText:
+                return _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping);
 
             default:
                 return null;
@@ -53,22 +53,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     }
 
     /// <summary>
-    ///     Translates a value as the database would hold it with no value converter into the stored form that a value
-    ///     converter gives it, using the format that the converter's <see cref="StoredValueSemantics" /> describe. This is
+    ///     Translates a value as the database would hold it with no value converter into the provider value that a value
+    ///     converter gives it, using the format that the converter's <see cref="ProviderValueSemantics" /> describe. This is
     ///     used where a value-converted column is compared with a value computed by the database, so that the column is
     ///     compared as it is stored and the comparison can use an index.
     /// </summary>
-    /// <param name="nativeValue">The value, mapped with no value converter.</param>
-    /// <param name="format">The format of the stored value.</param>
-    /// <param name="storedTypeMapping">The type mapping of the value-converted value that the result is compared with.</param>
+    /// <param name="unconvertedValue">The value, mapped with no value converter.</param>
+    /// <param name="format">The format of the provider value.</param>
+    /// <param name="providerTypeMapping">The type mapping of the value-converted value that the result is compared with.</param>
     /// <returns>
-    ///     The translated value with <paramref name="storedTypeMapping" /> as its type mapping, or <see langword="null" /> if the
+    ///     The translated value with <paramref name="providerTypeMapping" /> as its type mapping, or <see langword="null" /> if the
     ///     provider cannot translate this format.
     /// </returns>
-    protected virtual SqlExpression? TranslateNativeValueToStored(
-        SqlExpression nativeValue,
-        StoredValueFormat format,
-        RelationalTypeMapping storedTypeMapping)
+    protected virtual SqlExpression? TranslateToProviderValue(
+        SqlExpression unconvertedValue,
+        ProviderValueFormat format,
+        RelationalTypeMapping providerTypeMapping)
         => null;
 
     /// <summary>
@@ -76,9 +76,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// </summary>
     /// <param name="modelClrType">The type of the value in the model.</param>
     /// <param name="convertedValue">The value-converted expression that is being translated.</param>
-    /// <returns>The type mapping, or <see langword="null" /> if the provider does not store this type natively.</returns>
-    protected virtual RelationalTypeMapping? FindNativeTypeMapping(Type modelClrType, SqlExpression convertedValue)
-        // The model is not consulted: a conversion configured for every property of this type is not the native form.
+    /// <returns>The type mapping, or <see langword="null" /> if the provider has no mapping for this type.</returns>
+    protected virtual RelationalTypeMapping? FindUnconvertedTypeMapping(Type modelClrType, SqlExpression convertedValue)
+        // The model is not consulted: a conversion configured for every property of this type is not the unconverted form.
         => Dependencies.TypeMappingSource.FindMapping(modelClrType);
 
     /// <summary>
@@ -97,7 +97,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         = typeof(RelationalSqlTranslatingExpressionVisitor).GetMethod(
             nameof(FindValuesSatisfying), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    private int _storedValueListCount;
+    private int _providerValueListCount;
 
     private SqlExpression? MakeComparison(ExpressionType operatorType, SqlExpression left, SqlExpression right)
     {
@@ -107,13 +107,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         if (ordering || operatorType is ExpressionType.Equal or ExpressionType.NotEqual)
         {
             if (ordering
-                && (TranslateToStoredValueList(operatorType, left, right)
-                    ?? TranslateToStoredValueList(Flip(operatorType), right, left)) is { } valueList)
+                && (TranslateToProviderValueList(operatorType, left, right)
+                    ?? TranslateToProviderValueList(Flip(operatorType), right, left)) is { } valueList)
             {
                 return valueList;
             }
 
-            (left, right) = AlignStoredValues(left, right, ordering);
+            (left, right) = AlignProviderValues(left, right, ordering);
         }
 
         return _sqlExpressionFactory.MakeBinary(operatorType, left, right, typeMapping: null);
@@ -128,12 +128,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             };
     }
 
-    // An ordering comparison of a value whose stored forms are a known list with a constant or a parameter becomes a test for
-    // the stored forms of the values that satisfy it. Unlike a conversion of the stored value, that can use an index.
-    private SqlExpression? TranslateToStoredValueList(ExpressionType operatorType, SqlExpression storedSide, SqlExpression valueSide)
+    // An ordering comparison of a value whose provider values are a known list with a constant or a parameter becomes a test for
+    // the provider values of the values that satisfy it. Unlike a conversion of the provider value, that can use an index.
+    private SqlExpression? TranslateToProviderValueList(ExpressionType operatorType, SqlExpression providerSide, SqlExpression valueSide)
     {
-        if (storedSide.TypeMapping is not { StoredValueSemantics.Format: StoredValueTable table, Converter: { } converter }
-            || StoredFormCompares(storedSide, ordering: true))
+        if (providerSide.TypeMapping is not { ProviderValueSemantics.Format: ProviderValueMapFormat table, Converter: { } converter }
+            || ProviderValueCompares(providerSide, ordering: true))
         {
             return null;
         }
@@ -147,7 +147,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 value = ToModelValue(value, modelClrType);
 
                 return _sqlExpressionFactory.In(
-                    storedSide,
+                    providerSide,
                     modelValues
                         .Where(v => Satisfies(operatorType, Comparer<object>.Default.Compare(v, value)))
                         .Select(v => _sqlExpressionFactory.Constant(v, modelClrType))
@@ -165,10 +165,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                     QueryCompilationContext.QueryContextParameter);
 
                 var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
-                    $"{parameter.Name}_values{_storedValueListCount++}", valueExtractor);
+                    $"{parameter.Name}_values{_providerValueListCount++}", valueExtractor);
 
                 return Visit(queryParameter) is SqlParameterExpression listParameter
-                    ? _sqlExpressionFactory.In(storedSide, listParameter)
+                    ? _sqlExpressionFactory.In(providerSide, listParameter)
                     : null;
 
             default:
@@ -199,7 +199,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
     /// <summary>
     ///     Makes two values that the database is to compare with each other comparable by their model values: a
-    ///     value-converted side whose stored form does not compare like the model values becomes the value as the database
+    ///     value-converted side whose provider value does not compare like the model values becomes the value as the database
     ///     would hold it with no value converter.
     /// </summary>
     /// <param name="left">The left side.</param>
@@ -208,74 +208,74 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     <see langword="true" /> for an ordering comparison, <see langword="false" /> for a comparison for equality.
     /// </param>
     /// <returns>The two sides to compare.</returns>
-    /// <exception cref="InvalidOperationException">A stored form compares differently and cannot be translated.</exception>
-    public virtual (SqlExpression Left, SqlExpression Right) AlignStoredValues(SqlExpression left, SqlExpression right, bool ordering)
+    /// <exception cref="InvalidOperationException">A provider value compares differently and cannot be translated.</exception>
+    public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
         // A value computed by the database that has no type mapping yet would be given the other side's type mapping by
-        // inference, as if it were a parameter to be converted. It is a native value.
-        left = MapComputedValueNatively(left, right);
-        right = MapComputedValueNatively(right, left);
+        // inference, as if it were a parameter to be converted. It is a unconverted value.
+        left = MapComputedValueAsUnconverted(left, right);
+        right = MapComputedValueAsUnconverted(right, left);
 
-        var leftCompares = StoredFormCompares(left, ordering);
-        var rightCompares = StoredFormCompares(right, ordering);
+        var leftCompares = ProviderValueCompares(left, ordering);
+        var rightCompares = ProviderValueCompares(right, ordering);
 
         if (!leftCompares || !rightCompares)
         {
-            // The other side has to be the native value too. Where it is a parameter or a constant it has no type mapping yet
-            // and gets the native one by inference.
-            return (leftCompares ? TryConvertStoredValueToNative(left) ?? left : ConvertStoredValueToNative(left, ordering),
-                rightCompares ? TryConvertStoredValueToNative(right) ?? right : ConvertStoredValueToNative(right, ordering));
+            // The other side has to be the unconverted value too. Where it is a parameter or a constant it has no type mapping yet
+            // and gets the unconverted one by inference.
+            return (leftCompares ? TryConvertFromProviderValue(left) ?? left : ConvertFromProviderValue(left, ordering),
+                rightCompares ? TryConvertFromProviderValue(right) ?? right : ConvertFromProviderValue(right, ordering));
         }
 
         if (left.TypeMapping is null
             || right.TypeMapping is null
-            || IsStoredLike(left, right))
+            || HasSameProviderForm(left, right))
         {
             return (left, right);
         }
 
         // Two numbers of different types are compared by value by the database. Keys and foreign keys are always compared for
         // equality as they are stored, also where a foreign key is stored differently from the key it references.
-        if (StoredClrType(left).IsNumeric() && StoredClrType(right).IsNumeric()
+        if (ProviderFormClrType(left).IsNumeric() && ProviderFormClrType(right).IsNumeric()
             || !ordering && (IsKeyOrForeignKey(left) || IsKeyOrForeignKey(right)))
         {
             return (left, right);
         }
 
-        // Both stored forms work for this comparison, but they differ. Where one side is a native value, such as another column
-        // or the current time, convert it to the stored form of the other, which is then compared as it is.
-        if (TryConvertNativeValueToStored(right, left) is { } storedRight)
+        // Both provider values work for this comparison, but they differ. Where one side is a unconverted value, such as another column
+        // or the current time, convert it to the provider value of the other, which is then compared as it is.
+        if (TryConvertToProviderValue(right, left) is { } providerRight)
         {
-            return (left, storedRight);
+            return (left, providerRight);
         }
 
-        if (TryConvertNativeValueToStored(left, right) is { } storedLeft)
+        if (TryConvertToProviderValue(left, right) is { } providerLeft)
         {
-            return (storedLeft, right);
+            return (providerLeft, right);
         }
 
-        // Otherwise compare the native values, for example a column with the MAX of another that had to be converted.
-        var nativeLeft = TryConvertStoredValueToNative(left);
-        var nativeRight = TryConvertStoredValueToNative(right);
+        // Otherwise compare the unconverted values, for example a column with the MAX of another that had to be converted.
+        var unconvertedLeft = TryConvertFromProviderValue(left);
+        var unconvertedRight = TryConvertFromProviderValue(right);
 
-        if (nativeLeft is null && IsNativeValueOf(right, left)
-            || nativeRight is null && IsNativeValueOf(left, right))
+        if (unconvertedLeft is null && IsUnconvertedValueOf(right, left)
+            || unconvertedRight is null && IsUnconvertedValueOf(left, right))
         {
-            var converter = (nativeLeft is null && IsNativeValueOf(right, left) ? left : right).TypeMapping!.Converter!;
+            var converter = (unconvertedLeft is null && IsUnconvertedValueOf(right, left) ? left : right).TypeMapping!.Converter!;
 
             throw new InvalidOperationException(
-                RelationalStrings.StoredValueMixedComparisonNotSupported(
+                RelationalStrings.ProviderValueMixedComparisonNotSupported(
                     converter.ModelClrType.ShortDisplayName(), converter.GetType().ShortDisplayName()));
         }
 
-        return (nativeLeft ?? left, nativeRight ?? right);
+        return (unconvertedLeft ?? left, unconvertedRight ?? right);
     }
 
     // COALESCE and CASE pass their operands through, so a parameter in them is still converted like the column it is compared
     // with. A function, arithmetic or a cast computes a new value.
-    private SqlExpression MapComputedValueNatively(SqlExpression expression, SqlExpression other)
+    private SqlExpression MapComputedValueAsUnconverted(SqlExpression expression, SqlExpression other)
         => expression.TypeMapping is null
-            && other.TypeMapping is { StoredValueSemantics: not null, Converter: { } converter }
+            && other.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
             && !IsDefaultConversion(converter)
             && expression is SqlFunctionExpression { Name: not "COALESCE" }
                 or SqlBinaryExpression { OperatorType: not ExpressionType.Coalesce }
@@ -284,39 +284,39 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 : expression;
 
     // Whether the value is one of the model type of the other side's value converter, mapped with no value converter.
-    private bool IsNativeValueOf(SqlExpression value, SqlExpression converted)
-        => converted.TypeMapping is { StoredValueSemantics: not null, Converter: { } converter }
+    private bool IsUnconvertedValueOf(SqlExpression value, SqlExpression converted)
+        => converted.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
             && !IsDefaultConversion(converter)
             && value.TypeMapping is { } valueTypeMapping
             && (valueTypeMapping.Converter is null || IsDefaultConversion(valueTypeMapping.Converter))
             && value.Type.UnwrapNullableType() == converter.ModelClrType.UnwrapNullableType();
 
-    private SqlExpression? TryConvertNativeValueToStored(SqlExpression value, SqlExpression converted)
-        => IsNativeValueOf(value, converted) && converted.TypeMapping is { StoredValueSemantics.Format: { } format } storedTypeMapping
-            ? TranslateNativeValueToStored(value, format, storedTypeMapping)
+    private SqlExpression? TryConvertToProviderValue(SqlExpression value, SqlExpression converted)
+        => IsUnconvertedValueOf(value, converted) && converted.TypeMapping is { ProviderValueSemantics.Format: { } format } providerTypeMapping
+            ? TranslateToProviderValue(value, format, providerTypeMapping)
             : null;
 
     /// <summary>
     ///     Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where
-    ///     it is value-converted and its stored form sorts differently, the result is the value as the database would hold it
+    ///     it is value-converted and its provider value sorts differently, the result is the value as the database would hold it
     ///     with no value converter.
     /// </summary>
     /// <param name="expression">The value.</param>
     /// <returns>The value to sort by.</returns>
-    /// <exception cref="InvalidOperationException">The stored form sorts differently and cannot be translated.</exception>
+    /// <exception cref="InvalidOperationException">The provider value sorts differently and cannot be translated.</exception>
     public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
-        => StoredFormCompares(expression, ordering: true) ? expression : ConvertStoredValueToNative(expression, ordering: true);
+        => ProviderValueCompares(expression, ordering: true) ? expression : ConvertFromProviderValue(expression, ordering: true);
 
     /// <summary>
     ///     Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is
-    ///     value-converted and equal model values can have different stored forms, the result is the value as the database
+    ///     value-converted and equal model values can have different provider values, the result is the value as the database
     ///     would hold it with no value converter.
     /// </summary>
     /// <param name="expression">The value.</param>
     /// <returns>The value to compare.</returns>
-    /// <exception cref="InvalidOperationException">The stored form compares differently and cannot be translated.</exception>
+    /// <exception cref="InvalidOperationException">The provider value compares differently and cannot be translated.</exception>
     public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
-        => StoredFormCompares(expression, ordering: false) ? expression : ConvertStoredValueToNative(expression, ordering: false);
+        => ProviderValueCompares(expression, ordering: false) ? expression : ConvertFromProviderValue(expression, ordering: false);
 
     /// <summary>
     ///     Makes the values that two sides of a set operation supply for one column the same kind of value.
@@ -336,13 +336,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (first, second);
         }
 
-        // With one stored form on both sides only the comparison matters. Otherwise the rows would mix two forms in one column.
-        var convert = IsStoredLike(first, second)
-            ? distinct && (!StoredFormCompares(first, ordering: false) || !StoredFormCompares(second, ordering: false))
+        // With one provider value on both sides only the comparison matters. Otherwise the rows would mix two forms in one column.
+        var convert = HasSameProviderForm(first, second)
+            ? distinct && (!ProviderValueCompares(first, ordering: false) || !ProviderValueCompares(second, ordering: false))
             : true;
 
         return convert
-            ? (TryConvertStoredValueToNative(first) ?? first, TryConvertStoredValueToNative(second) ?? second)
+            ? (TryConvertFromProviderValue(first) ?? first, TryConvertFromProviderValue(second) ?? second)
             : (first, second);
     }
 
@@ -350,23 +350,23 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         => expression is ColumnExpression { Column: { } column }
             && column.PropertyMappings.Any(m => m.Property.IsKey() || m.Property.IsForeignKey());
 
-    private static bool IsStoredLike(SqlExpression expression, SqlExpression other)
-        => StoredClrType(expression) == StoredClrType(other);
+    private static bool HasSameProviderForm(SqlExpression expression, SqlExpression other)
+        => ProviderFormClrType(expression) == ProviderFormClrType(other);
 
-    private static Type StoredClrType(SqlExpression expression)
+    private static Type ProviderFormClrType(SqlExpression expression)
         => (expression.TypeMapping!.Converter?.ProviderClrType ?? expression.TypeMapping.ClrType).UnwrapNullableType();
 
-    // The stored form may be compared as it is where the converter says it compares like the model values, and where it is
+    // The provider value may be compared as it is where the converter says it compares like the model values, and where it is
     // what the provider stores for this type anyway, in which case there is no other form to compare.
-    private bool StoredFormCompares(SqlExpression expression, bool ordering)
+    private bool ProviderValueCompares(SqlExpression expression, bool ordering)
     {
-        if (expression.TypeMapping is not { StoredValueSemantics: { } semantics, Converter: { } converter }
+        if (expression.TypeMapping is not { ProviderValueSemantics: { } semantics, Converter: { } converter }
             || (ordering ? semantics.PreservesOrder : semantics.PreservesEquality))
         {
             return true;
         }
 
-        // Keys and foreign keys are always compared for equality by their stored values: that is how the database itself
+        // Keys and foreign keys are always compared for equality by their provider values: that is how the database itself
         // compares them in constraints and how joins use their indexes.
         if (!ordering && IsKeyOrForeignKey(expression))
         {
@@ -376,17 +376,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return IsDefaultConversion(converter);
     }
 
-    // Whether the conversion is what the provider does for the type anyway. This is not FindNativeTypeMapping, which finds
+    // Whether the conversion is what the provider does for the type anyway. This is not FindUnconvertedTypeMapping, which finds
     // the mapping to convert to and can fail for want of facets.
     private bool IsDefaultConversion(ValueConverter converter)
-        => Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } nativeConverter }
-            && nativeConverter.ProviderClrType == converter.ProviderClrType;
+        => Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } unconvertedConverter }
+            && unconvertedConverter.ProviderClrType == converter.ProviderClrType;
 
-    private SqlExpression ConvertStoredValueToNative(SqlExpression expression, bool ordering)
+    private SqlExpression ConvertFromProviderValue(SqlExpression expression, bool ordering)
     {
-        if (TryConvertStoredValueToNative(expression) is { } native)
+        if (TryConvertFromProviderValue(expression) is { } unconverted)
         {
-            return native;
+            return unconverted;
         }
 
         var converter = expression.TypeMapping!.Converter!;
@@ -395,34 +395,34 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         throw new InvalidOperationException(
             ordering
-                ? RelationalStrings.StoredValueOrderingNotSupported(modelType, converterType)
-                : RelationalStrings.StoredValueEqualityNotSupported(modelType, converterType));
+                ? RelationalStrings.ProviderValueOrderingNotSupported(modelType, converterType)
+                : RelationalStrings.ProviderValueEqualityNotSupported(modelType, converterType));
     }
 
-    private SqlExpression? TryConvertStoredValueToNative(SqlExpression expression)
+    private SqlExpression? TryConvertFromProviderValue(SqlExpression expression)
     {
-        if (expression.TypeMapping is not { StoredValueSemantics.Format: { } format, Converter: { } converter } typeMapping
+        if (expression.TypeMapping is not { ProviderValueSemantics.Format: { } format, Converter: { } converter } typeMapping
             || IsDefaultConversion(converter))
         {
             return null;
         }
 
         // The same expression, seen as what is stored.
-        var storedTypeMapping = Dependencies.TypeMappingSource.FindMapping(
+        var providerTypeMapping = Dependencies.TypeMappingSource.FindMapping(
             converter.ProviderClrType, typeMapping.StoreType, unicode: typeMapping.IsUnicode, size: typeMapping.Size);
-        var storedValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, storedTypeMapping);
+        var providerValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, providerTypeMapping);
 
-        if (TranslateStoredValueToNative(storedValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is not { } native)
+        if (TranslateFromProviderValue(providerValue, format, converter.ModelClrType.UnwrapNullableType(), expression) is not { } unconverted)
         {
             return null;
         }
 
         if (FindConvertedProperty(expression) is not null)
         {
-            _queryCompilationContext.Logger.StoredValueConvertedInQueryWarning(converter, expression);
+            _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(converter, expression);
         }
 
-        return _sqlExpressionFactory.ApplyDefaultTypeMapping(native);
+        return _sqlExpressionFactory.ApplyDefaultTypeMapping(unconverted);
     }
 
     private sealed class ConvertedColumnFinder(RelationalTypeMapping? typeMapping) : ExpressionVisitor

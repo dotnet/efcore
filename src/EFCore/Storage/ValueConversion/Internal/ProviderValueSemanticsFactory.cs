@@ -9,7 +9,7 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public static class StoredValueSemanticsFactory
+public static class ProviderValueSemanticsFactory
 {
     // Each numeric type with the other numeric types that hold every one of its values exactly.
     private static readonly Dictionary<Type, Type[]> LosslessTargets = new()
@@ -35,7 +35,7 @@ public static class StoredValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static StoredValueSemantics? ForNumericCast(Type modelType, Type providerType)
+    public static ProviderValueSemantics? ForNumericCast(Type modelType, Type providerType)
     {
         modelType = modelType.UnwrapNullableType();
         modelType = modelType.IsEnum ? modelType.GetEnumUnderlyingType() : modelType;
@@ -45,7 +45,7 @@ public static class StoredValueSemanticsFactory
         // A cast that can lose or wrap values makes different values equal, or reorders them, so nothing is claimed for it.
         return (modelType == providerType && LosslessTargets.ContainsKey(modelType))
             || (LosslessTargets.TryGetValue(modelType, out var targets) && targets.Contains(providerType))
-                ? new StoredValueSemantics(preservesEquality: true, preservesOrder: true)
+                ? new ProviderValueSemantics(preservesEquality: true, preservesOrder: true)
                 : null;
     }
 
@@ -55,16 +55,16 @@ public static class StoredValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static StoredValueSemantics ForNumberAsString(Type numberType)
+    public static ProviderValueSemantics ForNumberAsString(Type numberType)
     {
         numberType = numberType.UnwrapNullableType();
 
         // Digits never sort like the number. A decimal keeps its scale, so 1.0 and 1.00 are stored differently, and a
         // floating-point zero keeps its sign.
-        return new StoredValueSemantics(
+        return new ProviderValueSemantics(
             preservesEquality: numberType != typeof(decimal) && numberType != typeof(double) && numberType != typeof(float),
             preservesOrder: false,
-            StoredValueFormat.InvariantText);
+            ProviderValueFormat.InvariantText);
     }
 
     /// <summary>
@@ -73,14 +73,14 @@ public static class StoredValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static StoredValueSemantics ForNumberAsBytes(Type numberType)
+    public static ProviderValueSemantics ForNumberAsBytes(Type numberType)
     {
         numberType = numberType.UnwrapNullableType();
         numberType = numberType.IsEnum ? numberType.GetEnumUnderlyingType() : numberType;
 
         // The bytes are big-endian, so they sort like the number only when it has no sign. The bits of a decimal include its
         // scale, and those of a floating-point zero its sign.
-        return new StoredValueSemantics(
+        return new ProviderValueSemantics(
             preservesEquality: numberType != typeof(decimal) && numberType != typeof(double) && numberType != typeof(float),
             preservesOrder: numberType == typeof(byte)
             || numberType == typeof(ushort)
@@ -95,7 +95,7 @@ public static class StoredValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static StoredValueSemantics ForEnumAsString<TEnum>()
+    public static ProviderValueSemantics ForEnumAsString<TEnum>()
         where TEnum : struct, Enum
         // A combination of flags is stored as a list of names, which no finite table covers.
         => new(
@@ -103,7 +103,7 @@ public static class StoredValueSemanticsFactory
             preservesOrder: false,
             typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false)
                 ? null
-                : new StoredValueTable(
+                : new ProviderValueMapFormat(
                     Enum.GetNames<TEnum>()
                         .Select(n => new KeyValuePair<object, object>(n, Enum.Parse<TEnum>(n)))
                         .ToArray()));
@@ -114,7 +114,7 @@ public static class StoredValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static StoredValueSemantics? ForTwoValues<TProvider>(TProvider falseValue, TProvider trueValue)
+    public static ProviderValueSemantics? ForTwoValues<TProvider>(TProvider falseValue, TProvider trueValue)
     {
         if (falseValue is null
             || trueValue is null
@@ -129,10 +129,10 @@ public static class StoredValueSemanticsFactory
                 ? comparable.CompareTo(trueValue)
                 : 1;
 
-        return new StoredValueSemantics(
+        return new ProviderValueSemantics(
             preservesEquality: true,
             preservesOrder: comparison < 0,
-            new StoredValueTable(
+            new ProviderValueMapFormat(
                 new KeyValuePair<object, object>(falseValue, false), new KeyValuePair<object, object>(trueValue, true)));
     }
 }

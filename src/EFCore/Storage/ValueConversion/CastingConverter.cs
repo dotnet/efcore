@@ -61,7 +61,7 @@ public class CastingConverter<TModel, TProvider> : ValueConverter<TModel, TProvi
             Convert<TModel, TProvider>(),
             Convert<TProvider, TModel>(),
             DefaultHints?.With(mappingHints) ?? mappingHints)
-        => StoredValueSemantics = StoredValueSemanticsFactory.ForNumericCast(typeof(TModel), typeof(TProvider));
+        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForNumericCast(typeof(TModel), typeof(TProvider));
 
     /// <summary>
     ///     A cached, default instance of this converter.

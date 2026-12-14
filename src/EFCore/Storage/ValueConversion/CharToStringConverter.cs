@@ -41,7 +41,7 @@ public class CharToStringConverter : StringCharConverter<char, string>
             ToString(),
             ToChar(),
             DefaultHints.With(mappingHints))
-        => StoredValueSemantics = new StoredValueSemantics(preservesEquality: true, preservesOrder: true);
+        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: true);
 
     /// <summary>
     ///     A cached, default instance of this converter.
