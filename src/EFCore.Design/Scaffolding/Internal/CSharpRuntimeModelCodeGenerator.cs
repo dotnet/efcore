@@ -234,7 +234,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         => _code.Identifier(contextType.ShortDisplayName()) + ModelSuffix;
 
     private string GetModelClassReference(Type contextType, string modelNamespace)
-        => _code is GloballyQualifiedCSharpHelper
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true
             ? "global::" + (string.IsNullOrEmpty(modelNamespace) ? "" : _code.Namespace(modelNamespace) + ".") + GetModelClassName(contextType)
             : GetModelClassName(contextType);
 

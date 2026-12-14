@@ -229,29 +229,20 @@ public class DbContextOperations
         HashSet<string> generatedFileNames)
     {
         var contextType = context.GetType();
-        var serviceCollection = _servicesBuilder.CreateServiceCollection(context);
-        if (fullyQualifyTypes)
-        {
-            var helperType = serviceCollection.Last(d => d.ServiceType == typeof(ICSharpHelper)).ImplementationType;
-            if (helperType != typeof(CSharpHelper))
-            {
-                _reporter.WriteWarning(
-                    DesignStrings.FullyQualifyTypesReplacesCSharpHelper(helperType?.ShortDisplayName() ?? nameof(ICSharpHelper)));
-            }
-
-            serviceCollection.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>();
-        }
-
-        var services = serviceCollection.BuildServiceProvider();
+        var services = _servicesBuilder.Build(context);
 
         IReadOnlyDictionary<MemberInfo, QualifiedName>? memberAccessReplacements = null;
 
         if (scaffoldModel
             && (!optimizeAllInAssembly || contextType.Assembly == _assembly))
         {
-            generatedFiles.AddRange(
-                ScaffoldCompiledModel(
-                    outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            using (CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = fullyQualifyTypes }))
+            {
+                generatedFiles.AddRange(
+                    ScaffoldCompiledModel(
+                        outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            }
+
             if (precompileQueries)
             {
                 memberAccessReplacements = ((IRuntimeModel)context.GetService<IDesignTimeModel>().Model).GetUnsafeAccessors();

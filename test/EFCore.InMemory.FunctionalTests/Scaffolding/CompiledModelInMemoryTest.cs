@@ -455,8 +455,11 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                 addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, FullyQualifiedCSharpHelper>());
 
         [Fact]
-        public virtual Task Globally_qualified_type_names()
-            => Test(
+        public virtual async Task Globally_qualified_type_names()
+        {
+            using var _ = CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true });
+
+            await Test(
                 modelBuilder =>
                 {
                     modelBuilder.Entity<TypeNameCollisions.Object>();
@@ -465,8 +468,8 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                     modelBuilder.Entity<TypeNameCollisions.RuntimeEntityType>();
                 },
                 model => Assert.Equal(4, model.GetEntityTypes().Count()),
-                options: new CompiledModelCodeGenerationOptions { ForNativeAot = true },
-                addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>());
+                options: new CompiledModelCodeGenerationOptions { ForNativeAot = true });
+        }
 
         [Fact]
         public virtual Task RelationshipCycles()

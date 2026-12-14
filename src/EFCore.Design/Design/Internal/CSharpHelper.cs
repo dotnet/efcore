@@ -25,7 +25,6 @@ public class CSharpHelper : ICSharpHelper
     private readonly ITypeMappingSource _typeMappingSource;
     private readonly Project _project;
     private readonly RuntimeModelLinqToCSharpSyntaxTranslator _translator;
-    private readonly bool _useGloballyQualifiedTypeNames;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -34,20 +33,8 @@ public class CSharpHelper : ICSharpHelper
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public CSharpHelper(ITypeMappingSource typeMappingSource)
-        : this(typeMappingSource, useGloballyQualifiedTypeNames: false)
-    {
-    }
-
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    protected CSharpHelper(ITypeMappingSource typeMappingSource, bool useGloballyQualifiedTypeNames)
     {
         _typeMappingSource = typeMappingSource;
-        _useGloballyQualifiedTypeNames = useGloballyQualifiedTypeNames;
 
         var workspace = new AdhocWorkspace();
         var projectId = ProjectId.CreateNewId();
@@ -55,10 +42,7 @@ public class CSharpHelper : ICSharpHelper
         var projectInfo = ProjectInfo.Create(projectId, versionStamp, "Proj", "Proj", LanguageNames.CSharp);
         _project = workspace.AddProject(projectInfo);
         var syntaxGenerator = SyntaxGenerator.GetGenerator(workspace, LanguageNames.CSharp);
-        _translator = new RuntimeModelLinqToCSharpSyntaxTranslator(syntaxGenerator)
-        {
-            UseGloballyQualifiedTypeNames = useGloballyQualifiedTypeNames
-        };
+        _translator = new RuntimeModelLinqToCSharpSyntaxTranslator(syntaxGenerator);
     }
 
     private static readonly IReadOnlyCollection<string> Keywords =
@@ -216,7 +200,7 @@ public class CSharpHelper : ICSharpHelper
     /// </summary>
     public virtual string Reference(Type type, bool? fullName = null)
     {
-        if (_useGloballyQualifiedTypeNames)
+        if (FullyQualifyTypes)
         {
             return type.DisplayName(fullName: true, compilable: true, globallyQualified: true);
         }
@@ -226,12 +210,15 @@ public class CSharpHelper : ICSharpHelper
         return type.DisplayName(fullName.Value, compilable: true);
     }
 
+    private static bool FullyQualifyTypes
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true;
+
     // Name of a non-generic type or generic type definition for code that writes the type arguments itself.
-    private string TypeName(Type type)
+    private static string TypeName(Type type)
     {
         var name = type.IsGenericTypeDefinition ? type.Name[..type.Name.IndexOf('`')] : type.Name;
 
-        return _useGloballyQualifiedTypeNames ? $"global::{type.Namespace}.{name}" : name;
+        return FullyQualifyTypes ? $"global::{type.Namespace}.{name}" : name;
     }
 
     /// <summary>

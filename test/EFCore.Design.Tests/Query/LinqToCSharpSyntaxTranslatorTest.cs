@@ -2615,14 +2615,16 @@ catch
             new RelationalTypeMappingSourceDependencies([]),
             new SqlServerSingletonOptions());
 
-        var translator = globallyQualified
-            ? new GloballyQualifiedCSharpHelper(typeMappingSource)
-            : new CSharpHelper(typeMappingSource);
+        var translator = new CSharpHelper(typeMappingSource);
         var namespaces = new HashSet<string>();
         var unsafeAccessors = new HashSet<string>();
-        var actual = isStatement
-            ? translator.Statement(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements)
-            : translator.Expression(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements);
+        string actual;
+        using (CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = globallyQualified }))
+        {
+            actual = isStatement
+                ? translator.Statement(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements)
+                : translator.Expression(expression, namespaces, unsafeAccessors, constantReplacements, memberAccessReplacements);
+        }
 
         if (_outputExpressionTrees)
         {

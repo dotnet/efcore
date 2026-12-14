@@ -49,14 +49,6 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         _useUpdatedMemorySafetyRules = useUpdatedMemorySafetyRules;
     }
 
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    public virtual bool UseGloballyQualifiedTypeNames { get; init; }
-
     private sealed record StackFrame(
         Dictionary<ParameterExpression, string> Variables,
         HashSet<string> VariableNames,
@@ -102,6 +94,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
 
@@ -170,6 +163,14 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         ISet<MethodDeclarationSyntax> unsafeAccessors,
         bool statementContext)
     {
+        // The cached unsafe accessor declarations contain type names, so they can't be reused when the qualification changes.
+        if (_unsafeAccessorsFullyQualifyTypes != FullyQualifyTypes)
+        {
+            _fieldUnsafeAccessors.Clear();
+            _methodUnsafeAccessors.Clear();
+            _unsafeAccessorsFullyQualifyTypes = FullyQualifyTypes;
+        }
+
         _capturedVariables.Clear();
         // Names the expression references without declaring belong to the caller and are emitted as-is, so nothing generated here
         // may take one of them; collecting them up front means a name chosen later cannot rebind an earlier reference.
@@ -1092,7 +1093,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     Enum e => HandleEnum(e),
 
                     Guid g => ObjectCreationExpression(
-                            UseGloballyQualifiedTypeNames ? Generate(typeof(Guid)) : IdentifierName(nameof(Guid)))
+                            FullyQualifyTypes ? Generate(typeof(Guid)) : IdentifierName(nameof(Guid)))
                         .WithArgumentList(
                             ArgumentList(
                                 SingletonSeparatedList(
@@ -1555,7 +1556,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             return true;
         }
 
-        if (UseGloballyQualifiedTypeNames || IsNameInScope(type.Name))
+        if (FullyQualifyTypes || IsNameInScope(type.Name))
         {
             result = GloballyQualified(type.Namespace, IdentifierName(type.Name));
             return true;
@@ -1582,7 +1583,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     TypeArgumentList(SeparatedList(genericArguments.Skip(offset).Take(length - offset))));
             if (type.DeclaringType == null)
             {
-                if (UseGloballyQualifiedTypeNames || IsNameInScope(simpleName))
+                if (FullyQualifyTypes || IsNameInScope(simpleName))
                 {
                     return GloballyQualified(type.Namespace, nameSyntax);
                 }
@@ -3022,8 +3023,11 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             || _liftedState.VariableNames.Contains(name)
             || _stack.Any(frame => frame.VariableNames.Contains(name));
 
+    private static bool FullyQualifyTypes
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true;
+
     private NameSyntax UnsafeAccessorAttributeName()
-        => UseGloballyQualifiedTypeNames
+        => FullyQualifyTypes
             ? GloballyQualified(typeof(UnsafeAccessorAttribute).Namespace, IdentifierName("UnsafeAccessor"))
             : IdentifierName("UnsafeAccessor");
 

@@ -4,7 +4,6 @@
 // ReSharper disable InconsistentNaming
 
 using System.Runtime.CompilerServices;
-using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Sqlite.Design.Internal;
@@ -106,8 +105,11 @@ public class CompiledModelSqliteTest(NonSharedFixture fixture) : CompiledModelRe
         => Task.CompletedTask;
 
     [Fact]
-    public virtual Task Globally_qualified_type_names()
-        => Test(
+    public virtual async Task Globally_qualified_type_names()
+    {
+        using var _ = CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true });
+
+        await Test(
             modelBuilder =>
             {
                 modelBuilder.Entity<RelationalTypeNameCollisions.Table>().HasIndex(e => e.Name);
@@ -119,8 +121,8 @@ public class CompiledModelSqliteTest(NonSharedFixture fixture) : CompiledModelRe
             {
                 ForNativeAot = true,
                 ModelNamespace = typeof(RelationalTypeNameCollisions.Table).Namespace + ".CompiledModels"
-            },
-            addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, GloballyQualifiedCSharpHelper>());
+            });
+    }
 
     protected override TestHelpers TestHelpers
         => SqliteTestHelpers.Instance;
