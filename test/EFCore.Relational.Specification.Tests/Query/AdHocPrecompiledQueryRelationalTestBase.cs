@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using static Microsoft.EntityFrameworkCore.TestUtilities.PrecompiledQueryTestHelpers;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -15,6 +16,112 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
     public AdHocPrecompiledQueryRelationalTestBase(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => TestOutputHelper = testOutputHelper;
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        NativeTimestamp = timestamp,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = timestamp }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+DateTime[] dates = [new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc)];
+var id = {{(async ? "await " : "")}}context.Items.Where(e => EF.Parameter(dates).Contains(e.NativeTimestamp))
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = new DateTime(2025, 1, 1) }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+var number = 43;
+var convertedNumber = 7L;
+var text = "a'b";
+var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+var count = {{(async ? "await " : "")}}context.Items.{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    setters => setters.SetProperty(e => e.Data.Number, _ => number)
+        .SetProperty(e => e.Data.ConvertedNumber, _ => convertedNumber)
+        .SetProperty(e => e.Data.Text, _ => text)
+        .SetProperty(e => e.Data.Timestamp, _ => timestamp));
+Assert.Equal(1, count);
+var item = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp)
+    .{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(43, item.Data.Number);
+Assert.Equal(7L, item.Data.ConvertedNumber);
+Assert.Equal(text, item.Data.Text);
+Assert.Equal(timestamp, item.Data.Timestamp);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    public class PrecompiledJsonReaderContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items => Set<Item>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.DefaultTypeMapping<DateTime>()
+                .HasJsonValueReaderWriter<OwnedEntityQueryRelationalTestBase.LegacyDateTimeJsonReaderWriter>();
+            configurationBuilder.Properties<long>().HaveConversion<ScalingLongConverter>();
+            configurationBuilder.DefaultTypeMapping<long>().HasConversion<ScalingLongConverter>();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().ComplexProperty(e => e.Data).ToJson();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public DateTime NativeTimestamp { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public int Number { get; set; }
+            public long ConvertedNumber { get; set; }
+            public string Text { get; set; } = "";
+            public DateTime Timestamp { get; set; }
+        }
+
+        public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
+    }
 
     [Theory]
     [InlineData(false, false, false)]
@@ -163,6 +270,85 @@ Func<Task<decimal>> query = () => context.Groups.Where(group => group.Id == id)
     }
 
     [Fact]
+    public virtual async Task Implicit_conversions_in_binary_and_conditional_expressions()
+    {
+        var contextFactory = await InitializeNonSharedTest<ImplicitConversionContext>(seed: context => context.SeedAsync());
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.ImplicitConversionContext(dbContextOptions);
+var taskType = "generation";
+var since = new DateTime(2026, 1, 1);
+var metrics = await context.Tasks
+    .AsNoTracking()
+    .Where(task => task.Type == taskType && task.CreatedAt >= since)
+    .GroupBy(task => task.State)
+    .OrderBy(group => group.Key)
+    .Select(group => new AdHocPrecompiledQueryRelationalTestBase.ImplicitConversionContext.Metric(
+        group.Key,
+        group.Count(),
+        group.Where(task => task.CompletedAt.HasValue).Any()
+            ? group.Where(task => task.CompletedAt.HasValue).Average(task => task.Id)
+            : null))
+    .ToListAsync();
+
+Assert.Equal(
+    new[]
+    {
+        new AdHocPrecompiledQueryRelationalTestBase.ImplicitConversionContext.Metric(0, 2, 2.0),
+        new AdHocPrecompiledQueryRelationalTestBase.ImplicitConversionContext.Metric(1, 1, null)
+    },
+    metrics);
+""",
+            typeof(ImplicitConversionContext),
+            contextFactory.GetOptions());
+    }
+
+    public class ImplicitConversionContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<GenerationTask> Tasks { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<GenerationTask>().Property(task => task.Id).ValueGeneratedNever();
+            modelBuilder.Entity<GenerationTask>().Property(task => task.Type)
+                .HasConversion(type => (string)type, value => new TaskType(value));
+        }
+
+        public Task SeedAsync()
+        {
+            var createdAt = new DateTime(2026, 1, 1);
+            AddRange(
+                new GenerationTask { Id = 1, Type = new TaskType("generation"), CreatedAt = createdAt, CompletedAt = createdAt },
+                new GenerationTask { Id = 3, Type = new TaskType("generation"), CreatedAt = createdAt, CompletedAt = createdAt },
+                new GenerationTask { Id = 2, Type = new TaskType("generation"), State = 1, CreatedAt = createdAt },
+                new GenerationTask { Id = 4, Type = new TaskType("other"), CreatedAt = createdAt },
+                new GenerationTask { Id = 5, Type = new TaskType("generation"), CreatedAt = createdAt.AddDays(-1) });
+
+            return SaveChangesAsync();
+        }
+
+        public class GenerationTask
+        {
+            public int Id { get; set; }
+            public TaskType Type { get; set; } = null!;
+            public int State { get; set; }
+            public DateTime CreatedAt { get; set; }
+            public DateTime? CompletedAt { get; set; }
+        }
+
+        public class TaskType(string value)
+        {
+            private readonly string _value = value;
+
+            public static implicit operator string(TaskType type)
+                => type._value;
+        }
+
+        public sealed record Metric(int State, int Count, double? Average);
+    }
+
+    [Fact]
     public virtual async Task Index_no_evaluatability()
     {
         var contextFactory = await InitializeNonSharedTest<JsonContext>();
@@ -232,6 +418,133 @@ _ = context.JsonEntities.Where(b => b.JsonThing.StringProperty == "foo").ToList(
     public class JsonThing
     {
         public string StringProperty { get; set; } = null!;
+    }
+
+    [Fact]
+    public virtual async Task Complex_properties_on_owned_types()
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnedComplexContext>(seed: OwnedComplexContext.SeedAsync);
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.OwnedComplexContext(dbContextOptions);
+
+var owners = await context.Owners.Where(o => o.Owned.Address.City == "Sydney").ToListAsync();
+var owner = Assert.Single(owners);
+Assert.Equal("AU", owner.Owned.Address.Country.Code);
+Assert.Equal("Melbourne", owner.Owned.JsonAddress.City);
+Assert.Equal(["Perth"], owner.OwnedCollection.Select(o => o.Address.City));
+Assert.Equal("Hobart", owner.JsonOwned.Address.City);
+""",
+            typeof(OwnedComplexContext),
+            options);
+    }
+
+    [Fact]
+    public virtual async Task Complex_properties_on_owned_types_projected()
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnedComplexContext>(seed: OwnedComplexContext.SeedAsync);
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.OwnedComplexContext(dbContextOptions);
+
+var addresses = await context.Owners
+    .Select(o => new { o.Owned.Address, o.Owned.JsonAddress, JsonOwnedCity = o.JsonOwned.Address.City })
+    .ToListAsync();
+var address = Assert.Single(addresses);
+Assert.Equal("Sydney", address.Address.City);
+Assert.Equal("AU", address.Address.Country.Code);
+Assert.Equal("Melbourne", address.JsonAddress.City);
+Assert.Equal("Hobart", address.JsonOwnedCity);
+""",
+            typeof(OwnedComplexContext),
+            options);
+    }
+
+    public class OwnedComplexContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<OwnedComplexOwner> Owners { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<OwnedComplexOwner>(b =>
+            {
+                b.Property(o => o.Id).ValueGeneratedNever();
+                b.OwnsOne(
+                    o => o.Owned, ob =>
+                    {
+                        ob.ComplexProperty(o => o.Address);
+                        ob.ComplexProperty(o => o.JsonAddress, cb => cb.ToJson());
+                    });
+                b.OwnsMany(
+                    o => o.OwnedCollection, ob =>
+                    {
+                        ob.HasKey("Id");
+                        ob.ComplexProperty(o => o.Address);
+                        ob.Ignore(o => o.JsonAddress);
+                    });
+                b.OwnsOne(
+                    o => o.JsonOwned, ob =>
+                    {
+                        ob.ToJson();
+                        ob.ComplexProperty(o => o.Address);
+                        ob.Ignore(o => o.JsonAddress);
+                    });
+            });
+
+        public static Task SeedAsync(OwnedComplexContext context)
+        {
+            context.Owners.Add(
+                new OwnedComplexOwner
+                {
+                    Id = 1,
+                    Owned = new OwnedWithAddress
+                    {
+                        Address = new OwnedAddress { City = "Sydney", Country = new OwnedCountry { Code = "AU" } },
+                        JsonAddress = new OwnedAddress { City = "Melbourne", Country = new OwnedCountry { Code = "AU" } }
+                    },
+                    OwnedCollection =
+                    [
+                        new OwnedWithAddress
+                        {
+                            Address = new OwnedAddress { City = "Perth", Country = new OwnedCountry { Code = "AU" } }
+                        }
+                    ],
+                    JsonOwned = new OwnedWithAddress
+                    {
+                        Address = new OwnedAddress { City = "Hobart", Country = new OwnedCountry { Code = "AU" } }
+                    }
+                });
+
+            return context.SaveChangesAsync();
+        }
+    }
+
+    public class OwnedComplexOwner
+    {
+        public int Id { get; set; }
+        public OwnedWithAddress Owned { get; set; } = null!;
+        public List<OwnedWithAddress> OwnedCollection { get; set; } = [];
+        public OwnedWithAddress JsonOwned { get; set; } = null!;
+    }
+
+    public class OwnedWithAddress
+    {
+        public OwnedAddress Address { get; set; } = null!;
+        public OwnedAddress JsonAddress { get; set; } = null!;
+    }
+
+    public class OwnedAddress
+    {
+        public string City { get; set; } = null!;
+        public OwnedCountry Country { get; set; } = null!;
+    }
+
+    public class OwnedCountry
+    {
+        public string Code { get; set; } = null!;
     }
 
     [Fact]
@@ -421,36 +734,36 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
 #pragma warning restore CS0649
 #pragma warning restore CS0169
 
-//     [Fact]
-//     public virtual Task JsonScalar()
-//         => Test(
-//             // TODO: Remove Select() to Id after JSON is supported in materialization
-//             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
-//             modelSourceCode: providerOptions => $$"""
-// public class BlogContext : DbContext
-// {
-//     public DbSet<Blog> Blogs { get; set; }
-//
-//     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-//         => optionsBuilder
-//             {{providerOptions}}
-//             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
-//
-//     protected override void OnModelCreating(ModelBuilder modelBuilder)
-//         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
-// }
-//
-// public class Blog
-// {
-//     public int Id { get; set; }
-//     public JsonThing JsonThing { get; set; }
-// }
-//
-// public class JsonThing
-// {
-//     public string SomeProperty { get; set; }
-// }
-// """);
+    //     [Fact]
+    //     public virtual Task JsonScalar()
+    //         => Test(
+    //             // TODO: Remove Select() to Id after JSON is supported in materialization
+    //             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
+    //             modelSourceCode: providerOptions => $$"""
+    // public class BlogContext : DbContext
+    // {
+    //     public DbSet<Blog> Blogs { get; set; }
+    //
+    //     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    //         => optionsBuilder
+    //             {{providerOptions}}
+    //             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
+    //
+    //     protected override void OnModelCreating(ModelBuilder modelBuilder)
+    //         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
+    // }
+    //
+    // public class Blog
+    // {
+    //     public int Id { get; set; }
+    //     public JsonThing JsonThing { get; set; }
+    // }
+    //
+    // public class JsonThing
+    // {
+    //     public string SomeProperty { get; set; }
+    // }
+    // """);
 
     [Fact]
     public virtual async Task Projecting_property_requiring_converter_with_closure_is_not_supported()

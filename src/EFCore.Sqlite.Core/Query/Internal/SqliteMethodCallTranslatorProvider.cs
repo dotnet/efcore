@@ -36,7 +36,8 @@ public class SqliteMethodCallTranslatorProvider : RelationalMethodCallTranslator
             new SqliteRegexMethodTranslator(sqlExpressionFactory),
             new SqliteStringMethodTranslator(sqlExpressionFactory),
             new SqliteSubstrMethodTranslator(sqlExpressionFactory),
-            new SqliteTimeOnlyMethodTranslator(sqlExpressionFactory)
+            new SqliteTimeOnlyMethodTranslator(sqlExpressionFactory),
+            new SqliteTimeSpanMethodTranslator(sqlExpressionFactory)
         ]);
     }
 }

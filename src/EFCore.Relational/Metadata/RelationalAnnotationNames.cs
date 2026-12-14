@@ -180,6 +180,11 @@ public static class RelationalAnnotationNames
     public const string IsForeignKeyExcludedFromMigrations = Prefix + "IsForeignKeyExcludedFromMigrations";
 
     /// <summary>
+    ///     The name for the annotation determining whether checking of the foreign key constraint can be deferred.
+    /// </summary>
+    public const string Deferrability = Prefix + "Deferrability";
+
+    /// <summary>
     ///     The name for the annotation determining the mapping strategy for inherited properties.
     /// </summary>
     public const string MappingStrategy = Prefix + "MappingStrategy";
@@ -322,7 +327,7 @@ public static class RelationalAnnotationNames
     /// <summary>
     ///     The name for the annotation that indicates whether an entity type mapping fragment is optional.
     /// </summary>
-    public const string EntityTypeMappingFragmentIsOptional = Prefix + "EntityTypeMappingFragmentIsOptional";
+    public const string MappingFragmentIsOptional = Prefix + "EntityTypeMappingFragmentIsOptional";
 
     /// <summary>
     ///     The name for the annotation that contains table-specific facet overrides.
@@ -420,6 +425,7 @@ public static class RelationalAnnotationNames
         ViewDefinitionSql,
         IsTableExcludedFromMigrations,
         IsForeignKeyExcludedFromMigrations,
+        Deferrability,
         MappingStrategy,
         RelationalModel,
         RelationalModelFactory,
@@ -445,7 +451,7 @@ public static class RelationalAnnotationNames
         TableIndexMappings,
         UniqueConstraintMappings,
         MappingFragments,
-        EntityTypeMappingFragmentIsOptional,
+        MappingFragmentIsOptional,
         RelationalOverrides,
         ModelDependencies,
         FieldValueGetter,

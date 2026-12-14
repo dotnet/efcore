@@ -14,6 +14,18 @@ namespace Microsoft.EntityFrameworkCore.Migrations.Internal;
 public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 {
     [Fact]
+    public void Unspecified_computed_column_error_identifies_table_and_column()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Execute(
+            model => model.Entity("Record").ToTable("Records", "audit").Property<int>("Id"),
+            _ => { },
+            model => model.Entity("Record").Property<int>("Total").HasComputedColumnSql(),
+            _ => { }));
+
+        Assert.Equal(RelationalStrings.ComputedColumnSqlUnspecified("audit.Records", "Total"), exception.Message);
+    }
+
+    [Fact]
     public void Model_differ_does_not_detect_views()
         => Execute(
             _ => { },
@@ -4109,6 +4121,118 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
                 Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
             });
+
+    [Fact]
+    public void Add_deferrable_foreign_key()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
+            ),
+            operations =>
+            {
+                Assert.Equal(2, operations.Count);
+                Assert.IsType<CreateIndexOperation>(operations[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(operations[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Create_table_with_deferrable_foreign_key()
+        => Execute(
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .HasDeferrability(ConstraintDeferrability.InitiallyImmediate);
+                }),
+            operations =>
+            {
+                var createTableOperation = Assert.Single(operations.OfType<CreateTableOperation>());
+                var addFkOperation = Assert.Single(createTableOperation.ForeignKeys);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Alter_foreign_key_deferrability()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+            ),
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
+            ),
+            upOps =>
+            {
+                Assert.Equal(2, upOps.Count);
+
+                var dropFkOperation = Assert.IsType<DropForeignKeyOperation>(upOps[0]);
+                Assert.Equal("dbo", dropFkOperation.Schema);
+                Assert.Equal("Amoeba", dropFkOperation.Table);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", dropFkOperation.Name);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(upOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
+            },
+            downOps =>
+            {
+                Assert.Equal(2, downOps.Count);
+
+                Assert.IsType<DropForeignKeyOperation>(downOps[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(downOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Deferrable_foreign_key_unchanged()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+                }),
+            _ => { },
+            _ => { },
+            operations => Assert.Empty(operations));
 
     [Fact]
     public void Add_optional_foreign_key()
@@ -10422,6 +10546,28 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
     {
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Default_owned_json_name_does_not_change_equivalent_explicit_column(bool collision)
+        => Execute(
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    if (collision)
+                    {
+                        e.Property<string>("Other").HasColumnName("Payload");
+                    }
+
+                    e.OwnsOne("Owned", "Payload", o => o.Property<string>("Value"));
+                }),
+            builder => builder.Entity("Entity").OwnsOne("Owned", "Payload").ToJson(collision ? "Payload1" : "Payload"),
+            builder => builder.Entity("Entity").OwnsOne("Owned", "Payload").ToJson(),
+            Assert.Empty,
+            Assert.Empty);
+
     [Fact]
     public virtual void Convert_table_from_owned_to_complex_properties_mapped_to_json()
         => Execute(
@@ -11082,8 +11228,8 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 
     private class RightmostValueComparer() : ValueComparer<byte[]>(false)
     {
-        public override bool Equals(byte[]? left, byte[]? right)
-            => object.Equals(left![^1], right![^1]);
+        public override bool Equals(byte[]? x, byte[]? y)
+            => object.Equals(x![^1], y![^1]);
     }
 
     [Fact]
@@ -12217,6 +12363,55 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("Order", operation.Table);
                 Assert.Equal("Shipping_AddressLine2", operation.Name);
             });
+
+    [Fact]
+    public void Add_complex_property_on_owned_type()
+        => Execute(
+            common => common.Entity(
+                "Owner", b =>
+                {
+                    b.Property<int>("Id");
+                    b.OwnsOne("Owned", "Owned", o => o.Property<string>("Name"));
+                }),
+            _ => { },
+            target => target.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o => o.ComplexProperty<Address>(
+                    "Shipping", c =>
+                    {
+                        c.IsRequired();
+                        c.Ignore(a => a.AddressLine2);
+                    })),
+            upOperations =>
+            {
+                var operation = Assert.IsType<AddColumnOperation>(Assert.Single(upOperations));
+                Assert.Equal("Owner", operation.Table);
+                Assert.Equal("Owned_Shipping_AddressLine1", operation.Name);
+            },
+            downOperations =>
+            {
+                var operation = Assert.IsType<DropColumnOperation>(Assert.Single(downOperations));
+                Assert.Equal("Owner", operation.Table);
+                Assert.Equal("Owned_Shipping_AddressLine1", operation.Name);
+            });
+
+    [Fact]
+    public void Convert_nested_owned_type_to_complex_property_on_owned_type()
+        => Execute(
+            common => common.Entity("Owner").Property<int>("Id"),
+            source => source.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o =>
+                {
+                    o.Property<string>("Name");
+                    o.OwnsOne("Address", "Shipping", n => n.Property<string>("AddressLine1"));
+                }),
+            target => target.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o =>
+                {
+                    o.Property<string>("Name");
+                    o.ComplexProperty<Address>("Shipping", c => c.Ignore(a => a.AddressLine2));
+                }),
+            Assert.Empty,
+            Assert.Empty);
 
     [Fact]
     public void Add_ownership()

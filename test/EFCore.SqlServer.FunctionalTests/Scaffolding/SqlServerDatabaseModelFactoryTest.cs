@@ -5550,6 +5550,106 @@ CREATE UNIQUE INDEX IX_UNIQUE ON FilteredIndexTable ( Id2 ) WHERE Id2 > 10;",
             "DROP TABLE FilteredIndexTable;");
 
     [Fact]
+    public void Foreign_key_with_filtered_unique_index_is_not_one_to_one()
+        => Test(
+            @"
+CREATE TABLE FilteredPerson (
+    PersonId varchar(10) NOT NULL PRIMARY KEY
+);
+
+CREATE TABLE FilteredPersonRole (
+    PersonRoleId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    PersonId varchar(10) NOT NULL REFERENCES FilteredPerson (PersonId),
+    IsActive bit NOT NULL
+);
+
+CREATE UNIQUE INDEX IX_FilteredPersonRole_PersonId ON FilteredPersonRole ( PersonId ) WHERE IsActive = 1;",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+
+                var role = model.GetEntityTypes().Single(e => e.Name == "FilteredPersonRole");
+                var index = Assert.Single(role.GetIndexes());
+                Assert.True(index.IsUnique);
+                Assert.Equal("([IsActive]=(1))", index.GetFilter());
+
+                var fk = Assert.Single(role.GetForeignKeys());
+                Assert.False(fk.IsUnique);
+                Assert.True(fk.PrincipalToDependent!.IsCollection);
+            },
+            "DROP TABLE FilteredPersonRole; DROP TABLE FilteredPerson;");
+
+    [Fact]
+    public void Foreign_key_with_unique_index_filtering_only_nulls_is_one_to_one()
+        => Test(
+            @"
+CREATE TABLE NullableFilteredPerson (
+    PersonId varchar(10) NOT NULL PRIMARY KEY
+);
+
+CREATE TABLE NullableFilteredPersonRole (
+    PersonRoleId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    PersonId varchar(10) NULL REFERENCES NullableFilteredPerson (PersonId)
+);
+
+CREATE UNIQUE INDEX IX_NullableFilteredPersonRole_PersonId ON NullableFilteredPersonRole ( PersonId ) WHERE PersonId IS NOT NULL;",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+
+                var role = model.GetEntityTypes().Single(e => e.Name == "NullableFilteredPersonRole");
+                var index = Assert.Single(role.GetIndexes());
+                Assert.Equal("([PersonId] IS NOT NULL)", index.GetFilter());
+
+                var fk = Assert.Single(role.GetForeignKeys());
+                Assert.True(fk.IsUnique);
+                Assert.False(fk.PrincipalToDependent!.IsCollection);
+            },
+            "DROP TABLE NullableFilteredPersonRole; DROP TABLE NullableFilteredPerson;");
+
+    [Theory]
+    [InlineData("A IS NOT NULL AND B IS NOT NULL", true)]
+    [InlineData("A IS NOT NULL", true)]
+    [InlineData("A IS NOT NULL AND B > 0", false)]
+    [InlineData("A > 0", false)]
+    public void Composite_foreign_key_on_filtered_unique_index_is_one_to_one_only_if_filter_just_excludes_nulls(
+        string filter,
+        bool expectedUnique)
+        => Test(
+            $@"
+CREATE TABLE CompositePrincipal (
+    A int NOT NULL,
+    B int NOT NULL,
+    PRIMARY KEY (A, B)
+);
+
+CREATE TABLE CompositeDependent (
+    Id int NOT NULL PRIMARY KEY,
+    A int NULL,
+    B int NULL,
+    FOREIGN KEY (A, B) REFERENCES CompositePrincipal (A, B)
+);
+
+CREATE UNIQUE INDEX IX_CompositeDependent ON CompositeDependent (A, B) WHERE {filter};",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+
+                var dependent = model.GetEntityTypes().Single(e => e.Name == "CompositeDependent");
+                var fk = Assert.Single(dependent.GetForeignKeys());
+
+                Assert.Equal(expectedUnique, fk.IsUnique);
+                Assert.Equal(!expectedUnique, fk.PrincipalToDependent!.IsCollection);
+            },
+            "DROP TABLE CompositeDependent; DROP TABLE CompositePrincipal;");
+
+    [Fact]
     public void Ignore_hypothetical_index()
         => Test(
             @"
@@ -5646,6 +5746,47 @@ WITH (FILLFACTOR = 80) ON [PRIMARY]",
     #endregion
 
     #region ForeignKeyFacets
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void Foreign_key_constraint_enforcement(bool disabled, bool notTrusted)
+        => Test(
+            $$"""
+CREATE TABLE PrincipalTable (
+    Id int PRIMARY KEY
+);
+
+CREATE TABLE DependentTable (
+    Id int PRIMARY KEY,
+    PrincipalId int NOT NULL,
+    CONSTRAINT FK_Dependent_Principal FOREIGN KEY (PrincipalId) REFERENCES PrincipalTable(Id)
+);
+
+{{(disabled || notTrusted
+    ? """
+ALTER TABLE DependentTable NOCHECK CONSTRAINT FK_Dependent_Principal;
+INSERT INTO DependentTable VALUES (2, 2);
+"""
+    : "")}}{{(notTrusted ? "ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT FK_Dependent_Principal;" : "")}}
+""",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var foreignKey = Assert.Single(dbModel.Tables.Single(t => t.Name == "DependentTable").ForeignKeys);
+                Assert.Equal(!disabled && !notTrusted, foreignKey.IsConstrained);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                var scaffoldedForeignKey = Assert.Single(model.FindEntityType("DependentTable")!.GetForeignKeys());
+                Assert.Equal(!disabled && !notTrusted, scaffoldedForeignKey.IsConstrained);
+                Assert.True(scaffoldedForeignKey.IsRequired);
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
 
     [Fact]
     public void Create_composite_foreign_key()
@@ -6371,6 +6512,76 @@ CREATE TABLE DependentTable (
 DROP TABLE DependentTable;
 DROP TABLE PrincipalTable;
 DROP TABLE OtherPrincipalTable;");
+
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, true, true)]
+    public void Duplicate_foreign_keys_prefer_enabled_and_trusted_constraints(
+        bool preferredNotTrusted,
+        bool ignoredDisabled,
+        bool preferredFirst)
+    {
+        var preferredName = preferredFirst ? "AFK" : "ZFK";
+        var ignoredName = preferredFirst ? "ZFK" : "AFK";
+
+        Test(
+            $$"""
+CREATE TABLE PrincipalTable (
+    Id1 int NOT NULL,
+    Id2 int NOT NULL,
+    PRIMARY KEY (Id1, Id2)
+);
+
+CREATE TABLE DependentTable (
+    Id int PRIMARY KEY,
+    ForeignKeyId1 int NOT NULL,
+    ForeignKeyId2 int NOT NULL,
+    CONSTRAINT {{preferredName}} FOREIGN KEY (ForeignKeyId1, ForeignKeyId2)
+        REFERENCES PrincipalTable(Id1, Id2) ON DELETE CASCADE,
+    CONSTRAINT {{ignoredName}} FOREIGN KEY (ForeignKeyId1, ForeignKeyId2)
+        REFERENCES PrincipalTable(Id1, Id2)
+);
+
+ALTER TABLE DependentTable NOCHECK CONSTRAINT {{ignoredName}};
+{{(ignoredDisabled ? "" : $"ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT {ignoredName};")}}
+{{(preferredNotTrusted
+    ? $"""
+ALTER TABLE DependentTable NOCHECK CONSTRAINT {preferredName};
+ALTER TABLE DependentTable WITH NOCHECK CHECK CONSTRAINT {preferredName};
+"""
+    : "")}}
+""",
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var foreignKey = Assert.Single(dbModel.Tables.Single(t => t.Name == "DependentTable").ForeignKeys);
+                Assert.Equal(preferredName, foreignKey.Name);
+                Assert.Equal(!preferredNotTrusted, foreignKey.IsConstrained);
+                Assert.Equal(ReferentialAction.Cascade, foreignKey.OnDelete);
+                Assert.Equal(["ForeignKeyId1", "ForeignKeyId2"], foreignKey.Columns.Select(c => c.Name));
+                Assert.Equal(["Id1", "Id2"], foreignKey.PrincipalColumns.Select(c => c.Name));
+
+                var warning = SqlServerResources
+                    .LogDuplicateForeignKeyConstraintIgnored(new TestLogger<SqlServerLoggingDefinitions>())
+                    .GenerateMessage(ignoredName, "dbo.DependentTable", preferredName);
+                Assert.Equal(LogLevel.Warning, Assert.Single(Fixture.OperationReporter.Messages, m => m.Message == warning).Level);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                var scaffoldedForeignKey = Assert.Single(model.FindEntityType("DependentTable")!.GetForeignKeys());
+                Assert.Equal(preferredName, scaffoldedForeignKey[RelationalAnnotationNames.Name]);
+                Assert.Equal(!preferredNotTrusted, scaffoldedForeignKey.IsConstrained);
+                Assert.Equal(DeleteBehavior.Cascade, scaffoldedForeignKey.DeleteBehavior);
+            },
+            """
+DROP TABLE DependentTable;
+DROP TABLE PrincipalTable;
+""");
+    }
 
     [Fact]
     public void No_warning_missing_view_definition()

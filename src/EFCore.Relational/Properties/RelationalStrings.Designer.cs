@@ -130,6 +130,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 complexProperty, columnName, propertyName);
 
         /// <summary>
+        ///     Complex property '{complexProperty}' cannot be declared on '{entityType}', which is mapped to JSON as part of an owned collection. Complex properties on owned types in JSON collections aren't supported; map the collection with 'ComplexCollection(...).ToJson()' instead.
+        /// </summary>
+        public static string ComplexPropertyInJsonOwnedCollection(object? complexProperty, object? entityType)
+            => string.Format(
+                GetString("ComplexPropertyInJsonOwnedCollection", nameof(complexProperty), nameof(entityType)),
+                complexProperty, entityType);
+
+        /// <summary>
         ///     Complex property '{property1}' and '{property2}' are both configured to use the same JSON property name '{jsonPropertyName}'. Each property within a JSON-mapped type must have a unique JSON property name.
         /// </summary>
         public static string ComplexPropertyJsonPropertyNameConflict(object? property1, object? property2, object? jsonPropertyName)
@@ -594,6 +602,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("DuplicateForeignKeyDeleteBehaviorMismatch", nameof(foreignKeyProperties1), nameof(entityType1), nameof(foreignKeyProperties2), nameof(entityType2), nameof(table), nameof(foreignKeyName), nameof(deleteBehavior1), nameof(deleteBehavior2)),
                 foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName, deleteBehavior1, deleteBehavior2);
+
+        /// <summary>
+        ///     The foreign keys {foreignKeyProperties1} on '{entityType1}' and {foreignKeyProperties2} on '{entityType2}' are both mapped to '{table}.{foreignKeyName}', but with different deferrability ('{deferrability1}' and '{deferrability2}').
+        /// </summary>
+        public static string DuplicateForeignKeyDeferrabilityMismatch(object? foreignKeyProperties1, object? entityType1, object? foreignKeyProperties2, object? entityType2, object? table, object? foreignKeyName, object? deferrability1, object? deferrability2)
+            => string.Format(
+                GetString("DuplicateForeignKeyDeferrabilityMismatch", nameof(foreignKeyProperties1), nameof(entityType1), nameof(foreignKeyProperties2), nameof(entityType2), nameof(table), nameof(foreignKeyName), nameof(deferrability1), nameof(deferrability2)),
+                foreignKeyProperties1, entityType1, foreignKeyProperties2, entityType2, table, foreignKeyName, deferrability1, deferrability2);
 
         /// <summary>
         ///     The foreign keys {foreignKeyProperties1} on '{entityType1}' and {foreignKeyProperties2} on '{entityType2}' are both mapped to '{table}.{foreignKeyName}', but with different migration exclusion configurations.
@@ -1802,6 +1818,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("MigrationDownMissing");
 
         /// <summary>
+        ///     Migration '{migration}' failed after commands may have been committed or executed outside a transaction. The database may be left in a partially migrated state and may require manual recovery.
+        /// </summary>
+        public static string MigrationFailedWithPartialChanges(object? migration)
+            => string.Format(
+                GetString("MigrationFailedWithPartialChanges", nameof(migration)),
+                migration);
+
+        /// <summary>
         ///     The migration '{migrationName}' was not found.
         /// </summary>
         public static string MigrationNotFound(object? migrationName)
@@ -1976,6 +2000,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("NoneRelationalTypeMappingOnARelationalTypeMappingSource");
 
         /// <summary>
+        ///     The non-default type mapping '{typeMappingType}' is not supported in precompiled queries yet. See https://github.com/dotnet/efcore/issues/33541 for more information.
+        /// </summary>
+        public static string NonDefaultTypeMappingInPrecompiledQuery(object? typeMappingType)
+            => string.Format(
+                GetString("NonDefaultTypeMappingInPrecompiledQuery", nameof(typeMappingType)),
+                typeMappingType);
+
+        /// <summary>
         ///     'IsNullable' cannot be set on DbFunction '{functionName}' since the function does not represent a scalar function.
         /// </summary>
         public static string NonScalarFunctionCannotBeNullable(object? functionName)
@@ -2042,6 +2074,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string NoSetPropertyInvocation
             => GetString("NoSetPropertyInvocation");
+
+        /// <summary>
+        ///     The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but this is only supported for owned collections that are mapped to JSON. Map the owned collection to JSON using 'ToJson', or configure the navigation as required using 'IsRequired()'.
+        /// </summary>
+        public static string NullableCollectionNavigationNotMappedToJson(object? navigation, object? entityType)
+            => string.Format(
+                GetString("NullableCollectionNavigationNotMappedToJson", nameof(navigation), nameof(entityType)),
+                navigation, entityType);
 
         /// <summary>
         ///     Unable to modify a row in table '{table}' because its key column '{keyColumn}' is 'null'.
@@ -2626,6 +2666,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
         /// </summary>
         public static string TransactionSuppressedMigrationInUserTransaction
             => GetString("TransactionSuppressedMigrationInUserTransaction");
+
+        /// <summary>
+        ///     A separate connection to the same database is required to run a transaction-suppressed migration with a transaction-scoped migration lock. Ensure that the connection string in the context options matches the active connection and configure the provider to create independent connections rather than supplying a DbConnection instance.
+        /// </summary>
+        public static string TransactionSuppressedMigrationLockConnectionUnavailable
+            => GetString("TransactionSuppressedMigrationLockConnectionUnavailable");
 
         /// <summary>
         ///     Trigger '{trigger}' for table '{triggerTable}' is defined on entity type '{entityType}', which is mapped to table '{entityTable}'. See https://aka.ms/efcore-docs-triggers for more information on triggers.

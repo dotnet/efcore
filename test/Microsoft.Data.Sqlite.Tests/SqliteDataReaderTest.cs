@@ -1111,6 +1111,32 @@ public class SqliteDataReaderTest
             MyEnum.One);
 
     [Fact]
+    public void GetFieldValue_of_nullable_Enum_works()
+        => GetFieldValue_works<MyEnum?>(
+            "SELECT 1;",
+            MyEnum.One);
+
+    [Theory]
+    [InlineData("SELECT 1;", MyByteEnum.One)]
+    [InlineData("SELECT 255;", MyByteEnum.Max)]
+    public void GetFieldValue_of_nullable_Enum_works_when_not_int(string sql, MyByteEnum expected)
+        => GetFieldValue_works<MyByteEnum?>(sql, expected);
+
+    [Fact]
+    public void GetFieldValue_of_nullable_Enum_throws_when_out_of_range()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT 256;");
+        var hasData = reader.Read();
+
+        Assert.True(hasData);
+        Assert.Throws<OverflowException>(() => reader.GetFieldValue<MyByteEnum>(0));
+        Assert.Throws<OverflowException>(() => reader.GetFieldValue<MyByteEnum?>(0));
+    }
+
+    [Fact]
     public void GetFieldValue_of_Guid_works()
         => GetFieldValue_works(
             "SELECT X'0E7E0DDC5D364849AB9B8CA8056BF93A';",
@@ -2032,6 +2058,40 @@ public class SqliteDataReaderTest
         Assert.Equal(2, reader.RecordsAffected);
     }
 
+    [Theory]
+    [InlineData("PRAGMA journal_mode;")]
+    [InlineData("PRAGMA journal_mode = MEMORY;")]
+    public void RecordsAffected_not_affected_by_statements_returning_rows_without_changes(string sql)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            @"CREATE TABLE Test(Value);
+                  INSERT INTO Test VALUES(1),(2),(3);");
+
+        using (var reader = connection.ExecuteReader(sql))
+        {
+            while (reader.Read())
+            {
+            }
+
+            Assert.Equal(0, reader.RecordsAffected);
+        }
+
+        using (var reader = connection.ExecuteReader("INSERT INTO Test VALUES(4); " + sql))
+        {
+            do
+            {
+                while (reader.Read())
+                {
+                }
+            }
+            while (reader.NextResult());
+
+            Assert.Equal(1, reader.RecordsAffected);
+        }
+    }
+
     [Fact]
     public void RecordsAffected_not_affected_by_DDL_statements()
     {
@@ -2269,6 +2329,48 @@ public class SqliteDataReaderTest
         Assert.False((bool)schemaTable.Rows[1][SchemaTableColumn.IsKey]);
         Assert.False((bool)schemaTable.Rows[1][SchemaTableColumn.AllowDBNull]);
         Assert.True((bool)schemaTable.Rows[2][SchemaTableColumn.AllowDBNull]);
+    }
+
+    [Theory, InlineData("temp"), InlineData("main")]
+    public void GetSchemaTable_works_when_table_with_same_name_in_another_database(string shadowingDatabase)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            $"""
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE {shadowingDatabase}.Data (Code UNIQUE, Value);
+            INSERT INTO {shadowingDatabase}.Data VALUES (1, 1), (2, 2);
+            CREATE TABLE other.Data (Code, Value, Extra);
+            INSERT INTO other.Data VALUES ('A', 'A', 1.5), ('B', 'B', 2.5);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code, Value, Extra FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.Equal("other", schemaTable.Rows[0][SchemaTableOptionalColumn.BaseCatalogName]);
+        Assert.False((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
+        Assert.Equal(typeof(string), schemaTable.Rows[0][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(string), schemaTable.Rows[1][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(double), schemaTable.Rows[2][SchemaTableColumn.DataType]);
+    }
+
+    [Fact]
+    public void GetSchemaTable_reads_unique_index_from_attached_database_when_table_with_same_name_in_main()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            """
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE Data (Code);
+            CREATE TABLE other.Data (Code UNIQUE);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.True((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
     }
 
     [Theory,
@@ -2535,5 +2637,11 @@ public class SqliteDataReaderTest
     private enum MyEnum
     {
         One = 1
+    }
+
+    public enum MyByteEnum : byte
+    {
+        One = 1,
+        Max = 255
     }
 }

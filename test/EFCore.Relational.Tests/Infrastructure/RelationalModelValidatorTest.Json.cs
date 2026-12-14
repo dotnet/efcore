@@ -1,12 +1,460 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
 public partial class RelationalModelValidatorTest
 {
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public void Validates_default_reader_writer_against_JSON_store_type(bool collection, bool converted)
+    {
+        var builder = CreateConventionModelBuilder(
+            c => c.DefaultTypeMapping<int>().HasJsonValueReaderWriter<JsonStringReaderWriter>());
+        IMutableProperty property;
+        if (collection)
+        {
+            var collectionBuilder = builder.Entity<JsonCollectionReaderWriterOwner>().PrimitiveCollection(e => e.Numbers);
+            if (converted)
+            {
+                collectionBuilder.ElementType().HasConversion<string>();
+            }
+
+            property = collectionBuilder.Metadata;
+        }
+        else
+        {
+            var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+            owned.ToJson();
+            var propertyBuilder = owned.Property(e => e.Number);
+            if (converted)
+            {
+                propertyBuilder.HasConversion<string>();
+            }
+
+            property = propertyBuilder.Metadata;
+        }
+
+        if (!converted)
+        {
+            VerifyError(
+                CoreStrings.JsonValueReaderWriterPropertyMismatch(
+                    property.DeclaringType.DisplayName(), property.Name + (collection ? "[]" : ""),
+                    nameof(JsonStringReaderWriter), "string", "int"),
+                builder);
+            return;
+        }
+
+        var model = Validate(builder);
+        var readerWriter = model.FindEntityType(property.DeclaringType.Name)!.FindProperty(property.Name)!
+            .GetTypeMapping().JsonValueReaderWriter!;
+        if (collection)
+        {
+            Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }));
+            Assert.Equal(new List<int?> { 42, null }, Assert.IsAssignableFrom<IEnumerable<int?>>(readerWriter.FromJsonString("[\"42\",null]")));
+        }
+        else
+        {
+            Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+            Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Rejects_reader_writer_for_concrete_JSON_collection_type(bool typeMappingDefault)
+    {
+        var builder = CreateConventionModelBuilder(c =>
+        {
+            if (typeMappingDefault)
+            {
+                c.DefaultTypeMapping<List<int>>().HasJsonValueReaderWriter<IntListReaderWriter>();
+            }
+        });
+        var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+        owned.ToJson();
+        var collection = owned.PrimitiveCollection<List<int>>("Numbers");
+        if (!typeMappingDefault)
+        {
+            collection.Metadata.SetJsonValueReaderWriterType(typeof(IntListReaderWriter));
+        }
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterOnPrimitiveCollection(collection.Metadata.DeclaringType.DisplayName(), "Numbers"),
+            builder);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Rejects_reader_writer_for_primitive_collection_on_complex_type(bool typeMappingDefault)
+    {
+        var builder = CreateConventionModelBuilder(c =>
+        {
+            if (typeMappingDefault)
+            {
+                c.DefaultTypeMapping<List<int>>().HasJsonValueReaderWriter<IntListReaderWriter>();
+            }
+        });
+        var collection = builder.Entity<JsonComplexCollectionReaderWriterOwner>().ComplexProperty(e => e.Value)
+            .PrimitiveCollection(e => e.Numbers);
+        if (!typeMappingDefault)
+        {
+            collection.Metadata.SetJsonValueReaderWriterType(typeof(IntListReaderWriter));
+        }
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterOnPrimitiveCollection(
+                collection.Metadata.DeclaringType.DisplayName(), nameof(JsonIntListValue.Numbers)),
+            builder);
+    }
+
+    public sealed class IntListReaderWriter : JsonValueReaderWriter<List<int>>
+    {
+        private static readonly JsonCollectionOfStructsReaderWriter<List<int>, int> ReaderWriter = new(JsonInt32ReaderWriter.Instance);
+
+        public static IntListReaderWriter Instance { get; } = new();
+
+        public override List<int> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+            => (List<int>)ReaderWriter.FromJsonTyped(ref manager, existingObject);
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, List<int> value)
+            => ReaderWriter.ToJsonTyped(writer, value);
+
+        public override Expression ConstructorExpression
+            => Expression.Property(null, typeof(IntListReaderWriter), nameof(Instance));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Configured_enum_reader_writer_overrides_legacy_convention(bool typeMappingDefault)
+    {
+        var builder = CreateConventionModelBuilder(
+            c =>
+            {
+                if (typeMappingDefault)
+                {
+                    c.DefaultTypeMapping<DayOfWeek>()
+                        .HasJsonValueReaderWriter<Storage.RelationalTypeMappingSourceTestBase.JsonInt32AsStringReaderWriter>();
+                }
+            });
+        var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+        owned.ToJson();
+        var propertyBuilder = owned.Property<DayOfWeek>("Day");
+        if (!typeMappingDefault)
+        {
+            propertyBuilder
+                .HasJsonValueReaderWriter<Storage.RelationalTypeMappingSourceTestBase.JsonInt32AsStringReaderWriter>();
+        }
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
+            .TargetEntityType.FindProperty("Day")!;
+        var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
+        Assert.Equal("\"1\"", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("\"1\""));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Enum_ownership_key_is_not_configured_with_JSON_reader_writer(bool collection)
+    {
+        var builder = CreateConventionModelBuilder();
+        var owner = builder.Entity<JsonComplexReaderWriterOwner>();
+        owner.Property<DayOfWeek>("EnumId");
+        owner.HasKey("EnumId");
+        if (collection)
+        {
+            owner.Ignore(e => e.Value);
+            var owned = owner.OwnsMany(e => e.Values);
+            owned.ToJson();
+            owned.Property<DayOfWeek>("Day");
+        }
+        else
+        {
+            owner.Ignore(e => e.Values);
+            var owned = owner.OwnsOne(e => e.Value);
+            owned.ToJson();
+            owned.Property<DayOfWeek>("Day");
+        }
+
+        var model = Validate(builder);
+        var ownedType = model.FindEntityType(typeof(JsonComplexReaderWriterOwner))!
+            .FindNavigation(collection ? nameof(JsonComplexReaderWriterOwner.Values) : nameof(JsonComplexReaderWriterOwner.Value))!
+            .TargetEntityType;
+        var keys = ownedType.FindPrimaryKey()!.Properties;
+        var key = Assert.Single(keys, p => p.ClrType == typeof(DayOfWeek));
+        Assert.Null(key.GetJsonPropertyName());
+        Assert.All(keys, p => Assert.Null(p.GetJsonValueReaderWriter()));
+        Assert.IsType<JsonWarningEnumReaderWriter<DayOfWeek>>(ownedType.FindProperty("Day")!.GetJsonValueReaderWriter());
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Validates_convention_enum_reader_writer_against_JSON_store_type(bool converted)
+    {
+        var builder = CreateConventionModelBuilder();
+        var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+        owned.ToJson();
+        var propertyBuilder = owned.Property<DayOfWeek>("Day");
+        if (converted)
+        {
+            propertyBuilder.HasConversion<string>();
+        }
+
+        var property = propertyBuilder.Metadata;
+        ((IConventionProperty)property).SetJsonValueReaderWriterType(typeof(JsonWarningEnumReaderWriter<DayOfWeek>));
+        if (converted)
+        {
+            VerifyError(
+                CoreStrings.JsonValueReaderWriterPropertyMismatch(
+                    property.DeclaringType.DisplayName(), property.Name, "JsonWarningEnumReaderWriter<DayOfWeek>", "DayOfWeek", "string"),
+                builder);
+            return;
+        }
+
+        var model = Validate(builder);
+        var readerWriter = model.FindEntityType(property.DeclaringType.Name)!.FindProperty(property.Name)!.GetTypeMapping()
+            .JsonValueReaderWriter!;
+        Assert.Same(JsonWarningEnumReaderWriter<DayOfWeek>.Instance, readerWriter);
+        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("1"));
+    }
+
+    [Theory]
+    [InlineData(typeof(long))]
+    [InlineData(typeof(decimal))]
+    [InlineData(typeof(double))]
+    public void Accepts_enum_reader_writer_with_numeric_conversion(Type providerType)
+    {
+        var builder = CreateConventionModelBuilder();
+        var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+        owned.ToJson();
+        var property = owned.Property<DayOfWeek>("Day").HasConversion(providerType).Metadata;
+        ((IConventionProperty)property).SetJsonValueReaderWriterType(typeof(JsonWarningEnumReaderWriter<DayOfWeek>));
+
+        var model = Validate(builder);
+        var mapping = model.FindEntityType(property.DeclaringType.Name)!.FindProperty(property.Name)!.GetTypeMapping();
+        Assert.Equal(providerType, mapping.Converter!.ProviderClrType);
+        var readerWriter = Assert.IsType<JsonWarningEnumReaderWriter<DayOfWeek>>(mapping.JsonValueReaderWriter);
+        Assert.Equal("1", readerWriter.ToJsonString(DayOfWeek.Monday));
+        Assert.Equal(DayOfWeek.Monday, readerWriter.FromJsonString("1"));
+    }
+
+    [Fact]
+    public void Member_reader_writer_overrides_type_mapping_default()
+    {
+        var builder = CreateConventionModelBuilder(
+            c => c.DefaultTypeMapping<int>().HasJsonValueReaderWriter<JsonInt32ReaderWriter>());
+        var owned = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value);
+        owned.ToJson();
+        owned.Property(e => e.Number)
+            .HasJsonValueReaderWriter<Storage.RelationalTypeMappingSourceTestBase.JsonInt32AsStringReaderWriter>();
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
+            .TargetEntityType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
+        Assert.Equal("\"42\"", property.GetTypeMapping().JsonValueReaderWriter!.ToJsonString(42));
+        Assert.Equal(42, property.GetTypeMapping().JsonValueReaderWriter!.FromJsonString("\"42\""));
+    }
+
+    [Fact]
+    public void Accepts_reader_writers_on_JSON_complex_type_and_collection_members()
+    {
+        var builder = CreateConventionModelBuilder();
+        var entity = builder.Entity<JsonComplexReaderWriterOwner>();
+        entity.ComplexProperty(e => e.Value).ToJson().Property(e => e.Number)
+            .HasConversion<string>().HasJsonValueReaderWriter<JsonStringReaderWriter>();
+        entity.ComplexCollection(e => e.Values).ToJson().Property(e => e.Number)
+            .HasConversion<string>().HasJsonValueReaderWriter<JsonStringReaderWriter>();
+
+        var model = Validate(builder);
+        var entityType = model.FindEntityType(typeof(JsonComplexReaderWriterOwner))!;
+        foreach (var complexProperty in entityType.GetComplexProperties())
+        {
+            var property = complexProperty.ComplexType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
+            var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
+            Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+            Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
+        }
+    }
+
+    [Fact]
+    public void Accepts_reader_writer_on_JSON_collection_element_with_conversion()
+    {
+        var builder = CreateConventionModelBuilder();
+        builder.Entity<JsonCollectionReaderWriterOwner>().PrimitiveCollection(e => e.Numbers).ElementType()
+            .HasConversion<string>().HasJsonValueReaderWriter<JsonStringReaderWriter>();
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(JsonCollectionReaderWriterOwner))!
+            .FindProperty(nameof(JsonCollectionReaderWriterOwner.Numbers))!;
+        var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
+        Assert.Equal("[\"42\",null]", readerWriter.ToJsonString(new List<int?> { 42, null }));
+        Assert.Equal(new List<int?> { 42, null }, Assert.IsAssignableFrom<IEnumerable<int?>>(readerWriter.FromJsonString("[\"42\",null]")));
+    }
+
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Rejects_reader_writer_with_incompatible_JSON_collection_element_store_type(ConfigurationSource configurationSource)
+    {
+        var builder = CreateConventionModelBuilder();
+        var property = builder.Entity<JsonCollectionReaderWriterOwner>().PrimitiveCollection(e => e.Numbers);
+        ((ElementType)property.Metadata.GetElementType()!)
+            .SetJsonValueReaderWriterType(typeof(JsonStringReaderWriter), configurationSource);
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterPropertyMismatch(
+                property.Metadata.DeclaringType.DisplayName(), property.Metadata.Name + "[]", nameof(JsonStringReaderWriter),
+                "string", "int"),
+            builder);
+    }
+
+    [Theory]
+    [InlineData(ConfigurationSource.Convention)]
+    [InlineData(ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit)]
+    public void Rejects_reader_writer_on_non_JSON_member(ConfigurationSource configurationSource)
+    {
+        var builder = CreateConventionModelBuilder();
+        var property = builder.Entity<JsonReaderWriterOwner>().Property(e => e.Id).Metadata;
+        ((Metadata.Internal.Property)property).SetJsonValueReaderWriterType(typeof(JsonInt32ReaderWriter), configurationSource);
+        builder.Entity<JsonReaderWriterOwner>().Ignore(e => e.Value);
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterOnNonJsonProperty(
+                property.DeclaringType.DisplayName(), property.Name, nameof(JsonInt32ReaderWriter)),
+            builder);
+    }
+
+    [Fact]
+    public void Rejects_reader_writer_on_non_JSON_member_with_string_conversion()
+    {
+        var builder = CreateConventionModelBuilder();
+        var property = builder.Entity<JsonReaderWriterOwner>().Property(e => e.Id)
+            .HasConversion<string>()
+            .HasJsonValueReaderWriter<JsonStringReaderWriter>().Metadata;
+        builder.Entity<JsonReaderWriterOwner>().Ignore(e => e.Value);
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterOnNonJsonProperty(
+                property.DeclaringType.DisplayName(), property.Name, nameof(JsonStringReaderWriter)),
+            builder);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Accepts_reader_writer_for_converted_JSON_member_regardless_of_configuration_order(bool configureReaderWriterFirst)
+    {
+        var builder = CreateConventionModelBuilder();
+        var propertyBuilder = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value).Property(e => e.Number);
+        if (configureReaderWriterFirst)
+        {
+            propertyBuilder.HasJsonValueReaderWriter<JsonStringReaderWriter>();
+        }
+
+        propertyBuilder.HasConversion<string>();
+        builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value).ToJson();
+        if (!configureReaderWriterFirst)
+        {
+            propertyBuilder.HasJsonValueReaderWriter<JsonStringReaderWriter>();
+        }
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindNavigation(nameof(JsonReaderWriterOwner.Value))!
+            .TargetEntityType.FindProperty(nameof(JsonReaderWriterValue.Number))!;
+        var readerWriter = property.GetTypeMapping().JsonValueReaderWriter!;
+        Assert.Equal("\"42\"", readerWriter.ToJsonString(42));
+        Assert.Equal(42, readerWriter.FromJsonString("\"42\""));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Rejects_reader_writer_for_model_type_instead_of_JSON_store_type(bool configureReaderWriterFirst)
+    {
+        var builder = CreateConventionModelBuilder();
+        var property = builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value).Property(e => e.Number);
+        if (configureReaderWriterFirst)
+        {
+            property.HasJsonValueReaderWriter<JsonInt32ReaderWriter>();
+        }
+
+        property.HasConversion<string>();
+        builder.Entity<JsonReaderWriterOwner>().OwnsOne(e => e.Value).ToJson();
+        if (!configureReaderWriterFirst)
+        {
+            property.HasJsonValueReaderWriter<JsonInt32ReaderWriter>();
+        }
+
+        VerifyError(
+            CoreStrings.JsonValueReaderWriterPropertyMismatch(
+                property.Metadata.DeclaringType.DisplayName(), property.Metadata.Name, nameof(JsonInt32ReaderWriter), "int", "string"),
+            builder);
+    }
+
+    [Fact]
+    public void Does_not_validate_type_mapping_default_as_member_configuration()
+    {
+        var builder = CreateConventionModelBuilder(
+            c => c.DefaultTypeMapping<int>().HasJsonValueReaderWriter<JsonInt32ReaderWriter>());
+        builder.Entity<JsonReaderWriterOwner>().Ignore(e => e.Value);
+
+        var model = Validate(builder);
+        var property = model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindProperty(nameof(JsonReaderWriterOwner.Id))!;
+        Assert.Null(property.GetJsonValueReaderWriter());
+        Assert.Same(JsonInt32ReaderWriter.Instance, property.GetTypeMapping().JsonValueReaderWriter);
+    }
+
+    [Fact]
+    public void Clearing_member_reader_writer_restores_default_without_JSON_location_error()
+    {
+        var builder = CreateConventionModelBuilder(
+            c => c.DefaultTypeMapping<int>().HasJsonValueReaderWriter<JsonInt32ReaderWriter>());
+        builder.Entity<JsonReaderWriterOwner>().Ignore(e => e.Value);
+        builder.Entity<JsonReaderWriterOwner>().Property(e => e.Id)
+            .HasJsonValueReaderWriter<JsonStringReaderWriter>()
+            .HasJsonValueReaderWriter(null);
+
+        var model = Validate(builder);
+        Assert.Same(
+            JsonInt32ReaderWriter.Instance,
+            model.FindEntityType(typeof(JsonReaderWriterOwner))!.FindProperty(nameof(JsonReaderWriterOwner.Id))!
+                .GetTypeMapping().JsonValueReaderWriter);
+    }
+
+    private class JsonReaderWriterOwner
+    {
+        public int Id { get; set; }
+        public JsonReaderWriterValue Value { get; set; } = null!;
+    }
+
+    private class JsonReaderWriterValue
+    {
+        public int? Number { get; set; }
+    }
+
+    private class JsonComplexReaderWriterOwner
+    {
+        public int Id { get; set; }
+        public JsonReaderWriterValue Value { get; set; } = null!;
+        public List<JsonReaderWriterValue> Values { get; set; } = [];
+    }
+
+    private class JsonCollectionReaderWriterOwner
+    {
+        public int Id { get; set; }
+        public List<int?> Numbers { get; set; } = [];
+    }
+
+    private class JsonComplexCollectionReaderWriterOwner
+    {
+        public int Id { get; set; }
+        public JsonIntListValue Value { get; set; } = null!;
+    }
+
+    private class JsonIntListValue
+    {
+        public List<int> Numbers { get; set; } = [];
+    }
+
     [Fact]
     public void Throw_when_non_json_entity_has_column_type_set()
     {
@@ -304,6 +752,48 @@ public partial class RelationalModelValidatorTest
         VerifyError(
             RelationalStrings.JsonEntityWithNonTphInheritanceOnOwner(nameof(ValidatorJsonEntityInheritanceBase)),
             modelBuilder);
+    }
+
+    [Fact]
+    public void Nullable_collection_navigation_that_is_not_mapped_to_json_is_not_supported()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Customer>().OwnsMany(c => c.Orders);
+        modelBuilder.Entity<Customer>().Navigation(c => c.Orders).IsRequired(false);
+
+        VerifyError(
+            RelationalStrings.NullableCollectionNavigationNotMappedToJson(nameof(Customer.Orders), nameof(Customer)),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Nullable_collection_navigation_that_is_mapped_to_json_is_supported()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityBasic>(b =>
+        {
+            b.OwnsOne(
+                x => x.OwnedReference, bb =>
+                {
+                    bb.ToJson("reference");
+                    bb.Ignore(x => x.NestedReference);
+                    bb.Ignore(x => x.NestedCollection);
+                });
+            b.OwnsMany(
+                x => x.OwnedCollection, bb =>
+                {
+                    bb.ToJson("collection");
+                    bb.Ignore(x => x.NestedReference);
+                    bb.Ignore(x => x.NestedCollection);
+                });
+            b.Navigation(x => x.OwnedCollection).IsRequired(false);
+        });
+
+        var model = Validate(modelBuilder);
+
+        Assert.True(
+            model.FindEntityType(typeof(ValidatorJsonEntityBasic))!
+                .FindNavigation(nameof(ValidatorJsonEntityBasic.OwnedCollection))!.IsNullable);
     }
 
     [Fact]
@@ -814,6 +1304,150 @@ public partial class RelationalModelValidatorTest
     }
 
     [Fact]
+    public void Throws_when_complex_property_in_json_owned_entity_is_mapped_to_json_column()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityBasic>(b =>
+        {
+            b.Ignore(x => x.OwnedCollection);
+            b.OwnsOne(
+                x => x.OwnedReference, bb =>
+                {
+                    bb.ToJson("json_data");
+                    bb.ComplexProperty(x => x.NestedReference, nb => nb.ToJson("nested_json_data"));
+                    bb.Ignore(x => x.NestedCollection);
+                });
+        });
+
+        VerifyError(
+            RelationalStrings.NestedComplexPropertyJsonColumn(
+                "ValidatorJsonOwnedRoot.NestedReference",
+                "nested_json_data",
+                "ValidatorJsonOwnedRoot",
+                "json_data"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Throws_when_complex_property_on_json_owned_collection()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityOwnedWithComplex>(b =>
+        {
+            b.Ignore(x => x.OwnedReference);
+            b.OwnsMany(
+                x => x.OwnedCollection, bb =>
+                {
+                    bb.ToJson();
+                    bb.ComplexProperty(x => x.Complex);
+                    bb.Ignore(x => x.NestedReference);
+                    bb.Ignore(x => x.NestedCollection);
+                });
+        });
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyInJsonOwnedCollection(
+                "ValidatorJsonOwnedWithComplex.Complex", "ValidatorJsonOwnedWithComplex"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Throws_when_complex_property_on_owned_reference_in_json_owned_collection()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityOwnedWithComplex>(b =>
+        {
+            b.Ignore(x => x.OwnedReference);
+            b.OwnsMany(
+                x => x.OwnedCollection, bb =>
+                {
+                    bb.ToJson();
+                    bb.Ignore(x => x.Complex);
+                    bb.OwnsOne(x => x.NestedReference, nb => nb.ComplexProperty(x => x.Complex));
+                    bb.Ignore(x => x.NestedCollection);
+                });
+        });
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyInJsonOwnedCollection(
+                "ValidatorJsonOwnedWithComplexLeaf.Complex", "ValidatorJsonOwnedWithComplexLeaf"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Throws_when_complex_property_on_owned_collection_in_json_owned_reference()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityOwnedWithComplex>(b =>
+        {
+            b.Ignore(x => x.OwnedCollection);
+            b.OwnsOne(
+                x => x.OwnedReference, bb =>
+                {
+                    bb.ToJson();
+                    bb.Ignore(x => x.Complex);
+                    bb.Ignore(x => x.NestedReference);
+                    bb.OwnsMany(x => x.NestedCollection, nb => nb.ComplexProperty(x => x.Complex));
+                });
+        });
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyInJsonOwnedCollection(
+                "ValidatorJsonOwnedWithComplexLeaf.Complex", "ValidatorJsonOwnedWithComplexLeaf"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public void Passes_for_complex_properties_on_json_owned_references()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityOwnedWithComplex>(b =>
+        {
+            b.Ignore(x => x.OwnedCollection);
+            b.OwnsOne(
+                x => x.OwnedReference, bb =>
+                {
+                    bb.ToJson();
+                    bb.ComplexProperty(x => x.Complex);
+                    bb.OwnsOne(x => x.NestedReference, nb => nb.ComplexProperty(x => x.Complex));
+                    bb.Ignore(x => x.NestedCollection);
+                });
+        });
+
+        Validate(modelBuilder);
+    }
+
+    [Fact]
+    public void Json_complex_properties_on_same_owned_type_under_two_navigations_throws()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<ValidatorJsonEntityOwnerBase>().OwnsOne(
+            x => x.Owned, bb =>
+            {
+                bb.ComplexProperty(x => x.Complex, cb => cb.ToJson("json_data"));
+                bb.Ignore(x => x.NestedReference);
+                bb.Ignore(x => x.NestedCollection);
+            });
+
+        // The default names are prefixed with the navigations, so they only collide when named explicitly
+        modelBuilder.Entity<ValidatorJsonEntityOwnerDerived>().OwnsOne(
+            x => x.DerivedOwned, bb =>
+            {
+                bb.ComplexProperty(x => x.Complex, cb => cb.ToJson("json_data"));
+                bb.Ignore(x => x.NestedReference);
+                bb.Ignore(x => x.NestedCollection);
+            });
+
+        VerifyError(
+            RelationalStrings.ComplexPropertiesSharedJsonColumn(
+                "ValidatorJsonEntityOwnerBase.Owned#ValidatorJsonOwnedWithComplex.Complex",
+                "ValidatorJsonEntityOwnerDerived.DerivedOwned#ValidatorJsonOwnedWithComplex.Complex",
+                "json_data",
+                nameof(ValidatorJsonEntityOwnerBase)),
+            modelBuilder);
+    }
+
+    [Fact]
     public void Throws_when_complex_properties_on_base_and_derived_types_are_mapped_to_same_json_column()
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -1317,6 +1951,38 @@ public partial class RelationalModelValidatorTest
     protected class ValidatorJsonOwnedBranch
     {
         public double Number { get; set; }
+    }
+
+    protected class ValidatorJsonEntityOwnedWithComplex
+    {
+        public int Id { get; set; }
+        public ValidatorJsonOwnedWithComplex OwnedReference { get; set; } = null!;
+        public List<ValidatorJsonOwnedWithComplex> OwnedCollection { get; set; } = null!;
+    }
+
+    protected class ValidatorJsonOwnedWithComplex
+    {
+        public string Name { get; set; } = null!;
+        public ValidatorJsonOwnedBranch Complex { get; set; } = null!;
+        public ValidatorJsonOwnedWithComplexLeaf NestedReference { get; set; } = null!;
+        public List<ValidatorJsonOwnedWithComplexLeaf> NestedCollection { get; set; } = null!;
+    }
+
+    protected class ValidatorJsonEntityOwnerBase
+    {
+        public int Id { get; set; }
+        public ValidatorJsonOwnedWithComplex Owned { get; set; } = null!;
+    }
+
+    protected class ValidatorJsonEntityOwnerDerived : ValidatorJsonEntityOwnerBase
+    {
+        public ValidatorJsonOwnedWithComplex DerivedOwned { get; set; } = null!;
+    }
+
+    protected class ValidatorJsonOwnedWithComplexLeaf
+    {
+        public string Name { get; set; } = null!;
+        public ValidatorJsonOwnedBranch Complex { get; set; } = null!;
     }
 
     protected class ValidatorJsonEntityExplicitOrdinal

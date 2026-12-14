@@ -223,7 +223,16 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
     public int DefaultTimeout
     {
         get => _defaultTimeout;
-        set => base[DefaultTimeoutKeyword] = _defaultTimeout = value;
+        set
+        {
+            if (value < 0)
+            {
+                // NB: Message is provided by the framework
+                throw new ArgumentOutOfRangeException(nameof(value), value, message: null);
+            }
+
+            base[DefaultTimeoutKeyword] = _defaultTimeout = value;
+        }
     }
 
     /// <summary>
@@ -252,7 +261,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
     ///     When null, no synchronous pragma is sent.
     /// </summary>
     /// <value>The SQLite synchronous mode.</value>
-    public SqliteSynchronousMode? Synchronous
+    public SqliteSynchronousMode? SynchronousMode
     {
         get => _synchronous;
         set => base[SynchronousKeyword] = _synchronous = value;
@@ -315,7 +324,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
                     return;
 
                 case Keywords.Synchronous:
-                    Synchronous = ConvertToEnum<SqliteSynchronousMode>(value);
+                    SynchronousMode = ConvertToEnum<SqliteSynchronousMode>(value);
                     return;
 
                 default:
@@ -328,16 +337,14 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
     private static TEnum ConvertToEnum<TEnum>(object value)
         where TEnum : struct
     {
-        if (value is string stringValue)
-        {
-            return (TEnum)Enum.Parse(typeof(TEnum), stringValue, ignoreCase: true);
-        }
-
-        var enumValue = value is TEnum
-            ? (TEnum)value
-            : value.GetType().IsEnum
-                ? throw new ArgumentException(Resources.ConvertFailed(value.GetType(), typeof(TEnum)))
-                : (TEnum)Enum.ToObject(typeof(TEnum), value);
+        // Enum.Parse also accepts numeric strings and comma-separated names, so validate its result too
+        var enumValue = value is string stringValue
+            ? (TEnum)Enum.Parse(typeof(TEnum), stringValue, ignoreCase: true)
+            : value is TEnum
+                ? (TEnum)value
+                : value.GetType().IsEnum
+                    ? throw new ArgumentException(Resources.ConvertFailed(value.GetType(), typeof(TEnum)))
+                    : (TEnum)Enum.ToObject(typeof(TEnum), value);
         return !Enum.IsDefined(typeof(TEnum), enumValue)
             ? throw new ArgumentOutOfRangeException(
                 nameof(value),
@@ -452,7 +459,7 @@ public class SqliteConnectionStringBuilder : DbConnectionStringBuilder
                 return Vfs;
 
             case Keywords.Synchronous:
-                return Synchronous;
+                return SynchronousMode;
 
             default:
                 Debug.Fail("Unexpected keyword: " + index);

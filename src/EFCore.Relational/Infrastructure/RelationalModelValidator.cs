@@ -34,6 +34,12 @@ public class RelationalModelValidator(
     /// </summary>
     protected virtual RelationalModelValidatorDependencies RelationalDependencies { get; } = relationalDependencies;
 
+    /// <inheritdoc />
+    protected override bool IsJsonProperty(IProperty property)
+        => (property.DeclaringType.IsMappedToJson() && property.GetJsonPropertyName() != null)
+            || (property.IsPrimitiveCollection
+                && property.GetTypeMapping().Converter?.ProviderClrType == typeof(string));
+
     /// <summary>
     ///     Validates a model, throwing an exception if any errors are found.
     /// </summary>
@@ -162,6 +168,26 @@ public class RelationalModelValidator(
     }
 
     /// <summary>
+    ///     Validates a navigation.
+    /// </summary>
+    /// <param name="navigation">The navigation to validate.</param>
+    /// <param name="logger">The logger to use.</param>
+    protected override void ValidateNavigation(
+        INavigation navigation,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        base.ValidateNavigation(navigation, logger);
+
+        if (navigation.IsNullable
+            && !navigation.TargetEntityType.IsMappedToJson())
+        {
+            throw new InvalidOperationException(
+                RelationalStrings.NullableCollectionNavigationNotMappedToJson(
+                    navigation.Name, navigation.DeclaringEntityType.DisplayName()));
+        }
+    }
+
+    /// <summary>
     ///     Logs a warning if triggers are defined on a non-root entity type using TPH mapping strategy.
     /// </summary>
     /// <param name="entityType">The entity type to validate.</param>
@@ -271,24 +297,36 @@ public class RelationalModelValidator(
                     complexProperty.DeclaringType.DisplayName(), complexProperty.Name));
         }
 
+        // Only owned collections with synthetic keys are deprecated, see ValidateOwnedEntityMappedToJsonCollection
+        // TODO: Implement, see Issue 39692
+        if (complexProperty.DeclaringType is IEntityType declaringEntityType
+            && declaringEntityType.IsMappedToJson()
+            && IsInJsonOwnedCollection(declaringEntityType))
+        {
+            throw new InvalidOperationException(
+                RelationalStrings.ComplexPropertyInJsonOwnedCollection(
+                    $"{declaringEntityType.DisplayName()}.{complexProperty.Name}", declaringEntityType.DisplayName()));
+        }
+
         if (!complexProperty.ComplexType.IsMappedToJson()
             && complexProperty.IsNullable
             && complexProperty.ComplexType.GetProperties().All(m => m.IsNullable))
         {
             throw new InvalidOperationException(
-                RelationalStrings.ComplexPropertyOptionalTableSharing(complexProperty.ComplexType.DisplayName(), complexProperty.Name));
+                RelationalStrings.ComplexPropertyOptionalTableSharing(
+                    complexProperty.DeclaringType.DisplayName(), complexProperty.Name));
         }
 
         if (complexProperty.GetJsonPropertyName() != null
             && ((IConventionAnnotation?)complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.JsonPropertyName))
                 ?.GetConfigurationSource() != ConfigurationSource.DataAnnotation)
         {
-            if (complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName)?.Value is string columnName)
+            if (complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName)?.Value is string)
             {
                 throw new InvalidOperationException(
                     RelationalStrings.ComplexPropertyBothJsonColumnAndJsonPropertyName(
                         $"{complexProperty.DeclaringType.DisplayName()}.{complexProperty.Name}",
-                        columnName,
+                        complexProperty.ComplexType.GetContainerColumnName(),
                         complexProperty.GetJsonPropertyName()));
             }
 
@@ -300,13 +338,13 @@ public class RelationalModelValidator(
             }
         }
 
-        if (complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName)?.Value is string containerColumnName
+        if (complexProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.ContainerColumnName)?.Value is string
             && complexProperty.DeclaringType.IsMappedToJson())
         {
             throw new InvalidOperationException(
                 RelationalStrings.NestedComplexPropertyJsonColumn(
                     $"{complexProperty.DeclaringType.DisplayName()}.{complexProperty.Name}",
-                    containerColumnName,
+                    complexProperty.ComplexType.GetContainerColumnName(),
                     complexProperty.DeclaringType.DisplayName(),
                     complexProperty.DeclaringType.GetContainerColumnName()));
         }
@@ -324,6 +362,24 @@ public class RelationalModelValidator(
             }
 
             ValidateJsonProperties(complexProperty.ComplexType);
+        }
+
+        return;
+
+        static bool IsInJsonOwnedCollection(IEntityType entityType)
+        {
+            while (entityType.IsMappedToJson()
+                && entityType.FindOwnership() is { } ownership)
+            {
+                if (!ownership.IsUnique)
+                {
+                    return true;
+                }
+
+                entityType = ownership.PrincipalEntityType;
+            }
+
+            return false;
         }
     }
 
@@ -1073,7 +1129,7 @@ public class RelationalModelValidator(
 
                 if (!entityType.FindOwnership()!.PrincipalEntityType.IsMappedToJson())
                 {
-                    Validate(entityType, entityType.GetContainerColumnName()!, jsonColumns, table);
+                    Validate(entityType, entityType.GetContainerColumnName(table)!, jsonColumns, table);
                 }
 
                 continue;
@@ -1168,11 +1224,7 @@ public class RelationalModelValidator(
                 // Only types in different branches of the same hierarchy never share a row, so they can share the column.
                 // Unrelated types sharing the table, e.g. a principal and dependent, share a row. Dependents of sibling types don't,
                 // but querying a dependent doesn't filter by its principal's type, so it would read the other type's JSON.
-                var rootType = GetRootPrincipal(complexType.ContainingEntityType);
-                var existingRootType = GetRootPrincipal(existingComplexType.ContainingEntityType);
-                if (rootType.GetRootType() != existingRootType.GetRootType()
-                    || rootType.IsAssignableFrom(existingRootType)
-                    || existingRootType.IsAssignableFrom(rootType))
+                if (!complexType.IsInDisjointHierarchyBranch(existingComplexType))
                 {
                     throw new InvalidOperationException(
                         RelationalStrings.ComplexPropertiesSharedJsonColumn(
@@ -1198,16 +1250,6 @@ public class RelationalModelValidator(
             }
 
             existingJsonTypes.Add(jsonType);
-        }
-
-        static IEntityType GetRootPrincipal(IEntityType entityType)
-        {
-            while (entityType.FindOwnership() is { } ownership)
-            {
-                entityType = ownership.PrincipalEntityType;
-            }
-
-            return entityType;
         }
     }
 
@@ -1995,9 +2037,7 @@ public class RelationalModelValidator(
 
         foreach (var foreignKey in mappedTypes.SelectMany(et => et.GetDeclaredForeignKeys()))
         {
-            var principalTable = foreignKey.PrincipalKey.IsPrimaryKey()
-                ? StoreObjectIdentifier.Create(foreignKey.PrincipalEntityType, StoreObjectType.Table)
-                : StoreObjectIdentifier.Create(foreignKey.PrincipalKey.DeclaringEntityType, StoreObjectType.Table);
+            var principalTable = foreignKey.FindPrincipalStoreObject(StoreObjectType.Table);
             if (principalTable == null)
             {
                 continue;
@@ -2883,6 +2923,7 @@ public class RelationalModelValidator(
 
     private static void ValidateJsonPathIndexSingleContainer(IIndex index)
     {
+        var table = StoreObjectIdentifier.Create(index.DeclaringEntityType, StoreObjectType.Table);
         string? firstContainer = null;
         for (var i = 0; i < index.Properties.Count; i++)
         {
@@ -2890,11 +2931,13 @@ public class RelationalModelValidator(
 
             // Only properties mapped inside a JSON container matter here. Mixed JSON / non-JSON indexes
             // are rejected earlier by ValidateIndexPropertyMapping.
-            var container = property.DeclaringType is IReadOnlyComplexType complexType && complexType.IsMappedToJson()
-                ? complexType.GetContainerColumnName()
+            var jsonComplexType = property.DeclaringType is IReadOnlyComplexType complexType && complexType.IsMappedToJson()
+                ? complexType
                 : property is IReadOnlyComplexProperty complexProperty && complexProperty.ComplexType.IsMappedToJson()
-                    ? complexProperty.ComplexType.GetContainerColumnName()
+                    ? complexProperty.ComplexType
                     : null;
+            var container = (table is { } tableIdentifier ? jsonComplexType?.GetContainerColumnName(tableIdentifier) : null)
+                ?? jsonComplexType?.GetContainerColumnName();
 
             if (container is null)
             {
@@ -3523,20 +3566,20 @@ public class RelationalModelValidator(
     ///     available, indicating possible reasons why the property cannot be mapped.
     /// </summary>
     /// <param name="propertyType">The property CLR type.</param>
-    /// <param name="typeBase">The structural type.</param>
+    /// <param name="structuralType">The structural type.</param>
     /// <param name="unmappedProperty">The property.</param>
     protected override void ThrowPropertyNotMappedException(
         string propertyType,
-        ITypeBase typeBase,
+        ITypeBase structuralType,
         IProperty unmappedProperty)
     {
         if (unmappedProperty.ClrType.FullName?.StartsWith("NetTopologySuite.Geometries.", StringComparison.Ordinal) == true
-            || typeBase.ClrType.FullName?.StartsWith("NetTopologySuite.Geometries.", StringComparison.Ordinal) == true)
+            || structuralType.ClrType.FullName?.StartsWith("NetTopologySuite.Geometries.", StringComparison.Ordinal) == true)
         {
             throw new InvalidOperationException(
                 RelationalStrings.PropertyNotMappedSpatial(
                     propertyType,
-                    typeBase.DisplayName(),
+                    structuralType.DisplayName(),
                     unmappedProperty.Name));
         }
 
@@ -3546,11 +3589,11 @@ public class RelationalModelValidator(
             throw new InvalidOperationException(
                 RelationalStrings.PropertyNotMapped(
                     propertyType,
-                    typeBase.DisplayName(),
+                    structuralType.DisplayName(),
                     unmappedProperty.Name,
                     storeType));
         }
 
-        base.ThrowPropertyNotMappedException(propertyType, typeBase, unmappedProperty);
+        base.ThrowPropertyNotMappedException(propertyType, structuralType, unmappedProperty);
     }
 }

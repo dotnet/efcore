@@ -1386,6 +1386,9 @@ WHERE [t].[Ints] = @ints
 """);
     }
 
+    public override Task Column_collections_Contains_with_non_json_scalar_types(bool async)
+        => AssertCompatibilityLevelTooLow(() => base.Column_collections_Contains_with_non_json_scalar_types(async));
+
     public override Task Column_collection_inside_json_owned_entity()
         => AssertCompatibilityLevelTooLow(base.Column_collection_inside_json_owned_entity);
 
@@ -1657,6 +1660,12 @@ WHERE (
 
     public override Task Column_collection_Any()
         => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any());
+
+    public override Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides());
+
+    public override Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides());
 
     public override Task Column_collection_Array_Exists()
         => AssertTranslationFailed(base.Column_collection_Array_Exists);

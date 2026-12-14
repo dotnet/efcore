@@ -409,6 +409,76 @@ public class ConcreteDesignTimeServices : IDesignTimeServices
         Assert.NotNull(serviceProvider);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public void Discovers_design_time_services_in_target_assembly(bool useContext)
+    {
+        using var context = new MyContext(
+            new DbContextOptionsBuilder<MyContext>().UseSqlServer().Options);
+
+        var serviceProvider = CreateDesignServiceProvider(
+            @"
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+#pragma warning disable EF1001
+
+public class TargetDesignTimeServices : IDesignTimeServices
+{
+    public void ConfigureDesignTimeServices(IServiceCollection serviceCollection)
+        => serviceCollection.AddSingleton<IMigrationsIdGenerator, TargetMigrationsIdGenerator>();
+}
+
+public class TargetMigrationsIdGenerator : Microsoft.EntityFrameworkCore.Design.DesignTimeServicesTest.ExtensionMigrationsIdGenerator;
+",
+            @"
+public class StartupPlaceholder
+{
+}
+",
+            useContext ? context : null).CreateScope().ServiceProvider;
+
+        Assert.Equal("TargetMigrationsIdGenerator", serviceProvider.GetRequiredService<IMigrationsIdGenerator>().GetType().Name);
+    }
+
+    [Fact]
+    public void Prefers_startup_assembly_design_time_services_over_target_assembly()
+    {
+        var serviceProvider = CreateDesignServiceProvider(
+            @"
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+#pragma warning disable EF1001
+
+public class TargetDesignTimeServices : IDesignTimeServices
+{
+    public void ConfigureDesignTimeServices(IServiceCollection serviceCollection)
+        => serviceCollection.AddSingleton<IMigrationsIdGenerator, TargetMigrationsIdGenerator>();
+}
+
+public class TargetMigrationsIdGenerator : Microsoft.EntityFrameworkCore.Design.DesignTimeServicesTest.ExtensionMigrationsIdGenerator;
+",
+            @"
+using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+#pragma warning disable EF1001
+
+public class StartupDesignTimeServices : IDesignTimeServices
+{
+    public void ConfigureDesignTimeServices(IServiceCollection serviceCollection)
+        => serviceCollection.AddSingleton<IMigrationsIdGenerator, StartupMigrationsIdGenerator>();
+}
+
+public class StartupMigrationsIdGenerator : Microsoft.EntityFrameworkCore.Design.DesignTimeServicesTest.ExtensionMigrationsIdGenerator;
+").CreateScope().ServiceProvider;
+
+        Assert.Equal("StartupMigrationsIdGenerator", serviceProvider.GetRequiredService<IMigrationsIdGenerator>().GetType().Name);
+    }
+
     public class MyContext(DbContextOptions<MyContext> options) : DbContext(options);
 
     private ServiceProvider CreateDesignServiceProvider(

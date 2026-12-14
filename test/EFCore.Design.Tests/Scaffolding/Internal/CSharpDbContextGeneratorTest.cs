@@ -15,6 +15,41 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal
         : ModelCodeGeneratorTestBase(fixture, output)
     {
         [Fact]
+        public Task Primitive_collections_use_primitive_collection_configuration()
+            => TestAsync(
+                modelBuilder => modelBuilder.Entity("Entity", entity =>
+                {
+                    entity.PrimitiveCollection(typeof(List<int>), "Values")
+                        .HasColumnName("values")
+                        .HasComment("Collection comment")
+                        .HasDefaultValueSql("N'[]'");
+                    entity.Property<byte[]>("Binary").HasColumnName("binary");
+                    entity.Property<string>("Text").HasColumnName("text");
+                }),
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains("entity.PrimitiveCollection(e => e.Values)", code.ContextFile.Code);
+                    Assert.Contains(".HasColumnName(\"values\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Binary).HasColumnName(\"binary\")", code.ContextFile.Code);
+                    Assert.Contains(".HasComment(\"Collection comment\")", code.ContextFile.Code);
+                    Assert.Contains(".HasDefaultValueSql(\"N'[]'\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Text).HasColumnName(\"text\")", code.ContextFile.Code);
+                },
+                model =>
+                {
+                    var entity = Assert.Single(model.GetEntityTypes());
+                    var values = entity.FindProperty("Values")!;
+                    Assert.True(values.IsPrimitiveCollection);
+                    Assert.Equal(typeof(int), values.GetElementType()!.ClrType);
+                    Assert.Equal("values", values.GetColumnName());
+                    Assert.Equal("Collection comment", values.GetComment());
+                    Assert.Equal("N'[]'", values.GetDefaultValueSql());
+                    Assert.False(entity.FindProperty("Binary")!.IsPrimitiveCollection);
+                    Assert.False(entity.FindProperty("Text")!.IsPrimitiveCollection);
+                });
+
+        [Fact]
         public Task Empty_model()
             => TestAsync(
                 modelBuilder => { },
@@ -599,6 +634,101 @@ optionsBuilder
                 });
 
         [Fact]
+        public Task Foreign_key_with_mismatched_types_uses_principal_clr_type_and_dependent_column_type()
+            => TestAsync(
+                serviceProvider => serviceProvider.GetRequiredService<IScaffoldingModelFactory>().Create(
+                    BuildModelWithForeignKey(["int"], ["bigint"]), new ModelReverseEngineerOptions()),
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains(".HasColumnType(\"bigint\")", code.ContextFile.Code);
+                    Assert.Contains(".HasForeignKey(d => d.ParentId)", code.ContextFile.Code);
+                    Assert.Contains("public int ParentId", GetChildCode(code));
+                },
+                model =>
+                {
+                    var child = model.FindEntityType("TestNamespace.Child")!;
+                    var property = child.GetProperty("ParentId");
+                    Assert.Equal(typeof(int), property.ClrType);
+                    Assert.Equal("bigint", property.GetColumnType());
+                    Assert.Equal(property, Assert.Single(Assert.Single(child.GetForeignKeys()).Properties));
+                });
+
+        [Fact]
+        public Task Composite_foreign_key_with_mismatched_types_uses_principal_clr_types_and_dependent_column_types()
+            => TestAsync(
+                serviceProvider => serviceProvider.GetRequiredService<IScaffoldingModelFactory>().Create(
+                    BuildModelWithForeignKey(["int", "int"], ["bigint", "int"]), new ModelReverseEngineerOptions()),
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains(".HasColumnType(\"bigint\")", code.ContextFile.Code);
+                    Assert.Contains(".HasForeignKey(d => new { d.ParentId1, d.ParentId2 })", code.ContextFile.Code);
+                    Assert.Contains("public int ParentId1", GetChildCode(code));
+                    Assert.Contains("public int ParentId2", GetChildCode(code));
+                },
+                model =>
+                {
+                    var child = model.FindEntityType("TestNamespace.Child")!;
+                    var foreignKey = Assert.Single(child.GetForeignKeys());
+                    Assert.Equal([typeof(int), typeof(int)], foreignKey.Properties.Select(p => p.ClrType));
+                    Assert.Equal(["bigint", "int"], foreignKey.Properties.Select(p => p.GetColumnType()));
+                });
+
+        private static string GetChildCode(ScaffoldedModel code)
+            => code.AdditionalFiles.Single(f => f.Path.EndsWith("Child.cs", StringComparison.Ordinal)).Code;
+
+        // Parent(Id <principalStoreTypes>) and Child(Id int, ParentId <dependentStoreTypes>) with a foreign key between them.
+        // The columns are numbered if there is more than one.
+        private static DatabaseModel BuildModelWithForeignKey(string[] principalStoreTypes, string[] dependentStoreTypes)
+        {
+            var dbModel = new DatabaseModel();
+            var parentTable = new DatabaseTable { Database = dbModel, Name = "Parent" };
+            var childTable = new DatabaseTable { Database = dbModel, Name = "Child" };
+
+            var childIdColumn = new DatabaseColumn { Name = "Id", StoreType = "int", Table = childTable };
+            childTable.Columns.Add(childIdColumn);
+            childTable.PrimaryKey = new DatabasePrimaryKey { Table = childTable, Name = "PK_Child", Columns = { childIdColumn } };
+
+            var foreignKey = new DatabaseForeignKey
+            {
+                Table = childTable,
+                Name = "FK_Child_Parent",
+                PrincipalTable = parentTable
+            };
+            parentTable.PrimaryKey = new DatabasePrimaryKey { Table = parentTable, Name = "PK_Parent" };
+
+            for (var i = 0; i < principalStoreTypes.Length; i++)
+            {
+                var suffix = principalStoreTypes.Length == 1 ? "" : (i + 1).ToString();
+                var principalColumn = new DatabaseColumn
+                {
+                    Name = "Id" + suffix,
+                    StoreType = principalStoreTypes[i],
+                    Table = parentTable
+                };
+                parentTable.Columns.Add(principalColumn);
+                parentTable.PrimaryKey.Columns.Add(principalColumn);
+                foreignKey.PrincipalColumns.Add(principalColumn);
+
+                var dependentColumn = new DatabaseColumn
+                {
+                    Name = "ParentId" + suffix,
+                    StoreType = dependentStoreTypes[i],
+                    Table = childTable
+                };
+                childTable.Columns.Add(dependentColumn);
+                foreignKey.Columns.Add(dependentColumn);
+            }
+
+            childTable.ForeignKeys.Add(foreignKey);
+            dbModel.Tables.Add(parentTable);
+            dbModel.Tables.Add(childTable);
+
+            return dbModel;
+        }
+
+        [Fact]
         public Task IsUnicode_works()
             => TestAsync(
                 modelBuilder =>
@@ -736,6 +866,68 @@ public partial class TestDbContext : DbContext
                     code.ContextFile),
                 model =>
                     Assert.Equal(2, model.FindEntityType("TestNamespace.EntityWithIndexes")!.GetIndexes().Count()));
+
+        [Fact]
+        public Task Index_filter_with_quotes_line_breaks_and_braces_is_escaped()
+            => TestAsync(
+                modelBuilder => modelBuilder
+                    .Entity(
+                        "EntityWithFilteredIndex",
+                        x =>
+                        {
+                            x.Property<int>("Id");
+                            x.Property<string>("A");
+                            x.HasKey("Id");
+                            x.HasIndex(["A"], "IndexOnA")
+                                .IsUnique()
+                                .HasFilter("\"A\" = 'a\"b' -- {c}\r\n AND A <> '{'");
+                        }),
+                new ModelCodeGenerationOptions { UseDataAnnotations = false },
+                code => AssertFileContents(
+                    $$"""
+using System;
+using System.Collections.Generic;
+using Microsoft.EntityFrameworkCore;
+
+namespace TestNamespace;
+
+public partial class TestDbContext : DbContext
+{
+    public TestDbContext()
+    {
+    }
+
+    public TestDbContext(DbContextOptions<TestDbContext> options)
+        : base(options)
+    {
+    }
+
+    public virtual DbSet<EntityWithFilteredIndex> EntityWithFilteredIndex { get; set; }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+#warning {{DesignStrings.SensitiveInformationWarning}}
+        => optionsBuilder.UseSqlServer("Initial Catalog=TestDatabase");
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<EntityWithFilteredIndex>(entity =>
+        {
+            entity.HasIndex(e => e.A, "IndexOnA")
+                .IsUnique()
+                .HasFilter("\"A\" = 'a\"b' -- {c}\r\n AND A <> '{'");
+        });
+
+        OnModelCreatingPartial(modelBuilder);
+    }
+
+    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
+}
+""",
+                    code.ContextFile),
+                model =>
+                    Assert.Equal(
+                        "\"A\" = 'a\"b' -- {c}\r\n AND A <> '{'",
+                        model.FindEntityType("TestNamespace.EntityWithFilteredIndex")!.GetIndexes().Single().GetFilter()));
 
         [Fact]
         public Task Entity_with_indexes_and_use_data_annotations_true_generates_fluent_API_only_for_indexes_with_annotations()
@@ -892,6 +1084,72 @@ public partial class TestDbContext : DbContext
 
                     var mixedIndex = Assert.Single(entityType.GetIndexes(), i => i.Name == "IX_mixed");
                     Assert.Equal([false, true, false], mixedIndex.IsDescending);
+                });
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public Task Unconstrained_foreign_key(bool unique, bool useDataAnnotations)
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("PrincipalEntity").Property<int>("Id");
+                    var dependent = modelBuilder.Entity("DependentEntity");
+                    dependent.Property<int>("Id");
+                    dependent.Property<int>("PrincipalId");
+
+                    if (unique)
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithOne("Dependent")
+                            .HasForeignKey("DependentEntity", "PrincipalId")
+                            .IsConstrained(false);
+                    }
+                    else
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithMany("Dependents")
+                            .HasForeignKey("PrincipalId")
+                            .IsConstrained(false);
+                    }
+                },
+                new ModelCodeGenerationOptions { UseDataAnnotations = useDataAnnotations },
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var foreignKey = Assert.Single(model.FindEntityType("TestNamespace.DependentEntity")!.GetForeignKeys());
+                    Assert.False(foreignKey.IsConstrained);
+                    Assert.True(foreignKey.IsRequired);
+                    Assert.Equal(unique, foreignKey.IsUnique);
+                });
+
+        [Fact]
+        public Task Unconstrained_many_to_many_foreign_key()
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("Blog").Property<int>("Id");
+                    modelBuilder.Entity("Post", b =>
+                    {
+                        b.Property<int>("Id");
+                        b.HasMany("Blog", "Blogs").WithMany("Posts")
+                            .UsingEntity(
+                                "PostBlog",
+                                r => r.HasOne("Blog", null).WithMany().HasForeignKey("BlogId").IsConstrained(false),
+                                l => l.HasOne("Post", null).WithMany().HasForeignKey("PostId"));
+                    });
+                },
+                new ModelCodeGenerationOptions(),
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var joinEntityType = model.FindEntityType("PostBlog")!;
+                    var foreignKeys = joinEntityType.GetForeignKeys().OrderBy(fk => fk.PrincipalEntityType.Name, StringComparer.Ordinal);
+                    Assert.Collection(
+                        foreignKeys,
+                        fk => Assert.False(fk.IsConstrained),
+                        fk => Assert.True(fk.IsConstrained));
+                    Assert.All(foreignKeys, fk => Assert.Single(fk.GetReferencingSkipNavigations()));
                 });
 
         [Fact]
@@ -1410,14 +1668,14 @@ public partial class TestDbContext : DbContext
         private class TestModelAnnotationProvider(RelationalAnnotationProviderDependencies dependencies)
             : SqlServerAnnotationProvider(dependencies)
         {
-            public override IEnumerable<IAnnotation> For(IRelationalModel database, bool designTime)
+            public override IEnumerable<IAnnotation> For(IRelationalModel model, bool designTime)
             {
-                foreach (var annotation in base.For(database, designTime))
+                foreach (var annotation in base.For(model, designTime))
                 {
                     yield return annotation;
                 }
 
-                if (database["Test:TestModelAnnotation"] is string annotationValue)
+                if (model["Test:TestModelAnnotation"] is string annotationValue)
                 {
                     yield return new Annotation("Test:TestModelAnnotation", annotationValue);
                 }

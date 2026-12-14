@@ -450,6 +450,18 @@ public class RelationalBuilderExtensionsTest
     }
 
     [Fact]
+    public void ToViewSchema_uses_the_view_schema_configuration_source()
+    {
+        var entityType = CreateConventionModelBuilder().Entity<Customer>().ToTable("Customers", "tables").Metadata;
+        var builder = ((IConventionEntityType)entityType).Builder;
+
+        Assert.Same(builder, builder.ToViewSchema("views", fromDataAnnotation: true));
+        Assert.Null(builder.ToViewSchema("tables"));
+        Assert.Equal("views", entityType.GetViewSchema());
+        Assert.Equal("tables", entityType.GetSchema());
+    }
+
+    [Fact]
     public void Can_set_table_name()
     {
         var typeBuilder = CreateBuilder().Entity(typeof(Splot), ConfigurationSource.Convention)!;
@@ -1478,6 +1490,42 @@ public class RelationalBuilderExtensionsTest
 
         Assert.Null(relationshipBuilder.ExcludeForeignKeyFromMigrations(false));
         Assert.True(relationshipBuilder.Metadata.IsExcludedFromMigrations());
+    }
+
+    [Fact]
+    public void Can_access_relationship_Deferrability()
+    {
+        var modelBuilder = CreateBuilder();
+        var entityTypeBuilder = modelBuilder.Entity(typeof(Splot), ConfigurationSource.Convention)!;
+        entityTypeBuilder.Property(typeof(int), "Id", ConfigurationSource.Convention);
+        var relationshipBuilder = entityTypeBuilder.HasRelationship("Splot", ["Id"], ConfigurationSource.Convention)!;
+        var foreignKey = relationshipBuilder.Metadata;
+
+        Assert.NotNull(relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyImmediate));
+        Assert.Equal(ConstraintDeferrability.InitiallyImmediate, foreignKey.GetDeferrability());
+        Assert.Equal(ConfigurationSource.Convention, foreignKey.GetDeferrabilityConfigurationSource());
+
+        Assert.NotNull(
+            relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyDeferred, fromDataAnnotation: true));
+        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, foreignKey.GetDeferrability());
+        Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetDeferrabilityConfigurationSource());
+
+        Assert.False(relationshipBuilder.CanSetDeferrability(ConstraintDeferrability.NotDeferrable));
+        Assert.Null(relationshipBuilder.HasDeferrability(ConstraintDeferrability.NotDeferrable));
+        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, foreignKey.GetDeferrability());
+        Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetDeferrabilityConfigurationSource());
+
+        Assert.NotNull(relationshipBuilder.HasDeferrability(null, fromDataAnnotation: true));
+        Assert.Equal(ConstraintDeferrability.NotDeferrable, foreignKey.GetDeferrability());
+        Assert.Null(foreignKey.GetDeferrabilityConfigurationSource());
+
+        ((IMutableForeignKey)foreignKey).SetDeferrability(ConstraintDeferrability.InitiallyImmediate);
+        Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetDeferrabilityConfigurationSource());
+
+        Assert.Null(
+            relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyDeferred, fromDataAnnotation: true));
+        Assert.Equal(ConstraintDeferrability.InitiallyImmediate, foreignKey.GetDeferrability());
+        Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetDeferrabilityConfigurationSource());
     }
 
     private void AssertIsGeneric(EntityTypeBuilder<Customer> _)

@@ -152,6 +152,32 @@ public class ServiceProviderCacheTest
     }
 
     [Fact]
+    public void Returns_different_provider_for_different_exception_logging_setting()
+    {
+        var loggerFactory = new ListLoggerFactory();
+
+        var config1 = CreateOptions<CoreOptionsExtension>(loggerFactory);
+
+        var config2 = new DbContextOptionsBuilder(CreateOptions<CoreOptionsExtension>(loggerFactory))
+            .EnableExceptionLogging()
+            .Options;
+
+        var cache = new ServiceProviderCache();
+
+        var first = cache.GetOrAdd(config1, true);
+        var second = cache.GetOrAdd(config2, true);
+
+        Assert.NotSame(first, second);
+
+        Assert.Equal(2, loggerFactory.Log.Count);
+
+        Assert.Equal(
+            CoreResources.LogServiceProviderDebugInfo(new TestLogger<TestLoggingDefinitions>()).GenerateMessage(
+                CoreStrings.ServiceProviderConfigChanged("Core:EnableExceptionLogging")),
+            loggerFactory.Log[1].Message);
+    }
+
+    [Fact]
     public void Different_ILoggerFactory_instances_does_not_trigger_new_internal_provider()
     {
         var config1 = CreateOptions<CoreOptionsExtension>(new ListLoggerFactory());

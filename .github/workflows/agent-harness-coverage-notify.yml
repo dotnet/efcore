@@ -1,0 +1,152 @@
+# Posts the manual-evaluation reminder after read-only coverage. Do not check
+# out PR code or consume artifacts or outputs from the triggering workflow.
+
+name: Agent Harness Coverage Notification
+
+on:
+  workflow_run:
+    workflows: [Agent Harness Coverage]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  notify:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remind contributors to request manual evaluation
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            if (run.path !== '.github/workflows/agent-harness-coverage.yml' || !run.head_repository) return;
+
+            const repo = context.repo;
+            const matchesRun = pull => pull.head.repo?.id === run.head_repository.id &&
+              pull.head.ref === run.head_branch && pull.head.sha === run.head_sha;
+            const getPull = async number => (await github.rest.pulls.get({ ...repo, pull_number: number })).data;
+            let candidates = await Promise.all(run.pull_requests.map(pull => getPull(pull.number)));
+            if (candidates.length === 0) {
+              // GitHub can omit the PR association for runs from forks.
+              candidates = await github.paginate(github.rest.pulls.list, {
+                ...repo, state: 'open', head: `${run.head_repository.owner.login}:${run.head_branch}`, per_page: 100
+              });
+            }
+            candidates = candidates.filter(matchesRun);
+            if (candidates.length !== 1 || candidates[0].state !== 'open') {
+              core.info('No unique, current, open PR matches this coverage run.');
+              return;
+            }
+            const pull = candidates[0];
+            const params = { ...repo, issue_number: pull.number };
+            const marker = '<!-- agent-harness-evaluation:manual-required -->';
+            let permission = 'none';
+            try {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                ...repo, username: pull.user.login
+              });
+              permission = data.permission;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+            const affected = new Set();
+            if (!['admin', 'maintain', 'write'].includes(permission)) {
+              const root = 'eng/harness-evaluation';
+              try {
+                await github.rest.repos.getContent({ ...repo, path: root, ref: pull.base.sha });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                core.info('Agent harness evaluation is not available on the target branch.');
+                return;
+              }
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                ...repo, pull_number: pull.number, per_page: 100
+              });
+              if (files.length >= 3000) throw new Error('The PR changed-file list may be truncated.');
+              const changed = files.flatMap(file => [file.filename, file.previous_filename].filter(Boolean));
+              const infrastructure = [
+                '.github/workflows/agent-harness-evaluation.yml',
+                `${root}/src/`,
+                `${root}/package.json`,
+                `${root}/harness.experiment.yaml`
+              ].some(prefix => changed.some(path => path.startsWith(prefix)));
+              const { data: commit } = await github.rest.repos.getCommit({ ...repo, ref: pull.head.sha });
+              const { data: tree } = await github.rest.git.getTree({
+                ...repo, tree_sha: commit.commit.tree.sha, recursive: 'true'
+              });
+              if (tree.truncated) throw new Error('The PR head tree was truncated.');
+              const paths = new Set(tree.tree.filter(entry => entry.type === 'blob').map(entry => entry.path));
+              const patterns = [
+                [/^\.agents\/skills\/([^/]+)\/SKILL\.md$/, 'skills', true],
+                [/^\.github\/instructions\/(.+)\.instructions\.md$/, 'instructions'],
+                [/^\.github\/agents\/(.+?)(?:\.agent)?\.md$/, 'agents'],
+                [/^\.github\/workflows\/(.+)\.md$/, 'workflows'],
+                [/^\.github\/prompts\/(.+)\.prompt\.md$/, 'prompts']
+              ];
+              const matches = (source, category, id, skill) => {
+                id = id.replaceAll('/', '--');
+                const evalDirectory = `${root}/${category}/${id}`;
+                if (paths.has(`${evalDirectory}/eval.yaml`) && (infrastructure || changed.some(path =>
+                  path.startsWith(`${evalDirectory}/`) ||
+                  (skill ? path.startsWith(source.slice(0, source.lastIndexOf('/') + 1)) : path === source)))) {
+                  affected.add(id);
+                }
+              };
+              for (const source of paths) {
+                if (source === '.github/copilot-instructions.md') {
+                  matches(source, 'instructions', 'copilot-instructions');
+                  continue;
+                }
+                for (const [pattern, category, skill] of patterns) {
+                  const match = source.match(pattern);
+                  if (match) {
+                    matches(source, category, match[1], skill);
+                    break;
+                  }
+                }
+              }
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, { ...params, per_page: 100 });
+            const existing = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+            for (const comment of comments) {
+              if (comment.user?.login !== 'github-actions[bot]') continue;
+              const [header, , , status] = (comment.body ?? '').split(/\r?\n/, 4);
+              const id = header.match(/^<!-- agent-harness-eval:([^ ]+) -->$/)?.[1];
+              if (id && (status === `Status: **✅ passed** for \`${pull.head.sha}\`` ||
+                  status === `Status: **❌ failed** for \`${pull.head.sha}\``)) {
+                affected.delete(id);
+              }
+            }
+            if (affected.size === 0 && !existing) return;
+            const current = await getPull(pull.number);
+            if (!matchesRun(current) || current.base.sha !== pull.base.sha || current.state !== 'open' ||
+                current.draft !== pull.draft) return;
+
+            if (affected.size === 0) {
+              try {
+                await github.rest.issues.deleteComment({ ...repo, comment_id: existing.id });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+              return;
+            }
+            const forkSha = pull.head.repo.id !== pull.base.repo.id
+              ? ` ${pull.head.sha}`
+              : '';
+            const body = `${marker}\n### Agent harness evaluation required\n\n` +
+              'This PR changes an evaluated customization or its evaluation, but its author does not have ' +
+              'write access to trigger automatic evaluation. ' +
+              (pull.draft ? 'Evaluations also do not run automatically while this PR is a draft. ' : '') +
+              'A maintainer with write access can comment ' +
+              `\`/eval${forkSha}\` to run all affected evaluations or \`/eval component-name${forkSha}\` to run one.`;
+            if (!existing) {
+              await github.rest.issues.createComment({ ...params, body });
+            } else if (existing.body !== body) {
+              await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body });
+            }

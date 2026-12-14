@@ -17,7 +17,12 @@ using static SQLitePCL.raw;
 
 namespace Microsoft.Data.Sqlite;
 
-internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnection connection, Action<int> addChanges)
+internal class SqliteDataRecord(
+    sqlite3_stmt stmt,
+    bool hasRows,
+    SqliteConnection connection,
+    Action<int> addChanges,
+    int totalChangesBefore)
     : SqliteValueReader, IDisposable
 {
     internal class RowIdInfo(int ordinal, string tableName)
@@ -472,6 +477,8 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
             && sqlite3_stmt_readonly(Handle) == 0
             && sqlite3_stmt_busy(Handle) != 0)
         {
+            // The statement is already mid-write and so already holds the write lock, which means this commit can't
+            // fail with SQLITE_BUSY_SNAPSHOT. Hence the overload that doesn't check for it.
             while ((rc = sqlite3_step(Handle)) == SQLITE_ROW
                 || IsBusy(rc))
             {
@@ -510,7 +517,12 @@ internal class SqliteDataRecord(sqlite3_stmt stmt, bool hasRows, SqliteConnectio
             return;
         }
 
-        var changes = sqlite3_changes(connection.Handle);
+        // sqlite3_changes() keeps returning the row count of the most recent INSERT, UPDATE, or DELETE when
+        // the statement didn't change any rows itself (e.g. PRAGMA journal_mode), so only use it when
+        // sqlite3_total_changes() shows that this statement actually changed something.
+        var changes = sqlite3_total_changes(connection.Handle) - totalChangesBefore > 0
+            ? sqlite3_changes(connection.Handle)
+            : 0;
         addChanges(changes);
     }
 

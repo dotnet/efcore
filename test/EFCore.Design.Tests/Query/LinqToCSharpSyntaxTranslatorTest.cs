@@ -345,6 +345,69 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
 }
 """);
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void MemberInit_with_required_properties(bool constructorArgument)
+        => AssertExpression(
+            MemberInit(
+                constructorArgument
+                    ? New(typeof(BlogWithRequiredProperties).GetConstructor([typeof(string)])!, Constant("original"))
+                    : New(typeof(BlogWithRequiredProperties).GetConstructor([])!),
+                Bind(typeof(BlogWithRequiredProperties).GetProperty(nameof(BlogWithRequiredProperties.Name))!, Constant("foo")),
+                Bind(typeof(BlogWithRequiredProperties).GetProperty(nameof(BlogWithRequiredProperties.Rating))!, Constant(8))),
+            $$"""
+new LinqToCSharpSyntaxTranslatorTest.BlogWithRequiredProperties({{(constructorArgument ? "\"original\"" : "")}})
+{
+    Name = "foo",
+    Rating = 8
+}
+""");
+
+    [Fact]
+    public void MemberInit_with_inherited_required_field_and_init_only_property()
+        => AssertExpression(
+            (Expression<Func<RequiredBlog>>)(() => new RequiredBlog { Name = "foo", Details = new BlogDetails { Foo = 8 } }),
+            """
+LinqToCSharpSyntaxTranslatorTest.RequiredBlog () => new LinqToCSharpSyntaxTranslatorTest.RequiredBlog()
+{
+    Name = "foo",
+    Details = new LinqToCSharpSyntaxTranslatorTest.BlogDetails()
+    {
+        Foo = 8
+    }
+}
+""");
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void MemberInit_with_non_public_required_property(bool initializeRequiredProperty)
+    {
+        var expression = MemberInit(
+            New(typeof(BlogWithNonPublicRequiredProperty)),
+            initializeRequiredProperty
+                ? [Bind(
+                    typeof(BlogWithNonPublicRequiredProperty).GetProperty(
+                        nameof(BlogWithNonPublicRequiredProperty.Name), BindingFlags.Instance | BindingFlags.NonPublic)!,
+                    Constant("foo"))]
+                : []);
+
+        if (initializeRequiredProperty)
+        {
+            AssertExpression(
+                expression,
+                """
+new LinqToCSharpSyntaxTranslatorTest.BlogWithNonPublicRequiredProperty()
+{
+    Name = "foo"
+}
+""");
+        }
+        else
+        {
+            Assert.Equal(
+                "MemberInit: constructor requires an unsafe accessor",
+                Assert.Throws<NotSupportedException>(() => AssertExpression(expression, "")).Message);
+        }
+    }
+
     [Fact]
     public void MemberInit_with_MemberListBinding()
         => AssertExpression(
@@ -505,6 +568,48 @@ new LinqToCSharpSyntaxTranslatorTest.Blog("foo")
 }
 """);
     }
+
+    [Fact]
+    public void Method_call_with_temporary_in_argument()
+    {
+        var outParam = Parameter(typeof(int), "outParam");
+        var refParam = Parameter(typeof(int), "refParam");
+
+        AssertStatement(
+            Block(
+                variables: [outParam, refParam],
+                Call(WithInOutRefParameterMethod, [Constant(8), outParam, refParam])),
+            """
+{
+    int outParam = default(int);
+    int refParam = default(int);
+    LinqToCSharpSyntaxTranslatorTest.WithInOutRefParameter(8, out outParam, ref refParam);
+}
+""");
+    }
+
+    [Fact]
+    public void Method_call_with_temporary_in_argument_does_not_bind_to_by_value_overload()
+    {
+        var (translator, _) = CreateTranslator();
+
+        Assert.Equal(
+            "A temporary 'in' argument on an overloaded member cannot be translated.",
+            Assert.Throws<NotSupportedException>(() => translator.TranslateExpression(
+                Call(
+                    typeof(LinqToCSharpSyntaxTranslatorTest).GetMethod(
+                        nameof(OverloadedInParameter), [typeof(int).MakeByRefType()])!,
+                    Constant(8)),
+                null,
+                new HashSet<string>(),
+                new HashSet<MethodDeclarationSyntax>())).Message);
+    }
+
+    [Fact]
+    public void Method_call_with_in_attribute_on_by_value_parameter()
+        => AssertExpression(
+            Call(typeof(LinqToCSharpSyntaxTranslatorTest).GetMethod(nameof(WithInAttribute))!, Constant(8)),
+            "LinqToCSharpSyntaxTranslatorTest.WithInAttribute(8)");
 
     [Fact]
     public void Instantiation()
@@ -2532,7 +2637,8 @@ catch
         }
     }
 
-    private (LinqToCSharpSyntaxTranslator, AdhocWorkspace) CreateTranslator(bool useUpdatedMemorySafetyRules = false)
+    private (LinqToCSharpSyntaxTranslator Translator, AdhocWorkspace Workspace) CreateTranslator(
+        bool useUpdatedMemorySafetyRules = false)
     {
         var workspace = new AdhocWorkspace();
         var syntaxGenerator = SyntaxGenerator.GetGenerator(workspace, LanguageNames.CSharp);
@@ -2556,6 +2662,15 @@ catch
 
     public static void WithInOutRefParameter(in int inParam, out int outParam, ref int refParam)
         => outParam = 8;
+
+    public static int OverloadedInParameter(in int value)
+        => value;
+
+    public static int OverloadedInParameter(int value)
+        => value + 1;
+
+    public static int WithInAttribute([System.Runtime.InteropServices.In] int value)
+        => value;
 
     private static readonly MethodInfo GenericMethod
         = typeof(LinqToCSharpSyntaxTranslatorTest).GetMethods().Single(m => m.Name == nameof(GenericMethodImplementation));
@@ -2646,6 +2761,23 @@ catch
             Name = name;
             Rating = rating;
         }
+    }
+
+    public class RequiredBlogBase
+    {
+        public required string Name;
+    }
+
+    public class RequiredBlog : RequiredBlogBase
+    {
+        public required BlogDetails Details { get; init; }
+    }
+
+    internal class BlogWithNonPublicRequiredProperty
+    {
+        internal required string Name { get; init; }
+
+        public BlogWithNonPublicRequiredProperty() { }
     }
 
     [Flags]

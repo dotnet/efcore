@@ -49,9 +49,13 @@ Both runs use the same evidence policy. Reports are retained in full, not trunca
 
 `comparison-input/preparation.json` records source hashes, requested and graded paths, artifact kinds (`final-content`, `diff`, or `unavailable`), output lengths, and whether ranged reads are needed. Original results and patches remain the audit source; grades, timelines, completion, activation, regression, and conservative position-swap gates are unchanged. Preparation neither regrades nor selects favorable verdicts. It does not control the judge's read order or its 64,000-character total retrieval budget. Fewer inconsistent behavioral verdicts require a behavioral rerun to establish; unit tests verify evidence delivery and policy preservation.
 
-GitHub Actions pins the evaluation runner and dependencies to the repository default branch, then evaluates the authorized pull request from a separate candidate checkout. The candidate's customizations, eval specifications, and declared input files are data consumed by the trusted runner; candidate harness scripts are not executed.
+GitHub Actions uses the PR's target-branch commit for the runner and dependencies by default, or the merge commit for post-merge evaluation. An explicit `commit_sha` in a manual dispatch also selects the runner.
 
-The workflow discovers and labels affected PRs when they are opened, reopened, or marked ready for review. Component and eval changes are evaluated from authorized PRs, while harness infrastructure changes fan out to all components only after merging into the default branch. A contributor with write access can comment `/eval` to rerun all affected components or `/eval <component>` to rerun one. Manual dispatch from the repository default branch accepts a PR number, PR commit SHA and optional component filter.
+**Agent Harness Coverage** runs on `pull_request` without evaluation secrets. It validates the harness and lists affected components in the job summary, including after new commits. Its separate notification workflow checks the current PR through the GitHub API and posts a `/eval` reminder when affected evaluations need a maintainer to trigger them because the author lacks write access.
+
+**Agent Harness Evaluation** assumes an active Actions policy that allows `pull_request_target` for this workflow only for actors with write access. It selects components independently of coverage and can run automatically when a non-draft PR is opened, reopened, or marked ready for review. For a draft PR with affected evaluations. On merge, it runs affected evaluations without a completed automatic or manual result. A contributor with write access can comment `/eval` to run all affected components or `/eval <component>` to run one.
+
+To pin the commit in a comment, use `/eval <full-sha>` or `/eval <component> <full-sha>`. Without a SHA, the evaluation uses the current PR head as the candidate and the target-branch commit as the runner. The evaluation workflow verifies that an explicit SHA belongs to the PR.
 
 ## Local validation
 

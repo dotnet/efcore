@@ -38,6 +38,7 @@ public interface IMigrationsScaffolder
     /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
     /// <param name="offline">Remove the migration without connecting to the database.</param>
     /// <returns>The removed migration files.</returns>
+    [Obsolete("Use the overload that accepts an output directory instead.")]
     MigrationFiles RemoveMigration(
         string projectDir,
         string? rootNamespace,
@@ -45,6 +46,32 @@ public interface IMigrationsScaffolder
         string? language,
         bool dryRun = false,
         bool offline = false);
+
+    /// <summary>
+    ///     Removes the previous migration.
+    /// </summary>
+    /// <param name="projectDir">The project's root directory.</param>
+    /// <param name="rootNamespace">The project's root namespace.</param>
+    /// <param name="force">Revert the migration if it has been applied to the database.</param>
+    /// <param name="language">The project's language.</param>
+    /// <param name="dryRun">If <see langword="true" />, then nothing is actually written to disk.</param>
+    /// <param name="offline">Remove the migration without connecting to the database.</param>
+    /// <param name="outputDir">
+    ///     An additional directory to look for the migration files in, for when they are not under the project directory.
+    ///     Paths are relative to the project directory. Implementations that do not override this method ignore it.
+    /// </param>
+    /// <returns>The removed migration files.</returns>
+    MigrationFiles RemoveMigration(
+        string projectDir,
+        string? rootNamespace,
+        bool force,
+        string? language,
+        bool dryRun,
+        bool offline,
+        string? outputDir)
+#pragma warning disable CS0618 // Type or member is obsolete
+        => RemoveMigration(projectDir, rootNamespace, force, language, dryRun, offline);
+#pragma warning restore CS0618 // Type or member is obsolete
 
     /// <summary>
     ///     Saves a scaffolded migration to files.

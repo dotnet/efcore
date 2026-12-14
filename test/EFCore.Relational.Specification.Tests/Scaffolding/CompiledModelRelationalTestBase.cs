@@ -5,7 +5,9 @@
 
 using System.Data;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Scaffolding;
 
@@ -76,6 +78,12 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                         ob.ToTable("ManyOwned");
                     }
                 });
+
+            if (jsonColumns)
+            {
+                // Distinguishes a null collection from an empty one, Issue #33452
+                eb.Navigation("ManyOwned").IsRequired(false);
+            }
 
             eb.HasOne(e => e.Dependent).WithOne(e => e.Principal)
                 .HasForeignKey<DependentBase<byte?>>()
@@ -243,6 +251,10 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         var referenceOwnership = referenceOwnedNavigation.ForeignKey;
         var ownedCollectionNavigation = principalDerived.GetDeclaredNavigations().Last();
         var collectionOwnership = ownedCollectionNavigation.ForeignKey;
+        Assert.Equal(jsonColumns, ownedCollectionNavigation.IsNullable);
+        Assert.Equal(jsonColumns ? 1 : 0, ((IRuntimeEntityType)principalDerived).NullableCollectionCount);
+        Assert.Equal(0, ((IRuntimeEntityType)principalBase).NullableCollectionCount);
+        Assert.Equal(jsonColumns, ownedCollectionNavigation.GetOriginalValueIndex() >= 0);
 
         var tptForeignKey = principalDerived.GetForeignKeys().SingleOrDefault();
         if (jsonColumns)
@@ -1212,11 +1224,95 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
             });
 
     [Fact]
+    public virtual Task Complex_properties_on_owned_types()
+        => Test(
+            modelBuilder => modelBuilder.Entity<OwnerWithComplex>(eb =>
+            {
+                eb.Property<string>("Collision").HasColumnName("JsonOwned");
+                eb.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.ComplexProperty(o => o.Location, lb => lb.ComplexProperty(l => l.Coordinates));
+                        ob.ComplexCollection(o => o.Tags, tb => tb.ToJson());
+                    });
+                eb.OwnsOne(
+                    e => e.JsonOwned, ob =>
+                    {
+                        ob.ToJson();
+                        ob.ComplexProperty(o => o.Location, lb => lb.ComplexProperty(l => l.Coordinates));
+                        ob.ComplexCollection(o => o.Tags);
+                    });
+            }),
+            model =>
+            {
+                var owner = model.FindEntityType(typeof(OwnerWithComplex))!;
+                var owned = owner.FindNavigation(nameof(OwnerWithComplex.Owned))!.TargetEntityType;
+                var location = owned.FindComplexProperty(nameof(OwnedWithComplex.Location))!;
+                Assert.Equal(
+                    "Owned_Location_Coordinates_Latitude",
+                    location.ComplexType.FindComplexProperty(nameof(LocationComplex.Coordinates))!.ComplexType
+                        .FindProperty(nameof(CoordinatesComplex.Latitude))!.GetTableColumnMappings().Single().Column.Name);
+                Assert.Equal(
+                    "Owned_Tags",
+                    owned.GetTableMappings().Single().Table.FindColumn(owned.FindComplexProperty(nameof(OwnedWithComplex.Tags))!)!.Name);
+
+                var jsonOwned = owner.FindNavigation(nameof(OwnerWithComplex.JsonOwned))!.TargetEntityType;
+                Assert.Equal("JsonOwned1", jsonOwned.GetContainerColumnName());
+                Assert.Equal(
+                    "JsonOwned1",
+                    owner.GetTableMappings().Single().Table.FindColumn(owner.FindNavigation(nameof(OwnerWithComplex.JsonOwned))!)!.Name);
+                Assert.Equal(
+                    "JsonOwned1",
+                    jsonOwned.FindComplexProperty(nameof(OwnedWithComplex.Location))!.ComplexType.GetContainerColumnName());
+            },
+            async c =>
+            {
+                c.Add(
+                    new OwnerWithComplex
+                    {
+                        Owned = CreateOwned("Sydney"),
+                        JsonOwned = CreateOwned("Berlin")
+                    });
+                await c.SaveChangesAsync();
+                c.ChangeTracker.Clear();
+
+                var owner = await c.Set<OwnerWithComplex>().SingleAsync();
+                Assert.Equal("Sydney", owner.Owned.Location.City);
+                Assert.Equal(1.5m, owner.Owned.Location.Coordinates.Latitude);
+                Assert.Equal(["a", "b"], owner.Owned.Tags.Select(t => t.Text));
+                Assert.Equal("Berlin", owner.JsonOwned.Location.City);
+                Assert.Equal(["a", "b"], owner.JsonOwned.Tags.Select(t => t.Text));
+
+                return;
+
+                static OwnedWithComplex CreateOwned(string city)
+                    => new()
+                    {
+                        Location = new LocationComplex
+                        {
+                            City = city,
+                            Coordinates = new CoordinatesComplex { Latitude = 1.5m, Longitude = 2.5m }
+                        },
+                        Tags = [new TagComplex { Text = "a" }, new TagComplex { Text = "b" }]
+                    };
+            });
+
+    [Fact]
     public virtual Task DbFunctions()
         => Test<DbFunctionContext>(
             assertModel: model =>
             {
                 Assert.Equal(5, model.GetDbFunctions().Count());
+                Assert.Equal(
+                    typeof(JsonStringReaderWriter),
+                    model.FindTypeMappingConfiguration(typeof(string))!.GetJsonValueReaderWriterType());
+                Assert.Equal(
+                    typeof(MyJsonGuidReaderWriter),
+                    model.FindTypeMappingConfiguration(typeof(Guid))!.GetJsonValueReaderWriterType());
+                Assert.Equal(
+                    "\"value\"",
+                    model.GetModelDependencies().TypeMappingSource.FindMapping(typeof(string), model)!.JsonValueReaderWriter!
+                        .ToJsonString("value"));
 
                 var getCount = model.FindDbFunction(
                     typeof(DbFunctionContext)
@@ -1408,7 +1504,11 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
             => FromExpression(() => GetData());
 
         protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
-            => configurationBuilder.DefaultTypeMapping<string>().HasMaxLength(256).IsFixedLength();
+        {
+            configurationBuilder.DefaultTypeMapping<string>().HasMaxLength(256).IsFixedLength()
+                .HasJsonValueReaderWriter<JsonStringReaderWriter>();
+            configurationBuilder.DefaultTypeMapping<Guid>().HasJsonValueReaderWriter<MyJsonGuidReaderWriter>();
+        }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1630,6 +1730,31 @@ public partial class DbContextModel
     {
         public string Name { get; set; } = null!;
         public List<TagComplex> Tags { get; set; } = [];
+    }
+
+    public class OwnerWithComplex
+    {
+        public int Id { get; set; }
+        public OwnedWithComplex Owned { get; set; } = null!;
+        public OwnedWithComplex JsonOwned { get; set; } = null!;
+    }
+
+    public class OwnedWithComplex
+    {
+        public LocationComplex Location { get; set; } = null!;
+        public List<TagComplex> Tags { get; set; } = [];
+    }
+
+    public class LocationComplex
+    {
+        public string City { get; set; } = null!;
+        public CoordinatesComplex Coordinates { get; set; } = null!;
+    }
+
+    public class CoordinatesComplex
+    {
+        public decimal Latitude { get; set; }
+        public decimal Longitude { get; set; }
     }
 
     public class TagComplex

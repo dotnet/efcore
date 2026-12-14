@@ -113,4 +113,50 @@ public interface IRelationalTypeMappingSource : ITypeMappingSource
         bool? fixedLength = null,
         int? precision = null,
         int? scale = null);
+
+    /// <summary>
+    ///     Finds the type mapping for a given <see cref="Type" /> and additional facets, taking pre-convention configuration into account.
+    /// </summary>
+    /// <remarks>
+    ///     Note: Only call this method if there is no <see cref="IProperty" /> available, otherwise
+    ///     call <see cref="FindMapping(IProperty)" />.
+    /// </remarks>
+    /// <param name="type">The CLR type.</param>
+    /// <param name="model">The model.</param>
+    /// <param name="elementMapping">The element mapping to use, if known.</param>
+    /// <param name="storeTypeName">The database type name.</param>
+    /// <param name="keyOrIndex">If <see langword="true" />, then a special mapping for a key or index may be returned.</param>
+    /// <param name="unicode">Specifies Unicode or ANSI mapping, or <see langword="null" /> for default.</param>
+    /// <param name="size">Specifies a size for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="rowVersion">Specifies a row-version, or <see langword="null" /> for default.</param>
+    /// <param name="fixedLength">Specifies a fixed length mapping, or <see langword="null" /> for default.</param>
+    /// <param name="precision">Specifies a precision for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
+    /// <param name="json">
+    ///     Whether values are bound using their JSON representation. Structural JSON documents use
+    ///     <see cref="string" /> and do not inherit model-wide configuration for that CLR type.
+    /// </param>
+    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
+    RelationalTypeMapping? FindMapping(
+        Type type,
+        IModel model,
+        CoreTypeMapping? elementMapping,
+        string? storeTypeName,
+        bool keyOrIndex = false,
+        bool? unicode = null,
+        int? size = null,
+        bool? rowVersion = null,
+        bool? fixedLength = null,
+        int? precision = null,
+        int? scale = null,
+        bool json = false);
+
+    /// <summary>
+    ///     Finds the default type mapping using the CLR type and facets of an existing mapping, taking pre-convention configuration
+    ///     into account.
+    /// </summary>
+    /// <param name="typeMapping">The mapping supplying the CLR type and relational facets.</param>
+    /// <param name="model">The model.</param>
+    /// <returns>The type mapping, or <see langword="null" /> if none was found.</returns>
+    RelationalTypeMapping? FindMapping(RelationalTypeMapping typeMapping, IModel model);
 }
