@@ -159,30 +159,33 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
     }
 
-    // A filter that another convention configured isn't one that the SQL Server convention generated, so it isn't regenerated.
-    [Fact]
-    public void Making_a_column_required_does_not_replace_a_filter_set_by_another_convention()
+    // A filter that another convention configured isn't one that the SQL Server convention generated, so it isn't regenerated, even
+    // if it looks like one that the SQL Server convention could have generated.
+    [Theory]
+    [InlineData("[IsDeleted] = 0")]
+    [InlineData("[CompanyId] IS NOT NULL")]
+    public void Making_a_column_required_does_not_replace_a_filter_set_by_another_convention(string filter)
     {
         var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
-            configureConventions: c => c.Conventions.Add(_ => new SoftDeleteFilterConvention()));
+            configureConventions: c => c.Conventions.Add(_ => new FilterConvention(filter)));
         modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
         modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
 
         var entityType = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!;
-        Assert.Equal("[IsDeleted] = 0", Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
+        Assert.Equal(filter, Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
 
         modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
 
         var model = modelBuilder.FinalizeModel();
 
         var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes(), i => i.Properties.Count == 2);
-        Assert.Equal("[IsDeleted] = 0", index.GetFilter());
+        Assert.Equal(filter, index.GetFilter());
     }
 
-    private class SoftDeleteFilterConvention : IIndexAddedConvention
+    private class FilterConvention(string filter) : IIndexAddedConvention
     {
         public void ProcessIndexAdded(IConventionIndexBuilder indexBuilder, IConventionContext<IConventionIndexBuilder> context)
-            => indexBuilder.HasFilter("[IsDeleted] = 0");
+            => indexBuilder.HasFilter(filter);
     }
 
     // The filter of a SQL Server index is returned from the database, and so scaffolded, with parentheses around it.
