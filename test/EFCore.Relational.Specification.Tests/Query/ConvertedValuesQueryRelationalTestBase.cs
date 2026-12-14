@@ -154,6 +154,20 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             assertOrder: true);
 
     [Fact]
+    public virtual Task OrderBy_DateTimeOffset_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeOffsetAsString).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_DateTimeOffset_as_string_greater_than_parameter()
+    {
+        var value = new DateTimeOffset(2020, 1, 1, 12, 15, 0, TimeSpan.Zero);
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeOffsetAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
     public virtual Task OrderBy_bool_as_string()
         => AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
@@ -639,6 +653,20 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             assertOrder: true);
 
     [Fact]
+    public virtual Task Where_enum_as_string_greater_than_parameter_leaves_out_values_that_have_no_name()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        // The comparison is a test for the names of the values that satisfy it, so that it can use an index. 5 and 30 are
+        // greater than Alpha and are stored as the text of the number, which is not one of those names.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumWithUnnamedValuesAsString > value).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => e.EnumWithUnnamedValuesAsString > value && Enum.IsDefined(e.EnumWithUnnamedValuesAsString))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
     public virtual Task Max_enum_as_string_with_values_that_have_no_name()
         => AssertQueryScalar<ConvertedEnum>(
             ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.EnumWithUnnamedValuesAsString)));
@@ -810,15 +838,14 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.NullableDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalAsStringWithoutPrecision).HasConversion<string>();
+                    b.Property(e => e.DateTimeOffsetAsString).HasConversion<string>();
                     b.Property(e => e.OtherDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalKeyAsString).HasConversion<string>().HasPrecision(10, 2);
                     b.HasAlternateKey(e => e.DecimalKeyAsString);
                     b.Property(e => e.DecimalWithoutFormat).HasConversion(
-                        new ValueConverter<decimal, string>(
-                            v => v.ToString(CultureInfo.InvariantCulture),
-                            v => decimal.Parse(v, CultureInfo.InvariantCulture),
-                            mappingHints: null,
-                            new ProviderValueSemantics(preservesEquality: false, preservesOrder: false)));
+                        v => v.ToString(CultureInfo.InvariantCulture),
+                        v => decimal.Parse(v, CultureInfo.InvariantCulture),
+                        new ProviderValueSemantics(preservesEquality: false, preservesOrder: false));
                     b.Property(e => e.BoolAsString).HasConversion(new BoolToStringConverter("Off", "Active"));
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
@@ -894,6 +921,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public decimal DecimalKeyAsString { get; set; }
         public decimal DecimalWithoutFormat { get; set; }
         public bool BoolAsString { get; set; }
+        public DateTimeOffset DateTimeOffsetAsString { get; set; }
         public DateTime DateTimeAsTicks { get; set; }
         public DateTime DateTimeAsBinary { get; set; }
         public DateTime UnconvertedDateTime { get; set; }
@@ -957,6 +985,17 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DecimalKeyAsString = id + 0.5m,
                 DecimalWithoutFormat = decimalValue,
                 BoolAsString = boolValue,
+
+                // The offsets put the instants in a different order from the text.
+                DateTimeOffsetAsString = id switch
+                {
+                    1 => new DateTimeOffset(2020, 1, 1, 12, 0, 0, TimeSpan.Zero),
+                    2 => new DateTimeOffset(2020, 1, 1, 13, 0, 0, TimeSpan.FromHours(5)),
+                    3 => new DateTimeOffset(2020, 1, 1, 11, 0, 0, TimeSpan.FromHours(-3)),
+                    4 => new DateTimeOffset(2020, 1, 1, 12, 30, 0, TimeSpan.Zero),
+                    5 => new DateTimeOffset(2020, 1, 1, 10, 0, 0, TimeSpan.FromHours(-8)),
+                    _ => new DateTimeOffset(2020, 1, 1, 14, 0, 0, TimeSpan.FromHours(1))
+                },
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
                 UnconvertedDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),

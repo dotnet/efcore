@@ -51,9 +51,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
                 return _sqlExpressionFactory.Case(providerValue, whenClauses, elseResult);
 
-            case var _ when format == ProviderValueFormat.InvariantText:
-                return _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping);
-
+            // What a cast makes of text differs from one database to another, so a provider that has checked that its cast
+            // reads the invariant format translates it. Until it does, the provider value is compared as it is.
             default:
                 return null;
         }
@@ -134,6 +133,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
     // An ordering comparison of a value whose provider values are a known list with a constant or a parameter becomes a test for
     // the provider values of the values that satisfy it. Unlike a conversion of the provider value, that can use an index.
+    // A row whose provider value is not in the list, such as an enum value with no name that is stored as the text of its number,
+    // is in none of these tests, whatever its value: finding it would take the conversion and so the index.
     private SqlExpression? TranslateToProviderValueList(ExpressionType operatorType, SqlExpression providerSide, SqlExpression valueSide)
     {
         if (providerSide.TypeMapping is not { ProviderValueSemantics.Format: ProviderValueMapFormat table, Converter: { } converter }
@@ -218,20 +219,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             _ => comparison >= 0
         };
 
+    // Makes two values that the database is to compare with each other comparable by their model values: a value-converted side
+    // whose provider value does not compare like the model values becomes the value as the database would hold it with no value
+    // converter. Where the provider cannot convert a provider value they are compared as they are and
+    // ProviderValueComparedInQueryWarning is logged.
     /// <summary>
-    ///     Makes two values that the database is to compare with each other comparable by their model values: a
-    ///     value-converted side whose provider value does not compare like the model values becomes the value as the database
-    ///     would hold it with no value converter.
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    /// <param name="left">The left side.</param>
-    /// <param name="right">The right side.</param>
-    /// <param name="ordering">
-    ///     <see langword="true" /> for an ordering comparison, <see langword="false" /> for a comparison for equality.
-    /// </param>
-    /// <returns>
-    ///     The two sides to compare. Where the provider cannot convert a provider value they are compared as they are and
-    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
-    /// </returns>
+    [EntityFrameworkInternal]
     public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
         // A test for null needs no model value.
@@ -344,39 +342,42 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             ? TranslateToProviderValue(value, format, providerTypeMapping)
             : null;
 
+    // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
+    // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
+    // value converter. Where the provider cannot convert the provider value it is returned as it is and
+    // ProviderValueComparedInQueryWarning is logged.
     /// <summary>
-    ///     Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where
-    ///     it is value-converted and its provider value sorts differently, the result is the value as the database would hold it
-    ///     with no value converter.
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    /// <param name="expression">The value.</param>
-    /// <returns>
-    ///     The value to sort by. Where the provider cannot convert the provider value it is returned as it is and
-    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
-    /// </returns>
+    [EntityFrameworkInternal]
     public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
         => ProviderValueCompares(expression, ordering: true) ? expression : ConvertFromProviderValue(expression);
 
+    // Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is value-
+    // converted and equal model values can have different provider values, the result is the value as the database would hold it
+    // with no value converter. Where the provider cannot convert the provider value it is returned as it is and
+    // ProviderValueComparedInQueryWarning is logged.
     /// <summary>
-    ///     Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is
-    ///     value-converted and equal model values can have different provider values, the result is the value as the database
-    ///     would hold it with no value converter.
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    /// <param name="expression">The value.</param>
-    /// <returns>
-    ///     The value to compare. Where the provider cannot convert the provider value it is returned as it is and
-    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
-    /// </returns>
+    [EntityFrameworkInternal]
     public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
         => ProviderValueCompares(expression, ordering: false) ? expression : ConvertFromProviderValue(expression);
 
+    // Makes the values that two sides of a set operation supply for one column the same kind of value.
     /// <summary>
-    ///     Makes the values that two sides of a set operation supply for one column the same kind of value.
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    /// <param name="first">The value from the first source.</param>
-    /// <param name="second">The value from the second source.</param>
-    /// <param name="distinct">Whether the set operation compares the values, as all but <c>Concat</c> do.</param>
-    /// <returns>The two values to combine.</returns>
+    [EntityFrameworkInternal]
     public virtual (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
         SqlExpression first,
         SqlExpression second,
