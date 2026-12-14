@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -513,6 +514,20 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .AppendLine("}")
                 .AppendLine();
 
+            foreach (var readerWriterType in model.GetTypeMappingConfigurations()
+                         .Select(c => c.GetJsonValueReaderWriterType())
+                         .OfType<Type>()
+                         .Distinct())
+            {
+                AddNamespace(typeof(DynamicDependencyAttribute), namespaces);
+                AddNamespace(readerWriterType, namespaces);
+                mainBuilder
+                    .Append("[DynamicDependency(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | ")
+                    .Append("DynamicallyAccessedMemberTypes.PublicProperties, ")
+                    .Append(_code.Literal(readerWriterType))
+                    .AppendLine(")]");
+            }
+
             mainBuilder
                 .AppendLine("partial void Initialize()")
                 .AppendLine("{");
@@ -724,6 +739,14 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append("valueConverter: new ")
                 .Append(_code.Reference(valueConverterType))
                 .Append("()");
+        }
+
+        if (typeConfiguration.GetJsonValueReaderWriterType() is { } jsonValueReaderWriterType)
+        {
+            AddNamespace(jsonValueReaderWriterType, parameters.Namespaces);
+            mainBuilder.AppendLine(",")
+                .Append("jsonValueReaderWriterType: ")
+                .Append(_code.Literal(jsonValueReaderWriterType));
         }
 
         mainBuilder
@@ -2717,6 +2740,12 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 .Append("lazyLoadingEnabled: ").Append(_code.Literal(false));
         }
 
+        if (navigation.IsNullable)
+        {
+            mainBuilder.AppendLine(",")
+                .Append("nullable: ").Append(_code.Literal(true));
+        }
+
         mainBuilder
             .AppendLine(");")
             .AppendLine()
@@ -3235,7 +3264,17 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             .Append("originalValueCount: ").Append(_code.Literal(counts.OriginalValueCount)).AppendLine(",")
             .Append("shadowCount: ").Append(_code.Literal(counts.ShadowCount)).AppendLine(",")
             .Append("relationshipCount: ").Append(_code.Literal(counts.RelationshipCount)).AppendLine(",")
-            .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount)).AppendLine("));")
+            .Append("storeGeneratedCount: ").Append(_code.Literal(counts.StoreGeneratedCount));
+
+        if (counts.NullableCollectionCount != 0)
+        {
+            mainBuilder
+                .AppendLine(",")
+                .Append("nullableCollectionCount: ").Append(_code.Literal(counts.NullableCollectionCount));
+        }
+
+        mainBuilder
+            .AppendLine("));")
             .DecrementIndent();
 
         Check.DebugAssert(

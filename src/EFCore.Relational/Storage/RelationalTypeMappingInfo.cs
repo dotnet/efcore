@@ -208,10 +208,11 @@ public readonly record struct RelationalTypeMappingInfo
         StoreTypeNameBase = source.StoreTypeNameBase;
         IsFixedLength = source.IsFixedLength ?? (mappingHints as RelationalConverterMappingHints)?.IsFixedLength;
         DbType = source.DbType ?? (mappingHints as RelationalConverterMappingHints)?.DbType;
+        IsJson = source.IsJson;
     }
 
     /// <summary>
-    ///     Creates a new instance of <see cref="TypeMappingInfo" />.
+    ///     Creates a new instance of <see cref="RelationalTypeMappingInfo" />.
     /// </summary>
     /// <param name="type">The CLR type in the model for which mapping is needed.</param>
     /// <param name="elementTypeMapping">The type mapping for elements, if known.</param>
@@ -226,6 +227,7 @@ public readonly record struct RelationalTypeMappingInfo
     /// <param name="scale">Specifies a scale for the mapping, or <see langword="null" /> for default.</param>
     /// <param name="dbType">The suggested <see cref="DbType" />, or <see langword="null" /> for default.</param>
     /// <param name="key">If <see langword="true" />, then a special mapping for a key may be returned.</param>
+    /// <param name="json">Whether values are bound using their JSON representation, or <see langword="null" /> for default.</param>
     public RelationalTypeMappingInfo(
         Type? type = null,
         RelationalTypeMapping? elementTypeMapping = null,
@@ -239,7 +241,8 @@ public readonly record struct RelationalTypeMappingInfo
         int? precision = null,
         int? scale = null,
         DbType? dbType = null,
-        bool key = false)
+        bool key = false,
+        bool? json = null)
     {
         _coreTypeMappingInfo = new TypeMappingInfo(type, elementTypeMapping, keyOrIndex, unicode, size, rowVersion, precision, scale, key);
 
@@ -247,6 +250,7 @@ public readonly record struct RelationalTypeMappingInfo
         StoreTypeName = storeTypeName;
         StoreTypeNameBase = storeTypeNameBase;
         DbType = dbType;
+        IsJson = json;
     }
 
     /// <summary>
@@ -272,16 +276,14 @@ public readonly record struct RelationalTypeMappingInfo
         int? precision = null,
         int? scale = null)
     {
-        _coreTypeMappingInfo = new TypeMappingInfo(
-            typeMappingConfiguration.GetValueConverter()?.ProviderClrType ?? type,
-            elementTypeMapping,
-            keyOrIndex: false,
-            unicode ?? typeMappingConfiguration.IsUnicode(),
-            size ?? typeMappingConfiguration.GetMaxLength(),
-            rowVersion: false,
-            precision ?? typeMappingConfiguration.GetPrecision(),
-            scale ?? typeMappingConfiguration.GetScale(),
-            key: false);
+        _coreTypeMappingInfo = new TypeMappingInfo(type, typeMappingConfiguration, elementTypeMapping) with
+        {
+            IsUnicode = unicode ?? typeMappingConfiguration.IsUnicode(),
+            Size = size ?? typeMappingConfiguration.GetMaxLength(),
+            IsRowVersion = false,
+            Precision = precision ?? typeMappingConfiguration.GetPrecision(),
+            Scale = scale ?? typeMappingConfiguration.GetScale()
+        };
 
         IsFixedLength = (bool?)typeMappingConfiguration[RelationalAnnotationNames.IsFixedLength];
         StoreTypeName = storeTypeName;
@@ -335,6 +337,11 @@ public readonly record struct RelationalTypeMappingInfo
     ///     Whether or not the mapped data type is fixed length.
     /// </summary>
     public bool? IsFixedLength { get; init; }
+
+    /// <summary>
+    ///     Whether values are bound using their JSON representation, or <see langword="null" /> if not defined.
+    /// </summary>
+    public bool? IsJson { get; init; }
 
     /// <summary>
     ///     The <see cref="DbType" /> of the mapping.

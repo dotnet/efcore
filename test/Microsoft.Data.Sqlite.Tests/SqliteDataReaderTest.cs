@@ -2331,6 +2331,48 @@ public class SqliteDataReaderTest
         Assert.True((bool)schemaTable.Rows[2][SchemaTableColumn.AllowDBNull]);
     }
 
+    [Theory, InlineData("temp"), InlineData("main")]
+    public void GetSchemaTable_works_when_table_with_same_name_in_another_database(string shadowingDatabase)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            $"""
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE {shadowingDatabase}.Data (Code UNIQUE, Value);
+            INSERT INTO {shadowingDatabase}.Data VALUES (1, 1), (2, 2);
+            CREATE TABLE other.Data (Code, Value, Extra);
+            INSERT INTO other.Data VALUES ('A', 'A', 1.5), ('B', 'B', 2.5);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code, Value, Extra FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.Equal("other", schemaTable.Rows[0][SchemaTableOptionalColumn.BaseCatalogName]);
+        Assert.False((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
+        Assert.Equal(typeof(string), schemaTable.Rows[0][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(string), schemaTable.Rows[1][SchemaTableColumn.DataType]);
+        Assert.Equal(typeof(double), schemaTable.Rows[2][SchemaTableColumn.DataType]);
+    }
+
+    [Fact]
+    public void GetSchemaTable_reads_unique_index_from_attached_database_when_table_with_same_name_in_main()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        connection.ExecuteNonQuery(
+            """
+            ATTACH DATABASE ':memory:' AS other;
+            CREATE TABLE Data (Code);
+            CREATE TABLE other.Data (Code UNIQUE);
+            """);
+
+        using var reader = connection.ExecuteReader("SELECT Code FROM other.Data;");
+        var schemaTable = reader.GetSchemaTable();
+
+        Assert.True((bool)schemaTable.Rows[0][SchemaTableColumn.IsUnique]);
+    }
+
     [Theory,
      InlineData("(0), (1), ('A')", typeof(long)),
      InlineData("('Z'), (1), ('A')", typeof(string)),
