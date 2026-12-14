@@ -7206,71 +7206,11 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnReferenceExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression",
-      "Stage": "Experimental",
-      "Methods": [
-        {
-          "Member": "MergeColumnReferenceExpression(string columnName, bool fromExcluded, System.Type type, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping);",
-          "Stage": "Experimental"
-        }
-      ],
-      "Properties": [
-        {
-          "Member": "string ColumnName { get; }",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "bool FromExcluded { get; }",
-          "Stage": "Experimental"
-        }
-      ]
-    },
-    {
-      "Type": "sealed record Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter(string ColumnName, SqlExpression Value)",
-      "Stage": "Experimental",
-      "Methods": [
-        {
-          "Member": "MergeColumnSetter(string ColumnName, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Value);",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter <Clone>$();",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "void Deconstruct(out string ColumnName, out Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Value);",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "bool Equals(Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter? other);",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "static bool operator ==(Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter? left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter? right);",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "static bool operator !=(Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter? left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter? right);",
-          "Stage": "Experimental"
-        }
-      ],
-      "Properties": [
-        {
-          "Member": "string ColumnName { get; init; }",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Value { get; init; }",
-          "Stage": "Experimental"
-        }
-      ]
-    },
-    {
       "Type": "sealed class Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeExpression : System.Linq.Expressions.Expression, Microsoft.EntityFrameworkCore.Query.IRelationalQuotableExpression, Microsoft.EntityFrameworkCore.Query.IPrintableExpression",
       "Stage": "Experimental",
       "Methods": [
         {
-          "Member": "MergeExpression(Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpression table, System.Collections.Generic.IReadOnlyList<string> insertColumns, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression> sourceRows, System.Collections.Generic.IReadOnlyList<string> conflictColumns, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter>? updateSetters, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ProjectionExpression>? returning, System.Linq.Expressions.LambdaExpression? returningShaper = null, string? sourceParameterName = null);",
+          "Member": "MergeExpression(Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpression table, Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase source, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> match, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter>? whenMatched, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> whenNotMatched, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ProjectionExpression>? returning, System.Linq.Expressions.LambdaExpression? returningShaper = null);",
           "Stage": "Experimental"
         },
         {
@@ -7286,17 +7226,13 @@
           "Stage": "Experimental"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeExpression WithSourceRows(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression> sourceRows);",
+          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeExpression Update(Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpression table, Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase source, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> match, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter>? whenMatched, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> whenNotMatched, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ProjectionExpression>? returning);",
           "Stage": "Experimental"
         }
       ],
       "Properties": [
         {
-          "Member": "System.Collections.Generic.IReadOnlyList<string> ConflictColumns { get; }",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "System.Collections.Generic.IReadOnlyList<string> InsertColumns { get; }",
+          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> Match { get; }",
           "Stage": "Experimental"
         },
         {
@@ -7308,11 +7244,7 @@
           "Stage": "Experimental"
         },
         {
-          "Member": "string? SourceParameterName { get; }",
-          "Stage": "Experimental"
-        },
-        {
-          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression> SourceRows { get; }",
+          "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase Source { get; }",
           "Stage": "Experimental"
         },
         {
@@ -7324,27 +7256,11 @@
           "Stage": "Experimental"
         },
         {
-          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnSetter>? UpdateSetters { get; }",
-          "Stage": "Experimental"
-        }
-      ]
-    },
-    {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeSourceMemberExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression",
-      "Stage": "Experimental",
-      "Methods": [
-        {
-          "Member": "MergeSourceMemberExpression(System.Reflection.MemberInfo member, System.Type type, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping);",
+          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter>? WhenMatched { get; }",
           "Stage": "Experimental"
         },
         {
-          "Member": "object? GetValue(object? row);",
-          "Stage": "Experimental"
-        }
-      ],
-      "Properties": [
-        {
-          "Member": "System.Reflection.MemberInfo Member { get; }",
+          "Member": "System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnValueSetter> WhenNotMatched { get; }",
           "Stage": "Experimental"
         }
       ]
@@ -14779,6 +14695,10 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression? TranslateLambdaExpression(Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression shapedQueryExpression, System.Linq.Expressions.LambdaExpression lambdaExpression);"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase TranslateMergeSource(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression> columnParameters, System.Collections.Generic.IReadOnlyList<string> columnNames, string tableAlias);",
+          "Stage": "Experimental"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.ShapedQueryExpression? TranslatePrimitiveCollection(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression sqlExpression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property, string tableAlias);"
         },
         {
@@ -14812,6 +14732,9 @@
         }
       ],
       "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Query.IEvaluatableExpressionFilter EvaluatableExpressionFilter { get; init; }"
+        },
         {
           "Member": "Microsoft.EntityFrameworkCore.Metadata.IModel Model { get; init; }"
         },
@@ -15636,10 +15559,7 @@
           "Member": "static string ExecuteMergeGeneratedInsertProperty(object? property);"
         },
         {
-          "Member": "static string ExecuteMergeInvalidPropertySelector(object? selector);"
-        },
-        {
-          "Member": "static string ExecuteMergeMatchColumnInsertMismatch(object? property, object? sourceMember);"
+          "Member": "static string ExecuteMergeMatchColumnInsertMismatch(object? property);"
         },
         {
           "Member": "static string ExecuteMergeMatchColumnNotInserted(object? property);"
@@ -15657,9 +15577,6 @@
           "Member": "static string ExecuteMergeOnTph(object? entityType);"
         },
         {
-          "Member": "static string ExecuteMergeParameterTypeMismatch(object? valueType, object? column, object? propertyType);"
-        },
-        {
           "Member": "static string ExecuteMergePropertyNotFound(object? property, object? entityType);"
         },
         {
@@ -15672,22 +15589,13 @@
           "Member": "static string ExecuteMergeReturningUnsupportedSelector(object? selector);"
         },
         {
-          "Member": "static string ExecuteMergeSourceMemberConverterMismatch(object? member, object? property);"
-        },
-        {
-          "Member": "static string ExecuteMergeSourceMemberNotInserted(object? member);"
+          "Member": "static string ExecuteMergeSourceMemberNotInserted(object? value);"
         },
         {
           "Member": "static string ExecuteMergeSourceMemberTypeMismatch(object? member, object? memberType, object? property, object? propertyType);"
         },
         {
-          "Member": "static string ExecuteMergeTargetPropertyConverterMismatch(object? targetProperty, object? property);"
-        },
-        {
           "Member": "static string ExecuteMergeUnsupportedExpression(object? expression);"
-        },
-        {
-          "Member": "static string ExecuteMergeUpdateValueTypeMismatch(object? value, object? valueType, object? property, object? propertyType);"
         },
         {
           "Member": "static string ExecuteOperationOnEntitySplitting(object? operation, object? entityType);"
@@ -16174,6 +16082,9 @@
         },
         {
           "Member": "static string TooFewReaderFields(object? expected, object? actual);"
+        },
+        {
+          "Member": "static string TooManyValuesParameters(object? rowCount, object? parameterCount, object? maxParameterCount);"
         },
         {
           "Member": "static string TpcTableSharing(object? dependentType, object? storeObject, object? principalEntityType);"
@@ -18444,10 +18355,6 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitLike(Microsoft.EntityFrameworkCore.Query.SqlExpressions.LikeExpression likeExpression, bool allowOptimizedExpansion, out bool nullable);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitMergeColumnReference(Microsoft.EntityFrameworkCore.Query.SqlExpressions.MergeColumnReferenceExpression mergeColumnReferenceExpression, out bool nullable);",
-          "Stage": "Experimental"
-        },
-        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitRowNumber(Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowNumberExpression rowNumberExpression, bool allowOptimizedExpansion, out bool nullable);"
         },
         {
@@ -18485,6 +18392,10 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.RelationalParameterBasedSqlProcessorDependencies Dependencies { get; }"
+        },
+        {
+          "Member": "virtual int MaxValuesParameterCount { get; }",
+          "Stage": "Experimental"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.ParametersCacheDecorator ParametersDecorator { get; private set; }"
@@ -19826,6 +19737,10 @@
           "Member": "ValuesExpression(string? alias, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression valuesParameter, System.Collections.Generic.IReadOnlyList<string> columnNames);"
         },
         {
+          "Member": "ValuesExpression(string? alias, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression> columnParameters, System.Collections.Generic.IReadOnlyList<string> columnNames);",
+          "Stage": "Experimental"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.ValuesExpression Update(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression> rowValues);"
         },
         {
@@ -19833,6 +19748,10 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.ValuesExpression Update(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression>? rowValues, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression? valuesParameter);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.ValuesExpression Update(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression>? rowValues, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression? valuesParameter, System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression>? columnParameters);",
+          "Stage": "Experimental"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.ValuesExpression WithAlias(string newAlias);"
@@ -19844,6 +19763,10 @@
       "Properties": [
         {
           "Member": "virtual System.Collections.Generic.IReadOnlyList<string> ColumnNames { get; }"
+        },
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlParameterExpression>? ColumnParameters { get; }",
+          "Stage": "Experimental"
         },
         {
           "Member": "virtual System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.RowValueExpression>? RowValues { get; }"
