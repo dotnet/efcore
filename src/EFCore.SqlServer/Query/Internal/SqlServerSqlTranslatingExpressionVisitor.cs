@@ -88,12 +88,18 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             "DATEPART",
             [_sqlExpressionFactory.Fragment("nanosecond"), unconvertedValue],
             nullable: true, argumentsPropagateNullability: [false, true], typeof(int), intTypeMapping);
-        var ticks = _sqlExpressionFactory.Add(
-            _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping),
-            _sqlExpressionFactory.Divide(
-                _sqlExpressionFactory.Modulo(nanoseconds, _sqlExpressionFactory.Constant(1000, intTypeMapping), intTypeMapping),
-                _sqlExpressionFactory.Constant(100, intTypeMapping), intTypeMapping),
-            longTypeMapping);
+        var ticks = _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping);
+
+        // A date has no time, and DATEPART rejects a time part for it.
+        if (unconvertedValue.TypeMapping?.StoreTypeNameBase != "date")
+        {
+            ticks = _sqlExpressionFactory.Add(
+                ticks,
+                _sqlExpressionFactory.Divide(
+                    _sqlExpressionFactory.Modulo(nanoseconds, _sqlExpressionFactory.Constant(1000, intTypeMapping), intTypeMapping),
+                    _sqlExpressionFactory.Constant(100, intTypeMapping), intTypeMapping),
+                longTypeMapping);
+        }
 
         return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, providerTypeMapping);
     }

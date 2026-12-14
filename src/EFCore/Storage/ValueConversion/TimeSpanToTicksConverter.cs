@@ -33,8 +33,10 @@ public class TimeSpanToTicksConverter : ValueConverter<TimeSpan, long>
     ///     facets for the converted data.
     /// </param>
     public TimeSpanToTicksConverter(ConverterMappingHints? mappingHints)
-        : base(v => v.Ticks, v => new TimeSpan(v), mappingHints)
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: true, ProviderValueFormat.Ticks);
+        : base(v => v.Ticks, v => new TimeSpan(v), mappingHints,
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true, ProviderValueFormat.Ticks))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

@@ -38,8 +38,10 @@ public class TimeOnlyToStringConverter : StringTimeOnlyConverter<TimeOnly, strin
         : base(
             ToString(),
             ToTimeOnly(),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: true);
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

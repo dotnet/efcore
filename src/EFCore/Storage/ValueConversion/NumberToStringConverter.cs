@@ -38,8 +38,10 @@ public class NumberToStringConverter<TNumber> : StringNumberConverter<TNumber, s
         : base(
             ToString(),
             ToNumber(),
-            DefaultHints.With(mappingHints))
-        => ProviderValueSemantics = ProviderValueSemanticsFactory.ForNumberAsString(typeof(TNumber));
+            DefaultHints.With(mappingHints),
+            ProviderValueSemanticsFactory.ForNumberAsString(typeof(TNumber)))
+    {
+    }
 
     /// <summary>
     ///     A cached, default instance of this converter.

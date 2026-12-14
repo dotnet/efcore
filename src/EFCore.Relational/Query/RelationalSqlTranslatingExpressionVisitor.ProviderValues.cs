@@ -292,28 +292,42 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         // it is, which is what the database made of it before it knew anything about the conversion.
         if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(left.TypeMapping.Converter!, left);
+            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+                left.TypeMapping.Converter!, left, FindConvertedProperty(left));
             return (left, right);
         }
 
         if (unconvertedRight is null && IsUnconvertedValueOf(left, right))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(right.TypeMapping.Converter!, right);
+            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+                right.TypeMapping.Converter!, right, FindConvertedProperty(right));
             return (left, right);
         }
 
         return (unconvertedLeft ?? left, unconvertedRight ?? right);
     }
 
-    // COALESCE and CASE pass their operands through, so a parameter in them is still converted like the column it is compared
-    // with. A function, arithmetic or a cast computes a new value.
+    /// <summary>
+    ///     Whether the result of the given function or operator is one of its operands, as it is for <c>COALESCE</c> and
+    ///     <c>NULLIF</c>, as opposed to a value that it computes. An operand that is passed through and compared with a
+    ///     value-converted value is converted like that value, where a computed value is not.
+    /// </summary>
+    /// <param name="expression">A function or operator with no type mapping yet.</param>
+    /// <returns><see langword="true" /> if the result is one of the operands.</returns>
+    protected virtual bool PassesOperandThrough(SqlExpression expression)
+        => expression is SqlFunctionExpression { Name: "COALESCE" or "NULLIF" }
+            or SqlBinaryExpression { OperatorType: ExpressionType.Coalesce };
+
+    // A parameter in an expression that passes its operands through is still converted like the column it is compared with.
+    // A function, arithmetic or a cast computes a new value.
     private SqlExpression MapComputedValueAsUnconverted(SqlExpression expression, SqlExpression other)
         => expression.TypeMapping is null
             && other.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
             && !IsDefaultConversion(other, converter)
-            && expression is SqlFunctionExpression { Name: not "COALESCE" }
-                or SqlBinaryExpression { OperatorType: not ExpressionType.Coalesce }
+            && expression is SqlFunctionExpression
+                or SqlBinaryExpression
                 or SqlUnaryExpression { OperatorType: ExpressionType.Negate or ExpressionType.Convert }
+            && !PassesOperandThrough(expression)
                 ? _sqlExpressionFactory.ApplyDefaultTypeMapping(expression)
                 : expression;
 
@@ -434,7 +448,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return unconverted;
         }
 
-        _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(expression.TypeMapping!.Converter!, expression);
+        _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+            expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
 
         return expression;
     }
@@ -457,9 +472,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return null;
         }
 
-        if (FindConvertedProperty(expression) is not null)
+        if (FindConvertedProperty(expression) is { } property)
         {
-            _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(converter, expression);
+            _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(converter, expression, property);
         }
 
         return _sqlExpressionFactory.ApplyDefaultTypeMapping(unconverted);

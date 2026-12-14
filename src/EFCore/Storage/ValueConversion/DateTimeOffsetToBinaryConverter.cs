@@ -37,10 +37,12 @@ public class DateTimeOffsetToBinaryConverter : ValueConverter<DateTimeOffset, lo
         : base(
             v => ToLong(v),
             v => ToDateTimeOffset(v),
-            mappingHints)
-        // Equality is taken as preserved, although two values for the same instant with different offsets are equal and stored
-        // differently: values written by one application rarely mix them, and nothing can be translated to tell them apart.
-        => ProviderValueSemantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+            mappingHints,
+            // Equality is taken as preserved, although two values for the same instant with different offsets are equal and stored
+            // differently: values written by one application rarely mix them, and nothing can be translated to tell them apart.
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false))
+    {
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
