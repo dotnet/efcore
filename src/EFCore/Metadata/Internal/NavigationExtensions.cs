@@ -17,6 +17,31 @@ public static class NavigationExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static bool RequiresOriginalValue(this IReadOnlyNavigationBase navigation)
+    {
+        if (navigation is not IReadOnlyNavigation { IsNullable: true } nullableCollection)
+        {
+            return false;
+        }
+
+        // The slot is shared by the derived types, which can use a different change tracking strategy than the declaring type
+        foreach (var entityType in nullableCollection.DeclaringEntityType.GetDerivedTypesInclusive())
+        {
+            if (entityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.ChangingAndChangedNotifications)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static MemberIdentity CreateMemberIdentity(this IReadOnlyNavigation? navigation)
     {
         var memberInfo = navigation?.GetIdentifyingMemberInfo();

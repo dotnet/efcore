@@ -348,14 +348,7 @@ public class JsonQueryExpression : Expression, IPrintableExpression
     public virtual JsonQueryExpression Update(
         ColumnExpression jsonColumn,
         IReadOnlyDictionary<IProperty, ColumnExpression>? keyPropertyMap)
-        => (jsonColumn == JsonColumn
-            && ((keyPropertyMap is null && KeyPropertyMap is null)
-                || (keyPropertyMap is not null
-                    && KeyPropertyMap is not null
-                    && keyPropertyMap.Count == KeyPropertyMap.Count
-                    && KeyPropertyMapEquals(keyPropertyMap))))
-            ? this
-            : new JsonQueryExpression(StructuralType, jsonColumn, keyPropertyMap, Path, Type, IsCollection, IsNullable);
+        => (jsonColumn == JsonColumn && ((keyPropertyMap is null && KeyPropertyMap is null) || (keyPropertyMap is not null && KeyPropertyMap is not null && keyPropertyMap.Count == KeyPropertyMap.Count && KeyPropertyMapEquals(keyPropertyMap)))) ? this : new JsonQueryExpression(StructuralType, jsonColumn, keyPropertyMap, Path, Type, IsCollection, IsNullable);
 
     /// <inheritdoc />
     public override bool Equals(object? obj)
@@ -397,6 +390,18 @@ public class JsonQueryExpression : Expression, IPrintableExpression
 
     /// <inheritdoc />
     public override int GetHashCode()
+    {
         // not incorporating _keyPropertyMap into the hash, too much work
-        => HashCode.Combine(StructuralType, JsonColumn, IsCollection, Path, IsNullable);
+        var hashCode = new HashCode();
+        hashCode.Add(StructuralType);
+        hashCode.Add(JsonColumn);
+        hashCode.Add(IsCollection);
+        hashCode.Add(IsNullable);
+        foreach (var pathSegment in Path)
+        {
+            hashCode.Add(pathSegment);
+        }
+
+        return hashCode.ToHashCode();
+    }
 }

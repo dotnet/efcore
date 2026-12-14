@@ -19,6 +19,40 @@ public static class RelationalForeignKeyExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static StoreObjectIdentifier? FindPrincipalStoreObject(
+        this IReadOnlyForeignKey foreignKey,
+        StoreObjectType storeObjectType)
+    {
+        var principalKey = foreignKey.PrincipalKey;
+        var principalType = principalKey.IsPrimaryKey()
+            ? foreignKey.PrincipalEntityType
+            : principalKey.DeclaringEntityType;
+        var principalStoreObject = StoreObjectIdentifier.Create(principalType, storeObjectType);
+        if (principalKey.IsPrimaryKey()
+            || principalStoreObject == null
+            || principalKey.Properties.GetColumnNames(principalStoreObject.Value) != null)
+        {
+            return principalStoreObject;
+        }
+
+        // The alternate key might be mapped to an entity splitting fragment rather than to the main table
+        foreach (var fragment in principalType.GetMappingFragments(storeObjectType))
+        {
+            if (principalKey.Properties.GetColumnNames(fragment.StoreObject) != null)
+            {
+                return fragment.StoreObject;
+            }
+        }
+
+        return principalStoreObject;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static bool AreCompatible(
         this IReadOnlyForeignKey foreignKey,
         IReadOnlyForeignKey duplicateForeignKey,
@@ -28,12 +62,12 @@ public static class RelationalForeignKeyExtensions
         var principalType = foreignKey.PrincipalKey.IsPrimaryKey()
             ? foreignKey.PrincipalEntityType
             : foreignKey.PrincipalKey.DeclaringEntityType;
-        var principalTable = StoreObjectIdentifier.Create(principalType, storeObject.StoreObjectType);
+        var principalTable = foreignKey.FindPrincipalStoreObject(storeObject.StoreObjectType);
 
         var duplicatePrincipalType = duplicateForeignKey.PrincipalKey.IsPrimaryKey()
             ? duplicateForeignKey.PrincipalEntityType
             : duplicateForeignKey.PrincipalKey.DeclaringEntityType;
-        var duplicatePrincipalTable = StoreObjectIdentifier.Create(duplicatePrincipalType, storeObject.StoreObjectType);
+        var duplicatePrincipalTable = duplicateForeignKey.FindPrincipalStoreObject(storeObject.StoreObjectType);
 
         var columnNames = foreignKey.Properties.GetColumnNames(storeObject);
         var duplicateColumnNames = duplicateForeignKey.Properties.GetColumnNames(storeObject);
@@ -152,18 +186,18 @@ public static class RelationalForeignKeyExtensions
                             foreignKey.GetConstraintName(storeObject, principalTable.Value)))
                     : false
                 : foreignKey.GetDeferrability() == duplicateForeignKey.GetDeferrability()
-                || (shouldThrow
-                    ? throw new InvalidOperationException(
-                        RelationalStrings.DuplicateForeignKeyDeferrabilityMismatch(
-                            foreignKey.Properties.Format(),
-                            foreignKey.DeclaringEntityType.DisplayName(),
-                            duplicateForeignKey.Properties.Format(),
-                            duplicateForeignKey.DeclaringEntityType.DisplayName(),
-                            foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
-                            foreignKey.GetConstraintName(storeObject, principalTable.Value),
-                            foreignKey.GetDeferrability(),
-                            duplicateForeignKey.GetDeferrability()))
-                    : false);
+                    || (shouldThrow
+                        ? throw new InvalidOperationException(
+                            RelationalStrings.DuplicateForeignKeyDeferrabilityMismatch(
+                                foreignKey.Properties.Format(),
+                                foreignKey.DeclaringEntityType.DisplayName(),
+                                duplicateForeignKey.Properties.Format(),
+                                duplicateForeignKey.DeclaringEntityType.DisplayName(),
+                                foreignKey.DeclaringEntityType.GetSchemaQualifiedTableName(),
+                                foreignKey.GetConstraintName(storeObject, principalTable.Value),
+                                foreignKey.GetDeferrability(),
+                                duplicateForeignKey.GetDeferrability()))
+                        : false);
     }
 
     /// <summary>

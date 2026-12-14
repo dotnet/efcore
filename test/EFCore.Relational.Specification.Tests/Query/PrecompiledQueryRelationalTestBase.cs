@@ -393,6 +393,18 @@ async Task AssertPage()
         => Test("""_ = await context.Blogs.Select(b => new { Foo = b.Name + "Foo" }).ToListAsync();""");
 
     [Fact]
+    public virtual Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+        => Test("_ = await context.Blogs.Select(b => new { b, b.Name }).ToListAsync();");
+
+    [Fact]
+    public virtual Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+        => Test(
+            """
+var id = 8;
+_ = await context.Blogs.Select(b => new { id, b.Name }).ToListAsync();
+""");
+
+    [Fact]
     public virtual Task Include_single()
         => Test("var blogs = await context.Blogs.Include(b => b.Posts).Where(b => b.Id > 8).ToListAsync();");
 

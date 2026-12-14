@@ -1661,6 +1661,12 @@ WHERE (
     public override Task Column_collection_Any()
         => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any());
 
+    public override Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides());
+
+    public override Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides());
+
     public override Task Column_collection_Array_Exists()
         => AssertTranslationFailed(base.Column_collection_Array_Exists);
 

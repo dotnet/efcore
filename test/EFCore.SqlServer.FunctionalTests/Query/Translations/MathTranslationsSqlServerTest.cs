@@ -60,6 +60,23 @@ WHERE CAST(ABS([b].[Float]) AS float) = 9.5E0
 """);
     }
 
+    public override async Task Abs_enum_subtraction()
+    {
+        await base.Abs_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE ABS([b].[Enum] - 2) = 1
+""",
+            //
+            """
+SELECT ABS([b].[Enum] - 2)
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
     public override async Task Ceiling()
     {
         await base.Ceiling();
@@ -500,6 +517,23 @@ WHERE SIGN([b].[Int]) > 0
             //
             """
 SELECT SIGN([b].[Int])
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
+    public override async Task Sign_enum_subtraction()
+    {
+        await base.Sign_enum_subtraction();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE SIGN([b].[Enum] - 1) > 0
+""",
+            //
+            """
+SELECT SIGN([b].[Enum] - 1)
 FROM [BasicTypesEntities] AS [b]
 """);
     }

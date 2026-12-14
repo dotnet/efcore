@@ -45,7 +45,7 @@ public class RelationalModelAsserter : ModelAsserter
                         actual,
                         compareMemberAnnotations ? expected.GetAnnotations() : [],
                         compareMemberAnnotations ? actual.GetAnnotations() : [],
-                        compareMemberAnnotations)),
+                        compareMemberAnnotations: compareMemberAnnotations)),
             () => Assert.Equal(
                 expected.GetSequences().Select(x => x),
                 actual.GetSequences(),
@@ -555,8 +555,8 @@ public class RelationalModelAsserter : ModelAsserter
         base.AssertEqual(
             expected,
             actual,
-            expectedAnnotations,
-            actualAnnotations,
+            expectedAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
+            actualAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
             compareBackreferences,
             compareMemberAnnotations);
 
@@ -574,7 +574,9 @@ public class RelationalModelAsserter : ModelAsserter
             () => Assert.Equal(expected.GetContainerColumnType(), actual.GetContainerColumnType()),
             () => Assert.Equal(expectedStructuralType.GetJsonPropertyName(), actualStructuralType.GetJsonPropertyName()),
             () => Assert.Equal(expectedStructuralType.GetTableName(), actualStructuralType.GetTableName()),
+            () => Assert.Equal(expectedStructuralType.GetSchema(), actualStructuralType.GetSchema()),
             () => Assert.Equal(expectedStructuralType.GetViewName(), actualStructuralType.GetViewName()),
+            () => Assert.Equal(expectedStructuralType.GetViewSchema(), actualStructuralType.GetViewSchema()),
             () => Assert.Equal(expectedStructuralType.GetSqlQuery(), actualStructuralType.GetSqlQuery()),
             () => Assert.Equal(expectedStructuralType.GetFunctionName(), actualStructuralType.GetFunctionName()),
             () => AssertEqual(
@@ -731,7 +733,8 @@ public class RelationalModelAsserter : ModelAsserter
             actual,
             expectedAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
             actualAnnotations.Where(a => !RelationalAnnotationNames.AllNames.Contains(a.Name)),
-            compareBackreferences);
+            compareBackreferences,
+            compareMemberAnnotations);
 
         if (expected is not IProperty expectedProperty
             || actual is not IProperty actualProperty)

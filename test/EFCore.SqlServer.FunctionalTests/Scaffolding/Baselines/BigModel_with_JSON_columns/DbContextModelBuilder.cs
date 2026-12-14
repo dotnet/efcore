@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update.Internal;
 
 #pragma warning disable 219, 612, 618
@@ -3506,10 +3505,10 @@ public partial class DbContextModel
             IsNullable = true
         };
         principalBaseTable.Columns.Add("ManyOwned", manyOwnedColumn);
-        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(manyOwnedColumn);
+        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(manyOwnedColumn);
         var ownedColumn = new JsonColumn("Owned", "nvarchar(max)", principalBaseTable);
         principalBaseTable.Columns.Add("Owned", ownedColumn);
-        ownedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(ownedColumn);
+        ownedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(ownedColumn);
         var refTypeArrayColumn = new Column("RefTypeArray", "nvarchar(max)", principalBaseTable)
         {
             IsNullable = true

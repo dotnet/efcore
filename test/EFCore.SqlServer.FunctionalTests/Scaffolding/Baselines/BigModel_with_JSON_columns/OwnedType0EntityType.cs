@@ -638,7 +638,8 @@ public partial class OwnedType0EntityType
             onDependent: false,
             typeof(IList<CompiledModelTestBase.OwnedType>),
             fieldInfo: typeof(CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>).GetField("ManyOwned", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            eagerLoaded: true);
+            eagerLoaded: true,
+            nullable: true);
 
         manyOwned.SetGetter(
             IList<CompiledModelTestBase.OwnedType> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned(instance),
@@ -662,7 +663,7 @@ public partial class OwnedType0EntityType
             IList<CompiledModelTestBase.OwnedType> (IInternalEntry entry) => entry.GetCurrentValue<IList<CompiledModelTestBase.OwnedType>>(manyOwned));
         manyOwned.SetPropertyIndexes(
             index: 3,
-            originalValueIndex: -1,
+            originalValueIndex: 15,
             shadowIndex: -1,
             relationshipIndex: 5,
             storeGenerationIndex: -1);
@@ -722,7 +723,7 @@ public partial class OwnedType0EntityType
             shadowCount: 3,
             relationshipCount: 3,
             storeGeneratedCount: 3));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "ManyOwned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

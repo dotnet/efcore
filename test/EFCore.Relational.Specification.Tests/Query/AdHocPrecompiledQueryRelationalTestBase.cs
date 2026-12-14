@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using static Microsoft.EntityFrameworkCore.TestUtilities.PrecompiledQueryTestHelpers;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -15,6 +16,112 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
     public AdHocPrecompiledQueryRelationalTestBase(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => TestOutputHelper = testOutputHelper;
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        NativeTimestamp = timestamp,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = timestamp }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+DateTime[] dates = [new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc)];
+var id = {{(async ? "await " : "")}}context.Items.Where(e => EF.Parameter(dates).Contains(e.NativeTimestamp))
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = new DateTime(2025, 1, 1) }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+var number = 43;
+var convertedNumber = 7L;
+var text = "a'b";
+var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+var count = {{(async ? "await " : "")}}context.Items.{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    setters => setters.SetProperty(e => e.Data.Number, _ => number)
+        .SetProperty(e => e.Data.ConvertedNumber, _ => convertedNumber)
+        .SetProperty(e => e.Data.Text, _ => text)
+        .SetProperty(e => e.Data.Timestamp, _ => timestamp));
+Assert.Equal(1, count);
+var item = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp)
+    .{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(43, item.Data.Number);
+Assert.Equal(7L, item.Data.ConvertedNumber);
+Assert.Equal(text, item.Data.Text);
+Assert.Equal(timestamp, item.Data.Timestamp);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    public class PrecompiledJsonReaderContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items => Set<Item>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.DefaultTypeMapping<DateTime>()
+                .HasJsonValueReaderWriter<OwnedEntityQueryRelationalTestBase.LegacyDateTimeJsonReaderWriter>();
+            configurationBuilder.Properties<long>().HaveConversion<ScalingLongConverter>();
+            configurationBuilder.DefaultTypeMapping<long>().HasConversion<ScalingLongConverter>();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().ComplexProperty(e => e.Data).ToJson();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public DateTime NativeTimestamp { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public int Number { get; set; }
+            public long ConvertedNumber { get; set; }
+            public string Text { get; set; } = "";
+            public DateTime Timestamp { get; set; }
+        }
+
+        public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
+    }
 
     [Theory]
     [InlineData(false, false, false)]
@@ -627,36 +734,36 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
 #pragma warning restore CS0649
 #pragma warning restore CS0169
 
-//     [Fact]
-//     public virtual Task JsonScalar()
-//         => Test(
-//             // TODO: Remove Select() to Id after JSON is supported in materialization
-//             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
-//             modelSourceCode: providerOptions => $$"""
-// public class BlogContext : DbContext
-// {
-//     public DbSet<Blog> Blogs { get; set; }
-//
-//     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-//         => optionsBuilder
-//             {{providerOptions}}
-//             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
-//
-//     protected override void OnModelCreating(ModelBuilder modelBuilder)
-//         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
-// }
-//
-// public class Blog
-// {
-//     public int Id { get; set; }
-//     public JsonThing JsonThing { get; set; }
-// }
-//
-// public class JsonThing
-// {
-//     public string SomeProperty { get; set; }
-// }
-// """);
+    //     [Fact]
+    //     public virtual Task JsonScalar()
+    //         => Test(
+    //             // TODO: Remove Select() to Id after JSON is supported in materialization
+    //             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
+    //             modelSourceCode: providerOptions => $$"""
+    // public class BlogContext : DbContext
+    // {
+    //     public DbSet<Blog> Blogs { get; set; }
+    //
+    //     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    //         => optionsBuilder
+    //             {{providerOptions}}
+    //             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
+    //
+    //     protected override void OnModelCreating(ModelBuilder modelBuilder)
+    //         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
+    // }
+    //
+    // public class Blog
+    // {
+    //     public int Id { get; set; }
+    //     public JsonThing JsonThing { get; set; }
+    // }
+    //
+    // public class JsonThing
+    // {
+    //     public string SomeProperty { get; set; }
+    // }
+    // """);
 
     [Fact]
     public virtual async Task Projecting_property_requiring_converter_with_closure_is_not_supported()

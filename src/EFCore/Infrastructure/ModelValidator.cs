@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -107,6 +108,11 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         foreach (var property in entityType.GetDeclaredProperties())
         {
             ValidateProperty(property, entityType, logger);
+        }
+
+        foreach (var navigation in entityType.GetDeclaredNavigations())
+        {
+            ValidateNavigation(navigation, logger);
         }
 
         foreach (var skipNavigation in entityType.GetDeclaredSkipNavigations())
@@ -450,6 +456,44 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
     }
 
     /// <summary>
+    ///     Validates a navigation.
+    /// </summary>
+    /// <param name="navigation">The navigation to validate.</param>
+    /// <param name="logger">The logger to use.</param>
+    protected virtual void ValidateNavigation(
+        INavigation navigation,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        // Only an owned collection can be stored with its owner, and so be null as distinct from empty. For any other collection,
+        // this was configured explicitly, likely expecting it to configure the relationship.
+        if (navigation.IsCollection
+            && !navigation.ForeignKey.IsOwnership
+            && navigation.FindAnnotation(CoreAnnotationNames.NullableCollection) != null)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.NonOwnedCollectionNavigationIsRequired(navigation.Name, navigation.DeclaringEntityType.DisplayName()));
+        }
+
+        if (!navigation.IsNullable)
+        {
+            return;
+        }
+
+        if (!navigation.IsCollection)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.NullableNavigationNotCollection(navigation.Name, navigation.DeclaringEntityType.DisplayName()));
+        }
+
+        // A stored null is materialized by setting the navigation to null, which a getter-only collection can't do
+        if (!navigation.HasMaterializationSetter())
+        {
+            throw new InvalidOperationException(
+                CoreStrings.NullableCollectionNavigationNoSetter(navigation.Name, navigation.DeclaringEntityType.DisplayName()));
+        }
+    }
+
+    /// <summary>
     ///     Validates that a skip navigation is a collection navigation.
     /// </summary>
     /// <param name="skipNavigation">The skip navigation to validate.</param>
@@ -577,10 +621,7 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
             }
 
             // elementType is the collection element type for collection navigations and null for reference navigations.
-            var targetType = Dependencies.MemberClassifier.IsCandidateNavigationProperty(
-                clrProperty, conventionModel, useAttributes: true, out var elementType, out var targetOwned, out _)
-                ? elementType ?? propertyType
-                : null;
+            var targetType = Dependencies.MemberClassifier.IsCandidateNavigationProperty( clrProperty, conventionModel, useAttributes: true, out var elementType, out var targetOwned, out _) ? elementType ?? propertyType : null;
             if (targetType == null
                 && clrProperty.FindSetterProperty() == null)
             {
@@ -1358,6 +1399,12 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
         IProperty property,
         IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
     {
+        ValidateJsonValueReaderWriter(property, null);
+        if (property.GetElementType() is { } elementType)
+        {
+            ValidateJsonValueReaderWriter(property, elementType);
+        }
+
         var converter = property.GetValueConverter();
         if (converter != null
             && property[CoreAnnotationNames.ValueComparer] == null)
@@ -1396,6 +1443,79 @@ public class ModelValidator(ModelValidatorDependencies dependencies) : IModelVal
                     property.DeclaringType.DisplayName(),
                     property.Name,
                     actualProviderClrType.ShortDisplayName()));
+        }
+    }
+
+    /// <summary>
+    ///     Returns whether a property or its primitive collection elements are stored as JSON.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <returns>Whether the property is stored as JSON.</returns>
+    protected virtual bool IsJsonProperty(IProperty property)
+        => false;
+
+    private void ValidateJsonValueReaderWriter(IProperty property, IElementType? elementType)
+    {
+        var configurationSource = elementType == null
+            ? (property as IConventionProperty)?.GetJsonValueReaderWriterTypeConfigurationSource()
+            : (elementType as IConventionElementType)?.GetJsonValueReaderWriterTypeConfigurationSource();
+        var isConfigured = configurationSource.Overrides(ConfigurationSource.Convention);
+        var jsonProperty = IsJsonProperty(property);
+        if (!isConfigured && !jsonProperty)
+        {
+            return;
+        }
+
+        var clrType = (elementType?.ClrType ?? property.ClrType).UnwrapNullableType();
+        var readerWriter = isConfigured
+            ? elementType == null
+                ? property.GetJsonValueReaderWriter()
+                : elementType.GetJsonValueReaderWriter()
+            : property.DeclaringType.Model.FindTypeMappingConfiguration(clrType) is { } configuration
+                ? new TypeMappingInfo(clrType, configuration).JsonValueReaderWriter
+                : null;
+        if (readerWriter == null)
+        {
+            return;
+        }
+
+        var memberName = elementType == null ? property.Name : property.Name + "[]";
+        if (elementType == null
+                ? property.IsPrimitiveCollection
+                : elementType.GetTypeMapping().ElementTypeMapping != null)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.JsonValueReaderWriterOnPrimitiveCollection(property.DeclaringType.DisplayName(), memberName));
+        }
+
+        if (!jsonProperty)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.JsonValueReaderWriterOnNonJsonProperty(
+                    property.DeclaringType.DisplayName(), memberName, readerWriter.GetType().ShortDisplayName()));
+        }
+
+        var mapping = elementType == null ? property.GetTypeMapping() : elementType.GetTypeMapping();
+        var converter = mapping.Converter;
+        var storeType = (converter != null
+                && !converter.GetType().GetGenericTypeImplementations(typeof(CollectionToJsonStringConverter<>)).Any()
+                    ? converter.ProviderClrType
+                    : elementType?.ClrType ?? property.ClrType).UnwrapNullableType();
+        if (clrType.IsEnum
+            && readerWriter.ValueType.UnwrapNullableType() == clrType
+            && storeType.IsNumeric()
+            && converter?.GetType().GetGenericTypeImplementations(typeof(EnumToNumberConverter<,>)).Any() == true)
+        {
+            // Enum readers can serialize the enum directly instead of using its numeric converter.
+            storeType = clrType;
+        }
+
+        if (!readerWriter.ValueType.UnwrapNullableType().IsAssignableFrom(storeType))
+        {
+            throw new InvalidOperationException(
+                CoreStrings.JsonValueReaderWriterPropertyMismatch(
+                    property.DeclaringType.DisplayName(), memberName, readerWriter.GetType().ShortDisplayName(),
+                    readerWriter.ValueType.ShortDisplayName(), storeType.ShortDisplayName()));
         }
     }
 

@@ -201,6 +201,19 @@ public partial class EntityTypeTest
             Assert.Throws<InvalidOperationException>(() => otherType.SetDiscriminatorProperty(property)).Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Can_override_discriminator_completeness_from_data_annotation(bool complete)
+    {
+        var entityType = CreateModel().AddEntityType(typeof(Customer));
+        ((IConventionEntityType)entityType).SetDiscriminatorMappingComplete(!complete, fromDataAnnotation: true);
+        var builder = (IConventionDiscriminatorBuilder)new DiscriminatorBuilder(entityType);
+
+        Assert.False(builder.CanSetIsComplete(complete));
+        Assert.True(builder.CanSetIsComplete(complete, fromDataAnnotation: true));
+    }
+
     [Fact]
     public void Can_get_and_set_discriminator_value()
     {

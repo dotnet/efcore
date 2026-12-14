@@ -45,9 +45,10 @@ ORDER BY [i].[Scenario]{{(maximum ? " DESC" : "")}}, [i].[Id] DESC
         await base.Nullable_keys(async, maximum, stringKey, scenario);
 
         var key = stringKey ? "StringKey" : "Key";
-        AssertSql(
-            scenario == 4
-                ? $$"""
+        if (scenario == 4)
+        {
+            AssertSql(
+                $$"""
 @scenario='4'
 @p='1'
 @p2='2'
@@ -64,8 +65,12 @@ ORDER BY CASE
     WHEN [i0].[{{key}}] IS NULL THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END, [i0].[{{key}}]{{(maximum ? " DESC" : "")}}, [i0].[Scenario], [i0].[Id] DESC
-"""
-                : $$"""
+""");
+        }
+        else
+        {
+            AssertSql(
+                $$"""
 @scenario='{{scenario}}'
 
 SELECT TOP(1) [i].[Id], [i].[Key], [i].[Scenario], [i].[StringKey]
@@ -80,6 +85,7 @@ WHERE [i].[Scenario] = @scenario AND EXISTS (
         ORDER BY [i0].[{{key}}]{{(maximum ? " DESC" : "")}}) AS [{{key}}])
 ORDER BY [i].[Id]{{(scenario == 5 ? " DESC" : "")}}
 """);
+        }
     }
 
     [Theory]

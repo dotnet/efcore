@@ -93,7 +93,7 @@ public class AnnotationCodeGeneratorTest
                 x.Property<int>("Id");
                 x.Property<int>("ParentId");
                 x.HasOne("Blog").WithMany().HasForeignKey("ParentId")
-                    .HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
             });
         var foreignKey = modelBuilder.Model.FindEntityType("Blog")!.GetForeignKeys().Single();
 
@@ -101,7 +101,7 @@ public class AnnotationCodeGeneratorTest
         var result = CreateGenerator().GenerateFluentApiCalls((IForeignKey)foreignKey, annotations).Single();
 
         Assert.Equal("HasDeferrability", result.Method);
-        Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, Assert.Single(result.Arguments));
+        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, Assert.Single(result.Arguments));
     }
 
     private ModelBuilder CreateModelBuilder()

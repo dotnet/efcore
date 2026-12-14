@@ -36,6 +36,12 @@ public interface ILoggingOptions : ISingletonOptions
     bool DetailedErrorsEnabled { get; }
 
     /// <summary>
+    ///     Reflects the option set by <see cref="DbContextOptionsBuilder.EnableExceptionLogging" />.
+    /// </summary>
+    bool IsExceptionLoggingEnabled
+        => false;
+
+    /// <summary>
     ///     Reflects the option set by <see cref="DbContextOptionsBuilder.ConfigureWarnings" />.
     /// </summary>
     WarningsConfiguration WarningsConfiguration { get; }

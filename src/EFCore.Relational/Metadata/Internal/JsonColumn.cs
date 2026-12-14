@@ -35,7 +35,7 @@ public class JsonColumn : Column, IColumn
     /// </summary>
     protected override RelationalTypeMapping GetDefaultStoreTypeMapping()
         => ((IRelationalTypeMappingSource)Table.Model.Model.GetModelDependencies().TypeMappingSource)
-            .FindMapping(typeof(JsonTypePlaceholder), StoreType)!;
+            .FindMapping(typeof(string), Table.Model.Model, null, StoreType, json: true)!;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

@@ -140,8 +140,8 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
     }
 
     [Theory]
-    [InlineData(ConstraintDeferrability.DeferrableInitiallyImmediate)]
-    [InlineData(ConstraintDeferrability.DeferrableInitiallyDeferred)]
+    [InlineData(ConstraintDeferrability.InitiallyImmediate)]
+    [InlineData(ConstraintDeferrability.InitiallyDeferred)]
     public virtual void Throws_for_deferrable_foreign_key(ConstraintDeferrability deferrability)
     {
         var modelBuilder = CreateConventionModelBuilder();
@@ -171,7 +171,7 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
         var modelBuilder = CreateConventionModelBuilder();
         modelBuilder.Entity<Animal>();
         modelBuilder.Entity<Cat>().HasOne<Person>().WithMany().HasForeignKey(c => c.Name).HasPrincipalKey(p => p.Name)
-            .HasConstraintName("FK_Animal_Person_Name").HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred);
+            .HasConstraintName("FK_Animal_Person_Name").HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
         modelBuilder.Entity<Dog>().HasOne<Person>().WithMany().HasForeignKey(d => d.Name).HasPrincipalKey(p => p.Name)
             .HasConstraintName("FK_Animal_Person_Name");
 

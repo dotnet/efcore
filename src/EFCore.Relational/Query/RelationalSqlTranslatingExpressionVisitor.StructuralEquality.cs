@@ -90,6 +90,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return true;
     }
 
+    private SqlExpression CreateJsonNullComparison(ExpressionType nodeType, JsonQueryExpression jsonQueryExpression)
+    {
+        var jsonScalarExpression = new JsonScalarExpression(
+            jsonQueryExpression.JsonColumn,
+            jsonQueryExpression.Path,
+            jsonQueryExpression.JsonColumn.Type,
+            jsonQueryExpression.JsonColumn.TypeMapping!,
+            jsonQueryExpression.IsNullable);
+
+        return nodeType == ExpressionType.Equal
+            ? _sqlExpressionFactory.IsNull(jsonScalarExpression)
+            : _sqlExpressionFactory.IsNotNull(jsonScalarExpression);
+    }
+
     private bool TryRewriteStructuralTypeEquality(
         ExpressionType nodeType,
         Expression left,
@@ -111,9 +125,47 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             case (_, CollectionResultExpression { StructuralProperty: IComplexProperty }):
                 return TryRewriteComplexTypeEquality(collection: true, out result);
 
+            // Navigation expansion leaves a comparison of a nullable collection to null for the provider to translate
+            case (MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection,
+                SqlConstantExpression { Value: null }):
+                return TryRewriteNullableCollectionNullComparison(collection, out result);
+
+            case (SqlConstantExpression { Value: null },
+                MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection):
+                return TryRewriteNullableCollectionNullComparison(collection, out result);
+
             default:
                 result = null;
                 return false;
+        }
+
+        bool TryRewriteNullableCollectionNullComparison(
+            MaterializeCollectionNavigationExpression collection,
+            [NotNullWhen(true)] out SqlExpression? result)
+        {
+            var subquery = collection.Subquery;
+
+            // The elements are selected with their owned navigations
+            if (subquery is MethodCallExpression { Method.IsGenericMethod: true } select
+                && select.Method.GetGenericMethodDefinition() == QueryableMethods.Select)
+            {
+                subquery = select.Arguments[0];
+            }
+
+            if (subquery is MethodCallExpression { Method.IsGenericMethod: true } asQueryable
+                && asQueryable.Method.GetGenericMethodDefinition() == QueryableMethods.AsQueryable)
+            {
+                subquery = asQueryable.Arguments[0];
+            }
+
+            if (subquery is not JsonQueryExpression jsonQueryExpression)
+            {
+                result = null;
+                return false;
+            }
+
+            result = CreateJsonNullComparison(nodeType, jsonQueryExpression);
+            return true;
         }
 
         bool TryRewriteEntityEquality([NotNullWhen(true)] out SqlExpression? result)
@@ -129,17 +181,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
                 if (nonNullEntityReference is { Parameter.ValueBufferExpression: JsonQueryExpression jsonQueryExpression })
                 {
-                    var jsonScalarExpression = new JsonScalarExpression(
-                        jsonQueryExpression.JsonColumn,
-                        jsonQueryExpression.Path,
-                        jsonQueryExpression.JsonColumn.Type,
-                        jsonQueryExpression.JsonColumn.TypeMapping!,
-                        jsonQueryExpression.IsNullable);
-
-                    result = nodeType == ExpressionType.Equal
-                        ? _sqlExpressionFactory.IsNull(jsonScalarExpression)
-                        : _sqlExpressionFactory.IsNotNull(jsonScalarExpression);
-
+                    result = CreateJsonNullComparison(nodeType, jsonQueryExpression);
                     return true;
                 }
 

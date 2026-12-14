@@ -140,15 +140,31 @@ public class SqliteRelationalConnection : RelationalConnection, ISqliteRelationa
                 static (decimal? m) => -m,
                 isDeterministic: true);
 
+            sqliteConnection.CreateFunction(
+                name: "ef_ticks",
+                static (TimeSpan? value) => value?.Ticks,
+                isDeterministic: true);
+
+            // SQLite's round() rounds half away from zero; .NET TimeSpan scaling rounds half to even.
+            sqliteConnection.CreateFunction(
+                name: "ef_round",
+                static (double? value) => value is null ? default(double?) : Math.Round(value.Value),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
+                name: "ef_timespan",
+                static (long? ticks) => ticks is null ? default(TimeSpan?) : new TimeSpan(ticks.Value),
+                isDeterministic: true);
+
             sqliteConnection.CreateAggregate(
                 name: "ef_avg",
                 seed: (0m, 0ul),
-                static ((decimal sum, ulong count) acc, decimal? value) => value is null
+                static ((decimal Sum, ulong Count) acc, decimal? value) => value is null
                     ? acc
-                    : (acc.sum + value.Value, acc.count + 1),
-                static ((decimal sum, ulong count) acc) => acc.count == 0
+                    : (acc.Sum + value.Value, acc.Count + 1),
+                static ((decimal Sum, ulong Count) acc) => acc.Count == 0
                     ? default(decimal?)
-                    : acc.sum / acc.count,
+                    : acc.Sum / acc.Count,
                 isDeterministic: true);
 
             sqliteConnection.CreateAggregate(
