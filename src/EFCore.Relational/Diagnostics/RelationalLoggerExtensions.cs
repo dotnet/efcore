@@ -2644,6 +2644,45 @@ public static class RelationalLoggerExtensions
     }
 
     /// <summary>
+    ///     Logs for the <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="valueConverter">The value converter.</param>
+    /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    public static void ProviderValueComparedInQueryWarning(
+        this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
+        ValueConverter valueConverter,
+        SqlExpression expression)
+    {
+        var definition = RelationalResources.LogProviderValueComparedInQuery(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(
+                diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName(), valueConverter.ModelClrType.ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new ProviderValueConversionEventData(
+                definition,
+                ProviderValueComparedInQueryWarning,
+                valueConverter,
+                expression);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string ProviderValueComparedInQueryWarning(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string, string>)definition;
+        var p = (ProviderValueConversionEventData)payload;
+        return d.GenerateMessage(
+            p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName(), p.ValueConverter.ModelClrType.ShortDisplayName());
+    }
+
+    /// <summary>
     ///     Logs for the <see cref="RelationalEventId.ExecuteDeleteFailed" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>

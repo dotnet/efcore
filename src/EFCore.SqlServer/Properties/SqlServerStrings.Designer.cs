@@ -406,14 +406,6 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Internal
                 property, entityType, propertyType);
 
         /// <summary>
-        ///     The property '{entityType}.{property}' is a decimal stored as a string, which SQL Server can only order or compare by value when the property has a precision and scale. Configure them using 'HasPrecision'.
-        /// </summary>
-        public static string DecimalAsStringRequiresPrecision(object? entityType, object? property)
-            => string.Format(
-                GetString("DecimalAsStringRequiresPrecision", nameof(entityType), nameof(property)),
-                entityType, property);
-
-        /// <summary>
         ///     Entity type '{entityType}' should be marked as temporal because it shares table mapping with another entity that has been marked as temporal. Alternatively, other entity types that share the same table must be non-temporal.
         /// </summary>
         public static string TemporalAllEntitiesMappedToSameTableMustBeTemporal(object? entityType)

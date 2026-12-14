@@ -42,7 +42,14 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                             _sqlExpressionFactory.Constant(model, modelClrType, unconvertedTypeMapping)));
                 }
 
-                return _sqlExpressionFactory.Case(providerValue, whenClauses, elseResult: null);
+                // Whatever the converter reads that is not in the list is not to become a null.
+                var elseResult = table.OtherValuesFormat is { } otherValuesFormat
+                    ? TranslateFromProviderValue(providerValue, otherValuesFormat, modelClrType, convertedValue)
+                    : table.OtherValuesModelValue is { } otherValuesModelValue
+                        ? _sqlExpressionFactory.Constant(otherValuesModelValue, modelClrType, unconvertedTypeMapping)
+                        : null;
+
+                return _sqlExpressionFactory.Case(providerValue, whenClauses, elseResult);
 
             case var _ when format == ProviderValueFormat.InvariantText:
                 return _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping);
@@ -221,8 +228,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// <param name="ordering">
     ///     <see langword="true" /> for an ordering comparison, <see langword="false" /> for a comparison for equality.
     /// </param>
-    /// <returns>The two sides to compare.</returns>
-    /// <exception cref="InvalidOperationException">A provider value compares differently and cannot be translated.</exception>
+    /// <returns>
+    ///     The two sides to compare. Where the provider cannot convert a provider value they are compared as they are and
+    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
+    /// </returns>
     public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
         // A test for null needs no model value.
@@ -244,8 +253,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             // The other side has to be the unconverted value too. Where it is a parameter or a constant it has no type mapping yet
             // and gets the unconverted one by inference.
-            return (leftCompares ? TryConvertFromProviderValue(left) ?? left : ConvertFromProviderValue(left, ordering),
-                rightCompares ? TryConvertFromProviderValue(right) ?? right : ConvertFromProviderValue(right, ordering));
+            return (leftCompares ? TryConvertFromProviderValue(left) ?? left : ConvertFromProviderValue(left),
+                rightCompares ? TryConvertFromProviderValue(right) ?? right : ConvertFromProviderValue(right));
         }
 
         if (left.TypeMapping is null
@@ -279,14 +288,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var unconvertedLeft = TryConvertFromProviderValue(left);
         var unconvertedRight = TryConvertFromProviderValue(right);
 
-        if (unconvertedLeft is null && IsUnconvertedValueOf(right, left)
-            || unconvertedRight is null && IsUnconvertedValueOf(left, right))
+        // A value in a form that the provider cannot convert, next to one of the same type with no conversion, is compared as
+        // it is, which is what the database made of it before it knew anything about the conversion.
+        if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
-            var converter = (unconvertedLeft is null && IsUnconvertedValueOf(right, left) ? left : right).TypeMapping!.Converter!;
+            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(left.TypeMapping.Converter!, left);
+            return (left, right);
+        }
 
-            throw new InvalidOperationException(
-                RelationalStrings.ProviderValueMixedComparisonNotSupported(
-                    converter.ModelClrType.ShortDisplayName(), converter.GetType().ShortDisplayName()));
+        if (unconvertedRight is null && IsUnconvertedValueOf(left, right))
+        {
+            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(right.TypeMapping.Converter!, right);
+            return (left, right);
         }
 
         return (unconvertedLeft ?? left, unconvertedRight ?? right);
@@ -323,10 +336,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     with no value converter.
     /// </summary>
     /// <param name="expression">The value.</param>
-    /// <returns>The value to sort by.</returns>
-    /// <exception cref="InvalidOperationException">The provider value sorts differently and cannot be translated.</exception>
+    /// <returns>
+    ///     The value to sort by. Where the provider cannot convert the provider value it is returned as it is and
+    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
+    /// </returns>
     public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
-        => ProviderValueCompares(expression, ordering: true) ? expression : ConvertFromProviderValue(expression, ordering: true);
+        => ProviderValueCompares(expression, ordering: true) ? expression : ConvertFromProviderValue(expression);
 
     /// <summary>
     ///     Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is
@@ -334,10 +349,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     would hold it with no value converter.
     /// </summary>
     /// <param name="expression">The value.</param>
-    /// <returns>The value to compare.</returns>
-    /// <exception cref="InvalidOperationException">The provider value compares differently and cannot be translated.</exception>
+    /// <returns>
+    ///     The value to compare. Where the provider cannot convert the provider value it is returned as it is and
+    ///     <see cref="RelationalEventId.ProviderValueComparedInQueryWarning" /> is logged.
+    /// </returns>
     public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
-        => ProviderValueCompares(expression, ordering: false) ? expression : ConvertFromProviderValue(expression, ordering: false);
+        => ProviderValueCompares(expression, ordering: false) ? expression : ConvertFromProviderValue(expression);
 
     /// <summary>
     ///     Makes the values that two sides of a set operation supply for one column the same kind of value.
@@ -408,21 +425,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 is { Converter: { } unconvertedConverter }
             && unconvertedConverter.ProviderClrType == converter.ProviderClrType;
 
-    private SqlExpression ConvertFromProviderValue(SqlExpression expression, bool ordering)
+    // A provider value that does not compare like the model values and that the provider cannot convert is compared as it is,
+    // as it was before converters said anything about their provider values. The result can be wrong, hence the warning.
+    private SqlExpression ConvertFromProviderValue(SqlExpression expression)
     {
         if (TryConvertFromProviderValue(expression) is { } unconverted)
         {
             return unconverted;
         }
 
-        var converter = expression.TypeMapping!.Converter!;
-        var modelType = converter.ModelClrType.ShortDisplayName();
-        var converterType = converter.GetType().ShortDisplayName();
+        _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(expression.TypeMapping!.Converter!, expression);
 
-        throw new InvalidOperationException(
-            ordering
-                ? RelationalStrings.ProviderValueOrderingNotSupported(modelType, converterType)
-                : RelationalStrings.ProviderValueEqualityNotSupported(modelType, converterType));
+        return expression;
     }
 
     private SqlExpression? TryConvertFromProviderValue(SqlExpression expression)

@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.EntityFrameworkCore.SqlServer.Internal;
-
 namespace Microsoft.EntityFrameworkCore.Query;
 
 #nullable disable
@@ -29,6 +27,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END, [c].[Id]
 """);
     }
@@ -46,11 +45,13 @@ ORDER BY CASE [c].[OtherEnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[OtherEnumAsString] AS int)
 END DESC, CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END, [c].[Id]
 """);
     }
@@ -68,6 +69,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END, [c].[Id]
 """);
     }
@@ -88,6 +90,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END, [c].[Id]
 OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
 """);
@@ -164,11 +167,13 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END > CASE [c].[OtherEnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[OtherEnumAsString] AS int)
 END
 """);
     }
@@ -186,6 +191,7 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END > [c].[UnconvertedEnum]
 """);
     }
@@ -203,6 +209,7 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END = [c].[UnconvertedEnum]
 """);
     }
@@ -232,6 +239,7 @@ SELECT MAX(CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -249,6 +257,7 @@ SELECT MIN(CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -266,6 +275,7 @@ SELECT MAX(CASE [c].[NullableEnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[NullableEnumAsString] AS int)
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -285,26 +295,16 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END = (
     SELECT MAX(CASE [c0].[EnumAsString]
         WHEN N'Zulu' THEN 0
         WHEN N'Alpha' THEN 1
         WHEN N'Mike' THEN 2
         WHEN N'Bravo' THEN 10
+        ELSE CAST([c0].[EnumAsString] AS int)
     END)
-    FROM [ConvertedValuesEntity] AS [c0]) OR (CASE [c].[EnumAsString]
-    WHEN N'Zulu' THEN 0
-    WHEN N'Alpha' THEN 1
-    WHEN N'Mike' THEN 2
-    WHEN N'Bravo' THEN 10
-END IS NULL AND (
-    SELECT MAX(CASE [c0].[EnumAsString]
-        WHEN N'Zulu' THEN 0
-        WHEN N'Alpha' THEN 1
-        WHEN N'Mike' THEN 2
-        WHEN N'Bravo' THEN 10
-    END)
-    FROM [ConvertedValuesEntity] AS [c0]) IS NULL)
+    FROM [ConvertedValuesEntity] AS [c0])
 """);
     }
 
@@ -400,15 +400,19 @@ GROUP BY [c].[Group]
 
     public override async Task OrderBy_decimal_as_string_without_precision()
     {
-        // A cast to decimal needs a precision and scale, and guessing them would round or overflow the values.
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(base.OrderBy_decimal_as_string_without_precision);
+        // A cast to decimal needs a precision and scale, and guessing them would round or overflow the values. Without them
+        // the strings are ordered, as they were before converters described their provider values.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalAsStringWithoutPrecision).ThenBy(e => e.Id).Select(e => e.Id));
 
-        Assert.Equal(
-            SqlServerStrings.DecimalAsStringRequiresPrecision(
-                nameof(ConvertedValuesEntity), nameof(ConvertedValuesEntity.DecimalAsStringWithoutPrecision)),
-            exception.Message);
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[DecimalAsStringWithoutPrecision], [c].[Id]
+""");
     }
 
     public override async Task OrderBy_bool_as_string()
@@ -422,6 +426,7 @@ FROM [ConvertedValuesEntity] AS [c]
 ORDER BY CASE [c].[BoolAsString]
     WHEN N'Off' THEN CAST(0 AS bit)
     WHEN N'Active' THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
 END, [c].[Id]
 """);
     }
@@ -450,25 +455,42 @@ ORDER BY [c].[Address]
 """);
     }
 
-    public override async Task OrderBy_DateTime_as_binary_throws()
+    public override async Task OrderBy_DateTime_as_binary_orders_provider_values()
     {
-        await base.OrderBy_DateTime_as_binary_throws();
+        await base.OrderBy_DateTime_as_binary_orders_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[DateTimeAsBinary]
+""");
     }
 
-    public override async Task Where_DateTime_as_binary_less_than_parameter_throws()
+    public override async Task Where_DateTime_as_binary_less_than_parameter_compares_provider_values()
     {
-        await base.Where_DateTime_as_binary_less_than_parameter_throws();
+        await base.Where_DateTime_as_binary_less_than_parameter_compares_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+@value='638396640000000000'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsBinary] < @value
+""");
     }
 
-    public override async Task Max_DateTime_as_binary_throws()
+    public override async Task Max_DateTime_as_binary_takes_the_greatest_provider_value()
     {
-        await base.Max_DateTime_as_binary_throws();
+        await base.Max_DateTime_as_binary_takes_the_greatest_provider_value();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT MAX([c].[DateTimeAsBinary])
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
     }
 
     public override async Task Where_decimal_as_string_equal_to_parameter_of_another_scale()
@@ -678,6 +700,7 @@ SELECT CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END AS [c]
 FROM [ConvertedValuesEntity] AS [c]
 UNION ALL
@@ -752,18 +775,30 @@ GROUP BY [c].[DateTimeAsBinary]
 """);
     }
 
-    public override async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_throws()
+    public override async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_value_without_preserved_equality_or_format_equal_to_parameter_throws();
+        await base.Where_value_without_preserved_equality_or_format_equal_to_parameter_compares_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+@value='10' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DecimalWithoutFormat] = @value
+""");
     }
 
-    public override async Task GroupBy_value_without_preserved_equality_or_format_throws()
+    public override async Task GroupBy_value_without_preserved_equality_or_format_groups_provider_values()
     {
-        await base.GroupBy_value_without_preserved_equality_or_format_throws();
+        await base.GroupBy_value_without_preserved_equality_or_format_groups_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[DecimalWithoutFormat]
+""");
     }
 
     public override async Task Where_enum_as_string_less_than_or_equal_constant()
@@ -980,13 +1015,14 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END = [c].[Id] - 1
 """);
     }
 
-    public override async Task Where_DateTime_as_binary_equal_to_unconverted_column_throws()
+    public override void Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning()
     {
-        await base.Where_DateTime_as_binary_equal_to_unconverted_column_throws();
+        base.Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning();
 
         AssertSql();
     }
@@ -1006,6 +1042,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumAsString] AS int)
 END, [c].[Id]
 OFFSET @p ROWS
 """);
@@ -1333,6 +1370,42 @@ FROM [RowVersionEntity] AS [r]
 SELECT TOP(1) [r].[Version]
 FROM [RowVersionEntity] AS [r]
 ORDER BY [r].[Version] DESC
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_values_that_have_no_name()
+    {
+        await base.OrderBy_enum_as_string_with_values_that_have_no_name();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumWithUnnamedValuesAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumWithUnnamedValuesAsString] AS int)
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Max_enum_as_string_with_values_that_have_no_name()
+    {
+        await base.Max_enum_as_string_with_values_that_have_no_name();
+
+        AssertSql(
+            """
+SELECT MAX(CASE [c].[EnumWithUnnamedValuesAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE CAST([c].[EnumWithUnnamedValuesAsString] AS int)
+END)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
 """);
     }
 

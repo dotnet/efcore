@@ -12354,6 +12354,9 @@
           "Member": "static readonly Microsoft.Extensions.Logging.EventId PendingModelChangesWarning"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueComparedInQueryWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueConvertedInQueryWarning"
         },
         {
@@ -13114,6 +13117,9 @@
         },
         {
           "Member": "static void PendingModelChangesWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Migrations> diagnostics, System.Type contextType);"
+        },
+        {
+          "Member": "static void ProviderValueComparedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
         },
         {
           "Member": "static void ProviderValueConvertedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
@@ -16149,15 +16155,6 @@
         },
         {
           "Member": "static string PropertyNotMappedToTable(object? property, object? entityType, object? table);"
-        },
-        {
-          "Member": "static string ProviderValueEqualityNotSupported(object? modelType, object? converter);"
-        },
-        {
-          "Member": "static string ProviderValueMixedComparisonNotSupported(object? modelType, object? converter);"
-        },
-        {
-          "Member": "static string ProviderValueOrderingNotSupported(object? modelType, object? converter);"
         },
         {
           "Member": "static string ReadonlyEntitySaved(object? entityType);"

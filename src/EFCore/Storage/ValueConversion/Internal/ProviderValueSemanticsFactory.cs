@@ -103,10 +103,10 @@ public static class ProviderValueSemanticsFactory
             preservesOrder: false,
             typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false)
                 ? null
+                // A value with no name is stored as the text of its number.
                 : new ProviderValueMapFormat(
-                    Enum.GetNames<TEnum>()
-                        .Select(n => new KeyValuePair<object, object>(n, Enum.Parse<TEnum>(n)))
-                        .ToArray()));
+                    Enum.GetNames<TEnum>().Select(n => new KeyValuePair<object, object>(n, Enum.Parse<TEnum>(n))),
+                    otherValuesFormat: ProviderValueFormat.InvariantText));
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -132,7 +132,9 @@ public static class ProviderValueSemanticsFactory
         return new ProviderValueSemantics(
             preservesEquality: true,
             preservesOrder: comparison < 0,
+            // Whatever is not the value for true is read as false.
             new ProviderValueMapFormat(
-                new KeyValuePair<object, object>(falseValue, false), new KeyValuePair<object, object>(trueValue, true)));
+                [new KeyValuePair<object, object>(falseValue, false), new KeyValuePair<object, object>(trueValue, true)],
+                otherValuesModelValue: false));
     }
 }

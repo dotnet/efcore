@@ -1097,7 +1097,6 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 || method.Name == nameof(string.Compare) && method.IsStatic && scalarArguments.Count == 2))
         {
             var (left, right) = AlignProviderValues(sqlObject ?? scalarArguments[0], scalarArguments[^1], ordering: true);
-            (left, right) = AlignProviderValues(left, right, ordering: false);
 
             if (sqlObject is null)
             {

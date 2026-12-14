@@ -370,9 +370,6 @@
   <data name="SequenceBadType" xml:space="preserve">
     <value>SQL Server sequences cannot be used to generate values for the property '{property}' on entity type '{entityType}' because the property type is '{propertyType}'. Sequences can only be used with integer properties.</value>
   </data>
-  <data name="DecimalAsStringRequiresPrecision" xml:space="preserve">
-    <value>The property '{entityType}.{property}' is a decimal stored as a string, which SQL Server can only order or compare by value when the property has a precision and scale. Configure them using 'HasPrecision'.</value>
-  </data>
   <data name="TemporalAllEntitiesMappedToSameTableMustBeTemporal" xml:space="preserve">
     <value>Entity type '{entityType}' should be marked as temporal because it shares table mapping with another entity that has been marked as temporal. Alternatively, other entity types that share the same table must be non-temporal.</value>
   </data>
