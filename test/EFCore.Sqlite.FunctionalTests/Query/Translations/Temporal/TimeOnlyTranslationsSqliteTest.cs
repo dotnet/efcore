@@ -106,7 +106,7 @@ WHERE CAST(strftime('%S', "b"."TimeOnly") AS INTEGER) = 10
             """
 SELECT "b"."Id", "b"."Bool", "b"."Byte", "b"."ByteArray", "b"."DateOnly", "b"."DateTime", "b"."DateTimeOffset", "b"."Decimal", "b"."Double", "b"."Enum", "b"."FlagsEnum", "b"."Float", "b"."Guid", "b"."Int", "b"."Long", "b"."Short", "b"."String", "b"."TimeOnly", "b"."TimeSpan"
 FROM "BasicTypesEntities" AS "b"
-WHERE "b"."TimeOnly" >= '14:00:00' AND "b"."TimeOnly" < '16:00:00'
+WHERE "b"."TimeOnly" >= rtrim('14:00:00', '0.:') AND "b"."TimeOnly" < rtrim('16:00:00', '0.:')
 """);
     }
 
@@ -118,7 +118,7 @@ WHERE "b"."TimeOnly" >= '14:00:00' AND "b"."TimeOnly" < '16:00:00'
             """
 SELECT "b"."Id"
 FROM "BasicTypesEntities" AS "b"
-WHERE "b"."TimeOnly" >= '22:00:00' OR "b"."TimeOnly" < '02:00:00'
+WHERE "b"."TimeOnly" >= rtrim('22:00:00', '0.:') OR "b"."TimeOnly" < rtrim('02:00:00', '0.:')
 """);
     }
 
@@ -133,7 +133,7 @@ WHERE "b"."TimeOnly" >= '22:00:00' OR "b"."TimeOnly" < '02:00:00'
 
 SELECT "b"."Id"
 FROM "BasicTypesEntities" AS "b"
-WHERE "b"."TimeOnly" >= rtrim(@start, '0.') {{(range == 1 ? "OR" : "AND")}} "b"."TimeOnly" < rtrim(@end, '0.')
+WHERE "b"."TimeOnly" >= rtrim(@start, '0.:') {{(range == 1 ? "OR" : "AND")}} "b"."TimeOnly" < rtrim(@end, '0.:')
 """);
     }
 
@@ -143,7 +143,7 @@ WHERE "b"."TimeOnly" >= rtrim(@start, '0.') {{(range == 1 ? "OR" : "AND")}} "b".
 
         AssertSql(
             """
-SELECT "b"."Id", "b"."TimeOnly" >= '15:30:10' AND "b"."TimeOnly" < '16:00:00' AS "Start", "b"."TimeOnly" >= '14:00:00' AND "b"."TimeOnly" < '15:30:10' AS "End", "b"."TimeOnly" >= '15:30:10' OR "b"."TimeOnly" < '14:00:00' AS "WrappedStart", "b"."TimeOnly" >= '16:00:00' OR "b"."TimeOnly" < '15:30:10' AS "WrappedEnd", "b"."TimeOnly" >= '15:30:10' AND "b"."TimeOnly" < '15:30:10' AS "Empty"
+SELECT "b"."Id", "b"."TimeOnly" >= '15:30:10' AND "b"."TimeOnly" < rtrim('16:00:00', '0.:') AS "Start", "b"."TimeOnly" >= rtrim('14:00:00', '0.:') AND "b"."TimeOnly" < '15:30:10' AS "End", "b"."TimeOnly" >= '15:30:10' OR "b"."TimeOnly" < rtrim('14:00:00', '0.:') AS "WrappedStart", "b"."TimeOnly" >= rtrim('16:00:00', '0.:') OR "b"."TimeOnly" < '15:30:10' AS "WrappedEnd", "b"."TimeOnly" >= '15:30:10' AND "b"."TimeOnly" < '15:30:10' AS "Empty"
 FROM "BasicTypesEntities" AS "b"
 """);
     }
@@ -167,7 +167,7 @@ FROM "BasicTypesEntities" AS "b"
             """
 SELECT "b"."Id"
 FROM "BasicTypesEntities" AS "b"
-WHERE "b"."TimeOnly" < '22:00:00' AND "b"."TimeOnly" >= '02:00:00'
+WHERE "b"."TimeOnly" < rtrim('22:00:00', '0.:') AND "b"."TimeOnly" >= rtrim('02:00:00', '0.:')
 """);
     }
 
@@ -206,7 +206,7 @@ WHERE "b"."TimeOnly" < '22:00:00' AND "b"."TimeOnly" >= '02:00:00'
 
         AssertSql(
             """
-SELECT "n"."Id", "n"."TimeOnly" IS NOT NULL AND ("n"."TimeOnly" >= '22:00:00' OR "n"."TimeOnly" < '02:00:00') AS "Inside", "n"."TimeOnly" IS NULL OR ("n"."TimeOnly" < '22:00:00' AND "n"."TimeOnly" >= '02:00:00') AS "Outside"
+SELECT "n"."Id", "n"."TimeOnly" IS NOT NULL AND ("n"."TimeOnly" >= rtrim('22:00:00', '0.:') OR "n"."TimeOnly" < rtrim('02:00:00', '0.:')) AS "Inside", "n"."TimeOnly" IS NULL OR ("n"."TimeOnly" < rtrim('22:00:00', '0.:') AND "n"."TimeOnly" >= rtrim('02:00:00', '0.:')) AS "Outside"
 FROM "NullableBasicTypesEntities" AS "n"
 """);
     }
@@ -219,7 +219,7 @@ FROM "NullableBasicTypesEntities" AS "n"
             """
 @time='00:00' (DbType = Time)
 
-SELECT "b"."Id", ('16:00:00' >= rtrim("b"."TimeOnly", '0.') AND @time >= rtrim("b"."TimeOnly", '0.') AND @time < '16:00:00') OR ('16:00:00' < rtrim("b"."TimeOnly", '0.') AND (@time >= rtrim("b"."TimeOnly", '0.') OR @time < '16:00:00')) AS "Start", ("b"."TimeOnly" >= '22:00:00' AND @time >= '22:00:00' AND @time < rtrim("b"."TimeOnly", '0.')) OR ("b"."TimeOnly" < '22:00:00' AND (@time >= '22:00:00' OR @time < rtrim("b"."TimeOnly", '0.'))) AS "End"
+SELECT "b"."Id", ('16:00:00' >= rtrim("b"."TimeOnly", '0.:') AND @time >= rtrim("b"."TimeOnly", '0.:') AND @time < rtrim('16:00:00', '0.:')) OR ('16:00:00' < rtrim("b"."TimeOnly", '0.:') AND (@time >= rtrim("b"."TimeOnly", '0.:') OR @time < rtrim('16:00:00', '0.:'))) AS "Start", ("b"."TimeOnly" >= rtrim('22:00:00', '0.:') AND @time >= rtrim('22:00:00', '0.:') AND @time < rtrim("b"."TimeOnly", '0.:')) OR ("b"."TimeOnly" < rtrim('22:00:00', '0.:') AND (@time >= rtrim('22:00:00', '0.:') OR @time < rtrim("b"."TimeOnly", '0.:'))) AS "End"
 FROM "BasicTypesEntities" AS "b"
 """);
     }

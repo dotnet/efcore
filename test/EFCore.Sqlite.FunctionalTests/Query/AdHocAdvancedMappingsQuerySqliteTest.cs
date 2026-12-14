@@ -64,6 +64,60 @@ ORDER BY "t"."Id"
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task IsBetween_with_reversed_ticks_is_not_translated(bool async)
+    {
+        var factory = await InitializeTimes();
+        await using var db = factory.CreateDbContext();
+        var start = new TimeOnly(9, 0);
+        var end = new TimeOnly(17, 0);
+        var row = db.Set<TimeRow>().Where(t => t.Id == 1);
+        var projection = row.Select(t => t.ReversedTime.IsBetween(start, end));
+        Assert.True(async ? await projection.SingleAsync() : projection.Single());
+        ClearLog();
+
+        var query = row.Where(t => t.ReversedTime.IsBetween(start, end));
+        var exception = async
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => query.ToArrayAsync())
+            : Assert.Throws<InvalidOperationException>(() => query.ToArray());
+        Assert.Contains(nameof(TimeOnly.IsBetween), exception.Message);
+        AssertSql();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IsBetween_with_short_minute_text(bool async)
+    {
+        var factory = await InitializeTimes();
+        await using var db = factory.CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync(
+            """
+UPDATE TimeRow SET NativeTime = CASE Id
+    WHEN 1 THEN '15:29:59.9999999'
+    WHEN 2 THEN '15:30'
+    WHEN 3 THEN '15:30:00'
+    WHEN 4 THEN '15:30:00.0000000'
+    WHEN 5 THEN '15:30:00.0000001'
+END;
+""");
+        var boundary = new TimeOnly(15, 30);
+        var query = db.Set<TimeRow>().OrderBy(t => t.Id).Select(t => new
+        {
+            AtStart = t.NativeTime.IsBetween(new TimeOnly(15, 30), new TimeOnly(16, 0)),
+            AtEnd = t.NativeTime.IsBetween(new TimeOnly(15, 0), boundary),
+            WrappedWithColumnStart = new TimeOnly(20, 0).IsBetween(t.NativeTime, boundary),
+            WrappedWithColumnEnd = new TimeOnly(20, 0).IsBetween(boundary, t.NativeTime)
+        });
+        var rows = async ? await query.ToListAsync() : query.ToList();
+        Assert.Equal(new[] { false, true, true, true, true }, rows.Select(t => t.AtStart));
+        Assert.Equal(new[] { true, false, false, false, false }, rows.Select(t => t.AtEnd));
+        Assert.Equal(new[] { false, false, false, false, true }, rows.Select(t => t.WrappedWithColumnStart));
+        Assert.Equal(new[] { true, false, false, false, false }, rows.Select(t => t.WrappedWithColumnEnd));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task IsBetween_with_short_fractional_text(bool async)
     {
         var factory = await InitializeTimes();
@@ -111,7 +165,8 @@ END;
             b => b.Entity<TimeRow>(t =>
             {
                 t.Property(r => r.NativeTime).HasColumnType("text");
-                t.Property(r => r.ConvertedTime).HasConversion(v => v.Ticks, ticks => new TimeOnly(ticks));
+                t.Property(r => r.ConvertedTime).HasConversion<long>();
+                t.Property(r => r.ReversedTime).HasConversion(v => -v.Ticks, ticks => new TimeOnly(-ticks));
             }),
             seed: async db =>
             {
@@ -131,6 +186,7 @@ END;
         public TimeOnly NativeTime { get; set; }
         public TimeOnly NativeEnd { get; set; } = new(17, 0);
         public TimeOnly ConvertedTime { get; set; }
+        public TimeOnly ReversedTime { get; set; } = new(12, 0);
     }
 
     [Fact]

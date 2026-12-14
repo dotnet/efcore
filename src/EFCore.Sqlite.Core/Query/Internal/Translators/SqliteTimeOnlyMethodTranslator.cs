@@ -44,9 +44,9 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
         var start = sqlExpressionFactory.ApplyTypeMapping(arguments[0], typeMapping);
         var end = sqlExpressionFactory.ApplyTypeMapping(arguments[1], typeMapping);
         var nativeText = IsNativeText(instance) && IsNativeText(start) && IsNativeText(end);
-        if (!nativeText && (instance.TypeMapping != start.TypeMapping || instance.TypeMapping != end.TypeMapping))
+        if (!nativeText && !(IsTicks(instance) && IsTicks(start) && IsTicks(end)))
         {
-            // A custom converter may encode the same time differently, even with the same store type.
+            // Even identical custom converters need not preserve chronological order.
             return null;
         }
 
@@ -62,7 +62,7 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 : sqlExpressionFactory.AndAlso(isAfterStart, isBeforeEnd);
         }
 
-        // Constants and parameters use the provider's canonical format. A stored bound can have a shorter fraction.
+        // A stored bound can omit seconds or trailing fractional digits.
         var compareKeys = nativeText && (start is ColumnExpression || end is ColumnExpression);
         return sqlExpressionFactory.OrElse(
             sqlExpressionFactory.AndAlso(
@@ -77,18 +77,21 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
         => time.TypeMapping is SqliteTimeOnlyTypeMapping { Converter: null, DbType: System.Data.DbType.Time } mapping
             && mapping.StoreType.Equals(SqliteTypeMappingSource.TextTypeName, StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsTicks(SqlExpression time)
+        => time.TypeMapping is { Converter: TimeOnlyToTicksConverter, StoreType: SqliteTypeMappingSource.IntegerTypeName };
+
     private SqlExpression LowerBound(SqlExpression time)
     {
         if (time is SqlConstantExpression { Value: TimeOnly value }
-            && (value.Ticks % TimeSpan.TicksPerSecond == 0 || value.Ticks % 10 != 0))
+            && (value.Ticks % 10 != 0 || (value.Second != 0 && value.Ticks % TimeSpan.TicksPerSecond == 0)))
         {
             return time;
         }
 
-        // With fixed-width HH:mm:ss, the trimmed prefix sorts after every earlier time and at or
-        // before all representations of this time. Only the bound needs trimming for >= and <.
+        // For HH:mm[:ss[.fffffff]], stripping trailing zeros and separators gives a prefix which
+        // sorts after every earlier time and at or before every spelling of this time.
         return sqlExpressionFactory.Function(
-            "rtrim", [time, sqlExpressionFactory.Constant("0.")],
+            "rtrim", [time, sqlExpressionFactory.Constant("0.:")],
             nullable: true, argumentsPropagateNullability: Statics.TrueFalse, typeof(TimeOnly), time.TypeMapping);
     }
 }
