@@ -362,7 +362,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         }
         catch
         {
-            Close();
+            CloseAfterFailure();
 
             throw;
         }
@@ -426,7 +426,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         }
         catch
         {
-            await CloseAsync().ConfigureAwait(false);
+            await CloseAfterFailureAsync().ConfigureAwait(false);
 
             throw;
         }
@@ -501,6 +501,8 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             Open();
 
+            // Once the transaction is in use, the connection stays open until the transaction ends. Until then nothing
+            // else would release the open above, so it is released here if using the transaction fails.
             try
             {
                 transaction = Dependencies.TransactionLogger.TransactionUsed(
@@ -513,7 +515,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
             }
             catch
             {
-                Close();
+                CloseAfterFailure();
 
                 throw;
             }
@@ -551,6 +553,8 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         {
             await OpenAsync(cancellationToken).ConfigureAwait(false);
 
+            // Once the transaction is in use, the connection stays open until the transaction ends. Until then nothing
+            // else would release the open above, so it is released here if using the transaction fails.
             try
             {
                 transaction = await Dependencies.TransactionLogger.TransactionUsedAsync(
@@ -565,7 +569,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
             }
             catch
             {
-                await CloseAsync().ConfigureAwait(false);
+                await CloseAfterFailureAsync().ConfigureAwait(false);
 
                 throw;
             }
@@ -1032,6 +1036,33 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                 || (_openedCount > 0
                     && --_openedCount == 0))
             && _openedInternally;
+
+    // Releases the open taken by an operation that then failed. Like any other close, this only closes the DbConnection
+    // when nothing else holds it open. A failure while closing must not replace the exception being propagated, which is
+    // the one the caller, and the execution strategy to decide whether to retry, need to see.
+    private void CloseAfterFailure()
+    {
+        try
+        {
+            Close();
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+    }
+
+    private async Task CloseAfterFailureAsync()
+    {
+        try
+        {
+            await CloseAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+    }
 
     void IResettableService.ResetState()
         => ResetState(disposeDbConnection: false);

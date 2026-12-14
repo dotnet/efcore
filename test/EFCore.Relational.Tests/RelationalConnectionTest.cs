@@ -921,6 +921,46 @@ public class RelationalConnectionTest
         Assert.Equal(0, dbConnection.CloseCount);
     }
 
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task BeginTransaction_throws_original_exception_when_closing_the_connection_also_fails(bool async)
+    {
+        var interceptor = new ThrowingTransactionInterceptor();
+        var closeInterceptor = new ThrowingCloseInterceptor();
+        using var dbConnection = new FakeDbConnection("Database=FrodoLives");
+        using var context = FakeRelationalTestHelpers.Instance.CreateContext(
+            new DbContextOptionsBuilder().UseFakeRelational(dbConnection).AddInterceptors(interceptor, closeInterceptor).Options);
+        using var connection = new InterceptedRelationalConnection(context.GetService<RelationalConnectionDependencies>());
+
+        var exception = async
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => connection.BeginTransactionAsync())
+            : Assert.Throws<InvalidOperationException>(() => connection.BeginTransaction());
+
+        Assert.Same(interceptor.Exception, exception);
+        Assert.Equal(1, closeInterceptor.CloseAttempts);
+        Assert.Null(connection.CurrentTransaction);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task UseTransaction_throws_original_exception_when_closing_the_connection_also_fails(bool async)
+    {
+        var interceptor = new ThrowingTransactionInterceptor();
+        var closeInterceptor = new ThrowingCloseInterceptor();
+        using var dbConnection = new FakeDbConnection("Database=FrodoLives");
+        using var context = FakeRelationalTestHelpers.Instance.CreateContext(
+            new DbContextOptionsBuilder().UseFakeRelational(dbConnection).AddInterceptors(interceptor, closeInterceptor).Options);
+        using var connection = new InterceptedRelationalConnection(context.GetService<RelationalConnectionDependencies>());
+
+        var dbTransaction = dbConnection.BeginTransaction();
+
+        var exception = async
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => connection.UseTransactionAsync(dbTransaction))
+            : Assert.Throws<InvalidOperationException>(() => connection.UseTransaction(dbTransaction));
+
+        Assert.Same(interceptor.Exception, exception);
+        Assert.Equal(1, closeInterceptor.CloseAttempts);
+        Assert.Null(connection.CurrentTransaction);
+    }
+
     private class BeginTransactionFailingRelationalConnection(IDbContextOptions options) : FakeRelationalConnection(options)
     {
         public InvalidOperationException Exception { get; } = new("Boom");
@@ -967,6 +1007,31 @@ public class RelationalConnectionTest
             DbTransaction result,
             CancellationToken cancellationToken = default)
             => ValueTask.FromException<DbTransaction>(Exception);
+    }
+
+    private class ThrowingCloseInterceptor : DbConnectionInterceptor
+    {
+        public int CloseAttempts { get; private set; }
+
+        public override InterceptionResult ConnectionClosing(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result)
+        {
+            CloseAttempts++;
+
+            throw new InvalidOperationException("Close failed");
+        }
+
+        public override ValueTask<InterceptionResult> ConnectionClosingAsync(
+            DbConnection connection,
+            ConnectionEventData eventData,
+            InterceptionResult result)
+        {
+            CloseAttempts++;
+
+            return ValueTask.FromException<InterceptionResult>(new InvalidOperationException("Close failed"));
+        }
     }
 
     [Theory, InlineData(true), InlineData(false)]
