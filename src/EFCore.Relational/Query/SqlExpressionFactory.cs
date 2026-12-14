@@ -62,7 +62,6 @@ public class SqlExpressionFactory : ISqlExpressionFactory
             JsonScalarExpression { Path: [{ ArrayIndex: not null }] } e => ApplyTypeMappingOnJsonScalar(e, typeMapping),
 
             LikeExpression e => ApplyTypeMappingOnLike(e),
-            MergeSourceMemberExpression e => e.ApplyTypeMapping(typeMapping),
             ScalarSubqueryExpression e => e.ApplyTypeMapping(typeMapping),
             SqlBinaryExpression e => ApplyTypeMappingOnSqlBinary(e, typeMapping),
             SqlConstantExpression e => e.ApplyTypeMapping(typeMapping),

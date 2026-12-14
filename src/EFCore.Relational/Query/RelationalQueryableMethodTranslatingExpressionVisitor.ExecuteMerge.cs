@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -39,37 +41,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             throw new InvalidOperationException(RelationalStrings.ExecuteMergeOnNonEntityType);
         }
 
-        switch (entityType.GetMappingStrategy())
-        {
-            case RelationalAnnotationNames.TptMappingStrategy:
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteOperationOnTPT(
-                        nameof(EntityFrameworkQueryableExtensions.ExecuteMerge), entityType.DisplayName()));
+        var table = ResolveTargetTable(entityType, nameof(EntityFrameworkQueryableExtensions.ExecuteMerge));
 
-            // Note that we do allow TPC if the target is a leaf type
-            case RelationalAnnotationNames.TpcMappingStrategy when entityType.GetDirectlyDerivedTypes().Any():
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteOperationOnTPC(
-                        nameof(EntityFrameworkQueryableExtensions.ExecuteMerge), entityType.DisplayName()));
-        }
-
-        // TPH with more than one type in the hierarchy isn't supported: entityType.GetProperties() below only returns this type's own
-        // (inherited) properties, so a default insert can't populate the discriminator or sibling types' columns correctly.
+        // TPH with more than one type in the hierarchy isn't supported: the default insert below only covers this type's own (inherited)
+        // properties, so it can't populate the discriminator or sibling types' columns correctly.
         if (entityType.FindDiscriminatorProperty() != null)
         {
             throw new InvalidOperationException(RelationalStrings.ExecuteMergeOnTph(entityType.DisplayName()));
         }
-
-        // Find the table model that maps to the entity type; there must be exactly one (e.g. no entity splitting).
-        var table = entityType.GetTableMappings().ToList() switch
-        {
-            [] => throw new InvalidOperationException(
-                RelationalStrings.ExecuteUpdateDeleteOnEntityNotMappedToTable(entityType.DisplayName())),
-            [var singleTableMapping] => singleTableMapping.Table,
-            _ => throw new InvalidOperationException(
-                RelationalStrings.ExecuteOperationOnEntitySplitting(
-                    nameof(EntityFrameworkQueryableExtensions.ExecuteMerge), entityType.DisplayName()))
-        };
 
         // If the entity is also mapped to a view, the query refers to the view (translation assumes we're querying); target the
         // mutable table instead, as ExecuteDelete does.
@@ -92,169 +71,154 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             throw new InvalidOperationException(RelationalStrings.ExecuteMergeOnComplexProperties(entityType.DisplayName()));
         }
 
-        var sourceType = sourceRows.Type.TryGetSequenceType() ?? typeof(object);
         var storeObject = StoreObjectIdentifier.Table(table.Name, table.Schema);
+        var sourceAlias = _sqlAliasManager.GenerateTableAlias("source");
+        var sourceColumns = new MergeSourceColumns(
+            this,
+            Expression.Parameter(sourceRows.Type.TryGetSequenceType() ?? typeof(object), "s"),
+            Expression.Parameter(entityType.ClrType, "t"),
+            sourceAlias);
 
-        // Determine the conflict (match) columns and, for each, the value it's matched on. No Match() call => default to the primary key,
-        // matched by the same-named source member. Otherwise the value comes from the source-side selector of the match, so that
-        // Match(t => t.Id, s => s.ExternalId) actually matches on ExternalId; it can be any expression over the source row.
-        var conflictColumns = new List<string>();
-        var conflicts = new List<MergeConflict>();
+        // Without a Match() call, rows are matched on the primary key, by the same-named source members.
+        var matchSetters = new List<ExecuteUpdateSetter>();
         if (matches.Count == 0)
         {
-            var (pkColumns, pkProperties) = ResolvePrimaryKeyColumnsAndProperties(entityType, table);
-            conflictColumns.AddRange(pkColumns);
-            conflicts.AddRange(pkProperties.Select(p => new MergeConflict(p, Value: null, p.Name)));
+            var primaryKey = entityType.FindPrimaryKey()
+                ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeNoPrimaryKey(entityType.DisplayName()));
+            foreach (var property in primaryKey.Properties)
+            {
+                matchSetters.Add(
+                    new ExecuteUpdateSetter(
+                        sourceColumns.CreatePropertySelector(property),
+                        sourceColumns.ExtractSourceValue(sourceColumns.CreateDefaultSourceValue(property, entityType), property.ClrType)));
+            }
         }
         else
         {
-            foreach (var match in matches)
+            foreach (var explicitMatch in matches)
             {
-                var (targetColumns, targetProperties) = ResolveColumnNamesAndProperties(match.TargetKeySelector, entityType, table);
-                var sourceParam = match.SourceKeySelector.Parameters[0];
-                IReadOnlyList<Expression> sourceKeys = match.SourceKeySelector.Body is NewExpression @new
-                    ? @new.Arguments
-                    : [match.SourceKeySelector.Body];
-                Check.DebugAssert(
-                    targetColumns.Length == sourceKeys.Count, "Match target and source key selectors have different arities.");
+                IReadOnlyList<Expression> targetKeys = explicitMatch.TargetKeySelector.Body is NewExpression targetNew
+                    ? targetNew.Arguments
+                    : [explicitMatch.TargetKeySelector.Body];
+                IReadOnlyList<Expression> sourceKeys = explicitMatch.SourceKeySelector.Body is NewExpression sourceNew
+                    ? sourceNew.Arguments
+                    : [explicitMatch.SourceKeySelector.Body];
+                Check.DebugAssert(targetKeys.Count == sourceKeys.Count, "Match target and source key selectors have different arities.");
 
-                for (var i = 0; i < targetColumns.Length; i++)
+                for (var i = 0; i < targetKeys.Count; i++)
                 {
-                    if (conflictColumns.Contains(targetColumns[i]))
-                    {
-                        throw new InvalidOperationException(RelationalStrings.ExecuteMergeDuplicateMatchColumn(targetColumns[i]));
-                    }
-
-                    var property = targetProperties[i];
-                    var value = TranslateMergeValue(
-                        source, sourceKeys[i], targetParam: null, sourceParam, property, table.FindColumn(property)!, entityType,
-                        targetTable.Alias, isInsert: true);
-
-                    conflictColumns.Add(targetColumns[i]);
-                    conflicts.Add(
-                        new MergeConflict(
-                            property, value, GetDirectSourceMemberName(sourceKeys[i], sourceParam) ?? sourceKeys[i].Print()));
+                    matchSetters.Add(
+                        new ExecuteUpdateSetter(
+                            Expression.Lambda(targetKeys[i], explicitMatch.TargetKeySelector.Parameters),
+                            sourceColumns.ExtractSourceValue(
+                                Expression.Lambda(sourceKeys[i], explicitMatch.SourceKeySelector.Parameters),
+                                targetKeys[i].UnwrapTypeConversion(out _).Type)));
                 }
             }
         }
 
-        // The conflict check compares the value the database computes for the inserted row, not the source's match value, so a computed
-        // match column would silently match on a different value.
-        foreach (var conflict in conflicts)
+        var match = TranslateMergeSetters(matchSetters);
+        var matchProperties = new List<IProperty>(match.Count);
+        foreach (var setter in match)
         {
-            if (conflict.Property.GetComputedColumnSql(storeObject) is not null)
+            var property = FindMappedProperty(setter.Column, entityType);
+            if (matchProperties.Contains(property))
             {
-                throw new InvalidOperationException(RelationalStrings.ExecuteMergeComputedMatchColumn(conflict.Property.Name));
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeDuplicateMatchColumn(setter.Column.Name));
+            }
+
+            // Rows are matched on the value the database stores for the row, not the source's match value, so a computed match column
+            // would silently match on a different value.
+            if (property.GetComputedColumnSql(storeObject) is not null)
+            {
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeComputedMatchColumn(property.Name));
+            }
+
+            matchProperties.Add(property);
+        }
+
+        // Without a WhenNotMatched() call, every property is inserted from the same-named source member, except for those the database
+        // generates; match properties are inserted with their match value, so that the inserted row is matched by later merges.
+        var conflictProperties = matchProperties.ToHashSet();
+        var insertSetters = new List<ExecuteUpdateSetter>();
+        if (whenNotMatchedSetters is null)
+        {
+            foreach (var property in entityType.GetProperties())
+            {
+                if (table.FindColumn(property) is null || IsGeneratedOnInsert(property, storeObject, conflictProperties))
+                {
+                    continue;
+                }
+
+                var matchIndex = matchProperties.IndexOf(property);
+                insertSetters.Add(
+                    new ExecuteUpdateSetter(
+                        sourceColumns.CreatePropertySelector(property),
+                        matchIndex >= 0
+                            ? matchSetters[matchIndex].ValueExpression
+                            : sourceColumns.ExtractSourceValue(
+                                sourceColumns.CreateDefaultSourceValue(property, entityType), property.ClrType)));
+            }
+        }
+        else
+        {
+            if (whenNotMatchedSetters.Count == 0)
+            {
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeEmptyWhenNotMatched);
+            }
+
+            foreach (var setter in whenNotMatchedSetters)
+            {
+                insertSetters.Add(
+                    setter.ValueExpression is LambdaExpression valueSelector
+                        ? setter with
+                        {
+                            ValueExpression = sourceColumns.ExtractSourceValue(
+                                valueSelector, setter.PropertySelector.Body.UnwrapTypeConversion(out _).Type)
+                        }
+                        : setter);
             }
         }
 
-        // The source rows are a query parameter, so this builds a template row that's expanded into the actual rows when executed.
-        var conflictProperties = conflicts.Select(c => c.Property).ToHashSet();
-        var insertProperties = ResolveInsertProperties(entityType, table, storeObject, whenNotMatchedSetters, conflictProperties);
-        var insertColumns = new string[insertProperties.Count];
-        var insertedColumns = new List<MergeInsertedColumn>(insertProperties.Count);
-        for (var i = 0; i < insertProperties.Count; i++)
+        var whenNotMatched = TranslateMergeSetters(insertSetters);
+        var insertedProperties = new HashSet<IProperty>();
+        foreach (var setter in whenNotMatched)
         {
-            var (property, valueExpression) = insertProperties[i];
-            var column = table.FindColumn(property)
-                ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergePropertyNotMapped(property.Name, table.Name));
-            insertColumns[i] = column.Name;
-
-            var (value, sourcePath) = valueExpression switch
+            var property = FindMappedProperty(setter.Column, entityType);
+            if (!insertedProperties.Add(property))
             {
-                LambdaExpression valueSelector => WithSourcePath(
-                    TranslateMergeValue(
-                        source, valueSelector.Body, targetParam: null, valueSelector.Parameters[0], property, column, entityType,
-                        targetTable.Alias, isInsert: true),
-                    entityType),
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeDuplicateInsertProperty(property.Name));
+            }
 
-                // A constant from the SetProperty(property, value) overload, usually funcletized to a query parameter.
-                not null => WithSourcePath(
-                    TranslateMergeValue(
-                        source, valueExpression, targetParam: null, sourceParam: null, property, column, entityType, targetTable.Alias,
-                        isInsert: true),
-                    entityType),
-
-                null when conflicts.Find(c => c.Property == property) is { Value: { } conflictValue }
-                    => WithSourcePath(conflictValue, entityType),
-
-                // Read the same-named member off the source row. The source type may differ from the target entity (e.g. a DTO), so we
-                // can't use the target property's getter here — look the member up on the actual source type instead. It may be read
-                // through a backing field, so it's identified by the property name.
-                null => (CreateDefaultInsertValue(sourceType, property, column, entityType), property.Name)
-            };
-
-            insertedColumns.Add(new MergeInsertedColumn(column, property, value, sourcePath));
-        }
-
-        // Without its conflict-column values, an inserted row could never be matched by a subsequent merge. The value must also be the
-        // match's source value: ON CONFLICT compares the inserted value, so anything else would silently match on a different value.
-        if (whenNotMatchedSetters is not null)
-        {
-            foreach (var conflict in conflicts)
+            if (IsGeneratedOnInsert(property, storeObject, conflictProperties))
             {
-                var inserted = insertedColumns.Find(c => c.Property == conflict.Property);
-                if (inserted.Column is null)
-                {
-                    throw new InvalidOperationException(RelationalStrings.ExecuteMergeMatchColumnNotInserted(conflict.Property.Name));
-                }
-
-                if (conflict.Value is null
-                        ? inserted.SourcePath != conflict.Property.Name
-                        : !inserted.Value.Equals(conflict.Value))
-                {
-                    throw new InvalidOperationException(
-                        RelationalStrings.ExecuteMergeMatchColumnInsertMismatch(conflict.Property.Name, conflict.SourceDescription));
-                }
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeGeneratedInsertProperty(property.Name));
             }
         }
 
-        // WhenMatched value selectors reference the existing target row (and the incoming source row), so they're translated like any
-        // other query expression: target references become target columns, and source values are read through the "excluded"
-        // pseudo-row. A WhenMatched without setters leaves matched rows unchanged, as when it's omitted.
-        IReadOnlyList<MergeColumnSetter>? updateSetters = null;
+        // A WhenMatched without setters leaves matched rows unchanged, as when it's omitted.
+        IReadOnlyList<ColumnValueSetter>? whenMatched = null;
         if (whenMatchedSetters is { Count: > 0 })
         {
-            var setters = new List<MergeColumnSetter>(whenMatchedSetters.Count);
-            var setProperties = new HashSet<IProperty>();
-            foreach (var setter in whenMatchedSetters)
+            whenMatched = TranslateMergeSetters(
+                whenMatchedSetters
+                    .Select(s => s.ValueExpression is LambdaExpression valueSelector
+                        ? s with { ValueExpression = sourceColumns.ExtractSourceMembers(valueSelector) }
+                        : s)
+                    .ToList());
+
+            var updatedProperties = new HashSet<IProperty>();
+            foreach (var setter in whenMatched)
             {
-                var property = ResolveProperty(setter.PropertySelector, entityType);
-                if (!setProperties.Add(property))
+                var property = FindMappedProperty(setter.Column, entityType);
+                if (!updatedProperties.Add(property))
                 {
                     throw new InvalidOperationException(RelationalStrings.ExecuteMergeDuplicateUpdateProperty(property.Name));
                 }
-
-                var column = table.FindColumn(property)
-                    ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergePropertyNotMapped(property.Name, table.Name));
-
-                SqlExpression value;
-                if (setter.ValueExpression is LambdaExpression valueLambda)
-                {
-                    var sourceParam = valueLambda.Parameters.Count > 1 ? valueLambda.Parameters[1] : null;
-                    value = TranslateMergeValue(
-                        source, valueLambda.Body, valueLambda.Parameters[0], sourceParam, property, column, entityType, targetTable.Alias,
-                        isInsert: false);
-
-                    if (sourceParam is not null)
-                    {
-                        value = (SqlExpression)new MergeExcludedColumnBinder(
-                                sourceParam.Print(), column, property, entityType, insertedColumns)
-                            .Visit(value);
-                    }
-                }
-                else
-                {
-                    value = TranslateMergeValue(
-                        source, setter.ValueExpression, targetParam: null, sourceParam: null, property, column, entityType,
-                        targetTable.Alias, isInsert: false);
-                }
-
-                setters.Add(new MergeColumnSetter(column.Name, value));
             }
-
-            updateSetters = setters;
         }
+
+        (match, whenNotMatched, whenMatched) = sourceColumns.SplitConflictingTypeMappings(match, whenNotMatched, whenMatched);
 
         IReadOnlyList<ProjectionExpression>? returning = null;
         LambdaExpression? returningShaper = null;
@@ -264,124 +228,375 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
 
         return new MergeExpression(
-            targetTable, insertColumns, [new RowValueExpression(insertedColumns.Select(c => c.Value).ToArray())], conflictColumns,
-            updateSetters, returning, returningShaper, sourceRows.Name);
-    }
+            targetTable, sourceColumns.CreateSourceTable(sourceRows.Name), match, whenMatched, whenNotMatched, returning, returningShaper);
 
-    // Value is null when matching on the primary key by default, where the value is the same-named source member.
-    private sealed record MergeConflict(IProperty Property, SqlExpression? Value, string SourceDescription);
-
-    // SourcePath is set when the column is inserted with a source value unchanged, e.g. "Address.City" for s.Address.City.
-    private readonly record struct MergeInsertedColumn(IColumnBase Column, IProperty Property, SqlExpression Value, string? SourcePath);
-
-    // An entity source's member may be read through a backing field, so it's identified by its property name.
-    private static string GetSourcePath(MergeSourceMemberExpression sourceMember, IEntityType entityType)
-    {
-        var first = sourceMember.Members[0];
-        var firstName = entityType.GetProperties().FirstOrDefault(p => p.FieldInfo == first)?.Name ?? first.Name;
-
-        return string.Join(".", sourceMember.Members.Skip(1).Select(m => m.Name).Prepend(firstName));
-    }
-
-    private static (SqlExpression Value, string? SourcePath) WithSourcePath(SqlExpression value, IEntityType entityType)
-        => (value, value is MergeSourceMemberExpression sourceMember ? GetSourcePath(sourceMember, entityType) : null);
-
-    private SqlExpression CreateDefaultInsertValue(Type sourceType, IProperty property, IColumnBase column, IEntityType entityType)
-    {
-        var member = FindSourceMember(sourceType, property.Name, entityType);
-
-        // The column's type mapping would otherwise coerce a value of another type, or fail only when executed.
-        var memberType = member.GetMemberType();
-        if (!property.ClrType.IsAssignableFrom(memberType))
+        IReadOnlyList<ColumnValueSetter> TranslateMergeSetters(IReadOnlyList<ExecuteUpdateSetter> setters)
         {
-            throw new InvalidOperationException(
-                RelationalStrings.ExecuteMergeSourceMemberTypeMismatch(
-                    property.Name, memberType.ShortDisplayName(), property.Name, property.ClrType.ShortDisplayName()));
-        }
+            var translated = TranslateSetters(source, setters, out _);
+            Check.DebugAssert(translated.Count == setters.Count, "Each scalar setter should translate to a single column setter.");
 
-        return new MergeSourceMemberExpression(member, property.ClrType, column.StoreTypeMapping);
-    }
-
-    // Translates a setter value or match source key through the regular SQL translation pipeline, binding the target row parameter to
-    // the target table and the source row parameter to values read from each source row. The result has the column's type mapping.
-    private SqlExpression TranslateMergeValue(
-        ShapedQueryExpression target,
-        Expression valueExpression,
-        ParameterExpression? targetParam,
-        ParameterExpression? sourceParam,
-        IProperty property,
-        IColumnBase column,
-        IEntityType entityType,
-        string targetAlias,
-        bool isInsert)
-    {
-        var value = UnwrapValuePreservingConversions(valueExpression);
-        switch (value)
-        {
-            // Validated against the column when the query is executed, once the parameter value is known.
-            case QueryParameterExpression:
-                break;
-
-            case ConstantExpression constant:
-                if (constant.Value is not null
-                    && !property.ClrType.UnwrapNullableType().IsInstanceOfType(constant.Value))
+            var rebinder = new MergeTargetColumnRebinder(table);
+            var result = new ColumnValueSetter[translated.Count];
+            for (var i = 0; i < translated.Count; i++)
+            {
+                // A merge can only read the target row and the source row (e.g. not a navigation's table).
+                if (!MergeTableReferenceChecker.ReferencesOnly(translated[i].Value, targetTable.Alias, sourceAlias))
                 {
-                    throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(constant.Print()));
+                    throw new InvalidOperationException(
+                        RelationalStrings.ExecuteMergeUnsupportedExpression(setters[i].ValueExpression.Print()));
                 }
 
-                break;
+                // A boxed value (e.g. from SetProperty<object>) has no type mapping of its own, so it's written with the column's.
+                var value = translated[i].Value is SqlUnaryExpression
+                    {
+                        OperatorType: ExpressionType.Convert,
+                        Operand: SqlParameterExpression { TypeMapping: null } boxedParameter
+                    }
+                    && boxedParameter.Type == typeof(object)
+                        ? boxedParameter.ApplyTypeMapping(translated[i].Column.TypeMapping)
+                        : translated[i].Value;
 
-            // A boxed value (e.g. from SetProperty<object>) would otherwise let a value of one type be written into another column.
-            case var _ when !property.ClrType.IsAssignableFrom(value.Type):
-                throw new InvalidOperationException(
-                    isInsert && sourceParam is not null && GetDirectSourceMemberName(value, sourceParam) is { } sourceMember
-                        ? RelationalStrings.ExecuteMergeSourceMemberTypeMismatch(
-                            sourceMember, value.Type.ShortDisplayName(), property.Name, property.ClrType.ShortDisplayName())
-                        : RelationalStrings.ExecuteMergeUpdateValueTypeMismatch(
-                            value.Print(), value.Type.ShortDisplayName(), property.Name, property.ClrType.ShortDisplayName()));
+                result[i] = new ColumnValueSetter(
+                    (ColumnExpression)rebinder.Visit(translated[i].Column), (SqlExpression)rebinder.Visit(value));
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    ///     Creates the table of source rows that a merge reads source values from: one column per source value, each holding the values of
+    ///     all source rows in a list parameter. The default implementation combines the lists position by position into the rows of a
+    ///     <see cref="ValuesExpression" />.
+    /// </summary>
+    /// <param name="columnParameters">The parameters containing the list of values of each column.</param>
+    /// <param name="columnNames">The names of the columns.</param>
+    /// <param name="tableAlias">The alias of the table.</param>
+    /// <returns>The table of source rows.</returns>
+    [Experimental(EFDiagnostics.ExecuteMergeExperimental)]
+    protected virtual TableExpressionBase TranslateMergeSource(
+        IReadOnlyList<SqlParameterExpression> columnParameters,
+        IReadOnlyList<string> columnNames,
+        string tableAlias)
+        => new ValuesExpression(tableAlias, columnParameters, columnNames);
+
+    private static IProperty FindMappedProperty(ColumnExpression column, IEntityType entityType)
+        => column.Column!.PropertyMappings
+            .Select(m => m.Property)
+            .First(p => p.DeclaringType is IEntityType declaringType && declaringType.IsAssignableFrom(entityType));
+
+    private static readonly MethodInfo MergeSourceColumnValuesMethod =
+        typeof(RelationalQueryableMethodTranslatingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(MergeSourceColumnValues))!;
+
+    // Evaluates a source column's value for each source row. The source is enumerated once per execution: the first column to read it
+    // replaces it with a list, which the other columns reuse.
+    private static List<TValue> MergeSourceColumnValues<TSource, TValue>(
+        QueryContext queryContext,
+        string sourceParameterName,
+        Func<QueryContext, TSource, TValue> selector)
+    {
+        if (queryContext.Parameters[sourceParameterName] is not List<TSource> rows)
+        {
+            rows = queryContext.Parameters[sourceParameterName] switch
+            {
+                null => throw new InvalidOperationException(RelationalStrings.ExecuteMergeNullSource),
+                IEnumerable<TSource> enumerable => enumerable.ToList(),
+                var other => ((IEnumerable)other).Cast<TSource>().ToList()
+            };
+            queryContext.Parameters[sourceParameterName] = rows;
         }
 
-        if (sourceParam is not null)
+        var values = new List<TValue>(rows.Count);
+        foreach (var row in rows)
         {
-            value = new MergeSourceMemberBinder(this, sourceParam, entityType, valueExpression).Visit(value);
+            values.Add(selector(queryContext, row));
         }
 
-        var translation = TranslateMergeExpression(target, value, targetParam, targetAlias, column.Table, applyDefaultTypeMapping: false)
-            ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(valueExpression.Print()));
+        return values;
+    }
 
-        // The column's mapping (and converter) is only pushed down to values passed through as-is, not into computed operands.
-        translation = (SqlExpression)new MergeComputedValueTypeMappingApplier(_sqlExpressionFactory).Visit(translation);
-        translation = ApplyDefaultTypeMappingsToLeaves(_sqlExpressionFactory.ApplyTypeMapping(translation, column.StoreTypeMapping));
+    // Tracks the values read from each source row (the source columns), replacing them in the merge's lambdas with references to the
+    // columns of the source table.
+    private sealed class MergeSourceColumns(
+        RelationalQueryableMethodTranslatingExpressionVisitor visitor,
+        ParameterExpression sourceParameter,
+        ParameterExpression targetParameter,
+        string tableAlias)
+    {
+        private readonly List<Expression> _values = [];
 
-        // A value read through another value converter holds that converter's provider value, which would be written to the column as-is.
-        // A CASE or COALESCE only carries one branch's mapping, so each branch is checked.
-        foreach (var branch in GetResultBranches(translation))
+        public LambdaExpression CreatePropertySelector(IProperty property)
+            => Expression.Lambda(targetParameter.CreateEFPropertyExpression(property, makeNullable: false), targetParameter);
+
+        // A default value reads the same-named member of the source row (see FindSourceMember).
+        public LambdaExpression CreateDefaultSourceValue(IProperty property, IEntityType entityType)
         {
-            // A cast is computed in SQL, so a converter inherited from another branch would never be applied to its result.
-            if (branch.TypeMapping?.Converter != column.StoreTypeMapping.Converter
-                || branch is SqlUnaryExpression { OperatorType: ExpressionType.Convert, TypeMapping.Converter: not null })
+            var member = FindSourceMember(sourceParameter.Type, property.Name, entityType);
+            var memberType = member.GetMemberType();
+            if (!property.ClrType.IsAssignableFrom(memberType))
             {
                 throw new InvalidOperationException(
-                    branch is ColumnExpression targetColumn
-                    && column.Table.FindColumn(targetColumn.Name)?.PropertyMappings.FirstOrDefault()?.Property is { } targetProperty
-                        ? RelationalStrings.ExecuteMergeTargetPropertyConverterMismatch(targetProperty.Name, property.Name)
-                        : RelationalStrings.ExecuteMergeValueConverterMismatch(valueExpression.Print(), property.Name));
+                    RelationalStrings.ExecuteMergeSourceMemberTypeMismatch(
+                        property.Name, memberType.ShortDisplayName(), property.Name, property.ClrType.ShortDisplayName()));
+            }
+
+            return Expression.Lambda(Expression.MakeMemberAccess(sourceParameter, member), sourceParameter);
+        }
+
+        // A value over the source row only (a match key or an inserted value). When it can be evaluated on the client, it's evaluated for
+        // each source row, as a single source column; otherwise only the source members it reads are.
+        public LambdaExpression ExtractSourceValue(LambdaExpression valueSelector, Type propertyType)
+        {
+            var body = ReplacingExpressionVisitor.Replace(valueSelector.Parameters[0], sourceParameter, valueSelector.Body);
+            if (body.Type != propertyType)
+            {
+                body = Expression.Convert(body, propertyType);
+            }
+
+            body = IsEvaluatable(body)
+                ? GetColumnReference(body)
+                : new SourceMemberExtractor(this, valueSelector).Visit(body);
+
+            return Expression.Lambda(body, targetParameter);
+        }
+
+        // A value over the target and source rows (a WhenMatched value): only the source members it reads are evaluated for each source
+        // row, as source columns; the rest is translated.
+        public LambdaExpression ExtractSourceMembers(LambdaExpression valueSelector)
+        {
+            if (valueSelector.Parameters.Count < 2)
+            {
+                return valueSelector;
+            }
+
+            var body = ReplacingExpressionVisitor.Replace(valueSelector.Parameters[1], sourceParameter, valueSelector.Body);
+
+            return Expression.Lambda(new SourceMemberExtractor(this, valueSelector).Visit(body), valueSelector.Parameters[0]);
+        }
+
+        private bool IsEvaluatable(Expression expression)
+        {
+            var finder = new NonEvaluatableExpressionFinder(
+                visitor.RelationalDependencies.EvaluatableExpressionFilter, visitor.RelationalDependencies.Model);
+            finder.Visit(expression);
+
+            return !finder.Found;
+        }
+
+        private Expression GetColumnReference(Expression value)
+        {
+            var index = _values.FindIndex(v => ExpressionEqualityComparer.Instance.Equals(v, value));
+            if (index < 0)
+            {
+                index = _values.Count;
+                _values.Add(value);
+            }
+
+            Expression column = CreateColumn(index, value.Type, typeMapping: null);
+
+            // The SQL expression's type is never nullable; restore it so that e.g. .Value can be applied.
+            return column.Type == value.Type ? column : Expression.Convert(column, value.Type);
+        }
+
+        private ColumnExpression CreateColumn(int index, Type type, RelationalTypeMapping? typeMapping)
+            => new($"c{index}", tableAlias, type.UnwrapNullableType(), typeMapping, nullable: type.IsNullableType());
+
+        // A source column can only have one type mapping; when it's used where different mappings are inferred (e.g. inserted into
+        // columns with different value converters), each mapping gets its own source column.
+        public (IReadOnlyList<ColumnValueSetter>, IReadOnlyList<ColumnValueSetter>, IReadOnlyList<ColumnValueSetter>?)
+            SplitConflictingTypeMappings(
+                IReadOnlyList<ColumnValueSetter> match,
+                IReadOnlyList<ColumnValueSetter> whenNotMatched,
+                IReadOnlyList<ColumnValueSetter>? whenMatched)
+        {
+            var collector = new SourceColumnMappingCollector(tableAlias);
+            foreach (var setter in match.Concat(whenNotMatched).Concat(whenMatched ?? []))
+            {
+                collector.Visit(setter.Value);
+            }
+
+            var renames = new Dictionary<(string Name, RelationalTypeMapping TypeMapping), ColumnExpression>();
+            foreach (var (name, typeMappings) in collector.TypeMappings)
+            {
+                for (var i = 1; i < typeMappings.Count; i++)
+                {
+                    var index = _values.Count;
+                    var value = _values[int.Parse(name.AsSpan(1), CultureInfo.InvariantCulture)];
+                    _values.Add(value);
+                    renames[(name, typeMappings[i])] = CreateColumn(index, value.Type, typeMappings[i]);
+                }
+            }
+
+            if (renames.Count == 0)
+            {
+                return (match, whenNotMatched, whenMatched);
+            }
+
+            var renamer = new SourceColumnRenamer(tableAlias, renames);
+
+            return (Rename(match), Rename(whenNotMatched), whenMatched is null ? null : Rename(whenMatched));
+
+            IReadOnlyList<ColumnValueSetter> Rename(IReadOnlyList<ColumnValueSetter> setters)
+                => setters.Select(s => s with { Value = (SqlExpression)renamer.Visit(s.Value) }).ToList();
+        }
+
+        public TableExpressionBase CreateSourceTable(string sourceParameterName)
+        {
+            var columnParameters = new SqlParameterExpression[_values.Count];
+            var columnNames = new string[_values.Count];
+            var queryContextParameter = Expression.Parameter(typeof(QueryContext), "queryContext");
+            for (var i = 0; i < _values.Count; i++)
+            {
+                var value = new QueryParameterValueReader(visitor, queryContextParameter).Visit(_values[i]);
+                var extractor = Expression.Lambda(
+                    Expression.Call(
+                        MergeSourceColumnValuesMethod.MakeGenericMethod(sourceParameter.Type, value.Type),
+                        QueryCompilationContext.QueryContextParameter,
+                        Expression.Constant(sourceParameterName),
+                        Expression.Lambda(value, queryContextParameter, sourceParameter)),
+                    QueryCompilationContext.QueryContextParameter);
+
+                columnNames[i] = $"c{i}";
+                var parameterName = $"{sourceParameterName}_{columnNames[i]}";
+                var queryParameter = visitor._queryCompilationContext.RegisterRuntimeParameter(parameterName, extractor);
+                columnParameters[i] = new SqlParameterExpression(
+                    parameterName, parameterName, queryParameter.Type, nullable: false, translationMode: null, typeMapping: null);
+            }
+
+            return visitor.TranslateMergeSource(columnParameters, columnNames, tableAlias);
+        }
+
+        // Replaces each source member chain (s.Name, s.Address.City) with a source column. Only its shortest prefix with a type mapping
+        // is read from the source row (s.Name in s.Name.Length), so that the rest is translated and the column can be shared.
+        private sealed class SourceMemberExtractor(MergeSourceColumns sourceColumns, LambdaExpression valueSelector) : ExpressionVisitor
+        {
+            [return: NotNullIfNotNull(nameof(node))]
+            public override Expression? Visit(Expression? node)
+            {
+                if (node is MemberExpression member)
+                {
+                    var chain = new List<MemberExpression>();
+                    Expression? current = member;
+                    while (current is MemberExpression inner)
+                    {
+                        chain.Add(inner);
+                        current = inner.Expression;
+                    }
+
+                    if (current == sourceColumns.SourceParameter)
+                    {
+                        chain.Reverse();
+                        var prefixLength = chain.FindIndex(m => sourceColumns.IsMappable(m.Type)) + 1;
+                        if (prefixLength == 0)
+                        {
+                            prefixLength = chain.Count;
+                        }
+
+                        var result = sourceColumns.GetColumnReference(chain[prefixLength - 1]);
+                        for (var i = prefixLength; i < chain.Count; i++)
+                        {
+                            result = Expression.MakeMemberAccess(result, chain[i].Member);
+                        }
+
+                        return result;
+                    }
+                }
+
+                return base.Visit(node);
+            }
+
+            protected override Expression VisitParameter(ParameterExpression node)
+                => node == sourceColumns.SourceParameter
+                    ? throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(valueSelector.Print()))
+                    : node;
+        }
+
+        private ParameterExpression SourceParameter
+            => sourceParameter;
+
+        private bool IsMappable(Type type)
+            => visitor._typeMappingSource.FindMapping(type, visitor.QueryCompilationContext.Model) is not null;
+
+        // Query parameters (e.g. captured variables) in a source value are read from the query context when it's evaluated.
+        private sealed class QueryParameterValueReader(
+            RelationalQueryableMethodTranslatingExpressionVisitor visitor,
+            ParameterExpression queryContextParameter) : ExpressionVisitor
+        {
+            protected override Expression VisitExtension(Expression node)
+                => node is QueryParameterExpression queryParameter
+                    ? Expression.Convert(
+                        Expression.Property(
+                            Expression.Property(queryContextParameter, QueryContextParametersProperty),
+                            "Item",
+                            Expression.Constant(queryParameter.Name)),
+                        queryParameter.Type)
+                    : base.VisitExtension(node);
+
+            // As for regular projections, a captured instance (e.g. 'this') would be rooted by the cached query.
+            protected override Expression VisitConstant(ConstantExpression node)
+                => node.Value is not null && visitor._typeMappingSource.FindMapping(node.Type) is null
+                    ? throw new InvalidOperationException(CoreStrings.ClientProjectionCapturingConstantInTree(node.Type.DisplayName()))
+                    : node;
+        }
+
+        private sealed class NonEvaluatableExpressionFinder(IEvaluatableExpressionFilter filter, IModel model) : ExpressionVisitor
+        {
+            public bool Found { get; private set; }
+
+            [return: NotNullIfNotNull(nameof(node))]
+            public override Expression? Visit(Expression? node)
+            {
+                if (Found || node is null)
+                {
+                    return node;
+                }
+
+                // Only query parameters can be evaluated among extension nodes (e.g. not a subquery).
+                if ((node.NodeType == ExpressionType.Extension && node is not QueryParameterExpression)
+                    || !filter.IsEvaluatableExpression(node, model))
+                {
+                    Found = true;
+                    return node;
+                }
+
+                return base.Visit(node);
+            }
+
+            protected override Expression VisitExtension(Expression node)
+                => node;
+        }
+
+        private sealed class SourceColumnMappingCollector(string tableAlias) : ExpressionVisitor
+        {
+            public Dictionary<string, List<RelationalTypeMapping>> TypeMappings { get; } = [];
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                if (node is ColumnExpression { TypeMapping: { } typeMapping } column && column.TableAlias == tableAlias)
+                {
+                    var typeMappings = TypeMappings.GetOrAddNew(column.Name);
+                    if (!typeMappings.Contains(typeMapping))
+                    {
+                        typeMappings.Add(typeMapping);
+                    }
+                }
+
+                return base.VisitExtension(node);
             }
         }
 
-        return translation;
-    }
-
-    private static IEnumerable<SqlExpression> GetResultBranches(SqlExpression expression)
-        => expression switch
+        private sealed class SourceColumnRenamer(
+            string tableAlias,
+            Dictionary<(string Name, RelationalTypeMapping TypeMapping), ColumnExpression> renames) : ExpressionVisitor
         {
-            CaseExpression caseExpression => caseExpression.WhenClauses.Select(c => c.Result)
-                .Concat(caseExpression.ElseResult is { } elseResult ? [elseResult] : [])
-                .SelectMany(GetResultBranches),
-            SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE", Arguments: { } arguments } => arguments.SelectMany(GetResultBranches),
-            CollateExpression collateExpression => GetResultBranches(collateExpression.Operand),
-            _ => [expression]
-        };
+            protected override Expression VisitExtension(Expression node)
+                => node is ColumnExpression { TypeMapping: { } typeMapping } column
+                    && column.TableAlias == tableAlias
+                    && renames.TryGetValue((column.Name, typeMapping), out var renamed)
+                        ? renamed
+                        : base.VisitExtension(node);
+        }
+    }
 
     // Translates an expression over the target and/or source rows. Returns null when it can't be translated, or when it references
     // anything other than the target row and source values (e.g. a navigation's table), which a merge can't read.
@@ -400,7 +615,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
         var translation = TranslateExpression(expression, applyDefaultTypeMapping);
 
-        return translation is not null && MergeTargetRowChecker.ReferencesOnlyTargetRow(translation, targetAlias)
+        return translation is not null && MergeTableReferenceChecker.ReferencesOnly(translation, targetAlias)
             ? (SqlExpression)new MergeTargetColumnRebinder(targetTable).Visit(translation)
             : null;
     }
@@ -426,169 +641,26 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
     }
 
-    // Values that are only used as function arguments (e.g. s.Name in upper(s.Name)) may not get a type mapping inferred from anything,
-    // as a query's columns and parameters usually would.
+    // Values that are only used as function arguments may not get a type mapping inferred from anything, as a query's parameters and
+    // constants usually would.
     private SqlExpression ApplyDefaultTypeMappingsToLeaves(SqlExpression expression)
         => (SqlExpression)new MergeDefaultTypeMappingApplier(_sqlExpressionFactory).Visit(expression);
 
     private sealed class MergeDefaultTypeMappingApplier(ISqlExpressionFactory sqlExpressionFactory) : ExpressionVisitor
     {
         protected override Expression VisitExtension(Expression node)
-            => node switch
-            {
-                MergeSourceMemberExpression { TypeMapping: null } sourceMember
-                    => sqlExpressionFactory.ApplyDefaultTypeMapping(sourceMember) is { TypeMapping: not null } mapped
-                        ? mapped
-                        : throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(sourceMember.Print())),
-                SqlParameterExpression { TypeMapping: null } or SqlConstantExpression { TypeMapping: null }
-                    => sqlExpressionFactory.ApplyDefaultTypeMapping((SqlExpression)node),
-                _ => base.VisitExtension(node)
-            };
+            => node is SqlParameterExpression { TypeMapping: null } or SqlConstantExpression { TypeMapping: null }
+                ? sqlExpressionFactory.ApplyDefaultTypeMapping((SqlExpression)node)
+                : base.VisitExtension(node);
     }
 
-    private sealed class MergeComputedValueTypeMappingApplier(ISqlExpressionFactory sqlExpressionFactory) : ExpressionVisitor
-    {
-        [return: NotNullIfNotNull(nameof(node))]
-        public override Expression? Visit(Expression? node)
-            => node switch
-            {
-                SqlBinaryExpression { TypeMapping: null }
-                    or SqlUnaryExpression { TypeMapping: null }
-                    or SqlFunctionExpression { TypeMapping: null } and not SqlFunctionExpression { IsBuiltIn: true, Name: "COALESCE" }
-                    => sqlExpressionFactory.ApplyDefaultTypeMapping((SqlExpression)node),
-                _ => base.Visit(node)
-            };
-    }
-
-    // Replaces source member chains (s.Name, s.Address.City) with per-row values, leaving members of mapped values (s.Name.Length) to SQL.
-    // A value passed through as-is (possibly via a conditional or coalesce) or compared is left unmapped, to take its mapping (and
-    // converter) from the column or the other operand; one used in a computation gets its own default mapping, since translators may
-    // require one and a CASE could otherwise apply another branch's converter to it.
-    private sealed class MergeSourceMemberBinder(
-        RelationalQueryableMethodTranslatingExpressionVisitor visitor,
-        ParameterExpression sourceParam,
-        IEntityType entityType,
-        Expression originalExpression) : ExpressionVisitor
-    {
-        private bool _inferMapping = true;
-
-        [return: NotNullIfNotNull(nameof(node))]
-        public override Expression? Visit(Expression? node)
-        {
-            var inferMapping = _inferMapping;
-            try
-            {
-                switch (node)
-                {
-                    case MemberExpression member when BindSourceMember(member, inferMapping) is { } bound:
-                        return bound;
-
-                    case ConditionalExpression conditional:
-                        _inferMapping = false;
-                        var test = Visit(conditional.Test);
-                        _inferMapping = inferMapping;
-                        return conditional.Update(test, Visit(conditional.IfTrue), Visit(conditional.IfFalse));
-
-                    case BinaryExpression { NodeType: ExpressionType.Coalesce }
-                        or UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked }:
-                        return base.Visit(node);
-
-                    case BinaryExpression
-                    {
-                        NodeType: ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.LessThan
-                        or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual
-                    }:
-                    case MethodCallExpression
-                    {
-                        Method.Name: nameof(Equals) or nameof(IComparable.CompareTo), Object: not null, Arguments.Count: 1
-                    }:
-                    case MethodCallExpression { Method.Name: nameof(Equals) or nameof(string.Compare), Object: null, Arguments.Count: 2 }:
-                        _inferMapping = true;
-                        return base.Visit(node);
-
-                    default:
-                        _inferMapping = false;
-                        return base.Visit(node);
-                }
-            }
-            finally
-            {
-                _inferMapping = inferMapping;
-            }
-        }
-
-        private Expression? BindSourceMember(MemberExpression node, bool inferMapping)
-        {
-            var chain = new List<MemberExpression>();
-            Expression? current = node;
-            while (current is MemberExpression member)
-            {
-                chain.Add(member);
-                current = member.Expression;
-            }
-
-            if (current != sourceParam)
-            {
-                return null;
-            }
-
-            chain.Reverse();
-
-            // A type mapped only through a property's value converter has no mapping of its own; the column's is applied later.
-            var model = visitor.RelationalDependencies.Model;
-            var cut = chain.FindIndex(m => visitor._typeMappingSource.FindMapping(m.Type, model) is not null);
-            if (cut < 0)
-            {
-                cut = chain.Count - 1;
-            }
-
-            // Nullable<T>.Value passes the value through, while e.g. string.Length computes over it.
-            if (chain.Skip(cut + 1).Any(m => !m.Expression!.Type.IsNullableValueType()))
-            {
-                inferMapping = false;
-            }
-
-            var members = chain.Take(cut + 1).Select(m => m.Member).ToArray();
-
-            // As in the default insert, entity source rows are read through the model (e.g. through a backing field).
-            if (entityType.ClrType.IsAssignableFrom(sourceParam.Type)
-                && entityType.FindProperty(members[0].Name) is { } property
-                && !property.IsShadowProperty()
-                && !property.IsIndexerProperty())
-            {
-                members[0] = property.GetMemberInfo(forMaterialization: false, forSet: false);
-            }
-
-            Expression bound = new MergeSourceMemberExpression(
-                members, chain[cut].Type, inferMapping ? null : visitor._typeMappingSource.FindMapping(chain[cut].Type, model));
-
-            // The SQL expression's type is never nullable; restore it so that e.g. .Value can be applied.
-            if (bound.Type != chain[cut].Type)
-            {
-                bound = Expression.Convert(bound, chain[cut].Type);
-            }
-
-            for (var i = cut + 1; i < chain.Count; i++)
-            {
-                bound = Expression.MakeMemberAccess(bound, chain[i].Member);
-            }
-
-            return bound;
-        }
-
-        protected override Expression VisitParameter(ParameterExpression node)
-            => node == sourceParam
-                ? throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(originalExpression.Print()))
-                : node;
-    }
-
-    private sealed class MergeTargetRowChecker(string targetAlias) : ExpressionVisitor
+    private sealed class MergeTableReferenceChecker(string[] tableAliases) : ExpressionVisitor
     {
         private bool _referencesOtherTables;
 
-        public static bool ReferencesOnlyTargetRow(SqlExpression expression, string targetAlias)
+        public static bool ReferencesOnly(SqlExpression expression, params string[] tableAliases)
         {
-            var checker = new MergeTargetRowChecker(targetAlias);
+            var checker = new MergeTableReferenceChecker(tableAliases);
             checker.Visit(expression);
             return !checker._referencesOtherTables;
         }
@@ -598,7 +670,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         {
             switch (node)
             {
-                case ColumnExpression column when column.TableAlias != targetAlias:
+                case ColumnExpression column when !tableAliases.Contains(column.TableAlias):
                 case SelectExpression:
                     _referencesOtherTables = true;
                     return node;
@@ -606,47 +678,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 default:
                     return _referencesOtherTables ? node : base.Visit(node);
             }
-        }
-    }
-
-    // In ON CONFLICT DO UPDATE, source values can only be read through the inserted ("excluded") row, so each source value in a
-    // WhenMatched setter must be inserted unchanged into some column.
-    private sealed class MergeExcludedColumnBinder(
-        string sourceParamName,
-        IColumnBase column,
-        IProperty property,
-        IEntityType entityType,
-        IReadOnlyList<MergeInsertedColumn> insertedColumns) : ExpressionVisitor
-    {
-        protected override Expression VisitExtension(Expression node)
-        {
-            if (node is not MergeSourceMemberExpression sourceMember)
-            {
-                return base.VisitExtension(node);
-            }
-
-            var path = GetSourcePath(sourceMember, entityType);
-            var printedMember = $"{sourceParamName}.{path}";
-            var candidates = insertedColumns.Where(c => c.SourcePath == path).ToList();
-            if (candidates.Count == 0)
-            {
-                throw new InvalidOperationException(RelationalStrings.ExecuteMergeSourceMemberNotInserted(printedMember));
-            }
-
-            // The excluded value has been converted by its own column's value converter, so it can only be used where a value with
-            // the same converter is expected; prefer the column being set.
-            var (excludedColumn, excludedProperty, _, _) = candidates
-                .Where(c => c.Column.StoreTypeMapping.Converter == sourceMember.TypeMapping?.Converter)
-                .OrderBy(c => c.Column != column)
-                .FirstOrDefault();
-            if (excludedColumn is null)
-            {
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteMergeSourceMemberConverterMismatch(printedMember, property.Name));
-            }
-
-            return new MergeColumnReferenceExpression(
-                excludedColumn.Name, fromExcluded: true, excludedProperty.ClrType, excludedColumn.StoreTypeMapping);
         }
     }
 
@@ -874,48 +905,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
     }
 
-    private static List<(IProperty Property, Expression? ValueExpression)> ResolveInsertProperties(
-        IEntityType entityType,
-        ITableBase table,
-        StoreObjectIdentifier storeObject,
-        IReadOnlyList<ExecuteUpdateSetter>? whenNotMatchedSetters,
-        IReadOnlySet<IProperty> conflictProperties)
-    {
-        if (whenNotMatchedSetters is null)
-        {
-            // Default: insert every property that maps to a column on the target table, except those generated by the database.
-            return entityType.GetProperties()
-                .Where(p => table.FindColumn(p) is not null && !IsGeneratedOnInsert(p, storeObject, conflictProperties))
-                .Select(p => (p, (Expression?)null))
-                .ToList();
-        }
-
-        if (whenNotMatchedSetters.Count == 0)
-        {
-            throw new InvalidOperationException(RelationalStrings.ExecuteMergeEmptyWhenNotMatched);
-        }
-
-        var result = new List<(IProperty, Expression?)>(whenNotMatchedSetters.Count);
-        var setProperties = new HashSet<IProperty>();
-        foreach (var setter in whenNotMatchedSetters)
-        {
-            var property = ResolveProperty(setter.PropertySelector, entityType);
-            if (!setProperties.Add(property))
-            {
-                throw new InvalidOperationException(RelationalStrings.ExecuteMergeDuplicateInsertProperty(property.Name));
-            }
-
-            if (IsGeneratedOnInsert(property, storeObject, conflictProperties))
-            {
-                throw new InvalidOperationException(RelationalStrings.ExecuteMergeGeneratedInsertProperty(property.Name));
-            }
-
-            result.Add((property, setter.ValueExpression));
-        }
-
-        return result;
-    }
-
     // Computed columns are populated by the database and can't be inserted into; as in SaveChanges, neither are properties ignored before
     // save (e.g. a row version), unless they're match columns, whose values ON CONFLICT needs.
     private static bool IsGeneratedOnInsert(
@@ -925,73 +914,16 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         => property.GetComputedColumnSql(storeObject) is not null
             || (property.GetBeforeSaveBehavior() == PropertySaveBehavior.Ignore && !conflictProperties.Contains(property));
 
-    // Casts that lift to nullable, box, or cast to a base type keep the value; others (e.g. narrowing or checked casts) would need
-    // translating, which isn't supported yet. A nullable-to-non-nullable cast throws on null, while SQL would just use NULL.
-    private static Expression UnwrapValuePreservingConversions(Expression expression)
-    {
-        while (expression is UnaryExpression
-            {
-                NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs
-            } convert)
-        {
-            if (convert.Type != typeof(object)
-                && !convert.Type.IsAssignableFrom(convert.Operand.Type))
-            {
-                throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(convert.Print()));
-            }
-
-            expression = convert.Operand;
-        }
-
-        return expression;
-    }
-
-    private static (string[] Columns, IProperty[] Properties) ResolvePrimaryKeyColumnsAndProperties(
-        IEntityType entityType,
-        ITableBase table)
-    {
-        var primaryKey = entityType.FindPrimaryKey()
-            ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeNoPrimaryKey(entityType.DisplayName()));
-
-        var properties = primaryKey.Properties.ToArray();
-        var columns = properties
-            .Select(
-                p => (table.FindColumn(p)
-                    ?? throw new InvalidOperationException(
-                        RelationalStrings.ExecuteMergePropertyNotMapped(p.Name, table.Name))).Name)
-            .ToArray();
-
-        return (columns, properties);
-    }
-
-    private static (string[] Columns, IProperty[] Properties) ResolveColumnNamesAndProperties(
-        LambdaExpression selector,
-        IEntityType entityType,
-        ITableBase table)
-    {
-        IReadOnlyList<Expression> members = selector.Body switch
-        {
-            NewExpression @new => @new.Arguments,
-            _ => [selector.Body]
-        };
-
-        var names = new string[members.Count];
-        var properties = new IProperty[members.Count];
-        for (var i = 0; i < members.Count; i++)
-        {
-            var property = ResolveProperty(members[i], selector.Parameters[0], entityType);
-            properties[i] = property;
-            names[i] = (table.FindColumn(property)
-                ?? throw new InvalidOperationException(
-                    RelationalStrings.ExecuteMergePropertyNotMapped(property.Name, table.Name))).Name;
-        }
-
-        return (names, properties);
-    }
-
     private static MemberInfo FindSourceMember(Type sourceType, string memberName, IEntityType entityType)
     {
-        // Entity source rows are read through the model, which also finds non-public properties and backing fields.
+        // Public properties are read through their getter, as explicit source values are, so that both share a source column (which
+        // e.g. SQLite's WhenMatched needs to find the inserted value).
+        if (sourceType.GetProperty(memberName) is { CanRead: true, GetMethod.IsPublic: true } clrProperty)
+        {
+            return clrProperty;
+        }
+
+        // Entity source rows are otherwise read through the model, which also finds non-public properties and backing fields.
         if (entityType.ClrType.IsAssignableFrom(sourceType)
             && entityType.FindProperty(memberName) is { } property
             && !property.IsShadowProperty()
@@ -1000,7 +932,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             return property.GetMemberInfo(forMaterialization: false, forSet: false);
         }
 
-        var member = (MemberInfo?)sourceType.GetProperty(memberName) ?? sourceType.GetField(memberName);
+        var member = (MemberInfo?)sourceType.GetField(memberName);
         if (member is null)
         {
             throw new InvalidOperationException(
@@ -1008,50 +940,5 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
 
         return member;
-    }
-
-    private static string? GetDirectSourceMemberName(Expression expression, ParameterExpression sourceParam)
-        => UnwrapValuePreservingConversions(expression) is MemberExpression { Member.Name: var name } member
-            && member.Expression == sourceParam
-                ? name
-                : null;
-
-    private static IProperty ResolveProperty(LambdaExpression selector, IEntityType entityType)
-        => ResolveProperty(selector.Body, selector.Parameters[0], entityType);
-
-    // Only properties declared directly on the target are supported; a nested member such as t.Owned.Name must not resolve to a
-    // same-named property on the target itself.
-    private static IProperty ResolveProperty(Expression selector, ParameterExpression? targetParam, IEntityType entityType)
-        => TryResolveProperty(UnwrapValuePreservingConversions(selector), targetParam, entityType, out var name) switch
-        {
-            { } property => property,
-            null when name is not null => throw new InvalidOperationException(
-                RelationalStrings.ExecuteMergePropertyNotFound(name, entityType.DisplayName())),
-            null => throw new InvalidOperationException(RelationalStrings.ExecuteMergeInvalidPropertySelector(selector.Print()))
-        };
-
-    // Resolves t.Property, EF.Property(t, "Name") and indexer properties (t["Name"]) on the target row.
-    private static IProperty? TryResolveProperty(
-        Expression expression,
-        ParameterExpression? targetParam,
-        IEntityType entityType,
-        out string? name)
-    {
-        name = expression switch
-        {
-            MemberExpression { Member.Name: var memberName, Expression: { } instance }
-                when instance.UnwrapTypeConversion(out _) == targetParam
-                => memberName,
-            MethodCallExpression { Arguments: [var instance, ConstantExpression { Value: string propertyName }] } methodCall
-                when methodCall.Method.IsEFPropertyMethod() && instance.UnwrapTypeConversion(out _) == targetParam
-                => propertyName,
-            MethodCallExpression methodCall
-                when methodCall.TryGetIndexerArguments(entityType.Model, out var instance, out var propertyName)
-                && instance.UnwrapTypeConversion(out _) == targetParam
-                => propertyName,
-            _ => null
-        };
-
-        return name is null ? null : entityType.FindProperty(name);
     }
 }

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+using Microsoft.EntityFrameworkCore.TestModels.ExecuteMergeModel;
 
 namespace Microsoft.EntityFrameworkCore.BulkUpdates;
 
@@ -26,14 +27,17 @@ public class ExecuteMergeSqliteTest : ExecuteMergeRelationalTestBase<ExecuteMerg
 
         AssertSql(
             """
-@p1='1'
-@p2='ignored' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='ignored' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -50,14 +54,17 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='5'
-@p2='Blog1' (Size = 5)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='Blog1' (Size = 5)
+@p_c1_1='5'
+@p_c2_1=NULL
+@p_c0_2='Blog3' (Size = 5)
+@p_c1_2='3'
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c1", "s"."c0", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Name") DO NOTHING;
 """,
             //
@@ -74,16 +81,17 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='mon' (Size = 3)
-@p3='3'
-@p4='2'
-@p5='tue' (Size = 3)
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='mon' (Size = 3)
+@p_c2_1='3'
+@p_c0_2='2'
+@p_c1_2='tue' (Size = 3)
+@p_c2_2='7'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = excluded."Visits";
 """,
@@ -101,16 +109,17 @@ ORDER BY "v"."UserId"
 
         AssertSql(
             """
-@p1='1'
-@p2='mon' (Size = 3)
-@p3='3'
-@p4='2'
-@p5='tue' (Size = 3)
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='mon' (Size = 3)
+@p_c2_1='3'
+@p_c0_2='2'
+@p_c1_2='tue' (Size = 3)
+@p_c2_2='7'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = excluded."Visits";
 """,
@@ -128,16 +137,15 @@ ORDER BY "v"."UserId"
 
         AssertSql(
             """
-@p1='1'
-@p2='50'
-@p3='1'
-@p4='2'
-@p5='70'
-@p6='2'
+@p_c0_1='1'
+@p_c1_1='50'
+@p_c0_2='2'
+@p_c1_2='70'
 
 INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c0"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Balance" = excluded."Balance";
 """,
@@ -155,18 +163,17 @@ ORDER BY "a"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='50'
-@p3='1'
-@p4='2'
-@p5='70'
-@p6='2'
+@p_c0_1='1'
+@p_c1_1='50'
+@p_c0_2='2'
+@p_c1_2='70'
 
 INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c0"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
-"ExternalId" = excluded."ExternalId";
+"ExternalId" = excluded."Id";
 """,
             //
             """
@@ -182,14 +189,15 @@ ORDER BY "a"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='ignored' (Size = 7)
-@p3='3'
-@p4='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='ignored' (Size = 7)
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name")
-VALUES (@p1, @p2),
-(@p3, @p4)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -214,15 +222,16 @@ LIMIT 2
 
         AssertSql(
             """
-@p11='1'
-@p12='Updated' (Size = 7)
 @p='INS' (Size = 3)
-@p13='3'
-@p14='Blog3' (Size = 5)
+@p1_c0_1='1'
+@p1_c1_1='Updated' (Size = 7)
+@p1_c0_2='3'
+@p1_c1_2='Blog3' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p11, @p12, @p),
-(@p13, @p14, @p)
+SELECT "s"."c0", "s"."c1", @p
+FROM (SELECT @p1_c0_1 AS "c0", @p1_c1_1 AS "c1" UNION ALL VALUES (@p1_c0_2, @p1_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name";
 """,
@@ -241,14 +250,15 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p3='3'
-@p4='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name")
-VALUES (@p1, @p2),
-(@p3, @p4)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name";
 """,
@@ -266,16 +276,17 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='#5' (Nullable = false) (Size = 2)
-@p3='5'
-@p4='2'
-@p5='#7' (Nullable = false) (Size = 2)
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='#5' (Nullable = false) (Size = 2)
+@p_c2_1='5'
+@p_c0_2='2'
+@p_c1_2='#7' (Nullable = false) (Size = 2)
+@p_c2_2='7'
 
 INSERT INTO "Measurements" ("Id", "ConvertedValue", "Value")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Value" = excluded."Value",
 "ConvertedValue" = excluded."ConvertedValue";
@@ -294,14 +305,17 @@ ORDER BY "m"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='ignored' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='ignored' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -318,13 +332,15 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p11='1'
-@p12='mon' (Size = 3)
-@p13='3'
+@p1_c0_1='1'
+@p1_c1_1='mon' (Size = 3)
+@p1_c2_1='3'
 @p='0'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p11, @p12, @p13)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p1_c0_1 AS "c0", @p1_c1_1 AS "c1", @p1_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = @p;
 """,
@@ -342,11 +358,13 @@ LIMIT 2
 
         AssertSql(
             """
-@p11='3'
 @p='CONST' (Size = 5)
+@p1_c0_1='3'
 
 INSERT INTO "Blogs" ("Id", "Name")
-VALUES (@p11, @p)
+SELECT "s"."c0", @p
+FROM (SELECT @p1_c0_1 AS "c0") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -364,15 +382,17 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='ignored' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
-@p6='hi' (Size = 2)
+@p_c0_1='1'
+@p_c1_1='ignored' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2='hi' (Size = 2)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -391,7 +411,13 @@ LIMIT 2
         AssertSql(
             """
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-SELECT NULL, NULL, NULL WHERE 0;
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (
+    SELECT NULL AS "c0", NULL AS "c1", NULL AS "c2"
+    WHERE 0
+) AS "s"
+WHERE true
+ON CONFLICT ("Id") DO NOTHING;
 """,
             //
             """
@@ -406,23 +432,29 @@ FROM "Blogs" AS "b"
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
             """
-@p1='4'
-@p2='Blog4' (Size = 5)
-@p4='5'
-@p5='Blog5' (Size = 5)
+@p_c0_1='4'
+@p_c1_1='Blog4' (Size = 5)
+@p_c2_1=NULL
+@p_c0_2='5'
+@p_c1_2='Blog5' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -439,11 +471,14 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -468,11 +503,14 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id";
 """);
@@ -484,14 +522,17 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
-@p4='4'
-@p5='Blog4' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
+@p_c0_2='4'
+@p_c1_2='Blog4' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id";
 """);
@@ -503,28 +544,34 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id";
 """,
             //
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id";
@@ -537,28 +584,34 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id";
 """,
             //
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id";
@@ -571,16 +624,17 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='1'
-@p2='mon' (Size = 3)
-@p3='3'
-@p4='2'
-@p5='tue' (Size = 3)
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='mon' (Size = 3)
+@p_c2_1='3'
+@p_c0_2='2'
+@p_c1_2='tue' (Size = 3)
+@p_c2_2='7'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = excluded."Visits"
 RETURNING "UserId", "Visits";
@@ -593,14 +647,17 @@ RETURNING "UserId", "Visits";
 
         AssertSql(
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id";
@@ -620,14 +677,17 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='Blog1' (Size = 5)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Blog1' (Size = 5)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id";
 """);
@@ -639,11 +699,14 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Note";
 """);
@@ -655,14 +718,17 @@ RETURNING "Note";
 
         AssertSql(
             """
-@p1='1'
-@p2='Updated' (Size = 7)
-@p4='3'
-@p5='Blog3' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='Updated' (Size = 7)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name"
 RETURNING "Id", "Name", "Note";
@@ -705,14 +771,15 @@ RETURNING "Tax";
 """,
             //
             """
-@p1='1'
-@p2='200'
-@p3='2'
-@p4='500'
+@p_c0_1='1'
+@p_c1_1='200'
+@p_c0_2='2'
+@p_c1_2='500'
 
 INSERT INTO "Gadgets" ("Id", "Price")
-VALUES (@p1, @p2),
-(@p3, @p4)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Price" = excluded."Price";
 """,
@@ -737,16 +804,17 @@ ORDER BY "g"."Id"
 
         AssertSql(
             """
-@p1='3'
-@prefix='INS-' (Size = 4)
-@p2='Blog3' (Size = 5)
-@p4='4'
-@p5='Blog4' (Size = 5)
-@p6='Note4' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='INS-BLOG3' (Size = 9)
+@p_c2_1='none' (Size = 4)
+@p_c0_2='4'
+@p_c1_2='INS-BLOG4' (Size = 9)
+@p_c2_2='Note4' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @prefix || upper(@p2), COALESCE(NULL, 'none')),
-(@p4, @prefix || upper(@p5), @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -764,17 +832,17 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='-99'
-@offset='100'
-@p2='7'
-@p3='-99'
-@p4='2'
-@p5='8'
-@p6='2'
+@p_c0_1='1'
+@p_c1_1='7'
+@p_c2_1='-99'
+@p_c0_2='102'
+@p_c1_2='8'
+@p_c2_2='2'
 
 INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
-VALUES (@p1 + @offset, @p2, @p3),
-(@p4 + @offset, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -791,11 +859,14 @@ ORDER BY "a"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='x' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='x' (Size = 1)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = upper("Name");
 """,
@@ -814,16 +885,17 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='mon' (Size = 3)
-@p3='3'
-@p4='2'
-@p5='tue' (Size = 3)
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='mon' (Size = 3)
+@p_c2_1='3'
+@p_c0_2='2'
+@p_c1_2='tue' (Size = 3)
+@p_c2_2='7'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = "Visits" + excluded."Visits";
 """,
@@ -841,13 +913,15 @@ ORDER BY "v"."UserId"
 
         AssertSql(
             """
-@p1='1'
-@p2='20'
-@p3='10'
+@p_c0_1='1'
+@p_c1_1='20'
+@p_c2_1='10'
 @bonus='5'
 
 INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
-VALUES (@p1, @p2, @p3)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Balance" = "Balance" + excluded."Balance" * 2 + @bonus;
 """,
@@ -865,16 +939,17 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='10'
-@p3='5'
-@p4='2'
-@p5='20'
-@p6='7'
+@p_c0_1='1'
+@p_c1_1='10'
+@p_c2_1='5'
+@p_c0_2='2'
+@p_c1_2='20'
+@p_c2_2='7'
 
 INSERT INTO "Accounts" ("Id", "ExternalId", "Balance")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Balance" = "Balance" + excluded."Balance";
 """,
@@ -886,29 +961,16 @@ ORDER BY "a"."Id"
 """);
     }
 
-    public override async Task Nested_source_member_with_null_intermediate_inserts_null(bool async)
+    public override async Task Nested_source_member_with_null_intermediate_throws(bool async)
     {
-        await base.Nested_source_member_with_null_intermediate_inserts_null(async);
+        await base.Nested_source_member_with_null_intermediate_throws(async);
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
-@p4='4'
-@p5='Blog4' (Size = 5)
-@p6='n' (Size = 1)
-
-INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, @p6)
-ON CONFLICT ("Id") DO NOTHING;
-""",
-            //
-            """
-SELECT "b"."Id", "b"."Name", "b"."Note"
-FROM "Blogs" AS "b"
-WHERE "b"."Id" > 2
-ORDER BY "b"."Id"
+SELECT EXISTS (
+    SELECT 1
+    FROM "Blogs" AS "b"
+    WHERE "b"."Id" > 2)
 """);
     }
 
@@ -918,16 +980,17 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='mon' (Size = 3)
-@p3='3' (Nullable = true)
-@p4='2'
-@p5='tue' (Size = 3)
-@p6='7' (Nullable = true)
+@p_c0_1='1'
+@p_c1_1='mon' (Size = 3)
+@p_c2_1='3'
+@p_c0_2='2'
+@p_c1_2='tue' (Size = 3)
+@p_c2_2='7'
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = "Visits" + length(excluded."Day");
 """,
@@ -954,16 +1017,17 @@ VALUES (@p0, @p1, @p2);
 """,
             //
             """
-@p1='5'
-@p2='A1' (Nullable = false) (Size = 2)
-@p3='20'
-@p4='2'
-@p5='B2' (Nullable = false) (Size = 2)
-@p6='30'
+@p_c0_1='A1' (Nullable = false) (Size = 2)
+@p_c1_1='5'
+@p_c2_1='20'
+@p_c0_2='B2' (Nullable = false) (Size = 2)
+@p_c1_2='2'
+@p_c2_2='30'
 
 INSERT INTO "Shipments" ("Id", "Code", "Weight")
-VALUES (@p1, @p2, @p3),
-(@p4, @p5, @p6)
+SELECT "s0"."c1", "s0"."c0", "s0"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s0"
+WHERE true
 ON CONFLICT ("Code") DO UPDATE SET
 "Weight" = "Weight" + excluded."Weight";
 """,
@@ -981,15 +1045,17 @@ ORDER BY "s"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='x' (Size = 1)
-@p4='2'
-@p5='y' (Size = 1)
-@p6='Other' (Size = 5)
+@p_c0_1='1'
+@p_c1_1='x' (Size = 1)
+@p_c2_1=NULL
+@p_c0_2='2'
+@p_c1_2='y' (Size = 1)
+@p_c2_2='Other' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Note" = CASE
     WHEN "Note" = excluded."Note" OR ("Note" IS NULL AND excluded."Note" IS NULL) THEN 'same'
@@ -1010,12 +1076,14 @@ ORDER BY "b"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p2='1'
-@p3='#1' (Nullable = false) (Size = 2)
+@p_c0_1='1'
+@p_c1_1='1'
+@p_c2_1='#1' (Nullable = false) (Size = 2)
 
 INSERT INTO "Measurements" ("Id", "Value", "ConvertedValue")
-VALUES (@p1, @p2, @p3)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Value" = CASE
     WHEN "ConvertedValue" = excluded."ConvertedValue" THEN 10
@@ -1040,12 +1108,14 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='1'
-@p3='#1' (Nullable = false) (Size = 2)
+@p_c0_1='1'
+@p_c1_1='1'
+@p_c2_1='#1' (Nullable = false) (Size = 2)
 
 INSERT INTO "Measurements" ("Id", "Value", "ConvertedValue")
-VALUES (@p1, @p2, @p3)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Value" = CASE
     WHEN "ConvertedValue" = excluded."ConvertedValue" THEN 10
@@ -1060,52 +1130,25 @@ LIMIT 2
 """);
     }
 
-    public override async Task When_matched_value_with_other_converter_throws(bool async)
+    public override async Task Source_values_in_functions(bool async)
     {
-        await base.When_matched_value_with_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_conditional_branch_with_other_converter_throws(bool async)
-    {
-        await base.When_matched_conditional_branch_with_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_conditional_branch_computed_from_source_with_other_converter_throws(bool async)
-    {
-        await base.When_matched_conditional_branch_computed_from_source_with_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(bool async)
-    {
-        await base.When_matched_conditional_branch_with_nested_cast_and_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task Source_values_in_functions_requiring_type_mapping(bool async)
-    {
-        await base.Source_values_in_functions_requiring_type_mapping(async);
+        await base.Source_values_in_functions(async);
 
         AssertSql(
             """
-@p1='1'
-@p2='Blog1' (Size = 5)
-@p3=' n1 ' (Size = 4)
-@p4='3'
-@p5=' Blog3 ' (Size = 7)
-@p6=' n3 ' (Size = 4)
+@p_c0_1='1'
+@p_c1_1='Blog1' (Size = 5)
+@p_c2_1=' n1 ' (Size = 4)
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=' n3 ' (Size = 4)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, trim(@p2), @p3),
-(@p4, trim(@p5), @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
-"Note" = trim(excluded."Note");
+"Note" = upper(excluded."Note");
 """,
             //
             """
@@ -1114,27 +1157,6 @@ FROM "Blogs" AS "b"
 WHERE "b"."Id" <> 2
 ORDER BY "b"."Id"
 """);
-    }
-
-    public override async Task When_matched_collated_conditional_branch_with_other_converter_throws(bool async)
-    {
-        await base.When_matched_collated_conditional_branch_with_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_conditional_else_branch_with_other_converter_throws(bool async)
-    {
-        await base.When_matched_conditional_else_branch_with_other_converter_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_not_matched_computed_value_with_other_converter_throws(bool async)
-    {
-        await base.When_not_matched_computed_value_with_other_converter_throws(async);
-
-        AssertSql();
     }
 
     public override async Task When_matched_source_member_in_computed_value_not_inserted_unchanged_throws(bool async)
@@ -1161,18 +1183,19 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 """,
             //
             """
-@p21='1'
-@p22='Doc1' (Size = 4)
-@p23='0'
 @p='1'
 @p1='new' (Size = 3)
-@p24='2'
-@p25='Doc2' (Size = 4)
-@p26='0'
+@p2_c0_1='1'
+@p2_c1_1='Doc1' (Size = 4)
+@p2_c2_1='0'
+@p2_c0_2='2'
+@p2_c1_2='Doc2' (Size = 4)
+@p2_c2_2='0'
 
 INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
-VALUES (@p21, @p22, @p23, @p, @p1),
-(@p24, @p25, @p26, @p, @p1)
+SELECT "s"."c0", "s"."c1", "s"."c2", @p, @p1
+FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1", @p2_c2_1 AS "c2" UNION ALL VALUES (@p2_c0_2, @p2_c1_2, @p2_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Revision" = "Revision" + 1,
 "Tag" = COALESCE("Tag", '') || '-updated';
@@ -1202,13 +1225,15 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 """,
             //
             """
-@p11='1'
-@p12='Doc1-updated' (Size = 12)
-@p13='1'
 @p='0'
+@p1_c0_1='1'
+@p1_c1_1='Doc1-updated' (Size = 12)
+@p1_c2_1='1'
 
 INSERT INTO "Documents" ("Id", "Title", "Version", "Revision")
-VALUES (@p11, @p12, @p13, @p)
+SELECT "s"."c0", "s"."c1", "s"."c2", @p
+FROM (SELECT @p1_c0_1 AS "c0", @p1_c1_1 AS "c1", @p1_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Title" = excluded."Title",
 "Version" = "Version" + 1;
@@ -1233,20 +1258,6 @@ LIMIT 2
 """);
     }
 
-    public override async Task When_matched_with_narrowing_conversion_throws(bool async)
-    {
-        await base.When_matched_with_narrowing_conversion_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_with_checked_conversion_throws(bool async)
-    {
-        await base.When_matched_with_checked_conversion_throws(async);
-
-        AssertSql();
-    }
-
     public override async Task When_matched_source_member_inserted_with_other_converter_throws(bool async)
     {
         await base.When_matched_source_member_inserted_with_other_converter_throws(async);
@@ -1254,32 +1265,54 @@ LIMIT 2
         AssertSql();
     }
 
-    public override async Task When_matched_target_property_with_other_converter_throws(bool async)
+    public override async Task When_not_matched_with_narrowing_conversion_is_evaluated_on_client(bool async)
     {
-        await base.When_matched_target_property_with_other_converter_throws(async);
+        await base.When_not_matched_with_narrowing_conversion_is_evaluated_on_client(async);
 
-        AssertSql();
+        AssertSql(
+            """
+@p_c0_1='2'
+@p_c1_1='44'
+@p_c2_1='#300' (Nullable = false) (Size = 4)
+
+INSERT INTO "Measurements" ("Id", "Value", "ConvertedValue")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
+ON CONFLICT ("Id") DO NOTHING;
+""",
+            //
+            """
+SELECT "m"."Id", "m"."ConvertedValue", "m"."Value"
+FROM "Measurements" AS "m"
+WHERE "m"."Id" = 2
+LIMIT 2
+""");
     }
 
-    public override async Task When_not_matched_with_narrowing_conversion_throws(bool async)
+    public override async Task Match_with_narrowing_source_conversion_is_evaluated_on_client(bool async)
     {
-        await base.When_not_matched_with_narrowing_conversion_throws(async);
+        await base.Match_with_narrowing_source_conversion_is_evaluated_on_client(async);
 
-        AssertSql();
-    }
+        AssertSql(
+            """
+@p_c0_1='44'
+@p_c1_1='10'
+@p_c2_1='300'
 
-    public override async Task Match_with_narrowing_source_conversion_throws(bool async)
-    {
-        await base.Match_with_narrowing_source_conversion_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task Match_with_narrowing_target_conversion_throws(bool async)
-    {
-        await base.Match_with_narrowing_target_conversion_throws(async);
-
-        AssertSql();
+INSERT INTO "Accounts" ("Id", "Balance", "ExternalId")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
+ON CONFLICT ("Id") DO NOTHING;
+""",
+            //
+            """
+SELECT "a"."Id", "a"."Balance", "a"."ExternalId"
+FROM "Accounts" AS "a"
+WHERE "a"."Id" = 44
+LIMIT 2
+""");
     }
 
     public override async Task When_not_matched_without_setters_throws(bool async)
@@ -1379,12 +1412,15 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
 @prefix='Prefix-' (Size = 7)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id", @prefix || "Name";
 """);
@@ -1396,15 +1432,17 @@ RETURNING "Id", @prefix || "Name";
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
-@p4='4'
-@p5='Blog4' (Size = 5)
-@p6='Note4' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1=NULL
+@p_c0_2='4'
+@p_c1_2='Blog4' (Size = 5)
+@p_c2_2='Note4' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL),
-(@p4, @p5, @p6)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id", upper("Name"), "Id" + 1, "Note" IS NOT NULL, "Name";
 """);
@@ -1416,22 +1454,27 @@ RETURNING "Id", upper("Name"), "Id" + 1, "Note" IS NOT NULL, "Name";
 
         AssertSql(
             """
-@p1='3'
-@p2='Blog3' (Size = 5)
-@p3='Note3' (Size = 5)
+@p_c0_1='3'
+@p_c1_1='Blog3' (Size = 5)
+@p_c2_1='Note3' (Size = 5)
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, @p3)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING length("Note");
 """,
             //
             """
-@p1='4'
-@p2='Blog4' (Size = 5)
+@p_c0_1='4'
+@p_c1_1='Blog4' (Size = 5)
+@p_c2_1=NULL
 
 INSERT INTO "Blogs" ("Id", "Name", "Note")
-VALUES (@p1, @p2, NULL)
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING length("Note");
 """);
@@ -1443,14 +1486,16 @@ RETURNING length("Note");
 
         AssertSql(
             """
-@p21='1'
-@p22='Doc1' (Size = 4)
-@p23='1'
 @p='7'
 @p1='tagged' (Size = 6)
+@p2_c0_1='1'
+@p2_c1_1='Doc1' (Size = 4)
+@p2_c2_1='1'
 
 INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
-VALUES (@p21, @p22, @p23, @p, @p1)
+SELECT "s"."c0", "s"."c1", "s"."c2", @p, @p1
+FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1", @p2_c2_1 AS "c2") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id", "Revision", "Tag";
 """);
@@ -1539,11 +1584,13 @@ RETURNING "Id", "Revision", "Tag";
 
         AssertSql(
             """
-@p1='1'
-@p2='a' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='a' (Size = 1)
 
 INSERT INTO "Token" ("Id", "Secret")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -1560,11 +1607,13 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='new' (Size = 3)
+@p_c0_1='1'
+@p_c1_1='new' (Size = 3)
 
 INSERT INTO "excluded" AS "e" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name";
 """,
@@ -1582,11 +1631,13 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='a' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='a' (Size = 1)
 
 INSERT INTO "Widgets" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -1603,11 +1654,13 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='x' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='x' (Size = 1)
 
 INSERT INTO "Widgets" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = "Name" || '!'
 RETURNING "Name";
@@ -1626,11 +1679,13 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='new' (Size = 3)
+@p_c0_1='1'
+@p_c1_1='new' (Size = 3)
 
 INSERT INTO "SharedViewDetails" ("Id", "Label")
-VALUES (@p1, @p2)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Label" = excluded."Label"
 RETURNING "Id";
@@ -1643,11 +1698,13 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='1'
-@p2='a' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='a' (Size = 1)
 
 INSERT INTO "Stamped" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
@@ -1671,20 +1728,24 @@ LIMIT 2
 
         AssertSql(
             """
-@p1='1'
-@p2='a' (Size = 1)
+@p_c0_1='1'
+@p_c1_1='a' (Size = 1)
 
 INSERT INTO "Stamped" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING;
 """,
             //
             """
-@p1='2'
-@p2='b' (Size = 1)
+@p_c0_1='2'
+@p_c1_1='b' (Size = 1)
 
 INSERT INTO "Stamped" ("Id", "Name")
-VALUES (@p1, @p2)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Id";
 """);
@@ -1696,21 +1757,25 @@ RETURNING "Id";
 
         AssertSql(
             """
-@p1='1'
-@p2='5' (Nullable = true)
+@p_c0_1='1'
+@p_c1_1='5' (Nullable = true)
 
 INSERT INTO "Rated" ("Id", "Score")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Score";
 """,
             //
             """
-@p1='2'
-@p2='7' (Nullable = true)
+@p_c0_1='2'
+@p_c1_1='7' (Nullable = true)
 
 INSERT INTO "Rated" ("Id", "Score")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Score";
 """);
@@ -1722,21 +1787,25 @@ RETURNING "Score";
 
         AssertSql(
             """
-@p1='1'
-@p2=NULL
+@p_c0_1='1'
+@p_c1_1=NULL
 
 INSERT INTO "Labeled" ("Id", "Label")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Label";
 """,
             //
             """
-@p1='2'
-@p2=NULL
+@p_c0_1='2'
+@p_c1_1=NULL
 
 INSERT INTO "Labeled" ("Id", "Label")
-VALUES (@p1, @p2)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s"
+WHERE true
 ON CONFLICT ("Id") DO NOTHING
 RETURNING "Label";
 """);
@@ -1777,43 +1846,23 @@ RETURNING "Label";
         AssertSql();
     }
 
-    public override async Task When_matched_parameter_of_incompatible_type_throws(bool async)
-    {
-        await base.When_matched_parameter_of_incompatible_type_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_matched_captured_value_of_incompatible_type_throws(bool async)
-    {
-        await base.When_matched_captured_value_of_incompatible_type_throws(async);
-
-        AssertSql();
-    }
-
-    public override async Task When_not_matched_parameter_of_incompatible_type_throws(bool async)
-    {
-        await base.When_not_matched_parameter_of_incompatible_type_throws(async);
-
-        AssertSql();
-    }
-
     public override async Task Boxed_parameters_of_property_type(bool async)
     {
         await base.Boxed_parameters_of_property_type(async);
 
         AssertSql(
             """
-@p21='1'
-@p22='mon' (Size = 3)
 @p1='20' (Nullable = true)
-@p23='2'
-@p24='tue' (Size = 3)
+@p2_c0_1='1'
+@p2_c1_1='mon' (Size = 3)
+@p2_c0_2='2'
+@p2_c1_2='tue' (Size = 3)
 @p='10' (Nullable = true)
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-VALUES (@p21, @p22, @p1),
-(@p23, @p24, @p1)
+SELECT "s"."c0", "s"."c1", @p1
+FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1" UNION ALL VALUES (@p2_c0_2, @p2_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
 "Visits" = @p;
 """,
@@ -1825,20 +1874,21 @@ ORDER BY "v"."UserId"
 """);
     }
 
-    public override async Task Explicit_source_members_of_entity_source_read_backing_fields(bool async)
+    public override async Task Explicit_source_members_of_entity_source_read_getters(bool async)
     {
-        await base.Explicit_source_members_of_entity_source_read_backing_fields(async);
+        await base.Explicit_source_members_of_entity_source_read_getters(async);
 
         AssertSql(
             """
-@p1='1'
-@p2='new' (Size = 3)
-@p3='2'
-@p4='b' (Size = 1)
+@p_c0_1='101'
+@p_c1_1='new' (Size = 3)
+@p_c0_2='102'
+@p_c1_2='b' (Size = 1)
 
 INSERT INTO "Ticket" ("Id", "Name")
-VALUES (@p1, @p2),
-(@p3, @p4)
+SELECT "s"."c0", "s"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Name" = excluded."Name";
 """,
@@ -1856,13 +1906,15 @@ ORDER BY "t"."Id"
 
         AssertSql(
             """
-@p1='1'
-@p3='2'
-@p4='5' (Nullable = true)
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
+@p_c0_2='2'
+@p_c1_2='5'
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL),
-(@p3, @p4)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1" UNION ALL VALUES (@p_c0_2, @p_c1_2)) AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
@@ -1875,11 +1927,13 @@ RETURNING "Stars";
 
         AssertSql(
             """
-@p1='1'
-@p2='5' (Nullable = true)
+@p_c0_1='1'
+@p_c1_1='5'
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, @p2)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
@@ -1892,50 +1946,65 @@ RETURNING "Stars";
 
         AssertSql(
             """
-@p1='1'
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
 """,
             //
             """
-@p1='1'
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
 """,
             //
             """
-@p1='1'
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
 """,
             //
             """
-@p1='1'
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
 """,
             //
             """
-@p1='1'
+@p_c0_1='1'
+@p_c1_1=NULL (DbType = Int32)
 
 INSERT INTO "Starred" ("Id", "Stars")
-VALUES (@p1, NULL)
+SELECT "s0"."c0", "s0"."c1"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1") AS "s0"
+WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
 "Stars" = excluded."Stars"
 RETURNING "Stars";
@@ -1955,6 +2024,70 @@ RETURNING "Stars";
 
         AssertSql();
     }
+
+    public override async Task When_matched_with_target_and_source_values(bool async)
+    {
+        await base.When_matched_with_target_and_source_values(async);
+
+        AssertSql(
+            """
+@p_c0_1='1'
+@p_c1_1='a' (Size = 1)
+@p_c2_1=NULL
+@p_c0_2='2'
+@p_c1_2='b' (Size = 1)
+@p_c2_2='n' (Size = 1)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
+ON CONFLICT ("Id") DO UPDATE SET
+"Name" = "Name" || COALESCE(excluded."Name", '') || '1',
+"Note" = "Name" || COALESCE(upper(excluded."Note"), '');
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+ORDER BY "b"."Id"
+""");
+    }
+
+    public override async Task Source_is_enumerated_once(bool async)
+    {
+        await base.Source_is_enumerated_once(async);
+
+        AssertSql(
+            """
+@p_c0_1='1'
+@p_c1_1='x' (Size = 1)
+@p_c2_1=NULL
+@p_c0_2='3'
+@p_c1_2='Blog3' (Size = 5)
+@p_c2_2=NULL
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s"
+WHERE true
+ON CONFLICT ("Id") DO NOTHING;
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Too_many_source_parameters_throws(bool async)
+        => AssertMerge(
+            async context =>
+            {
+                // 3 columns for each of 11,000 rows exceed SQLite's limit of 32,766 parameters.
+                var source = Enumerable.Range(1, 11_000).Select(i => new Blog { Id = i, Name = "b" }).ToList();
+
+                var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => Merge(async, context.Blogs, source, merge => { }));
+
+                Assert.Equal(RelationalStrings.TooManyValuesParameters(11_000, 33_000, 32_766), exception.Message);
+            });
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);

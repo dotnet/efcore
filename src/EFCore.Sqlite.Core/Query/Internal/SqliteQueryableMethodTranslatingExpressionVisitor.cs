@@ -191,6 +191,11 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         var translation = base.TranslateExecuteMerge(
             source, sourceRows, matches, whenMatchedSetters, whenNotMatchedSetters, returningSelector);
 
+        if (translation is MergeExpression merge)
+        {
+            ValidateUpsert(merge, whenMatchedSetters);
+        }
+
         // As in SaveChanges, RETURNING can only be used when SQLite supports it and the table hasn't opted out of it (e.g. because of
         // triggers).
         if (translation is MergeExpression { Returning: not null, Table.Table: ITable table })
@@ -208,6 +213,60 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         }
 
         return translation;
+    }
+
+    // The merge becomes INSERT ... ON CONFLICT, which detects matches through the inserted values and can only read the source row
+    // through the "excluded" row that failed to insert.
+    private static void ValidateUpsert(MergeExpression merge, IReadOnlyList<ExecuteUpdateSetter>? whenMatchedSetters)
+    {
+        foreach (var match in merge.Match)
+        {
+            var insert = merge.WhenNotMatched.Where(s => s.Column.Name == match.Column.Name).Select(s => s.Value).FirstOrDefault()
+                ?? throw new InvalidOperationException(RelationalStrings.ExecuteMergeMatchColumnNotInserted(match.Column.Name));
+            if (!insert.Equals(match.Value))
+            {
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeMatchColumnInsertMismatch(match.Column.Name));
+            }
+        }
+
+        if (merge.WhenMatched is null)
+        {
+            return;
+        }
+
+        var sourceAlias = merge.Source.Alias;
+        var insertedSourceColumns = merge.WhenNotMatched
+            .Select(s => s.Value is ColumnExpression column && column.TableAlias == sourceAlias ? column.Name : null)
+            .ToHashSet();
+        for (var i = 0; i < merge.WhenMatched.Count; i++)
+        {
+            if (SourceColumnFinder.FindNotIn(merge.WhenMatched[i].Value, sourceAlias, insertedSourceColumns))
+            {
+                throw new InvalidOperationException(
+                    RelationalStrings.ExecuteMergeSourceMemberNotInserted(
+                        (whenMatchedSetters![i].ValueExpression is LambdaExpression lambda ? lambda.Body : whenMatchedSetters[i].ValueExpression)
+                        .Print()));
+            }
+        }
+    }
+
+    private sealed class SourceColumnFinder(string? sourceAlias, HashSet<string?> columnNames) : ExpressionVisitor
+    {
+        private bool _found;
+
+        public static bool FindNotIn(Expression expression, string? sourceAlias, HashSet<string?> columnNames)
+        {
+            var finder = new SourceColumnFinder(sourceAlias, columnNames);
+            finder.Visit(expression);
+            return finder._found;
+        }
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            _found |= node is ColumnExpression column && column.TableAlias == sourceAlias && !columnNames.Contains(column.Name);
+            return _found ? node : base.Visit(node);
+        }
     }
 
     /// <summary>

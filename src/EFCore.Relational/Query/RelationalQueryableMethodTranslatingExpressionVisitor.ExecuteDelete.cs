@@ -23,32 +23,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 RelationalStrings.ExecuteOperationOnOwnedJsonIsNotSupported("ExecuteDelete", entityType.DisplayName()));
         }
 
-        switch (entityType.GetMappingStrategy())
-        {
-            case RelationalAnnotationNames.TptMappingStrategy:
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteOperationOnTPT(
-                        nameof(EntityFrameworkQueryableExtensions.ExecuteDelete),
-                        entityType.DisplayName()));
-
-            // Note that we do allow TPC if the target is a leaf type
-            case RelationalAnnotationNames.TpcMappingStrategy when entityType.GetDirectlyDerivedTypes().Any():
-                throw new InvalidOperationException(
-                    RelationalStrings.ExecuteOperationOnTPC(
-                        nameof(EntityFrameworkQueryableExtensions.ExecuteDelete),
-                        entityType.DisplayName()));
-        }
-
-        // Find the table model that maps to the entity type; there must be exactly one (e.g. no entity splitting).
-        var targetTable = entityType.GetTableMappings().ToList() switch
-        {
-            [] => throw new InvalidOperationException(
-                RelationalStrings.ExecuteUpdateDeleteOnEntityNotMappedToTable(entityType.DisplayName())),
-            [var singleTableMapping] => singleTableMapping.Table,
-            _ => throw new InvalidOperationException(
-                RelationalStrings.ExecuteOperationOnEntitySplitting(
-                    nameof(EntityFrameworkQueryableExtensions.ExecuteDelete), entityType.DisplayName())),
-        };
+        var targetTable = ResolveTargetTable(entityType, nameof(EntityFrameworkQueryableExtensions.ExecuteDelete));
         var selectExpression = (SelectExpression)source.QueryExpression;
 
         // Find the table expression in the SelectExpression that corresponds to the projected entity type.
@@ -130,6 +105,29 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             Expression.Quote(Expression.Lambda(predicateBody, entityParameter)));
 
         return TranslateExecuteDelete((ShapedQueryExpression)Visit(newSource));
+    }
+
+    // Finds the single table an ExecuteDelete or ExecuteMerge targets, rejecting TPT, non-leaf TPC and entity splitting.
+    private static ITable ResolveTargetTable(IEntityType entityType, string operationName)
+    {
+        switch (entityType.GetMappingStrategy())
+        {
+            case RelationalAnnotationNames.TptMappingStrategy:
+                throw new InvalidOperationException(RelationalStrings.ExecuteOperationOnTPT(operationName, entityType.DisplayName()));
+
+            // Note that we do allow TPC if the target is a leaf type
+            case RelationalAnnotationNames.TpcMappingStrategy when entityType.GetDirectlyDerivedTypes().Any():
+                throw new InvalidOperationException(RelationalStrings.ExecuteOperationOnTPC(operationName, entityType.DisplayName()));
+        }
+
+        return entityType.GetTableMappings().ToList() switch
+        {
+            [] => throw new InvalidOperationException(
+                RelationalStrings.ExecuteUpdateDeleteOnEntityNotMappedToTable(entityType.DisplayName())),
+            [var singleTableMapping] => singleTableMapping.Table,
+            _ => throw new InvalidOperationException(
+                RelationalStrings.ExecuteOperationOnEntitySplitting(operationName, entityType.DisplayName())),
+        };
     }
 
     // Detects table splitting: other non-owned entity types (outside this entity's own hierarchy) mapped to the same table.
