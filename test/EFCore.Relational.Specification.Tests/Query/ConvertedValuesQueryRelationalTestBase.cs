@@ -492,6 +492,139 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual Task Where_enum_as_string_compared_with_one_parameter_in_query_and_subquery()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => e.EnumAsString > value && ss.Set<ConvertedValuesEntity>().Any(o => o.Id != e.Id && o.EnumAsString < value))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_compared_with_one_parameter_twice()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value || e.OtherEnumAsString < value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_constant_less_than_enum_as_string()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => ConvertedEnum.Alpha < e.EnumAsString).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_parameter_greater_than_enum_as_string()
+    {
+        var value = ConvertedEnum.Mike;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => value > e.EnumAsString).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_parameter_greater_than_or_equal_enum_as_string()
+    {
+        var value = ConvertedEnum.Mike;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => value >= e.EnumAsString).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_not_nullable_enum_as_string_greater_than_parameter()
+    {
+        ConvertedEnum? value = ConvertedEnum.Zulu;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => !(e.NullableEnumAsString > value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_not_decimal_as_string_Equals_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => !e.DecimalAsString.Equals(value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_int_as_string_CompareTo_constant()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsString.CompareTo(9) > 0).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_CompareTo_parameter()
+    {
+        var value = 10.000m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsString.CompareTo(value) == 0).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_is_null()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString == null).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_is_not_null()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString != null).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_not_equal_to_parameter()
+    {
+        decimal? value = 10.000m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString != value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_equal_to_null_parameter()
+    {
+        decimal? value = null;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_nullable_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.NullableDecimalAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task GroupBy_nullable_decimal_as_string_with_key()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.NullableDecimalAsString).Select(g => new { g.Key, Count = g.Count() }),
+            elementSorter: e => e.Key);
+
+    [Fact]
+    public virtual Task GroupBy_decimal_as_string_with_key()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalAsString).Select(g => new { g.Key, Count = g.Count() }),
+            elementSorter: e => e.Key);
+
+    [Fact]
+    public virtual Task GroupBy_Distinct_Count_of_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.BoolAsString)
+                .Select(g => g.Select(e => e.DecimalAsString).Distinct().Count()));
+
+    [Fact]
+    public virtual Task Intersect_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalAsString)
+                .Intersect(ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalAsString)));
+
+    [Fact]
+    public virtual Task Except_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalAsString)
+                .Except(ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalAsString)));
+
+    [Fact]
     public virtual async Task Converting_a_provider_value_logs_a_warning()
     {
         await AssertQueryScalar(
@@ -533,6 +666,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.OtherEnumAsString).HasConversion(new EnumToStringConverter<ConvertedEnum>());
                     b.Property(e => e.IntAsString).HasConversion<string>();
                     b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                    b.Property(e => e.NullableDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalAsStringWithoutPrecision).HasConversion<string>();
                     b.Property(e => e.OtherDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalKeyAsString).HasConversion<string>().HasPrecision(10, 2);
@@ -595,6 +729,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ConvertedEnum UnconvertedEnum { get; set; }
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
+        public decimal? NullableDecimalAsString { get; set; }
         public decimal DecimalAsStringWithoutPrecision { get; set; }
         public decimal OtherDecimalAsString { get; set; }
         public decimal DecimalKeyAsString { get; set; }
@@ -645,6 +780,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 UnconvertedEnum = unconvertedEnumValue,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
+                NullableDecimalAsString = id is 2 or 4 ? null : decimalValue,
                 DecimalAsStringWithoutPrecision = decimalValue,
                 OtherDecimalAsString = id % 2 == 0 ? decimalValue + 0.000m : decimalValue + 1,
                 DecimalKeyAsString = id + 0.5m,
