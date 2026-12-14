@@ -152,21 +152,40 @@ public class NavigationAttributeConventionTest
         RunRequiredNavigationAttributeConvention(relationshipBuilder, navigation);
 
         Assert.False(relationshipBuilder.Metadata.IsRequired);
-
-        // Whether the collection is owned is only known once the model is built
-        Assert.Empty(ListLoggerFactory.Log);
-        new RequiredNavigationAttributeConvention(CreateDependencies()).ProcessModelFinalizing(
-            principalEntityTypeBuilder.ModelBuilder,
-            new ConventionContext<IConventionModelBuilder>(principalEntityTypeBuilder.Metadata.Model.ConventionDispatcher));
-
-        Assert.False(relationshipBuilder.Metadata.IsRequired);
         Assert.False(navigation!.ForeignKey.IsRequiredDependent);
+        Assert.Empty(ListLoggerFactory.Log);
+
+        var model = principalEntityTypeBuilder.Metadata.Model.FinalizeModel();
+        Assert.Same(model, new RequiredNavigationAttributeConvention(CreateDependencies()).ProcessModelFinalized(model));
 
         var logEntry = ListLoggerFactory.Log.Single();
         Assert.Equal(LogLevel.Debug, logEntry.Level);
         Assert.Equal(
             CoreResources.LogRequiredAttributeOnCollection(new TestLogger<TestLoggingDefinitions>()).GenerateMessage(
                 nameof(Principal), nameof(Principal.Dependents)), logEntry.Message);
+    }
+
+    [Theory]
+    [InlineData(ConfigurationSource.Convention, true, ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit, false, ConfigurationSource.Explicit)]
+    public void RequiredAttribute_configures_collection_requiredness_when_relationship_becomes_ownership(
+        ConfigurationSource optionalSource,
+        bool expectedRequired,
+        ConfigurationSource expectedSource)
+    {
+        var principal = CreateInternalEntityTypeBuilder<Principal>(addRequiredNavigationConvention: true);
+        var dependent = principal.ModelBuilder.Entity(typeof(Dependent), ConfigurationSource.Convention)!;
+        var relationship = principal.HasRelationship(
+            dependent.Metadata,
+            nameof(Principal.Dependents),
+            nameof(Dependent.Principal),
+            ConfigurationSource.Convention)!;
+        Assert.NotNull(relationship.IsRequiredDependent(false, optionalSource));
+
+        var ownership = relationship.IsOwnership(true, ConfigurationSource.Explicit)!.Metadata;
+
+        Assert.Equal(expectedRequired, ownership.IsRequiredDependent);
+        Assert.Equal(expectedSource, ownership.GetIsRequiredDependentConfigurationSource());
     }
 
     [Fact]
@@ -1069,13 +1088,18 @@ public class NavigationAttributeConventionTest
     public ListLoggerFactory ListLoggerFactory { get; }
         = new(l => l == DbLoggerCategory.Model.Name);
 
-    private InternalEntityTypeBuilder CreateInternalEntityTypeBuilder<T>()
+    private InternalEntityTypeBuilder CreateInternalEntityTypeBuilder<T>(bool addRequiredNavigationConvention = false)
     {
         var dependencies = CreateDependencies();
         var conventionSet = new ConventionSet();
         conventionSet.EntityTypeAddedConventions.Add(new PropertyDiscoveryConvention(dependencies));
 
         conventionSet.EntityTypeAddedConventions.Add(new KeyDiscoveryConvention(dependencies));
+
+        if (addRequiredNavigationConvention)
+        {
+            conventionSet.Add(new RequiredNavigationAttributeConvention(dependencies));
+        }
 
         var modelBuilder = new InternalModelBuilder(new Model(conventionSet));
 
