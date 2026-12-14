@@ -415,6 +415,32 @@ ORDER BY [c].[DecimalAsStringWithoutPrecision], [c].[Id]
 """);
     }
 
+    public override async Task OrderBy_DateTimeOffset_as_string()
+    {
+        await base.OrderBy_DateTimeOffset_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CAST([c].[DateTimeOffsetAsString] AS datetimeoffset)
+""");
+    }
+
+    public override async Task Where_DateTimeOffset_as_string_greater_than_parameter()
+    {
+        await base.Where_DateTimeOffset_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value='2020-01-01T12:15:00.0000000+00:00'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CAST([c].[DateTimeOffsetAsString] AS datetimeoffset) > @value
+""");
+    }
+
     public override async Task OrderBy_bool_as_string()
     {
         await base.OrderBy_bool_as_string();
@@ -1388,6 +1414,21 @@ ORDER BY CASE [c].[EnumWithUnnamedValuesAsString]
     WHEN N'Bravo' THEN 10
     ELSE CAST([c].[EnumWithUnnamedValuesAsString] AS int)
 END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_parameter_leaves_out_values_that_have_no_name()
+    {
+        await base.Where_enum_as_string_greater_than_parameter_leaves_out_values_that_have_no_name();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4000)
+@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumWithUnnamedValuesAsString] IN (@value_gt1, @value_gt2)
 """);
     }
 

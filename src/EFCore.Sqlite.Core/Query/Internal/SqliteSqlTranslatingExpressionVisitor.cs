@@ -168,10 +168,14 @@ public class SqliteSqlTranslatingExpressionVisitor(
         SqlExpression convertedValue)
         // SQLite holds a decimal as text itself, so there is nothing to cast. The collation is what compares the text by value:
         // the converter keeps the scale, where the unconverted mapping writes one spelling for each value.
+        // A DateTimeOffset is text to SQLite whether or not it is converted, and no form of it sorts by the instant.
         => format == ProviderValueFormat.InvariantText
-            && modelClrType == typeof(decimal)
+            && modelClrType != typeof(DateTimeOffset)
             && FindUnconvertedTypeMapping(modelClrType, convertedValue) is { } unconvertedTypeMapping
-                ? new CollateExpression(new ClrTypeChangeExpression(providerValue, modelClrType, unconvertedTypeMapping), "EF_DECIMAL")
+                ? modelClrType == typeof(decimal)
+                    ? new CollateExpression(
+                        new ClrTypeChangeExpression(providerValue, modelClrType, unconvertedTypeMapping), "EF_DECIMAL")
+                    : _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping)
                 : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedValue);
 
     /// <summary>

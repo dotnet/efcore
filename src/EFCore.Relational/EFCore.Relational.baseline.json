@@ -15353,18 +15353,6 @@
           "Member": "virtual void AddTranslationErrorDetails(string details);"
         },
         {
-          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Right) AlignProviderValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression left, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression right, bool ordering);"
-        },
-        {
-          "Member": "virtual (Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression First, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Second) AlignSetOperationValues(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression first, Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression second, bool distinct);"
-        },
-        {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression ConvertToEquatable(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
-        },
-        {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression ConvertToOrderable(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression expression);"
-        },
-        {
           "Member": "static Microsoft.EntityFrameworkCore.Metadata.IProperty? FindConvertedProperty(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression convertedValue);"
         },
         {

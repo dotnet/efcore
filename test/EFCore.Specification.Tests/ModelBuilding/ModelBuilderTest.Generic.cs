@@ -915,6 +915,16 @@ public abstract partial class ModelBuilderTest
         public override TestPropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,
             Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics)
+            => Wrap(
+                PropertyBuilder.HasConversion(
+                    convertToProviderExpression,
+                    convertFromProviderExpression,
+                    providerValueSemantics));
+
+        public override TestPropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
             ValueComparer? valueComparer)
             => Wrap(
                 PropertyBuilder.HasConversion(
@@ -1136,6 +1146,16 @@ public abstract partial class ModelBuilderTest
         public override TestComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,
             Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics)
+            => Wrap(
+                PropertyBuilder.HasConversion(
+                    convertToProviderExpression,
+                    convertFromProviderExpression,
+                    providerValueSemantics));
+
+        public override TestComplexTypePropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
             ValueComparer? valueComparer)
             => Wrap(
                 PropertyBuilder.HasConversion(
@@ -1259,6 +1279,16 @@ public abstract partial class ModelBuilderTest
                 PropertyBuilder.HasConversion(
                     convertToProviderExpression,
                     convertFromProviderExpression));
+
+        public override TestComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(
+            Expression<Func<TProperty, TProvider>> convertToProviderExpression,
+            Expression<Func<TProvider, TProperty>> convertFromProviderExpression,
+            ProviderValueSemantics providerValueSemantics)
+            => Wrap(
+                PropertyBuilder.HasConversion(
+                    convertToProviderExpression,
+                    convertFromProviderExpression,
+                    providerValueSemantics));
 
         public override TestComplexCollectionTypePropertyBuilder<TProperty> HasConversion<TProvider>(
             Expression<Func<TProperty, TProvider>> convertToProviderExpression,

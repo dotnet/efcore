@@ -61,6 +61,23 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateFromProviderValue(
+        SqlExpression providerValue,
+        ProviderValueFormat format,
+        Type modelClrType,
+        SqlExpression convertedValue)
+        // A cast reads the invariant text of a number, a date and time, or a GUID as the same value.
+        => format == ProviderValueFormat.InvariantText
+            && FindUnconvertedTypeMapping(modelClrType, convertedValue) is { } unconvertedTypeMapping
+                ? _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping)
+                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedValue);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override SqlExpression? TranslateToProviderValue(
         SqlExpression unconvertedValue,
         ProviderValueFormat format,

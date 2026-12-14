@@ -410,6 +410,44 @@ ORDER BY "c"."DecimalAsStringWithoutPrecision" COLLATE "EF_DECIMAL", "c"."Id"
 """);
     }
 
+    public override async Task OrderBy_DateTimeOffset_as_string()
+    {
+        // SQLite holds a DateTimeOffset as text itself and has no form of it that sorts by the instant, so the text is
+        // ordered, as it was before converters described their provider values.
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeOffsetAsString).Select(e => e.Id));
+
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."DateTimeOffsetAsString"
+""");
+    }
+
+    public override async Task Where_DateTimeOffset_as_string_greater_than_parameter()
+    {
+        var value = new DateTimeOffset(2020, 1, 1, 12, 15, 0, TimeSpan.Zero);
+
+        // The text is compared: 13:00+05:00 is after 12:15+00:00 as text and before it as an instant, and the other way
+        // around for 11:00-03:00 and 10:00-08:00.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeOffsetAsString > value).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeOffsetAsString.DateTime > value.DateTime).Select(e => e.Id));
+
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+
+        AssertSql(
+            """
+@value='2020-01-01 12:15:00+00:00' (Nullable = false) (Size = 25)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeOffsetAsString" > @value
+""");
+    }
+
     public override async Task OrderBy_bool_as_string()
     {
         await base.OrderBy_bool_as_string();
@@ -1344,6 +1382,21 @@ ORDER BY CASE "c"."EnumWithUnnamedValuesAsString"
     WHEN 'Bravo' THEN 10
     ELSE CAST("c"."EnumWithUnnamedValuesAsString" AS INTEGER)
 END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_enum_as_string_greater_than_parameter_leaves_out_values_that_have_no_name()
+    {
+        await base.Where_enum_as_string_greater_than_parameter_leaves_out_values_that_have_no_name();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Nullable = false) (Size = 4)
+@value_gt2='Bravo' (Nullable = false) (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumWithUnnamedValuesAsString" IN (@value_gt1, @value_gt2)
 """);
     }
 
