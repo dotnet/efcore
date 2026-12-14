@@ -2554,30 +2554,6 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 entityType);
 
         /// <summary>
-        ///     Values of type '{modelType}' converted by the value converter '{converter}' cannot be compared for equality by the database: equal values can have different provider values, and the database provider cannot convert them. Store the values in a form that is the same for equal values, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
-        /// </summary>
-        public static string ProviderValueEqualityNotSupported(object? modelType, object? converter)
-            => string.Format(
-                GetString("ProviderValueEqualityNotSupported", nameof(modelType), nameof(converter)),
-                modelType, converter);
-
-        /// <summary>
-        ///     A value of type '{modelType}' converted by the value converter '{converter}' is compared with a value of that type that is not converted by it, and the database provider cannot convert either to the form of the other. Store both values in the same form, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
-        /// </summary>
-        public static string ProviderValueMixedComparisonNotSupported(object? modelType, object? converter)
-            => string.Format(
-                GetString("ProviderValueMixedComparisonNotSupported", nameof(modelType), nameof(converter)),
-                modelType, converter);
-
-        /// <summary>
-        ///     Values of type '{modelType}' converted by the value converter '{converter}' cannot be ordered or compared by the database: their provider value does not sort like the values, and the database provider cannot convert it. Store the values in a form that sorts like them, or perform the operation on the client after calling 'AsEnumerable'. See https://aka.ms/efcore-docs-value-converters for more information.
-        /// </summary>
-        public static string ProviderValueOrderingNotSupported(object? modelType, object? converter)
-            => string.Format(
-                GetString("ProviderValueOrderingNotSupported", nameof(modelType), nameof(converter)),
-                modelType, converter);
-
-        /// <summary>
         ///     The query requires a subquery over complex type '{complexType}'. Subqueries over complex types are currently unsupported.
         /// </summary>
         public static string SubqueryOverComplexTypesNotSupported(object? complexType)
@@ -4805,6 +4781,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
                             level,
                             RelationalEventId.StoredProcedureConcurrencyTokenNotMapped,
                             _resourceManager.GetString("LogStoredProcedureConcurrencyTokenNotMapped")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
+        }
+
+        /// <summary>
+        ///     The query compares or orders '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from comparing or ordering the values themselves. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogProviderValueComparedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        RelationalEventId.ProviderValueComparedInQueryWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.ProviderValueComparedInQueryWarning",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            RelationalEventId.ProviderValueComparedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueComparedInQuery")!)));
             }
 
             return (EventDefinition<string, string, string>)definition;

@@ -27,6 +27,7 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
 """);
     }
@@ -44,11 +45,13 @@ ORDER BY CASE "c"."OtherEnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."OtherEnumAsString" AS INTEGER)
 END DESC, CASE "c"."EnumAsString"
     WHEN 'Zulu' THEN 0
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
 """);
     }
@@ -66,6 +69,7 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
 """);
     }
@@ -86,6 +90,7 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
 LIMIT @p1 OFFSET @p
 """);
@@ -162,11 +167,13 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END > CASE "c"."OtherEnumAsString"
     WHEN 'Zulu' THEN 0
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."OtherEnumAsString" AS INTEGER)
 END
 """);
     }
@@ -184,6 +191,7 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END > "c"."UnconvertedEnum"
 """);
     }
@@ -201,6 +209,7 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END = "c"."UnconvertedEnum"
 """);
     }
@@ -230,6 +239,7 @@ SELECT MAX(CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END)
 FROM "ConvertedValuesEntity" AS "c"
 GROUP BY "c"."Group"
@@ -247,6 +257,7 @@ SELECT MIN(CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END)
 FROM "ConvertedValuesEntity" AS "c"
 GROUP BY "c"."Group"
@@ -264,6 +275,7 @@ SELECT MAX(CASE "c"."NullableEnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."NullableEnumAsString" AS INTEGER)
 END)
 FROM "ConvertedValuesEntity" AS "c"
 GROUP BY "c"."Group"
@@ -283,26 +295,16 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END = (
     SELECT MAX(CASE "c0"."EnumAsString"
         WHEN 'Zulu' THEN 0
         WHEN 'Alpha' THEN 1
         WHEN 'Mike' THEN 2
         WHEN 'Bravo' THEN 10
+        ELSE CAST("c0"."EnumAsString" AS INTEGER)
     END)
-    FROM "ConvertedValuesEntity" AS "c0") OR (CASE "c"."EnumAsString"
-    WHEN 'Zulu' THEN 0
-    WHEN 'Alpha' THEN 1
-    WHEN 'Mike' THEN 2
-    WHEN 'Bravo' THEN 10
-END IS NULL AND (
-    SELECT MAX(CASE "c0"."EnumAsString"
-        WHEN 'Zulu' THEN 0
-        WHEN 'Alpha' THEN 1
-        WHEN 'Mike' THEN 2
-        WHEN 'Bravo' THEN 10
-    END)
-    FROM "ConvertedValuesEntity" AS "c0") IS NULL)
+    FROM "ConvertedValuesEntity" AS "c0")
 """);
     }
 
@@ -419,6 +421,7 @@ FROM "ConvertedValuesEntity" AS "c"
 ORDER BY CASE "c"."BoolAsString"
     WHEN 'Off' THEN 0
     WHEN 'Active' THEN 1
+    ELSE 0
 END, "c"."Id"
 """);
     }
@@ -447,25 +450,42 @@ ORDER BY "c"."Address"
 """);
     }
 
-    public override async Task OrderBy_DateTime_as_binary_throws()
+    public override async Task OrderBy_DateTime_as_binary_orders_provider_values()
     {
-        await base.OrderBy_DateTime_as_binary_throws();
+        await base.OrderBy_DateTime_as_binary_orders_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."DateTimeAsBinary"
+""");
     }
 
-    public override async Task Where_DateTime_as_binary_less_than_parameter_throws()
+    public override async Task Where_DateTime_as_binary_less_than_parameter_compares_provider_values()
     {
-        await base.Where_DateTime_as_binary_less_than_parameter_throws();
+        await base.Where_DateTime_as_binary_less_than_parameter_compares_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+@value='638396640000000000'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsBinary" < @value
+""");
     }
 
-    public override async Task Max_DateTime_as_binary_throws()
+    public override async Task Max_DateTime_as_binary_takes_the_greatest_provider_value()
     {
-        await base.Max_DateTime_as_binary_throws();
+        await base.Max_DateTime_as_binary_takes_the_greatest_provider_value();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT MAX("c"."DateTimeAsBinary")
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."Group"
+""");
     }
 
     public override async Task Where_decimal_as_string_equal_to_parameter_of_another_scale()
@@ -675,6 +695,7 @@ SELECT CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END AS "c"
 FROM "ConvertedValuesEntity" AS "c"
 UNION ALL
@@ -749,18 +770,30 @@ GROUP BY "c"."DateTimeAsBinary"
 """);
     }
 
-    public override async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_throws()
+    public override async Task Where_value_without_preserved_equality_or_format_equal_to_parameter_compares_provider_values()
     {
-        await base.Where_value_without_preserved_equality_or_format_equal_to_parameter_throws();
+        await base.Where_value_without_preserved_equality_or_format_equal_to_parameter_compares_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+@value='10' (Nullable = false) (Size = 2)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalWithoutFormat" = @value
+""");
     }
 
-    public override async Task GroupBy_value_without_preserved_equality_or_format_throws()
+    public override async Task GroupBy_value_without_preserved_equality_or_format_groups_provider_values()
     {
-        await base.GroupBy_value_without_preserved_equality_or_format_throws();
+        await base.GroupBy_value_without_preserved_equality_or_format_groups_provider_values();
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."DecimalWithoutFormat"
+""");
     }
 
     public override async Task Where_enum_as_string_less_than_or_equal_constant()
@@ -977,13 +1010,14 @@ WHERE CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END = "c"."Id" - 1
 """);
     }
 
-    public override async Task Where_DateTime_as_binary_equal_to_unconverted_column_throws()
+    public override void Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning()
     {
-        await base.Where_DateTime_as_binary_equal_to_unconverted_column_throws();
+        base.Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning();
 
         AssertSql();
     }
@@ -1003,6 +1037,7 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
 LIMIT -1 OFFSET @p
 """);
@@ -1291,6 +1326,42 @@ EXCEPT
 SELECT "c0"."DecimalAsString" COLLATE "EF_DECIMAL" AS "c"
 FROM "ConvertedValuesEntity" AS "c0"
 WHERE "c0"."Group" = 2
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_values_that_have_no_name()
+    {
+        await base.OrderBy_enum_as_string_with_values_that_have_no_name();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumWithUnnamedValuesAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumWithUnnamedValuesAsString" AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Max_enum_as_string_with_values_that_have_no_name()
+    {
+        await base.Max_enum_as_string_with_values_that_have_no_name();
+
+        AssertSql(
+            """
+SELECT MAX(CASE "c"."EnumWithUnnamedValuesAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumWithUnnamedValuesAsString" AS INTEGER)
+END)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."Group"
 """);
     }
 

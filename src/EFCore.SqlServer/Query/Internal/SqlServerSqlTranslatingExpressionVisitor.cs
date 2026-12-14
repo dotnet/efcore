@@ -112,13 +112,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         }
 
         // A cast to decimal needs a precision and scale, which only the property can supply. The default of decimal(18, 2)
-        // would round or overflow the values.
-        return FindConvertedProperty(convertedValue) is not { } property
-            ? null
-            : property.GetPrecision() is { } precision
-                ? _typeMappingSource.FindMapping(typeof(decimal), storeTypeName: null, precision: precision, scale: property.GetScale() ?? 0)
-                : throw new InvalidOperationException(
-                    SqlServerStrings.DecimalAsStringRequiresPrecision(property.DeclaringType.DisplayName(), property.Name));
+        // would round or overflow the values, so without them there is nothing to convert to.
+        return FindConvertedProperty(convertedValue)?.GetPrecision() is { } precision
+            ? _typeMappingSource.FindMapping(
+                typeof(decimal), storeTypeName: null, precision: precision,
+                scale: FindConvertedProperty(convertedValue)!.GetScale() ?? 0)
+            : null;
     }
 
     /// <summary>

@@ -1,5 +1,7 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
+
+using System.Diagnostics.CodeAnalysis;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -72,8 +74,9 @@ public class ProviderValueSemantics
                 first.PreservesOrder && second.PreservesOrder);
 
     /// <summary>
-    ///     An expression that creates an equal instance, for use in a compiled model.
+    ///     The expression representing construction of this object.
     /// </summary>
+    [Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
     public virtual Expression ConstructorExpression
         => Expression.New(
             Constructor,

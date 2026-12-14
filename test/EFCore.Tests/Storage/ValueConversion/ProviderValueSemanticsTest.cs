@@ -188,6 +188,20 @@ public class ProviderValueSemanticsTest
         }
     }
 
+    [Fact]
+    public void Value_table_says_how_other_values_are_read()
+    {
+        var enumTable = Assert.IsType<ProviderValueMapFormat>(new EnumToStringConverter<DayOfWeek>().ProviderValueSemantics!.Format);
+        Assert.Same(ProviderValueFormat.InvariantText, enumTable.OtherValuesFormat);
+        Assert.Null(enumTable.OtherValuesModelValue);
+        Assert.Equal((DayOfWeek)42, new EnumToStringConverter<DayOfWeek>().ConvertFromProvider("42"));
+
+        var boolTable = Assert.IsType<ProviderValueMapFormat>(new BoolToStringConverter("N", "Y").ProviderValueSemantics!.Format);
+        Assert.Null(boolTable.OtherValuesFormat);
+        Assert.Equal(false, boolTable.OtherValuesModelValue);
+        Assert.Equal(false, new BoolToStringConverter("N", "Y").ConvertFromProvider("?"));
+    }
+
     [Theory]
     [MemberData(nameof(Converters))]
     public void Constructor_expression_keeps_semantics(ValueConverter converter, IEnumerable sampleValues)
@@ -202,6 +216,12 @@ public class ProviderValueSemanticsTest
             Assert.Equal(expected.PreservesOrder, actual.PreservesOrder);
             Assert.Equal(expected.Format?.GetType(), actual.Format?.GetType());
             Assert.Equal((expected.Format as ProviderValueMapFormat)?.Entries, (actual.Format as ProviderValueMapFormat)?.Entries);
+            Assert.Same(
+                (expected.Format as ProviderValueMapFormat)?.OtherValuesFormat,
+                (actual.Format as ProviderValueMapFormat)?.OtherValuesFormat);
+            Assert.Equal(
+                (expected.Format as ProviderValueMapFormat)?.OtherValuesModelValue,
+                (actual.Format as ProviderValueMapFormat)?.OtherValuesModelValue);
         }
 
         Assert.NotEmpty(sampleValues);

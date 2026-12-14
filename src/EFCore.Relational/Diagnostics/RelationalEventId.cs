@@ -98,6 +98,7 @@ public static class RelationalEventId
         ExecuteDeleteFailed = CoreEventId.RelationalBaseId + 506,
         ExecuteUpdateFailed = CoreEventId.RelationalBaseId + 507,
         ProviderValueConvertedInQueryWarning = CoreEventId.RelationalBaseId + 508,
+        ProviderValueComparedInQueryWarning = CoreEventId.RelationalBaseId + 509,
 
         // Model validation events
         ModelValidationKeyDefaultValueWarning = CoreEventId.RelationalBaseId + 600,
@@ -871,6 +872,22 @@ public static class RelationalEventId
     ///     </para>
     /// </remarks>
     public static readonly EventId ProviderValueConvertedInQueryWarning = MakeQueryId(Id.ProviderValueConvertedInQueryWarning);
+
+    /// <summary>
+    ///     A query compares or orders a value-converted value by its provider value although that does not compare or sort like
+    ///     the model value, because the database provider cannot convert it in the database. The result can differ from
+    ///     comparing or ordering the model values.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
+    ///     </para>
+    ///     <para>
+    ///         This event uses the <see cref="ProviderValueConversionEventData" /> payload when used with a
+    ///         <see cref="DiagnosticSource" />.
+    ///     </para>
+    /// </remarks>
+    public static readonly EventId ProviderValueComparedInQueryWarning = MakeQueryId(Id.ProviderValueComparedInQueryWarning);
 
     /// <summary>
     ///     A query is loading multiple related collections without configuring a <see cref="QuerySplittingBehavior" />.

@@ -20221,7 +20221,8 @@
       ],
       "Properties": [
         {
-          "Member": "abstract System.Linq.Expressions.Expression ConstructorExpression { get; }"
+          "Member": "abstract System.Linq.Expressions.Expression ConstructorExpression { get; }",
+          "Stage": "Experimental"
         },
         {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat InvariantText { get; }"
@@ -20235,12 +20236,18 @@
       "Type": "class Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueMapFormat : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat",
       "Methods": [
         {
-          "Member": "ProviderValueMapFormat(params System.Collections.Generic.KeyValuePair<object, object>[] entries);"
+          "Member": "ProviderValueMapFormat(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<object, object>> entries, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? otherValuesFormat = null, object? otherValuesModelValue = null);"
         }
       ],
       "Properties": [
         {
           "Member": "virtual System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<object, object>> Entries { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? OtherValuesFormat { get; }"
+        },
+        {
+          "Member": "virtual object? OtherValuesModelValue { get; }"
         }
       ]
     },
@@ -20256,7 +20263,8 @@
       ],
       "Properties": [
         {
-          "Member": "virtual System.Linq.Expressions.Expression ConstructorExpression { get; }"
+          "Member": "virtual System.Linq.Expressions.Expression ConstructorExpression { get; }",
+          "Stage": "Experimental"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueFormat? Format { get; }"
