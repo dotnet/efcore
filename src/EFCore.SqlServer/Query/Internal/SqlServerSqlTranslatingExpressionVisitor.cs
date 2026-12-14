@@ -65,12 +65,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         SqlExpression providerValue,
         ProviderValueFormat format,
         Type modelClrType,
-        SqlExpression convertedValue)
+        RelationalTypeMapping convertedTypeMapping)
         // A cast reads the invariant text of a number, a date and time, or a GUID as the same value.
         => format == ProviderValueFormat.InvariantText
-            && FindUnconvertedTypeMapping(modelClrType, convertedValue) is { } unconvertedTypeMapping
+            && FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping) is { } unconvertedTypeMapping
                 ? _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping)
-                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedValue);
+                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedTypeMapping);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -127,19 +127,21 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override RelationalTypeMapping? FindUnconvertedTypeMapping(Type modelClrType, SqlExpression convertedValue)
+    protected override RelationalTypeMapping? FindUnconvertedTypeMapping(
+        Type modelClrType,
+        RelationalTypeMapping convertedTypeMapping)
     {
         if (modelClrType != typeof(decimal))
         {
-            return base.FindUnconvertedTypeMapping(modelClrType, convertedValue);
+            return base.FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping);
         }
 
-        // A cast to decimal needs a precision and scale, which only the property can supply. The default of decimal(18, 2)
-        // would round or overflow the values, so without them there is nothing to convert to.
-        return FindConvertedProperty(convertedValue)?.GetPrecision() is { } precision
+        // A cast to decimal needs a precision and scale. The type mapping keeps the ones configured for the value, although
+        // its store type has no use for them. The default of decimal(18, 2) would round or overflow the values, so without
+        // them there is nothing to convert to.
+        return convertedTypeMapping.Precision is { } precision
             ? _typeMappingSource.FindMapping(
-                typeof(decimal), storeTypeName: null, precision: precision,
-                scale: FindConvertedProperty(convertedValue)!.GetScale() ?? 0)
+                typeof(decimal), storeTypeName: null, precision: precision, scale: convertedTypeMapping.Scale ?? 0)
             : null;
     }
 
