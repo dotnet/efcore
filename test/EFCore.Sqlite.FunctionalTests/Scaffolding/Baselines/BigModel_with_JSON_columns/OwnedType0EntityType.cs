@@ -54,7 +54,8 @@ public partial class OwnedType0EntityType
             storeGenerationIndex: 0);
         principalDerivedId.TypeMapping = LongTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "INTEGER"));
+                storeTypeName: "INTEGER",
+                json: true));
         principalDerivedId.SetCurrentValueComparer(new EntryCurrentValueComparer<long>(principalDerivedId));
 
         var principalDerivedAlternateId = runtimeEntityType.AddProperty(
@@ -73,7 +74,9 @@ public partial class OwnedType0EntityType
             shadowIndex: 1,
             relationshipIndex: 1,
             storeGenerationIndex: 1);
-        principalDerivedAlternateId.TypeMapping = SqliteGuidTypeMapping.Default;
+        principalDerivedAlternateId.TypeMapping = SqliteGuidTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                json: true));
         principalDerivedAlternateId.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(principalDerivedAlternateId));
 
         var __synthesizedOrdinal = runtimeEntityType.AddProperty(
@@ -96,7 +99,8 @@ public partial class OwnedType0EntityType
             storeGenerationIndex: 2);
         __synthesizedOrdinal.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "INTEGER"));
+                storeTypeName: "INTEGER",
+                json: true));
         __synthesizedOrdinal.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(__synthesizedOrdinal));
 
         var details = runtimeEntityType.AddProperty(
@@ -131,7 +135,9 @@ public partial class OwnedType0EntityType
             shadowIndex: -1,
             relationshipIndex: -1,
             storeGenerationIndex: -1);
-        details.TypeMapping = SqliteStringTypeMapping.Default;
+        details.TypeMapping = SqliteStringTypeMapping.Default.Clone(
+            mappingInfo: new RelationalTypeMappingInfo(
+                json: true));
 
         var number = runtimeEntityType.AddProperty(
             "Number",
@@ -167,7 +173,8 @@ public partial class OwnedType0EntityType
             storeGenerationIndex: -1);
         number.TypeMapping = IntTypeMapping.Default.Clone(
             mappingInfo: new RelationalTypeMappingInfo(
-                storeTypeName: "INTEGER"));
+                storeTypeName: "INTEGER",
+                json: true));
 
         var refTypeArray = runtimeEntityType.AddProperty(
             "RefTypeArray",
@@ -216,7 +223,8 @@ public partial class OwnedType0EntityType
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -263,7 +271,9 @@ public partial class OwnedType0EntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: SqliteStringTypeMapping.Default);
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
 
@@ -306,7 +316,9 @@ public partial class OwnedType0EntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: SqliteStringTypeMapping.Default);
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
 
@@ -357,7 +369,8 @@ public partial class OwnedType0EntityType
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -404,7 +417,9 @@ public partial class OwnedType0EntityType
                 SqliteJsonDateTimeReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
-            elementMapping: SqliteDateTimeTypeMapping.Default);
+            elementMapping: SqliteDateTimeTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
 
@@ -449,7 +464,8 @@ public partial class OwnedType0EntityType
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
 
@@ -494,7 +510,8 @@ public partial class OwnedType0EntityType
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
 
@@ -539,7 +556,8 @@ public partial class OwnedType0EntityType
                 JsonInt16ReaderWriter.Instance),
             elementMapping: ShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
 
@@ -575,7 +593,8 @@ public partial class OwnedType0EntityType
             onDependent: false,
             typeof(IList<CompiledModelTestBase.OwnedType>),
             fieldInfo: typeof(CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>).GetField("ManyOwned", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            eagerLoaded: true);
+            eagerLoaded: true,
+            nullable: true);
 
         manyOwned.SetGetter(
             IList<CompiledModelTestBase.OwnedType> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned(instance),
@@ -599,7 +618,7 @@ public partial class OwnedType0EntityType
             IList<CompiledModelTestBase.OwnedType> (IInternalEntry entry) => entry.GetCurrentValue<IList<CompiledModelTestBase.OwnedType>>(manyOwned));
         manyOwned.SetPropertyIndexes(
             index: 3,
-            originalValueIndex: -1,
+            originalValueIndex: 16,
             shadowIndex: -1,
             relationshipIndex: 5,
             storeGenerationIndex: -1);
@@ -659,7 +678,7 @@ public partial class OwnedType0EntityType
             shadowCount: 3,
             relationshipCount: 3,
             storeGeneratedCount: 3));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "ManyOwned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

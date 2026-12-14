@@ -219,7 +219,8 @@ public partial class OwnedTypeEntityType
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -267,7 +268,9 @@ public partial class OwnedTypeEntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: SqliteStringTypeMapping.Default);
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
 
@@ -311,7 +314,9 @@ public partial class OwnedTypeEntityType
                 JsonStringReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfReferencesReaderWriter<List<string>, string>(
                 JsonStringReaderWriter.Instance),
-            elementMapping: SqliteStringTypeMapping.Default);
+            elementMapping: SqliteStringTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
 
@@ -363,7 +368,8 @@ public partial class OwnedTypeEntityType
                 comparer: ValueComparer<IPAddress>.Default,
                 providerValueComparer: DefaultValueComparer<string>.Default,
                 mappingInfo: new RelationalTypeMappingInfo(
-                    size: 45),
+                    size: 45,
+                    json: true),
                 converter: IPAddressToStringConverter.Instance,
                 jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                     JsonStringReaderWriter.Instance,
@@ -411,7 +417,9 @@ public partial class OwnedTypeEntityType
                 SqliteJsonDateTimeReaderWriter.Instance)),
             jsonValueReaderWriter: new JsonCollectionOfStructsReaderWriter<DateTime[], DateTime>(
                 SqliteJsonDateTimeReaderWriter.Instance),
-            elementMapping: SqliteDateTimeTypeMapping.Default);
+            elementMapping: SqliteDateTimeTypeMapping.Default.Clone(
+                mappingInfo: new RelationalTypeMappingInfo(
+                    json: true)));
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
 
@@ -457,7 +465,8 @@ public partial class OwnedTypeEntityType
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
 
@@ -503,7 +512,8 @@ public partial class OwnedTypeEntityType
                 JsonByteReaderWriter.Instance),
             elementMapping: ByteTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
 
@@ -549,7 +559,8 @@ public partial class OwnedTypeEntityType
                 JsonInt16ReaderWriter.Instance),
             elementMapping: ShortTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
-                    storeTypeName: "INTEGER")));
+                    storeTypeName: "INTEGER",
+                    json: true)));
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
 

@@ -53,8 +53,8 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitBinary(BinaryExpression binaryExpression)
-        => binaryExpression switch
+    protected override Expression VisitBinary(BinaryExpression node)
+        => node switch
         {
             // Convert array[x] to array.ElementAt(x)
             { NodeType: ExpressionType.ArrayIndex, Left: var source, Right: var index }
@@ -95,7 +95,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                         EnumerableMethods.AnyWithoutPredicate.MakeGenericMethod(source.Type.GetSequenceType()),
                         source)),
 
-            _ => base.VisitBinary(binaryExpression)
+            _ => base.VisitBinary(node)
         };
 
     /// <summary>
@@ -104,14 +104,14 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        var method = methodCallExpression.Method;
+        var method = node.Method;
 
         // Extract information from query metadata method and prune them
         if (method.DeclaringType == typeof(EntityFrameworkQueryableExtensions)
             && method.IsGenericMethod
-            && ExtractQueryMetadata(methodCallExpression) is { } expression)
+            && ExtractQueryMetadata(node) is { } expression)
         {
             return expression;
         }
@@ -127,7 +127,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                         throw new InvalidOperationException(CoreStrings.EFConstantNotSupported);
                     }
 
-                    var queryParameter = (QueryParameterExpression)Visit(methodCallExpression.Arguments[0]);
+                    var queryParameter = (QueryParameterExpression)Visit(node.Arguments[0]);
                     return new QueryParameterExpression(
                         queryParameter.Name, queryParameter.Type, translationMode: ParameterTranslationMode.Constant,
                         queryParameter.IsNonNullableReferenceType);
@@ -135,7 +135,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
                 case nameof(EF.Parameter):
                 {
-                    return HandleParameter(methodCallExpression, ParameterTranslationMode.Parameter);
+                    return HandleParameter(node, ParameterTranslationMode.Parameter);
                 }
             }
         }
@@ -143,11 +143,11 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         // EF.MultipleParameters is defined in Relational, hence the hardcoded values here.
         if (method is { Name: "MultipleParameters", DeclaringType.FullName: "Microsoft.EntityFrameworkCore.EFExtensions" })
         {
-            return HandleParameter(methodCallExpression, ParameterTranslationMode.MultipleParameters);
+            return HandleParameter(node, ParameterTranslationMode.MultipleParameters);
         }
 
         // Normalize list[x] to list.ElementAt(x)
-        if (methodCallExpression is
+        if (node is
             {
                 Method:
                 {
@@ -170,7 +170,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         Expression? visitedExpression = null;
         if (method.DeclaringType == typeof(Enumerable))
         {
-            visitedExpression = TryConvertEnumerableToQueryable(methodCallExpression);
+            visitedExpression = TryConvertEnumerableToQueryable(node);
         }
 
         if (method.Name == nameof(ICollection<>.Contains)
@@ -179,7 +179,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                 || !UseOldBehavior37081
                 && method.DeclaringType.TryGetElementType(typeof(IReadOnlyCollection<>)) is not null))
         {
-            visitedExpression = TryConvertCollectionContainsToQueryableContains(methodCallExpression);
+            visitedExpression = TryConvertCollectionContainsToQueryableContains(node);
         }
 
         if (method.Name == nameof(List<>.Exists)
@@ -187,9 +187,9 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             && existsDeclaringType.GetGenericTypeDefinition() == typeof(List<>))
         {
             visitedExpression = TryConvertExistsToQueryableAny(
-                methodCallExpression,
-                methodCallExpression.Object!,
-                methodCallExpression.Arguments[0],
+                node,
+                node.Object!,
+                node.Arguments[0],
                 existsDeclaringType.GetGenericArguments()[0]);
         }
 
@@ -198,9 +198,9 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             && method.IsGenericMethod)
         {
             visitedExpression = TryConvertExistsToQueryableAny(
-                methodCallExpression,
-                methodCallExpression.Arguments[0],
-                methodCallExpression.Arguments[1],
+                node,
+                node.Arguments[0],
+                node.Arguments[1],
                 method.GetGenericArguments()[0]);
         }
 
@@ -208,33 +208,33 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             && method.Name is nameof(EntityFrameworkQueryableExtensions.Include)
                 or nameof(EntityFrameworkQueryableExtensions.ThenInclude)
                 or nameof(EntityFrameworkQueryableExtensions.NotQuiteInclude)
-            && methodCallExpression.Arguments[1].TryGetLambdaExpression(out var includeLambda)
+            && node.Arguments[1].TryGetLambdaExpression(out var includeLambda)
             && includeLambda.ReturnType.IsGenericType
             && includeLambda.ReturnType.GetGenericTypeDefinition() == typeof(IOrderedEnumerable<>))
         {
-            var source = Visit(methodCallExpression.Arguments[0]);
+            var source = Visit(node.Arguments[0]);
             var body = Visit(includeLambda.Body);
 
             // we have to rewrite the lambda to accommodate for IOrderedEnumerable<> into IOrderedQueryable<> conversion
             var lambda = (Expression)Expression.Lambda(body, includeLambda.Parameters);
-            if (methodCallExpression.Arguments[1].NodeType == ExpressionType.Quote)
+            if (node.Arguments[1].NodeType == ExpressionType.Quote)
             {
                 lambda = Expression.Quote(lambda);
             }
 
-            var genericArguments = methodCallExpression.Method.GetGenericArguments();
+            var genericArguments = node.Method.GetGenericArguments();
 
             if (body.Type.IsGenericType
                 && body.Type.GetGenericTypeDefinition() == typeof(IOrderedQueryable<>))
             {
                 genericArguments[^1] = body.Type;
-                var newIncludeMethod = methodCallExpression.Method.GetGenericMethodDefinition()
+                var newIncludeMethod = node.Method.GetGenericMethodDefinition()
                     .MakeGenericMethod(genericArguments);
 
                 return Expression.Call(newIncludeMethod, source, lambda);
             }
 
-            return methodCallExpression.Update(null, [source, lambda]);
+            return node.Update(null, [source, lambda]);
         }
 
         if (visitedExpression == null)
@@ -242,11 +242,11 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             if (method.IsGenericMethod
                 && method.GetGenericMethodDefinition() == QueryableMethods.Select)
             {
-                var selector = methodCallExpression.Arguments[1].UnwrapLambdaFromQuote();
+                var selector = node.Arguments[1].UnwrapLambdaFromQuote();
                 VerifyReturnType(selector.Body, selector.Parameters[0]);
             }
 
-            visitedExpression = base.VisitMethodCall(methodCallExpression);
+            visitedExpression = base.VisitMethodCall(node);
         }
 
         if (visitedExpression is MethodCallExpression visitedMethodCall
@@ -256,6 +256,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             visitedMethodCall = TryNormalizeOrderAndOrderDescending(visitedMethodCall);
             visitedMethodCall = TryFlattenGroupJoinSelectMany(visitedMethodCall);
             visitedMethodCall = TryNormalizeMaxByMinBy(visitedMethodCall);
+            visitedMethodCall = TryNormalizeCountBy(visitedMethodCall);
             visitedMethodCall = TryNormalizeJoinWithoutResultSelector(visitedMethodCall);
             visitedMethodCall = TryNormalizeAppendPrepend(visitedMethodCall);
 
@@ -818,7 +819,13 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
         return methodCallExpression;
     }
 
-    private MethodCallExpression TryNormalizeMaxByMinBy(MethodCallExpression methodCallExpression)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected virtual MethodCallExpression TryNormalizeMaxByMinBy(MethodCallExpression methodCallExpression)
     {
         /*
             MinBy(x => x.Prop) --> OrderBy(x => x.Prop).First/FirstOrDefault()
@@ -847,12 +854,111 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                 ? QueryableMethods.OrderBy
                 : QueryableMethods.OrderByDescending;
 
+            var source = methodCallExpression.Arguments[0];
+            var keyExpression = keySelector.Body;
+            if (keyExpression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked, Method: null } conversion
+                && !conversion.Operand.Type.IsNullableType())
+            {
+                keyExpression = conversion.Operand;
+            }
+
+            var ordered = keyExpression.Type.IsNullableType()
+                ? Expression.Call(
+                    genericMethod == QueryableMethods.MinBy
+                        ? QueryableMethods.ThenBy.MakeGenericMethod(sourceType, keySelector.ReturnType)
+                        : QueryableMethods.ThenByDescending.MakeGenericMethod(sourceType, keySelector.ReturnType),
+                    Expression.Call(
+                        QueryableMethods.OrderBy.MakeGenericMethod(sourceType, typeof(bool)),
+                        source,
+                        Expression.Quote(Expression.Lambda(
+                            Expression.Equal(keySelector.Body, Expression.Constant(null, keySelector.ReturnType)), keySelector.Parameters))),
+                    Expression.Quote(keySelector))
+                : Expression.Call(orderingMethod.MakeGenericMethod(sourceType, keySelector.ReturnType), source, Expression.Quote(keySelector));
+
+            var sourceOrderings = new Stack<(MethodInfo Method, LambdaExpression KeySelector)>();
+            var orderingSource = source;
+            while (orderingSource is MethodCallExpression { Method.IsGenericMethod: true } sourceCall)
+            {
+                var sourceMethod = sourceCall.Method.GetGenericMethodDefinition();
+                if (sourceMethod == QueryableMethods.OrderBy
+                    || sourceMethod == QueryableMethods.OrderByDescending
+                    || sourceMethod == QueryableMethods.ThenBy
+                    || sourceMethod == QueryableMethods.ThenByDescending)
+                {
+                    sourceOrderings.Push(
+                        (sourceMethod == QueryableMethods.OrderBy || sourceMethod == QueryableMethods.ThenBy
+                            ? QueryableMethods.ThenBy
+                            : QueryableMethods.ThenByDescending,
+                            sourceCall.Arguments[1].UnwrapLambdaFromQuote()));
+                    if (sourceMethod == QueryableMethods.OrderBy || sourceMethod == QueryableMethods.OrderByDescending)
+                    {
+                        break;
+                    }
+                }
+                else if (sourceMethod != QueryableMethods.Where
+                         && sourceMethod != QueryableMethods.Skip
+                         && sourceMethod != QueryableMethods.Take)
+                {
+                    break;
+                }
+
+                orderingSource = sourceCall.Arguments[0];
+            }
+
+            foreach (var (method, selector) in sourceOrderings)
+            {
+                ordered = Expression.Call(
+                    method.MakeGenericMethod(sourceType, selector.ReturnType), ordered, Expression.Quote(selector));
+            }
+
+            return Expression.Call(firstMethod.MakeGenericMethod(sourceType), ordered);
+        }
+
+        return methodCallExpression;
+    }
+
+    private MethodCallExpression TryNormalizeCountBy(MethodCallExpression methodCallExpression)
+    {
+        /*
+            CountBy(x => x.Prop) --> GroupBy(x => x.Prop).Select(g => new KeyValuePair<TKey, int>(g.Key, g.Count()))
+        */
+
+        // A custom key comparer can't be translated, so CountBy is left as is and fails translation (as GroupBy with a comparer does).
+        if (methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.CountBy
+            && methodCallExpression.Arguments[2] is ConstantExpression { Value: null })
+        {
+            var genericArguments = methodCallExpression.Method.GetGenericArguments();
+            var sourceType = genericArguments[0];
+            var keyType = genericArguments[1];
+
+            var groupingType = typeof(IGrouping<,>).MakeGenericType(keyType, sourceType);
+            var resultType = typeof(KeyValuePair<,>).MakeGenericType(keyType, typeof(int));
+
+            var groupingParameter = Expression.Parameter(groupingType, "g");
+
+            // Specify the Key and Value members, so that operators composed over the result (e.g. OrderBy(kv => kv.Value)) can be
+            // bound to the grouping key and the count. The count is created in its normalized form (g.AsQueryable().Count()), since
+            // this visitor doesn't visit the expressions it creates.
+            var resultSelector = Expression.Lambda(
+                Expression.New(
+                    resultType.GetConstructor([keyType, typeof(int)])!,
+                    [
+                        Expression.Property(groupingParameter, nameof(IGrouping<,>.Key)),
+                        Expression.Call(
+                            QueryableMethods.CountWithoutPredicate.MakeGenericMethod(sourceType),
+                            Expression.Call(QueryableMethods.AsQueryable.MakeGenericMethod(sourceType), groupingParameter))
+                    ],
+                    resultType.GetProperty(nameof(KeyValuePair<,>.Key))!,
+                    resultType.GetProperty(nameof(KeyValuePair<,>.Value))!),
+                groupingParameter);
+
             return Expression.Call(
-                firstMethod.MakeGenericMethod(sourceType),
+                QueryableMethods.Select.MakeGenericMethod(groupingType, resultType),
                 Expression.Call(
-                    orderingMethod.MakeGenericMethod(sourceType, keySelector.ReturnType),
+                    QueryableMethods.GroupByWithKeySelector.MakeGenericMethod(sourceType, keyType),
                     methodCallExpression.Arguments[0],
-                    Expression.Quote(keySelector)));
+                    methodCallExpression.Arguments[1]),
+                Expression.Quote(resultSelector));
         }
 
         return methodCallExpression;
@@ -956,18 +1062,18 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
 
     private sealed class GroupJoinConvertingExpressionVisitor : ExpressionVisitor
     {
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (methodCallExpression.Method.DeclaringType == typeof(Queryable)
-                && methodCallExpression.Method.IsGenericMethod
-                && methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.GroupJoin)
+            if (node.Method.DeclaringType == typeof(Queryable)
+                && node.Method.IsGenericMethod
+                && node.Method.GetGenericMethodDefinition() == QueryableMethods.GroupJoin)
             {
-                var genericArguments = methodCallExpression.Method.GetGenericArguments();
-                var outerSource = methodCallExpression.Arguments[0];
-                var innerSource = methodCallExpression.Arguments[1];
-                var outerKeySelector = methodCallExpression.Arguments[2].UnwrapLambdaFromQuote();
-                var innerKeySelector = methodCallExpression.Arguments[3].UnwrapLambdaFromQuote();
-                var resultSelector = methodCallExpression.Arguments[4].UnwrapLambdaFromQuote();
+                var genericArguments = node.Method.GetGenericArguments();
+                var outerSource = node.Arguments[0];
+                var innerSource = node.Arguments[1];
+                var outerKeySelector = node.Arguments[2].UnwrapLambdaFromQuote();
+                var innerKeySelector = node.Arguments[3].UnwrapLambdaFromQuote();
+                var resultSelector = node.Arguments[4].UnwrapLambdaFromQuote();
 
                 if (innerSource.Type.IsGenericType
                     && innerSource.Type.GetGenericTypeDefinition() != typeof(IQueryable<>))
@@ -1057,7 +1163,7 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
                             resultSelector.Parameters[0])));
             }
 
-            return base.VisitMethodCall(methodCallExpression);
+            return base.VisitMethodCall(node);
         }
     }
 
@@ -1114,69 +1220,69 @@ public class QueryableMethodNormalizingExpressionVisitor : ExpressionVisitor
             return _correlated;
         }
 
-        protected override Expression VisitLambda<T>(Expression<T> lambdaExpression)
+        protected override Expression VisitLambda<T>(Expression<T> node)
         {
             try
             {
-                _allowedParameters.AddRange(lambdaExpression.Parameters);
+                _allowedParameters.AddRange(node.Parameters);
 
-                return base.VisitLambda(lambdaExpression);
+                return base.VisitLambda(node);
             }
             finally
             {
-                foreach (var parameter in lambdaExpression.Parameters)
+                foreach (var parameter in node.Parameters)
                 {
                     _allowedParameters.Remove(parameter);
                 }
             }
         }
 
-        protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+        protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             if (_correlated)
             {
-                return methodCallExpression;
+                return node;
             }
 
-            if (methodCallExpression.Method.DeclaringType == typeof(Queryable)
-                && !_allowedMethods.Contains(methodCallExpression.Method.Name))
+            if (node.Method.DeclaringType == typeof(Queryable)
+                && !_allowedMethods.Contains(node.Method.Name))
             {
-                if (methodCallExpression.Method.IsGenericMethod
-                    && methodCallExpression.Method.GetGenericMethodDefinition() == QueryableMethods.Select)
+                if (node.Method.IsGenericMethod
+                    && node.Method.GetGenericMethodDefinition() == QueryableMethods.Select)
                 {
-                    var selector = methodCallExpression.Arguments[1].UnwrapLambdaFromQuote();
+                    var selector = node.Arguments[1].UnwrapLambdaFromQuote();
                     if (selector.Body == selector.Parameters[0])
                     {
                         // identity projection is allowed
-                        return methodCallExpression;
+                        return node;
                     }
                 }
 
                 _correlated = true;
 
-                return methodCallExpression;
+                return node;
             }
 
-            return base.VisitMethodCall(methodCallExpression);
+            return base.VisitMethodCall(node);
         }
 
-        protected override Expression VisitParameter(ParameterExpression parameterExpression)
+        protected override Expression VisitParameter(ParameterExpression node)
         {
-            if (_allowedParameters.Contains(parameterExpression))
+            if (_allowedParameters.Contains(node))
             {
-                return parameterExpression;
+                return node;
             }
 
-            if (parameterExpression == _rootParameter)
+            if (node == _rootParameter)
             {
                 _rootParameterCount++;
 
-                return parameterExpression;
+                return node;
             }
 
             _correlated = true;
 
-            return base.VisitParameter(parameterExpression);
+            return base.VisitParameter(node);
         }
 
         protected override Expression VisitExtension(Expression node)

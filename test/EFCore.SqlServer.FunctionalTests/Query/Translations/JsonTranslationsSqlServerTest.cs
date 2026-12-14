@@ -82,11 +82,25 @@ WHERE JSON_PATH_EXISTS([j].[JsonOwnedType], N'$.OptionalInt') = 1
                     && JsonNode.Parse(b.JsonString ?? "{}")!.AsObject()["OptionalInt"] != null
                     && ((JsonValue)JsonNode.Parse(b.JsonString ?? "{}")!.AsObject()["OptionalInt"]!).GetValue<int?>() == 8));
 
+        await AssertQuery(
+            ss => ss.Set<JsonTranslationsEntity>()
+                .Where(b => EF.Functions.JsonContains(b.JsonString, 8, "$.OptionalInt", 1) == 1),
+            ss => ss.Set<JsonTranslationsEntity>()
+                .Where(b => JsonNode.Parse(b.JsonString ?? "{}")!.AsObject().ContainsKey("OptionalInt")
+                    && JsonNode.Parse(b.JsonString ?? "{}")!.AsObject()["OptionalInt"] != null
+                    && ((JsonValue)JsonNode.Parse(b.JsonString ?? "{}")!.AsObject()["OptionalInt"]!).GetValue<int?>() == 8));
+
         AssertSql(
             """
 SELECT [j].[Id], [j].[JsonString], [j].[JsonComplexType], [j].[JsonOwnedType]
 FROM [JsonEntities] AS [j]
 WHERE JSON_CONTAINS([j].[JsonString], 8, N'$.OptionalInt') = 1
+""",
+            //
+            """
+SELECT [j].[Id], [j].[JsonString], [j].[JsonComplexType], [j].[JsonOwnedType]
+FROM [JsonEntities] AS [j]
+WHERE JSON_CONTAINS([j].[JsonString], 8, N'$.OptionalInt', 1) = 1
 """);
     }
 

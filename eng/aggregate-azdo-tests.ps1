@@ -9,8 +9,9 @@ param(
 $jobDisplayNames = @{
     Windows = 'Windows'
     Windows_SqlServer = 'Windows SQL Server'
-    macOS = 'macOS'
+    macOS_ARM64 = 'macOS ARM64'
     Linux = 'Linux'
+    Linux_Cosmos = 'Linux Cosmos'
     Helix_Windows = 'Helix Windows'
     Helix_Windows_SqlServer = 'Helix Windows SQL Server'
     Helix_Windows_Arm64 = 'Helix Windows ARM64'
@@ -19,16 +20,16 @@ $jobDisplayNames = @{
     Helix_macOS_ARM64 = 'Helix macOS ARM64'
     Helix_Ubuntu_SqlServer = 'Helix Ubuntu SQL Server'
     Helix_Ubuntu_Cosmos = 'Helix Ubuntu Cosmos'
-    Helix_Ubuntu = 'Helix Ubuntu'
+    Helix_Ubuntu = 'Helix Azure Linux'
 }
 
 # A group succeeds when at least one of its jobs succeeds. Jobs may participate in multiple groups.
 $groupJobs = @{
     Windows = @('Windows', 'Helix_Windows')
     Linux = @('Linux', 'Helix_Ubuntu')
-    MacOS = @('macOS', 'Helix_macOS_x64')
-    Arm64 = @('Helix_Windows_Arm64', 'Helix_macOS_ARM64')
-    Cosmos = @('Helix_Windows_Cosmos', 'Helix_Ubuntu_Cosmos')
+    MacOS = @('macOS_ARM64', 'Helix_macOS_x64')
+    Arm64 = @('macOS_ARM64', 'Helix_Windows_Arm64', 'Helix_macOS_ARM64')
+    Cosmos = @('Linux_Cosmos', 'Helix_Windows_Cosmos', 'Helix_Ubuntu_Cosmos')
     SqlServer = @('Windows_SqlServer', 'Helix_Windows_SqlServer', 'Helix_Ubuntu_SqlServer')
 }
 

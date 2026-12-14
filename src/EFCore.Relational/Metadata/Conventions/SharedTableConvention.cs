@@ -46,13 +46,13 @@ public class SharedTableConvention : IModelFinalizingConvention
 
         TryUniquifyTableNames(modelBuilder.Metadata, tables, maxLength);
 
-        var columns = new Dictionary<string, IConventionProperty>();
-        var keys = new Dictionary<string, (IConventionKey, StoreObjectIdentifier)>();
-        var foreignKeys = new Dictionary<string, (IConventionForeignKey, StoreObjectIdentifier)>();
-        var indexes = new Dictionary<string, (IConventionIndex, StoreObjectIdentifier)>();
-        var checkConstraints = new Dictionary<(string, string?), (IConventionCheckConstraint, StoreObjectIdentifier)>();
-        var defaultConstraints = new Dictionary<(string, string?), (IConventionProperty, StoreObjectIdentifier)>();
-        var triggers = new Dictionary<string, (IConventionTrigger, StoreObjectIdentifier)>();
+        var columns = new Dictionary<string, IConventionPropertyBase>();
+        var keys = new Dictionary<string, (IConventionKey Key, StoreObjectIdentifier StoreObject)>();
+        var foreignKeys = new Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)>();
+        var indexes = new Dictionary<string, (IConventionIndex Index, StoreObjectIdentifier StoreObject)>();
+        var checkConstraints = new Dictionary<(string Name, string? Schema), (IConventionCheckConstraint Constraint, StoreObjectIdentifier StoreObject)>();
+        var defaultConstraints = new Dictionary<(string Name, string? Schema), (IConventionProperty Property, StoreObjectIdentifier StoreObject)>();
+        var triggers = new Dictionary<string, (IConventionTrigger Trigger, StoreObjectIdentifier StoreObject)>();
         foreach (var schemaGroup in tables.GroupBy(t => t.Key.Schema).OrderBy(g => g.Key))
         {
             if (!KeysUniqueAcrossSchemas)
@@ -95,9 +95,15 @@ public class SharedTableConvention : IModelFinalizingConvention
                 }
 
                 var storeObject = StoreObjectIdentifier.Table(tableName, schema);
+
                 foreach (var entityType in conventionEntityTypes)
                 {
                     UniquifyColumnNames(entityType, columns, storeObject, maxLength);
+                    UniquifyJsonColumnNames(entityType, columns, storeObject, maxLength);
+                }
+
+                foreach (var entityType in conventionEntityTypes)
+                {
                     UniquifyKeyNames(entityType, keys, storeObject, maxLength);
                     UniquifyForeignKeyNames(entityType, foreignKeys, storeObject, maxLength);
                     UniquifyIndexNames(entityType, indexes, storeObject, maxLength);
@@ -238,7 +244,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private static void UniquifyColumnNames(
         IConventionTypeBase type,
-        Dictionary<string, IConventionProperty> columns,
+        Dictionary<string, IConventionPropertyBase> columns,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -250,14 +256,29 @@ public class SharedTableConvention : IModelFinalizingConvention
                 continue;
             }
 
-            if (!columns.TryGetValue(columnName, out var otherProperty))
+            if (!columns.TryGetValue(columnName, out var otherPropertyBase))
             {
                 columns[columnName] = property;
                 continue;
             }
 
-            if (property == otherProperty)
+            if (property == otherPropertyBase)
             {
+                continue;
+            }
+
+            if (otherPropertyBase is not IConventionProperty otherProperty)
+            {
+                if (TryUniquifyColumnName(otherPropertyBase, property, columnName, columns, storeObject, prefix: null, maxLength))
+                {
+                    columns[columnName] = property;
+                }
+                else if (CanUniquifyScalarColumn(property, columnName, storeObject))
+                {
+                    TryUniquifyColumnName(
+                        property, otherPropertyBase, columnName, columns, storeObject, property.DeclaringType.ShortName(), maxLength);
+                }
+
                 continue;
             }
 
@@ -309,10 +330,8 @@ public class SharedTableConvention : IModelFinalizingConvention
                 || declaringEntityType.FindRowInternalForeignKeys(storeObject).Any())
             {
                 var prefix = CreatePrefix(property.DeclaringType, otherProperty.DeclaringType);
-                var newColumnName = TryUniquify(property, columnName, columns, storeObject, prefix, maxLength);
-                if (newColumnName != null)
+                if (TryUniquifyColumnName(property, otherProperty, columnName, columns, storeObject, prefix, maxLength))
                 {
-                    columns[newColumnName] = property;
                     continue;
                 }
             }
@@ -326,11 +345,9 @@ public class SharedTableConvention : IModelFinalizingConvention
                 || otherDeclaringEntityType.FindRowInternalForeignKeys(storeObject).Any())
             {
                 var prefix = CreatePrefix(otherProperty.DeclaringType, property.DeclaringType);
-                var newOtherColumnName = TryUniquify(otherProperty, columnName, columns, storeObject, prefix, maxLength);
-                if (newOtherColumnName != null)
+                if (TryUniquifyColumnName(otherProperty, property, columnName, columns, storeObject, prefix, maxLength))
                 {
                     columns[columnName] = property;
-                    columns[newOtherColumnName] = otherProperty;
                 }
             }
         }
@@ -351,38 +368,205 @@ public class SharedTableConvention : IModelFinalizingConvention
         }
     }
 
-    private static string? TryUniquify(
+    private static void UniquifyJsonColumnNames(
+        IConventionTypeBase type,
+        Dictionary<string, IConventionPropertyBase> columns,
+        in StoreObjectIdentifier storeObject,
+        int maxLength)
+    {
+        foreach (var (property, columnName) in GetColumnMappings(type, storeObject))
+        {
+            if (property is IConventionProperty)
+            {
+                continue;
+            }
+
+            if (!columns.TryGetValue(columnName, out var otherProperty)
+                || property == otherProperty
+                || HaveCompatibleJsonMappings(property, otherProperty))
+            {
+                columns[columnName] = property;
+                continue;
+            }
+
+            if (TryUniquifyColumnName(property, otherProperty, columnName, columns, storeObject, prefix: null, maxLength))
+            {
+                continue;
+            }
+
+            if (otherProperty is IConventionProperty scalarProperty
+                && !CanUniquifyScalarColumn(scalarProperty, columnName, storeObject))
+            {
+                continue;
+            }
+
+            var prefix = otherProperty is IConventionProperty ? otherProperty.DeclaringType.ShortName() : null;
+            if (TryUniquifyColumnName(otherProperty, property, columnName, columns, storeObject, prefix, maxLength))
+            {
+                columns[columnName] = property;
+            }
+        }
+    }
+
+    private static bool HaveCompatibleJsonMappings(IConventionPropertyBase property, IConventionPropertyBase otherProperty)
+        => property is IConventionComplexProperty complexProperty
+            && otherProperty is IConventionComplexProperty otherComplexProperty
+            && complexProperty.IsCollection == otherComplexProperty.IsCollection
+            && complexProperty.ComplexType.IsInDisjointHierarchyBranch(otherComplexProperty.ComplexType);
+
+    private static IEnumerable<(IConventionPropertyBase Property, string Name)> GetColumnMappings(
+        IConventionTypeBase type,
+        StoreObjectIdentifier storeObject)
+    {
+        if (type.IsMappedToJson())
+        {
+            IConventionPropertyBase? property = type is IConventionComplexType complexType
+                ? complexType.ComplexProperty
+                : ((IConventionEntityType)type).FindOwnership()?.PrincipalToDependent;
+            if (property != null
+                && !property.DeclaringType.IsMappedToJson()
+                && type.GetContainerColumnName(storeObject) is { Length: > 0 } columnName)
+            {
+                yield return (property, columnName);
+            }
+
+            yield break;
+        }
+
+        foreach (var member in type.GetMembers())
+        {
+            if (member is IConventionProperty property)
+            {
+                if (property.GetColumnName(storeObject) is { } columnName)
+                {
+                    yield return (property, columnName);
+                }
+
+                continue;
+            }
+
+            IConventionTypeBase? nestedType = member switch
+            {
+                IConventionComplexProperty complexProperty => complexProperty.ComplexType,
+                IConventionNavigation { IsOnDependent: false, ForeignKey.IsOwnership: true } navigation
+                    => navigation.TargetEntityType,
+                _ => null
+            };
+
+            if (nestedType != null)
+            {
+                foreach (var mapping in GetColumnMappings(nestedType, storeObject))
+                {
+                    yield return mapping;
+                }
+            }
+        }
+    }
+
+    private static bool CanUniquifyScalarColumn(
         IConventionProperty property,
         string columnName,
-        Dictionary<string, IConventionProperty> properties,
+        StoreObjectIdentifier storeObject)
+        => !property.IsPrimaryKey()
+            && !property.IsConcurrencyToken
+            && property.DeclaringType.Model.GetEntityTypes()
+                .SelectMany(e => GetColumnMappings(e, storeObject))
+                .All(m => m.Property is not IConventionProperty || m.Name != columnName || m.Property == property);
+
+    private static bool TryUniquifyColumnName(
+        IConventionPropertyBase property,
+        IConventionPropertyBase otherProperty,
+        string columnName,
+        Dictionary<string, IConventionPropertyBase> properties,
         in StoreObjectIdentifier storeObject,
         string? prefix,
         int maxLength)
     {
-        if (property.Builder.CanSetColumnName(null)
-            && property.Builder.CanSetColumnName(null, storeObject))
+        if (property is IConventionProperty scalarProperty)
         {
+            if (!scalarProperty.Builder.CanSetColumnName(null)
+                || !scalarProperty.Builder.CanSetColumnName(null, storeObject))
+            {
+                return false;
+            }
+
             if (prefix != null)
             {
                 columnName = prefix + "_" + columnName;
             }
 
             columnName = Uniquifier.Uniquify(columnName, properties, maxLength);
-            if (property.Builder.HasColumnName(columnName, storeObject) == null)
+            if (scalarProperty.Builder.HasColumnName(columnName, storeObject) == null)
             {
-                return null;
+                return false;
+            }
+        }
+        else
+        {
+            if (!CanUniquifyJsonColumn(property))
+            {
+                return false;
             }
 
-            properties[columnName] = property;
-            return columnName;
+            var table = storeObject;
+            var reservedNames = properties.Keys.ToHashSet();
+            var jsonProperties = new List<IConventionPropertyBase> { property };
+            foreach (var (columnProperty, name) in property.DeclaringType.Model.GetEntityTypes()
+                         .SelectMany(e => GetColumnMappings(e, table)))
+            {
+                reservedNames.Add(name);
+                if (name != columnName
+                    || !HaveCompatibleJsonMappings(property, columnProperty)
+                    || HaveCompatibleJsonMappings(otherProperty, columnProperty)
+                    || jsonProperties.Contains(columnProperty))
+                {
+                    continue;
+                }
+
+                if (!CanUniquifyJsonColumn(columnProperty))
+                {
+                    return false;
+                }
+
+                jsonProperties.Add(columnProperty);
+            }
+
+            if (properties.TryGetValue(columnName, out var existingProperty)
+                && jsonProperties.Contains(existingProperty))
+            {
+                properties.Remove(columnName);
+            }
+
+            foreach (var jsonProperty in jsonProperties)
+            {
+                var name = Uniquifier.Uniquify(columnName, reservedNames, maxLength);
+                ((IMutableTypeBase)GetTargetType(jsonProperty)).SetContainerColumnName(name);
+                reservedNames.Add(name);
+                properties[name] = jsonProperty;
+            }
+
+            return true;
         }
 
-        return null;
+        properties[columnName] = property;
+        return true;
+
+        static bool CanUniquifyJsonColumn(IConventionPropertyBase property)
+        {
+            var annotation = GetTargetType(property).FindAnnotation(RelationalAnnotationNames.ContainerColumnName);
+            return annotation?.Value is string name
+                && (name.Length == 0 || annotation.GetConfigurationSource() == ConfigurationSource.Convention);
+        }
+
+        static IConventionTypeBase GetTargetType(IConventionPropertyBase property)
+            => property is IConventionComplexProperty complexProperty
+                ? complexProperty.ComplexType
+                : ((IConventionNavigation)property).TargetEntityType;
     }
 
     private void UniquifyKeyNames(
         IConventionEntityType entityType,
-        Dictionary<string, (IConventionKey, StoreObjectIdentifier)> keys,
+        Dictionary<string, (IConventionKey Key, StoreObjectIdentifier StoreObject)> keys,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -441,7 +625,7 @@ public class SharedTableConvention : IModelFinalizingConvention
     private static string? TryUniquify(
         IConventionKey key,
         string keyName,
-        Dictionary<string, (IConventionKey, StoreObjectIdentifier)> keys,
+        Dictionary<string, (IConventionKey Key, StoreObjectIdentifier StoreObject)> keys,
         int maxLength)
     {
         if (key.Builder.CanSetName(null))
@@ -456,7 +640,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyIndexNames(
         IConventionEntityType entityType,
-        Dictionary<string, (IConventionIndex, StoreObjectIdentifier)> indexes,
+        Dictionary<string, (IConventionIndex Index, StoreObjectIdentifier StoreObject)> indexes,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -513,7 +697,7 @@ public class SharedTableConvention : IModelFinalizingConvention
     private static string? TryUniquify(
         IConventionIndex index,
         string indexName,
-        Dictionary<string, (IConventionIndex, StoreObjectIdentifier)> indexes,
+        Dictionary<string, (IConventionIndex Index, StoreObjectIdentifier StoreObject)> indexes,
         int maxLength)
     {
         if (index.Builder.CanSetDatabaseName(null))
@@ -528,7 +712,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyForeignKeyNames(
         IConventionEntityType entityType,
-        Dictionary<string, (IConventionForeignKey, StoreObjectIdentifier)> foreignKeys,
+        Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)> foreignKeys,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -606,7 +790,7 @@ public class SharedTableConvention : IModelFinalizingConvention
     private static string? TryUniquify(
         IConventionForeignKey foreignKey,
         string foreignKeyName,
-        Dictionary<string, (IConventionForeignKey, StoreObjectIdentifier)> foreignKeys,
+        Dictionary<string, (IConventionForeignKey ForeignKey, StoreObjectIdentifier StoreObject)> foreignKeys,
         int maxLength)
     {
         if (foreignKey.Builder.CanSetConstraintName(null))
@@ -621,7 +805,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyCheckConstraintNames(
         IConventionEntityType entityType,
-        Dictionary<(string, string?), (IConventionCheckConstraint, StoreObjectIdentifier)> checkConstraints,
+        Dictionary<(string Name, string? Schema), (IConventionCheckConstraint Constraint, StoreObjectIdentifier StoreObject)> checkConstraints,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -679,7 +863,7 @@ public class SharedTableConvention : IModelFinalizingConvention
         IConventionCheckConstraint checkConstraint,
         string checkConstraintName,
         string? schema,
-        Dictionary<(string, string?), (IConventionCheckConstraint, StoreObjectIdentifier)> checkConstraints,
+        Dictionary<(string Name, string? Schema), (IConventionCheckConstraint Constraint, StoreObjectIdentifier StoreObject)> checkConstraints,
         int maxLength)
     {
         if (checkConstraint.Builder.CanSetName(null))
@@ -694,7 +878,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyDefaultConstraintNames(
         IConventionEntityType entityType,
-        Dictionary<(string, string?), (IConventionProperty, StoreObjectIdentifier)> defaultConstraints,
+        Dictionary<(string Name, string? Schema), (IConventionProperty Property, StoreObjectIdentifier StoreObject)> defaultConstraints,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -762,7 +946,7 @@ public class SharedTableConvention : IModelFinalizingConvention
         IConventionProperty property,
         string constraintName,
         string? schema,
-        Dictionary<(string, string?), (IConventionProperty, StoreObjectIdentifier)> defaultConstraints,
+        Dictionary<(string Name, string? Schema), (IConventionProperty Property, StoreObjectIdentifier StoreObject)> defaultConstraints,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -795,7 +979,7 @@ public class SharedTableConvention : IModelFinalizingConvention
 
     private void UniquifyTriggerNames(
         IConventionEntityType entityType,
-        Dictionary<string, (IConventionTrigger, StoreObjectIdentifier)> triggers,
+        Dictionary<string, (IConventionTrigger Trigger, StoreObjectIdentifier StoreObject)> triggers,
         in StoreObjectIdentifier storeObject,
         int maxLength)
     {
@@ -852,7 +1036,7 @@ public class SharedTableConvention : IModelFinalizingConvention
     private static string? TryUniquify(
         IConventionTrigger trigger,
         string triggerName,
-        Dictionary<string, (IConventionTrigger, StoreObjectIdentifier)> triggers,
+        Dictionary<string, (IConventionTrigger Trigger, StoreObjectIdentifier StoreObject)> triggers,
         int maxLength)
     {
         if (trigger.Builder.CanSetDatabaseName(null))

@@ -16,6 +16,10 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Infrastructure.Internal;
 /// </summary>
 public class CosmosModelValidator(ModelValidatorDependencies dependencies) : ModelValidator(dependencies)
 {
+    /// <inheritdoc />
+    protected override bool IsJsonProperty(IProperty property)
+        => property.IsPersisted();
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -27,6 +31,27 @@ public class CosmosModelValidator(ModelValidatorDependencies dependencies) : Mod
         base.Validate(model, logger);
 
         ValidateSharedContainerCompatibility(model, logger);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override void ValidateNavigation(
+        INavigation navigation,
+        IDiagnosticsLogger<DbLoggerCategory.Model.Validation> logger)
+    {
+        // The other checks don't matter for an owned collection when it isn't supported at all
+        if (navigation is { IsNullable: true, IsCollection: true }
+            && navigation.ForeignKey.IsOwnership)
+        {
+            throw new InvalidOperationException(
+                CosmosStrings.NullableCollectionNavigationNotSupported(navigation.Name, navigation.DeclaringEntityType.DisplayName()));
+        }
+
+        base.ValidateNavigation(navigation, logger);
     }
 
     /// <summary>

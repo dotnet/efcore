@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Migrations.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.TestUtilities.FakeProvider;
 
@@ -314,6 +315,58 @@ public class MigrationCommandExecutorTest
         Assert.Equal(
             "Third",
             command.CommandText);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Executes_history_on_lock_connection_in_order_and_reexecutes_it_on_retry(bool async)
+    {
+        var executed = new List<string>();
+        var fakeExecutor = new FakeCommandExecutor(
+            executeNonQuery: command =>
+            {
+                executed.Add(command.CommandText);
+                return 0;
+            },
+            executeNonQueryAsync: (command, _) =>
+            {
+                executed.Add(command.CommandText);
+                return Task.FromResult(0);
+            });
+        var operationDbConnection = new FakeDbConnection(ConnectionString, fakeExecutor);
+        var historyDbConnection = new FakeDbConnection(ConnectionString, fakeExecutor);
+        var operationConnection = CreateConnection(CreateOptions(new FakeRelationalOptionsExtension().WithConnection(operationDbConnection)));
+        var historyConnection = CreateConnection(CreateOptions(new FakeRelationalOptionsExtension().WithConnection(historyDbConnection)));
+        var logger = new FakeRelationalCommandDiagnosticsLogger();
+        using var context = new DbContext(new DbContextOptions<DbContext>());
+        using var historyTransaction = historyConnection.BeginTransaction();
+        var commands = new List<MigrationCommand>
+        {
+            new(CreateRelationalCommand(commandText: "before"), null, logger, transactionSuppressed: true),
+            new MigrationCommand(CreateRelationalCommand(commandText: "history"), context, logger, transactionSuppressed: true)
+            {
+                AffectsHistory = true
+            },
+            new(CreateRelationalCommand(commandText: "after"), null, logger, transactionSuppressed: true)
+        };
+        var state = new MigrationExecutionState { HistoryConnection = historyConnection };
+        var executor = CreateMigrationCommandExecutor();
+
+        if (async)
+        {
+            await executor.ExecuteNonQueryAsync(commands, operationConnection, state, commitTransaction: true);
+            await executor.ExecuteNonQueryAsync(commands, operationConnection, state, commitTransaction: true);
+        }
+        else
+        {
+            executor.ExecuteNonQuery(commands, operationConnection, state, commitTransaction: true);
+            executor.ExecuteNonQuery(commands, operationConnection, state, commitTransaction: true);
+        }
+
+        Assert.Equal(["before", "history", "after", "history"], executed);
+        Assert.Equal(2, operationDbConnection.DbCommands.Count);
+        Assert.All(operationDbConnection.DbCommands, command => Assert.Null(command.Transaction));
+        Assert.Equal(2, historyDbConnection.DbCommands.Count);
+        Assert.All(historyDbConnection.DbCommands, command => Assert.Same(historyTransaction.GetDbTransaction(), command.Transaction));
     }
 
     [Theory, InlineData(false), InlineData(true)]

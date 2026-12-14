@@ -124,6 +124,42 @@ FROM "BasicTypesEntities" AS "b"
 
     #region IndexOf
 
+    [Theory]
+    [InlineData(StringComparison.CurrentCulture)]
+    [InlineData(StringComparison.CurrentCultureIgnoreCase)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    public virtual async Task IndexOf_with_StringComparison(StringComparison comparison)
+    {
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf("Sea", comparison) == 0)));
+
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf("Sea", EF.Constant(comparison)) == 0)));
+
+        AssertSql();
+    }
+
+    [Theory]
+    [InlineData(StringComparison.CurrentCulture)]
+    [InlineData(StringComparison.CurrentCultureIgnoreCase)]
+    [InlineData(StringComparison.InvariantCulture)]
+    [InlineData(StringComparison.InvariantCultureIgnoreCase)]
+    [InlineData(StringComparison.Ordinal)]
+    [InlineData(StringComparison.OrdinalIgnoreCase)]
+    public virtual async Task IndexOf_Char_with_StringComparison(StringComparison comparison)
+    {
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf('S', comparison) == 0)));
+
+        await AssertTranslationFailed(
+            () => AssertQuery(ss => ss.Set<BasicTypesEntity>().Where(b => b.String.IndexOf('S', EF.Constant(comparison)) == 0)));
+
+        AssertSql();
+    }
+
     public override async Task IndexOf()
     {
         await base.IndexOf();
@@ -1872,6 +1908,72 @@ WHERE CAST("b"."Int" AS TEXT) LIKE '%5%'
     }
 
     #endregion Like
+
+    #region Constant string instance with char column
+
+    public override async Task Contains_with_constant_instance_and_char_column()
+    {
+        await base.Contains_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr('aZ', "c"."Char") > 0
+""");
+    }
+
+    public override async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await base.Contains_with_parameter_instance_and_char_column();
+
+        AssertSql(
+            """
+@value='aZ' (Size = 2)
+
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr(@value, "c"."Char") > 0
+""");
+    }
+
+    public override async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await base.IndexOf_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE instr('aZ', "c"."Char") - 1 = 1
+""");
+    }
+
+    public override async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await base.StartsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE substr('aZ', 1, length("c"."Char")) = "c"."Char" OR "c"."Char" = ''
+""");
+    }
+
+    public override async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await base.EndsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "CharEntity" AS "c"
+WHERE substr('aZ', -length("c"."Char")) = "c"."Char" OR "c"."Char" = ''
+""");
+    }
+
+    #endregion Constant string instance with char column
 
     [Fact]
     public virtual void Check_all_tests_overridden()

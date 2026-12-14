@@ -124,14 +124,14 @@ public class CommandBatchPreparer : ICommandBatchPreparer
             }
 
             if (modificationCommand.EntityState == EntityState.Added
-                && modificationCommand is ModificationCommand { IsOptionalSplitFragment: true }
+                && modificationCommand is ModificationCommand { IsOptionalMappingFragment: true }
                 && modificationCommand.ColumnModifications.Where(m => !m.IsKey).All(m => m.Value is null))
             {
                 continue;
             }
 
             if (modificationCommand.EntityState == EntityState.Deleted
-                && modificationCommand is ModificationCommand { IsOptionalSplitFragmentRowAssumedAbsent: true })
+                && modificationCommand is ModificationCommand { IsOptionalMappingFragmentRowAssumedAbsent: true })
             {
                 continue;
             }

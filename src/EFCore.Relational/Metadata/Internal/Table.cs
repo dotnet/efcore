@@ -149,6 +149,12 @@ public class Table : TableBase, ITable
                 .FirstOrDefault(m => m.TableMapping.Table == this)?.Element.ContainingColumn;
 
     /// <inheritdoc />
+    protected override IColumnBase? FindColumn(INavigation navigation)
+        => navigation.TargetEntityType.GetContainerColumnName(StoreObjectIdentifier.Table(Name, Schema)) is { Length: > 0 } containerName
+            ? FindColumn(containerName)
+            : null;
+
+    /// <inheritdoc />
     protected override IColumnBase? FindColumn(IComplexProperty complexProperty)
         => complexProperty.ComplexType.GetContainerColumnName(StoreObjectIdentifier.Table(Name, Schema)) is { Length: > 0 } containerName
             ? FindColumn(containerName)

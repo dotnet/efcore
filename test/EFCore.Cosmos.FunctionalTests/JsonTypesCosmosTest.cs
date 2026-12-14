@@ -41,18 +41,18 @@ public class JsonTypesCosmosTest(NonSharedFixture fixture) : JsonTypesTestBase(f
                 _ => json,
             });
 
-    public override Task Can_read_write_collection_of_TimeOnly_JSON_values(string _)
+    public override Task Can_read_write_collection_of_TimeOnly_JSON_values(string expected)
         => base.Can_read_write_collection_of_TimeOnly_JSON_values("""{"Prop":["00:00:00","11:05:02.003004","23:59:59.9999999"]}""");
 
-    public override Task Can_read_write_collection_of_TimeSpan_JSON_values(string _)
+    public override Task Can_read_write_collection_of_TimeSpan_JSON_values(string expected)
         => base.Can_read_write_collection_of_TimeSpan_JSON_values(
             """{"Prop":["-10675199.02:48:05.4775808","1.02:03:04.0050000","10675199.02:48:05.4775807"]}""");
 
-    public override Task Can_read_write_collection_of_nullable_TimeOnly_JSON_values(string _)
+    public override Task Can_read_write_collection_of_nullable_TimeOnly_JSON_values(string expected)
         => base.Can_read_write_collection_of_nullable_TimeOnly_JSON_values(
             """{"Prop":[null,"00:00:00","11:05:02.003004","23:59:59.9999999"]}""");
 
-    public override Task Can_read_write_collection_of_nullable_TimeSpan_JSON_values(string _)
+    public override Task Can_read_write_collection_of_nullable_TimeSpan_JSON_values(string expected)
         => base.Can_read_write_collection_of_nullable_TimeSpan_JSON_values(
             """{"Prop":["-10675199.02:48:05.4775808","1.02:03:04.0050000","10675199.02:48:05.4775807",null]}""");
 
@@ -256,38 +256,6 @@ public class JsonTypesCosmosTest(NonSharedFixture fixture) : JsonTypesTestBase(f
         // No built-in JSON support for spatial types in the Cosmos provider
         => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_typed_as_geometry);
 
-    public override Task Can_read_write_point_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point_as_GeoJson);
-
-    public override Task Can_read_write_point_with_Z_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point_with_Z_as_GeoJson);
-
-    public override Task Can_read_write_point_with_M_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point_with_M_as_GeoJson);
-
-    public override Task Can_read_write_point_with_Z_and_M_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point_with_Z_and_M_as_GeoJson);
-
-    public override Task Can_read_write_line_string_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_line_string_as_GeoJson);
-
-    public override Task Can_read_write_multi_line_string_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_multi_line_string_as_GeoJson);
-
-    public override Task Can_read_write_polygon_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_as_GeoJson);
-
-    public override Task Can_read_write_polygon_typed_as_geometry_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_typed_as_geometry_as_GeoJson);
-
     public override Task Can_read_write_nullable_point()
         // No built-in JSON support for spatial types in the Cosmos provider
         => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point);
@@ -304,29 +272,9 @@ public class JsonTypesCosmosTest(NonSharedFixture fixture) : JsonTypesTestBase(f
         // No built-in JSON support for spatial types in the Cosmos provider
         => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon);
 
-    public override Task Can_read_write_nullable_point_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_point_as_GeoJson);
-
-    public override Task Can_read_write_nullable_line_string_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_line_string_as_GeoJson);
-
-    public override Task Can_read_write_nullable_multi_line_string_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_multi_line_string_as_GeoJson);
-
-    public override Task Can_read_write_nullable_polygon_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_as_GeoJson);
-
     public override Task Can_read_write_polygon_typed_as_nullable_geometry()
         // No built-in JSON support for spatial types in the Cosmos provider
         => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_typed_as_nullable_geometry);
-
-    public override Task Can_read_write_polygon_typed_as_nullable_geometry_as_GeoJson()
-        // No built-in JSON support for spatial types in the Cosmos provider
-        => Assert.ThrowsAsync<InvalidOperationException>(base.Can_read_write_polygon_typed_as_nullable_geometry_as_GeoJson);
 
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => CosmosTestStoreFactory.Instance;
