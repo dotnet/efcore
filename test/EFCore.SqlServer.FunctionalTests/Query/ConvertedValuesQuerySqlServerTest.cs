@@ -1655,25 +1655,15 @@ WHERE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)) IN (@val
 
     public override async Task Where_decimal_as_string_in_json_equal_to_parameter()
     {
-        var value = 10.000m;
-
-        // A cast to decimal needs the precision and scale of the property, and a value read from JSON does not say which
-        // property it is. The strings are compared, as they were before converters described their provider values, and
-        // neither 10.00 nor 10.0 is the string 10.000.
-        await AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.JsonDetails.Amount == value).Select(e => e.Id),
-            ss => ss.Set<ConvertedValuesEntity>().Where(e => false).Select(e => e.Id),
-            assertEmpty: true);
-
-        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        await base.Where_decimal_as_string_in_json_equal_to_parameter();
 
         AssertSql(
             """
-@value='10.000' (Nullable = false) (Size = 64)
+@value='10.000' (Precision = 30) (Scale = 5)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE JSON_VALUE([c].[JsonDetails], '$.Amount' RETURNING nvarchar(64)) = @value
+WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount' RETURNING nvarchar(64)) AS decimal(30,5)) = @value
 """);
     }
 
