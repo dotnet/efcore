@@ -94,10 +94,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     }
 
     private static readonly MethodInfo FindValuesSatisfyingMethod
-        = typeof(RelationalSqlTranslatingExpressionVisitor).GetMethod(
-            nameof(FindValuesSatisfying), BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    private int _providerValueListCount;
+        = typeof(RelationalSqlTranslatingExpressionVisitor).GetMethod(nameof(FindValuesSatisfying))!;
 
     private SqlExpression? MakeComparison(ExpressionType operatorType, SqlExpression left, SqlExpression right)
     {
@@ -164,8 +161,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                         Expression.NewArrayInit(modelClrType, modelValues.Select(v => Expression.Constant(v, modelClrType)))),
                     QueryCompilationContext.QueryContextParameter);
 
+                // The name says which values of which parameter these are, so that every use of the parameter with this
+                // operator, in whatever part of the query, shares one list.
+                var suffix = operatorType switch
+                {
+                    ExpressionType.LessThan => "lt",
+                    ExpressionType.LessThanOrEqual => "le",
+                    ExpressionType.GreaterThan => "gt",
+                    _ => "ge"
+                };
+
                 var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
-                    $"{parameter.Name}_values{_providerValueListCount++}", valueExtractor);
+                    $"{parameter.Name}_{suffix}", valueExtractor);
 
                 return Visit(queryParameter) is SqlParameterExpression listParameter
                     ? _sqlExpressionFactory.In(providerSide, listParameter)
@@ -176,7 +183,14 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         }
     }
 
-    private static List<T> FindValuesSatisfying<T>(QueryContext queryContext, string parameterName, ExpressionType operatorType, T[] values)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static List<T> FindValuesSatisfying<T>(QueryContext queryContext, string parameterName, ExpressionType operatorType, T[] values)
         => queryContext.Parameters[parameterName] is { } value
             ? values.Where(v => Satisfies(operatorType, Comparer<T>.Default.Compare(v, (T)ToModelValue(value, typeof(T))))).ToList()
             : [];
@@ -211,8 +225,15 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// <exception cref="InvalidOperationException">A provider value compares differently and cannot be translated.</exception>
     public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
+        // A test for null needs no model value.
+        if (left is SqlConstantExpression { Value: null }
+            || right is SqlConstantExpression { Value: null })
+        {
+            return (left, right);
+        }
+
         // A value computed by the database that has no type mapping yet would be given the other side's type mapping by
-        // inference, as if it were a parameter to be converted. It is a unconverted value.
+        // inference, as if it were a parameter to be converted. It is an unconverted value.
         left = MapComputedValueAsUnconverted(left, right);
         right = MapComputedValueAsUnconverted(right, left);
 
@@ -242,8 +263,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (left, right);
         }
 
-        // Both provider values work for this comparison, but they differ. Where one side is a unconverted value, such as another column
-        // or the current time, convert it to the provider value of the other, which is then compared as it is.
+        // Both provider values work for this comparison, but they differ. Where one side is an unconverted value, such as another
+        // column or the current time, convert it to the provider value of the other, which is then compared as it is.
         if (TryConvertToProviderValue(right, left) is { } providerRight)
         {
             return (left, providerRight);
@@ -276,7 +297,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     private SqlExpression MapComputedValueAsUnconverted(SqlExpression expression, SqlExpression other)
         => expression.TypeMapping is null
             && other.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
-            && !IsDefaultConversion(converter)
+            && !IsDefaultConversion(other, converter)
             && expression is SqlFunctionExpression { Name: not "COALESCE" }
                 or SqlBinaryExpression { OperatorType: not ExpressionType.Coalesce }
                 or SqlUnaryExpression { OperatorType: ExpressionType.Negate or ExpressionType.Convert }
@@ -286,9 +307,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     // Whether the value is one of the model type of the other side's value converter, mapped with no value converter.
     private bool IsUnconvertedValueOf(SqlExpression value, SqlExpression converted)
         => converted.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
-            && !IsDefaultConversion(converter)
+            && !IsDefaultConversion(converted, converter)
             && value.TypeMapping is { } valueTypeMapping
-            && (valueTypeMapping.Converter is null || IsDefaultConversion(valueTypeMapping.Converter))
+            && (valueTypeMapping.Converter is null || IsDefaultConversion(value, valueTypeMapping.Converter))
             && value.Type.UnwrapNullableType() == converter.ModelClrType.UnwrapNullableType();
 
     private SqlExpression? TryConvertToProviderValue(SqlExpression value, SqlExpression converted)
@@ -373,13 +394,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return true;
         }
 
-        return IsDefaultConversion(converter);
+        return IsDefaultConversion(expression, converter);
     }
 
-    // Whether the conversion is what the provider does for the type anyway. This is not FindUnconvertedTypeMapping, which finds
-    // the mapping to convert to and can fail for want of facets.
-    private bool IsDefaultConversion(ValueConverter converter)
-        => Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType()) is { Converter: { } unconvertedConverter }
+    // Whether the conversion is what the provider does for the type anyway, as opposed to one that the model asks for. A
+    // property says which it is. Without a property the conversion is compared with the provider's for the type. A row version
+    // mapped to a number is generated by the database in increasing order and compared as it is.
+    private bool IsDefaultConversion(SqlExpression expression, ValueConverter converter)
+        => FindConvertedProperty(expression) is { } property
+            ? property.GetValueConverter() is null && property.GetProviderClrType() is null
+            || property is { IsConcurrencyToken: true, ValueGenerated: ValueGenerated.OnAddOrUpdate }
+            : Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType())
+                is { Converter: { } unconvertedConverter }
             && unconvertedConverter.ProviderClrType == converter.ProviderClrType;
 
     private SqlExpression ConvertFromProviderValue(SqlExpression expression, bool ordering)
@@ -402,7 +428,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     private SqlExpression? TryConvertFromProviderValue(SqlExpression expression)
     {
         if (expression.TypeMapping is not { ProviderValueSemantics.Format: { } format, Converter: { } converter } typeMapping
-            || IsDefaultConversion(converter))
+            || IsDefaultConversion(expression, converter))
         {
             return null;
         }

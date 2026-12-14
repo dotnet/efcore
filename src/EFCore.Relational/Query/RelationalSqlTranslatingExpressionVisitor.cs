@@ -1090,6 +1090,27 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             }
         }
 
+        // CompareTo and Compare are translated into comparisons of their two operands.
+        if (enumerableExpression is null
+            && method.ReturnType == typeof(int)
+            && (method.Name == nameof(IComparable.CompareTo) && sqlObject is not null && scalarArguments.Count == 1
+                || method.Name == nameof(string.Compare) && method.IsStatic && scalarArguments.Count == 2))
+        {
+            var (left, right) = AlignProviderValues(sqlObject ?? scalarArguments[0], scalarArguments[^1], ordering: true);
+            (left, right) = AlignProviderValues(left, right, ordering: false);
+
+            if (sqlObject is null)
+            {
+                scalarArguments[0] = left;
+            }
+            else
+            {
+                sqlObject = left;
+            }
+
+            scalarArguments[^1] = right;
+        }
+
         RefusedGroupingAggregate? refusedGroupingAggregate = null;
         Expression? translation = enumerableExpression != null
             ? TranslateAggregateMethod(enumerableExpression, method, scalarArguments, out refusedGroupingAggregate)
@@ -1876,6 +1897,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             {
                 selector = ConvertToOrderable(sqlSelector);
             }
+            else if (enumerableExpression.IsDistinct)
+            {
+                selector = ConvertToEquatable(sqlSelector);
+            }
 
             enumerableExpression = enumerableExpression.ApplySelector(selector);
         }
@@ -2252,7 +2277,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return null;
         }
 
-        var orderingExpression = new OrderingExpression(keySelector, ascending);
+        var orderingExpression = new OrderingExpression(ConvertToOrderable(keySelector), ascending);
         return thenBy
             ? enumerableExpression.AppendOrdering(orderingExpression)
             : enumerableExpression.ApplyOrdering(orderingExpression);
