@@ -2920,44 +2920,56 @@ ORDER BY [c0].[CustomerID]
                     nameof(Queryable.FirstOrDefault) or
                     nameof(Queryable.Single) or
                     nameof(Queryable.SingleOrDefault) => """
-SELECT [o].[OrderID], [c1].[City], [c1].[Country], [c1].[ContactName]
+SELECT [o].[OrderID], (
+    SELECT TOP(1) [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]) AS [City], (
+    SELECT TOP(1) [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]) AS [Country], (
+    SELECT TOP(1) [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]) AS [ContactName]
 FROM [Orders] AS [o]
-LEFT JOIN (
-    SELECT [c0].[City], [c0].[ContactName], [c0].[Country], [c0].[CustomerID0]
-    FROM (
-        SELECT [c].[City], [c].[ContactName], [c].[Country], [c].[CustomerID] AS [CustomerID0], ROW_NUMBER() OVER(PARTITION BY [c].[CustomerID] ORDER BY [c].[CustomerID]) AS [row]
-        FROM [Customers] AS [c]
-    ) AS [c0]
-    WHERE [c0].[row] <= 1
-) AS [c1] ON [o].[CustomerID] = [c1].[CustomerID0]
 WHERE [o].[CustomerID] IS NOT NULL
 """,
                 nameof(Queryable.Last) or
                     nameof(Queryable.LastOrDefault) => """
-SELECT [o].[OrderID], [c1].[City], [c1].[Country], [c1].[ContactName]
+SELECT [o].[OrderID], (
+    SELECT TOP(1) [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c].[CustomerID] DESC) AS [City], (
+    SELECT TOP(1) [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c0].[CustomerID] DESC) AS [Country], (
+    SELECT TOP(1) [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c1].[CustomerID] DESC) AS [ContactName]
 FROM [Orders] AS [o]
-LEFT JOIN (
-    SELECT [c0].[City], [c0].[ContactName], [c0].[Country], [c0].[CustomerID0]
-    FROM (
-        SELECT [c].[City], [c].[ContactName], [c].[Country], [c].[CustomerID] AS [CustomerID0], ROW_NUMBER() OVER(PARTITION BY [c].[CustomerID] ORDER BY [c].[CustomerID] DESC) AS [row]
-        FROM [Customers] AS [c]
-    ) AS [c0]
-    WHERE [c0].[row] <= 1
-) AS [c1] ON [o].[CustomerID] = [c1].[CustomerID0]
 WHERE [o].[CustomerID] IS NOT NULL
 """,
                 nameof(Queryable.ElementAt) or
                     nameof(Queryable.ElementAtOrDefault) => """
-SELECT [o].[OrderID], [c1].[City], [c1].[Country], [c1].[ContactName]
+SELECT [o].[OrderID], (
+    SELECT [c].[City]
+    FROM [Customers] AS [c]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [City], (
+    SELECT [c0].[Country]
+    FROM [Customers] AS [c0]
+    WHERE [c0].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c0].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [Country], (
+    SELECT [c1].[ContactName]
+    FROM [Customers] AS [c1]
+    WHERE [c1].[CustomerID] = [o].[CustomerID]
+    ORDER BY [c1].[CustomerID]
+    OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY) AS [ContactName]
 FROM [Orders] AS [o]
-LEFT JOIN (
-    SELECT [c0].[City], [c0].[ContactName], [c0].[Country], [c0].[CustomerID0]
-    FROM (
-        SELECT [c].[City], [c].[ContactName], [c].[Country], [c].[CustomerID] AS [CustomerID0], ROW_NUMBER() OVER(PARTITION BY [c].[CustomerID] ORDER BY [c].[CustomerID]) AS [row]
-        FROM [Customers] AS [c]
-    ) AS [c0]
-    WHERE 0 < [c0].[row] AND [c0].[row] <= 1
-) AS [c1] ON [o].[CustomerID] = [c1].[CustomerID0]
 WHERE [o].[CustomerID] IS NOT NULL
 """,
                 _ => throw new InvalidOperationException(method)
