@@ -58,4 +58,26 @@ public class FullTextTableQueryTest
         Assert.DoesNotContain("WHERE [p].[IsDeleted]", sql);
         Assert.Contains("[IsDeleted] = CAST(0 AS bit)", sql);
     }
+
+    private class SpecialPost : Post
+    {
+        public string? Extra { get; set; }
+    }
+
+    private class TphBlogContext : DbContext
+    {
+        public DbSet<Post> Posts => Set<Post>();
+        public DbSet<SpecialPost> SpecialPosts => Set<SpecialPost>();
+
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder.UseSqlServer("Server=localhost;Database=Test;Trusted_Connection=True;TrustServerCertificate=True");
+    }
+
+    [Fact]
+    public void FreeTextTable_on_tph_derived_type_is_not_translated()
+    {
+        using var ctx = new TphBlogContext();
+        Assert.Throws<InvalidOperationException>(
+            () => ctx.SpecialPosts.FreeTextTable<SpecialPost, int>("search").ToQueryString());
+    }
 }
