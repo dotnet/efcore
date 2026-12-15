@@ -2077,6 +2077,30 @@ WHERE "c"."AmountAsCents" > ef_multiply(CAST("c"."Id" AS TEXT), '0.5')
 """);
     }
 
+    public override async Task Where_text_stored_as_other_text_equal_to_text_column_logs_a_warning()
+    {
+        await base.Where_text_stored_as_other_text_equal_to_text_column_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."PrefixedText" = "c"."PlainText" OR ("c"."PrefixedText" IS NULL AND "c"."PlainText" IS NULL)
+""");
+    }
+
+    public override async Task Where_two_values_with_the_same_conversion_are_compared_as_stored()
+    {
+        await base.Where_two_values_with_the_same_conversion_are_compared_as_stored();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."PrefixedText" = "c"."OtherPrefixedText" OR ("c"."PrefixedText" IS NULL AND "c"."OtherPrefixedText" IS NULL)
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

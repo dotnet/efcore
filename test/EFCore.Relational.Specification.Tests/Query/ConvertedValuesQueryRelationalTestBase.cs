@@ -1105,6 +1105,26 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
     }
 
+    [Fact]
+    public virtual async Task Where_text_stored_as_other_text_equal_to_text_column_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // Both are stored as text, but not as the same text, and nothing says how one becomes the other.
+        await context.Set<ConvertedValuesEntity>().Where(e => e.PrefixedText == e.PlainText).Select(e => e.Id).ToListAsync();
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task Where_two_values_with_the_same_conversion_are_compared_as_stored()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.PrefixedText == e.OtherPrefixedText).Select(e => e.Id));
+
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -1155,6 +1175,14 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DoubleAsString).HasConversion<string>();
                     b.Property(e => e.BoolAsYN).HasConversion(new BoolToStringConverter("N", "Y"));
                     b.Property(e => e.NullableBoolAsInt).HasConversion<int>();
+                    b.Property(e => e.PrefixedText).HasConversion(
+                        v => "x:" + v,
+                        v => v.Substring(2),
+                        new ProviderValueSemantics(preservesEquality: true, preservesOrder: true));
+                    b.Property(e => e.OtherPrefixedText).HasConversion(
+                        v => "x:" + v,
+                        v => v.Substring(2),
+                        new ProviderValueSemantics(preservesEquality: true, preservesOrder: true));
                     b.Property(e => e.AmountAsCents).HasConversion(
                         v => (long)(v * 100m),
                         v => v / 100m,
@@ -1256,6 +1284,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public double DoubleAsString { get; set; }
         public bool BoolAsYN { get; set; }
         public bool? NullableBoolAsInt { get; set; }
+        public string PrefixedText { get; set; }
+        public string OtherPrefixedText { get; set; }
+        public string PlainText { get; set; }
         public decimal AmountAsCents { get; set; }
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
@@ -1331,6 +1362,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => 0, _ => 100 },
                 BoolAsYN = boolValue,
                 NullableBoolAsInt = id % 3 == 0 ? null : boolValue,
+                PrefixedText = "T" + id,
+                OtherPrefixedText = "T" + id % 2,
+                PlainText = "T" + id,
                 AmountAsCents = id * 1.25m,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
