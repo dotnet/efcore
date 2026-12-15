@@ -332,8 +332,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             // The other side has to be the unconverted value too. Where it is a parameter or a constant it has no type mapping yet
             // and gets the unconverted one by inference.
-            return (leftCompares ? TryConvertFromProviderValue(left) ?? left : ConvertFromProviderValue(left),
-                rightCompares ? TryConvertFromProviderValue(right) ?? right : ConvertFromProviderValue(right));
+            return ConvertBothFromProviderValues(left, right, logLeftAsStored: !leftCompares, logRightAsStored: !rightCompares);
         }
 
         if (left.TypeMapping is null
@@ -371,8 +370,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         }
 
         // Otherwise compare the unconverted values, for example a column with the MAX of another that had to be converted.
-        var unconvertedLeft = TryConvertFromProviderValue(left);
-        var unconvertedRight = TryConvertFromProviderValue(right);
+        var unconvertedLeft = TranslateFromProviderValue(left);
+        var unconvertedRight = TranslateFromProviderValue(right);
 
         // A value in a form that the provider cannot convert, next to one of the same type with no conversion, is compared as
         // it is, which is what the database made of it before it knew anything about the conversion.
@@ -390,23 +389,65 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (left, right);
         }
 
-        // Two values that are stored differently and that the provider cannot convert are compared as they are.
-        if (unconvertedLeft is null && unconvertedRight is null)
-        {
-            var converted = left.TypeMapping is { ProviderValueSemantics: not null, Converter: { } leftConverter }
-                && !IsDefaultConversion(leftConverter)
-                    ? left
-                    : right;
+        return ConvertBothFromProviderValues(left, right, logLeftAsStored: true, logRightAsStored: true, unconvertedLeft, unconvertedRight);
+    }
 
-            if (converted.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
+    // Converts each value-converted side to the value as the database would hold it with no value converter. Where one of them
+    // cannot be converted, neither is: one converted side next to one as it is stored would be a comparison that the database
+    // never made before, and one that it may refuse.
+    private (SqlExpression Left, SqlExpression Right) ConvertBothFromProviderValues(
+        SqlExpression left,
+        SqlExpression right,
+        bool logLeftAsStored,
+        bool logRightAsStored,
+        SqlExpression? unconvertedLeft = null,
+        SqlExpression? unconvertedRight = null)
+    {
+        unconvertedLeft ??= TranslateFromProviderValue(left);
+        unconvertedRight ??= TranslateFromProviderValue(right);
+
+        if ((unconvertedLeft is null && HasConversion(left))
+            || (unconvertedRight is null && HasConversion(right)))
+        {
+            if (logLeftAsStored)
+            {
+                LogComparedAsStored(left);
+            }
+
+            if (logRightAsStored)
+            {
+                LogComparedAsStored(right);
+            }
+
+            return (left, right);
+        }
+
+        LogConverted(left, unconvertedLeft);
+        LogConverted(right, unconvertedRight);
+
+        return (unconvertedLeft ?? left, unconvertedRight ?? right);
+
+        bool HasConversion(SqlExpression expression)
+            => expression.TypeMapping is { Converter: { } converter } && !IsDefaultConversion(converter);
+
+        void LogComparedAsStored(SqlExpression expression)
+        {
+            if (expression.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
                 && !IsDefaultConversion(converter))
             {
                 _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
-                    converter, converted, FindConvertedProperty(converted));
+                    converter, expression, FindConvertedProperty(expression));
             }
         }
 
-        return (unconvertedLeft ?? left, unconvertedRight ?? right);
+        void LogConverted(SqlExpression expression, SqlExpression? unconverted)
+        {
+            if (unconverted is not null)
+            {
+                _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(
+                    expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
+            }
+        }
     }
 
     // Whether the result of the function or operator is one of its operands, as it is for COALESCE and NULLIF, as opposed to a
@@ -634,6 +675,19 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
     private SqlExpression? TryConvertFromProviderValue(SqlExpression expression)
     {
+        var unconverted = TranslateFromProviderValue(expression);
+        if (unconverted is not null)
+        {
+            _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(
+                expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
+        }
+
+        return unconverted;
+    }
+
+    // The value as the database would hold it with no value converter, where the provider can translate that. Nothing is logged.
+    private SqlExpression? TranslateFromProviderValue(SqlExpression expression)
+    {
         if (expression.TypeMapping is not { ProviderValueSemantics.Format: { } format, Converter: { } converter } typeMapping
             || IsDefaultConversion(converter))
         {
@@ -648,8 +702,6 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             return null;
         }
-
-        _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(converter, expression, FindConvertedProperty(expression));
 
         return _sqlExpressionFactory.ApplyDefaultTypeMapping(unconverted);
     }

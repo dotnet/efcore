@@ -300,12 +300,18 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column()
+    public virtual async Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column_compares_provider_values()
     {
-        return AssertQueryScalar(
+        // The item cannot be converted, so the column among the values is not converted either: the strings are compared, and
+        // 10.0 is not the string 10.000. Only the row with 2.125 has the text of one of the values.
+        await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>()
-                .Where(e => new[] { e.OtherDecimalAsString, 3m }.Contains(e.DecimalWithoutFormat))
-                .Select(e => e.Id));
+                .Where(e => new[] { e.OtherDecimalAsString, 2.125m }.Contains(e.DecimalWithoutFormat))
+                .Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Id == 3).Select(e => e.Id));
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
     }
 
     [Fact]
