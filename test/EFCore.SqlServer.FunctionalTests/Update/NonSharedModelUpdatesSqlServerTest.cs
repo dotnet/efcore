@@ -368,7 +368,7 @@ FROM [BlogWithTags] AS [b]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3='T1' (Size = 4000)
@@ -386,8 +386,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3='T1' (Size = 4000)
 
@@ -407,8 +407,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4='T1' (Size = 4000)
@@ -426,8 +426,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3='T1' (Size = 4000)
 
@@ -447,8 +447,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4='T1' (Size = 4000)
@@ -466,8 +466,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p3='1'
 @p2='B' (Size = 4000)
 @p4='T1' (Size = 4000)
@@ -488,7 +488,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3='T1' (Size = 4000)
@@ -506,8 +506,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3='T1' (Size = 4000)
 
@@ -527,7 +527,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3='T1' (Size = 4000)
@@ -545,8 +545,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p3='1'
 @p2='B' (Size = 4000)
 @p4='T1' (Size = 4000)
@@ -567,8 +567,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4='T1' (Size = 4000)
@@ -586,8 +586,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3='T1' (Size = 4000)
 
@@ -615,8 +615,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -634,8 +634,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"R2","Items":null}' (Nullable = false) (Size = 26)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R2","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -655,8 +655,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -674,8 +674,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 25)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -701,8 +701,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 25)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -720,8 +720,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"R","Items":[{"Name":"C1"}]}' (Nullable = false) (Size = 36)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":[{"Name":"C1"}]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -741,8 +741,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 25)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -760,8 +760,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -785,8 +785,8 @@ FROM [NullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[{"Name":"O1","Inner":[]},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 51)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":[]},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -804,8 +804,8 @@ FROM [NullableJsonParent] AS [n]
 """,
             //
             """
-@p0='{"Name":"O1","Inner":null}' (Nullable = false) (Size = 26)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"O1","Inner":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -832,8 +832,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":null}]' (Nullable = false) (Size = 55)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":null}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -851,8 +851,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"O1","Inner":[{"Name":"C1"}]}' (Nullable = false) (Size = 37)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"O1","Inner":[{"Name":"C1"}]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -872,8 +872,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":null}]' (Nullable = false) (Size = 55)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":null}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -891,8 +891,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"O1","Inner":[]}' (Nullable = false) (Size = 24)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"O1","Inner":[]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -916,12 +916,12 @@ FROM [NullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonDerivedParent' (Nullable = false) (Size = 34)
 @p3='Derived' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='[]' (Nullable = false) (Size = 2)
+@p5='[]' (Nullable = false) (Size = 4000)
 @p6='NullableJsonParent' (Nullable = false) (Size = 34)
 @p7='Base' (Size = 4000)
 @p8=NULL (Size = 4000)
@@ -942,8 +942,8 @@ WHERE [n].[Discriminator] = N'NullableJsonDerivedParent'
 """,
             //
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1=NULL (Nullable = false)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1=NULL (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -967,16 +967,16 @@ ORDER BY [n].[Name]
 
         AssertSql(
             """
-@p0='[{"Name":null,"Inner":null}]' (Nullable = false) (Size = 28)
-@p1='{"Name":null,"Items":null}' (Nullable = false) (Size = 26)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":null,"Inner":null}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":null,"Items":null}' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 @p3='NullableJsonParent' (Nullable = false) (Size = 34)
 @p4='Null' (Size = 4000)
 @p5=NULL (Size = 4000)
-@p6='[{"Name":null,"Inner":[]}]' (Nullable = false) (Size = 26)
-@p7='{"Name":null,"Items":[]}' (Nullable = false) (Size = 24)
-@p8='[]' (Nullable = false) (Size = 2)
-@p9='[]' (Nullable = false) (Size = 2)
+@p6='[{"Name":null,"Inner":[]}]' (Nullable = false) (Size = 4000)
+@p7='{"Name":null,"Items":[]}' (Nullable = false) (Size = 4000)
+@p8='[]' (Nullable = false) (Size = 4000)
+@p9='[]' (Nullable = false) (Size = 4000)
 @p10='NullableJsonParent' (Nullable = false) (Size = 34)
 @p11='Empty' (Size = 4000)
 @p12=NULL (Size = 4000)
@@ -1070,15 +1070,15 @@ ORDER BY [n].[Name]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 53)
-@p1='{"Name":"R1","Items":null}' (Nullable = false) (Size = 26)
+@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R1","Items":null}' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='Null' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 24)
-@p6='[]' (Nullable = false) (Size = 2)
-@p7='[]' (Nullable = false) (Size = 2)
-@p8='[]' (Nullable = false) (Size = 2)
+@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 4000)
+@p6='[]' (Nullable = false) (Size = 4000)
+@p7='[]' (Nullable = false) (Size = 4000)
+@p8='[]' (Nullable = false) (Size = 4000)
 @p9='NullableJsonParent' (Nullable = false) (Size = 34)
 @p10='Empty' (Size = 4000)
 @p11=NULL (Size = 4000)
@@ -1108,15 +1108,15 @@ ORDER BY [n].[Name]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 53)
-@p1='{"Name":"R1","Items":null}' (Nullable = false) (Size = 26)
+@p0='[{"Name":"O1","Inner":null},{"Name":"O2","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R1","Items":null}' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='Null' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 24)
-@p6='[]' (Nullable = false) (Size = 2)
-@p7='[]' (Nullable = false) (Size = 2)
-@p8='[]' (Nullable = false) (Size = 2)
+@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 4000)
+@p6='[]' (Nullable = false) (Size = 4000)
+@p7='[]' (Nullable = false) (Size = 4000)
+@p8='[]' (Nullable = false) (Size = 4000)
 @p9='NullableJsonParent' (Nullable = false) (Size = 34)
 @p10='Empty' (Size = 4000)
 @p11=NULL (Size = 4000)
@@ -1146,9 +1146,9 @@ ORDER BY [n].[Name]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 26)
-@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 @p3='NullableJsonParent' (Nullable = false) (Size = 34)
 @p4='A' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1174,7 +1174,7 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p1='B' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -1195,9 +1195,9 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 26)
-@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 @p3='NullableJsonParent' (Nullable = false) (Size = 34)
 @p4='A' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1237,14 +1237,14 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='{"Name":"R1","Items":null}' (Nullable = false) (Size = 26)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R1","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='Null' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 24)
-@p6='[]' (Nullable = false) (Size = 2)
-@p7='[]' (Nullable = false) (Size = 2)
+@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 4000)
+@p6='[]' (Nullable = false) (Size = 4000)
+@p7='[]' (Nullable = false) (Size = 4000)
 @p8='NullableJsonParent' (Nullable = false) (Size = 34)
 @p9='Empty' (Size = 4000)
 @p10=NULL (Size = 4000)
@@ -1268,14 +1268,14 @@ ORDER BY [n].[Name]
         {
             AssertSql(
                 """
-@p0='{"Name":"R1","Items":null}' (Nullable = false) (Size = 26)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R1","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='Null' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 24)
-@p6='[]' (Nullable = false) (Size = 2)
-@p7='[]' (Nullable = false) (Size = 2)
+@p5='{"Name":"R2","Items":[]}' (Nullable = false) (Size = 4000)
+@p6='[]' (Nullable = false) (Size = 4000)
+@p7='[]' (Nullable = false) (Size = 4000)
 @p8='NullableJsonParent' (Nullable = false) (Size = 34)
 @p9='Empty' (Size = 4000)
 @p10=NULL (Size = 4000)
@@ -1305,8 +1305,8 @@ ORDER BY [n].[Name]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1319,9 +1319,9 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2=NULL (Nullable = false)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p5='1'
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1343,7 +1343,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -1356,9 +1356,9 @@ VALUES (@p0, @p1, @p2, @p3);
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2=NULL (Nullable = false)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p5='1'
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1388,8 +1388,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1407,9 +1407,9 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2=NULL (Nullable = false)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p4='1'
 @p3='B' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1430,7 +1430,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -1448,9 +1448,9 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2=NULL (Nullable = false)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p4='1'
 @p3='B' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1475,22 +1475,22 @@ FROM [NullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='ToNull' (Size = 4000)
 @p4=NULL (Size = 4000)
-@p5='[]' (Nullable = false) (Size = 2)
+@p5='[]' (Nullable = false) (Size = 4000)
 @p6='NullableJsonParent' (Nullable = false) (Size = 34)
 @p7='ToEmpty' (Size = 4000)
 @p8=NULL (Size = 4000)
-@p9='[]' (Nullable = false) (Size = 2)
-@p10='[]' (Nullable = false) (Size = 2)
+@p9='[]' (Nullable = false) (Size = 4000)
+@p10='[]' (Nullable = false) (Size = 4000)
 @p11='NullableJsonParent' (Nullable = false) (Size = 34)
 @p12='OnlyName' (Size = 4000)
 @p13=NULL (Size = 4000)
-@p14='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
-@p15='[]' (Nullable = false) (Size = 2)
+@p14='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
+@p15='[]' (Nullable = false) (Size = 4000)
 @p16='NullableJsonParent' (Nullable = false) (Size = 34)
 @p17='Elements' (Size = 4000)
 @p18=NULL (Size = 4000)
@@ -1517,21 +1517,21 @@ FROM [NullableJsonParent] AS [n]
 """,
             //
             """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
-@p4='[]' (Nullable = false) (Size = 2)
-@p5='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 4000)
+@p5='[]' (Nullable = false) (Size = 4000)
 @p6='2'
 @p7=NULL (Size = 4000)
-@p8='[]' (Nullable = false) (Size = 2)
-@p9='[]' (Nullable = false) (Size = 2)
+@p8='[]' (Nullable = false) (Size = 4000)
+@p9='[]' (Nullable = false) (Size = 4000)
 @p11='3'
 @p10='OnlyNameChanged' (Size = 4000)
 @p12=NULL (Size = 4000)
-@p13='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 29)
-@p14='[]' (Nullable = false) (Size = 2)
+@p13='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 4000)
+@p14='[]' (Nullable = false) (Size = 4000)
 @p15='4'
 @p16=NULL (Size = 4000)
 
@@ -1567,8 +1567,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1591,8 +1591,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1612,7 +1612,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -1635,8 +1635,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1664,9 +1664,9 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 28)
-@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 @p3='NullableJsonParent' (Nullable = false) (Size = 34)
 @p4='A' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1689,8 +1689,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 25)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"R","Items":null}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1710,9 +1710,9 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 28)
-@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 4000)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 @p3='NullableJsonParent' (Nullable = false) (Size = 34)
 @p4='A' (Size = 4000)
 @p5=NULL (Size = 4000)
@@ -1735,8 +1735,8 @@ FROM [NullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='{"Name":"O1","Inner":[]}' (Nullable = false) (Size = 24)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='{"Name":"O1","Inner":[]}' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1760,12 +1760,12 @@ FROM [NullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
-@p4='[]' (Nullable = false) (Size = 2)
-@p5='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 4000)
+@p5='[]' (Nullable = false) (Size = 4000)
 @p6='NullableJsonParent' (Nullable = false) (Size = 34)
 @p7='B' (Size = 4000)
 @p8=NULL (Size = 4000)
@@ -1787,8 +1787,8 @@ WHERE [n].[Name] = N'A'
 """,
             //
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1812,12 +1812,12 @@ WHERE [n].[Name] = N'A'
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
-@p4='[]' (Nullable = false) (Size = 2)
-@p5='[]' (Nullable = false) (Size = 2)
+@p4='[]' (Nullable = false) (Size = 4000)
+@p5='[]' (Nullable = false) (Size = 4000)
 @p6='NullableJsonParent' (Nullable = false) (Size = 34)
 @p7='B' (Size = 4000)
 @p8=NULL (Size = 4000)
@@ -1844,8 +1844,8 @@ WHERE [n].[Name] = N'A'
 """,
             //
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -1870,8 +1870,8 @@ WHERE [n].[Name] = N'A'
 
         AssertSql(
             """
-@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1889,9 +1889,9 @@ FROM [NullableJsonParent] AS [n]
 """,
             //
             """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2=NULL (Nullable = false)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2=NULL (Nullable = false) (Size = 4000)
 @p5='1'
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1920,7 +1920,7 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -1950,8 +1950,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -1987,8 +1987,8 @@ FROM [NullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -2017,7 +2017,7 @@ WHERE [n].[Id] = @p
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='NullableJsonParent' (Nullable = false) (Size = 34)
 @p2='A' (Size = 4000)
 @p3=NULL (Size = 4000)
@@ -2070,9 +2070,9 @@ FROM [NotNullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
-@p2='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
 SET NOCOUNT ON;
@@ -2098,7 +2098,7 @@ FROM [NotNullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2126,10 +2126,10 @@ FROM [CoercingNullableJsonParent] AS [c]
 
         AssertSql(
             """
-@p0='[{"Name":"O2","Inner":[{"Name":"I1"}]}]' (Nullable = false) (Size = 39)
-@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
+@p0='[{"Name":"O2","Inner":[{"Name":"I1"}]}]' (Nullable = false) (Size = 4000)
+@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
 @p2='Elements' (Size = 4000)
-@p3='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 28)
+@p3='[{"Name":"O1","Inner":null}]' (Nullable = false) (Size = 4000)
 @p4='Null' (Size = 4000)
 
 SET NOCOUNT ON;
@@ -2159,7 +2159,7 @@ ORDER BY [j].[Name]
             AssertSql(
                 """
 @p0='Null' (Size = 4000)
-@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
+@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
 @p2='Elements' (Size = 4000)
 
 SET NOCOUNT ON;
@@ -2212,7 +2212,7 @@ ORDER BY [n].[Name], [n].[Id]
             AssertSql(
                 """
 @p0='Null' (Size = 4000)
-@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 15)
+@p1='[{"Name":"C1"}]' (Nullable = false) (Size = 4000)
 @p2='Elements' (Size = 4000)
 
 SET NOCOUNT ON;
@@ -2263,8 +2263,8 @@ ORDER BY [n].[Name], [n].[Id]
 
         AssertSql(
             """
-@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='NullableJsonParent' (Nullable = false) (Size = 34)
 @p3='A' (Size = 4000)
 @p4=NULL (Size = 4000)
@@ -2282,8 +2282,8 @@ FROM [NullableJsonParent] AS [n]
 """,
             //
             """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p3=NULL (Size = 4000)
 
@@ -2308,8 +2308,8 @@ FROM [NullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2325,8 +2325,8 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """,
             //
             """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2353,8 +2353,8 @@ FROM [NotifyingNullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2370,8 +2370,8 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0=NULL (Nullable = false)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2390,7 +2390,7 @@ FROM [NotifyingNullableJsonParent] AS [n]
         {
             AssertSql(
                 """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2406,8 +2406,8 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """,
                 //
                 """
-@p0='[{"Name":"C3"},{"Name":"C4"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C3"},{"Name":"C4"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2432,11 +2432,11 @@ FROM [NotifyingNullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C1"},{"Name":"C2"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='A' (Size = 4000)
-@p3='[]' (Nullable = false) (Size = 2)
-@p4='[]' (Nullable = false) (Size = 2)
+@p3='[]' (Nullable = false) (Size = 4000)
+@p4='[]' (Nullable = false) (Size = 4000)
 @p5='B' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2457,11 +2457,11 @@ ORDER BY [n].[Name]
 """,
             //
             """
-@p0='[{"Name":"C2"},{"Name":"C3"}]' (Nullable = false) (Size = 29)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"C2"},{"Name":"C3"}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='1'
-@p3='[{"Name":"D1"}]' (Nullable = false) (Size = 15)
-@p4='[]' (Nullable = false) (Size = 2)
+@p3='[{"Name":"D1"}]' (Nullable = false) (Size = 4000)
+@p4='[]' (Nullable = false) (Size = 4000)
 @p5='2'
 
 SET NOCOUNT ON;
@@ -2488,8 +2488,8 @@ ORDER BY [n].[Name]
 
         AssertSql(
             """
-@p0='[{"Name":"I1","Inner":null},{"Name":"I2","Inner":[]}]' (Nullable = false) (Size = 53)
-@p1='[]' (Nullable = false) (Size = 2)
+@p0='[{"Name":"I1","Inner":null},{"Name":"I2","Inner":[]}]' (Nullable = false) (Size = 4000)
+@p1='[]' (Nullable = false) (Size = 4000)
 @p2='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
@@ -2505,7 +2505,7 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """,
             //
             """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p2='1'
 @p1='B' (Size = 4000)
 
@@ -2530,7 +2530,7 @@ FROM [NotifyingNullableJsonParent] AS [n]
 
         AssertSql(
             """
-@p0='[]' (Nullable = false) (Size = 2)
+@p0='[]' (Nullable = false) (Size = 4000)
 @p1='A' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;

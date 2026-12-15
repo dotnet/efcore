@@ -122,7 +122,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
 
     private SqlExpression TranslateIndexOf(SqlExpression instance, SqlExpression argument)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, argument);
+        var stringTypeMapping = InferStringTypeMapping(instance, argument);
 
         return sqlExpressionFactory.Subtract(
             sqlExpressionFactory.Function(
@@ -143,7 +143,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
         SqlExpression argument,
         SqlExpression startIndex)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, argument);
+        var stringTypeMapping = InferStringTypeMapping(instance, argument);
         var subString = sqlExpressionFactory.Function(
             "substr",
             [instance, sqlExpressionFactory.Add(startIndex, sqlExpressionFactory.Constant(1))],
@@ -178,7 +178,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
 
     private SqlExpression TranslateReplace(SqlExpression instance, SqlExpression oldValue, SqlExpression newValue)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, oldValue, newValue);
+        var stringTypeMapping = InferStringTypeMapping(instance, oldValue, newValue);
 
         return sqlExpressionFactory.Function(
             "replace",
@@ -206,7 +206,7 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
 
     private SqlExpression TranslateContains(SqlExpression instance, SqlExpression pattern)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, pattern);
+        var stringTypeMapping = InferStringTypeMapping(instance, pattern);
 
         instance = sqlExpressionFactory.ApplyTypeMapping(instance, stringTypeMapping);
         pattern = sqlExpressionFactory.ApplyTypeMapping(
@@ -221,6 +221,13 @@ public class SqliteStringMethodTranslator(ISqlExpressionFactory sqlExpressionFac
                 typeof(int)),
             sqlExpressionFactory.Constant(0));
     }
+
+    // A char argument's type mapping (e.g. that of a char column) can't be applied to the string instance, so use the instance's
+    // default string type mapping instead.
+    private RelationalTypeMapping? InferStringTypeMapping(SqlExpression instance, params SqlExpression[] arguments)
+        => arguments.Any(a => a.Type == typeof(char))
+            ? sqlExpressionFactory.ApplyDefaultTypeMapping(instance).TypeMapping
+            : ExpressionExtensions.InferTypeMapping([instance, .. arguments]);
 
     private SqlExpression? ProcessTrimMethod(SqlExpression instance, IReadOnlyList<SqlExpression> arguments, string functionName)
     {

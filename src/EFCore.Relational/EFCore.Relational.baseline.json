@@ -1546,6 +1546,9 @@
           "Member": "virtual System.Collections.Generic.IList<Microsoft.EntityFrameworkCore.Scaffolding.Metadata.DatabaseColumn> Columns { get; }"
         },
         {
+          "Member": "virtual bool IsConstrained { get; set; }"
+        },
+        {
           "Member": "virtual string? Name { get; set; }"
         },
         {
@@ -2801,6 +2804,19 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.FullJoinExpression WithAnnotations(System.Collections.Generic.IReadOnlyDictionary<string, Microsoft.EntityFrameworkCore.Infrastructure.IAnnotation> annotations);"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression",
+      "Methods": [
+        {
+          "Member": "GroupingSetsExpression(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> sets);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> Sets { get; }"
         }
       ]
     },
@@ -9151,6 +9167,9 @@
           "Member": "virtual System.Linq.Expressions.Expression VisitFullJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.FullJoinExpression fullJoinExpression);"
         },
         {
+          "Member": "virtual System.Linq.Expressions.Expression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression);"
+        },
+        {
           "Member": "virtual System.Linq.Expressions.Expression VisitInnerJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InnerJoinExpression innerJoinExpression);"
         },
         {
@@ -11194,6 +11213,9 @@
         },
         {
           "Member": "static T Greatest<T>(this Microsoft.EntityFrameworkCore.DbFunctions _, params T[] values);"
+        },
+        {
+          "Member": "static bool IsJson(this Microsoft.EntityFrameworkCore.DbFunctions _, object? value);"
         },
         {
           "Member": "static bool JsonPathExists(this Microsoft.EntityFrameworkCore.DbFunctions _, object json, string path);"
@@ -14743,6 +14765,9 @@
           "Stage": "Experimental"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression CreateGroupingId(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression> columns);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SelectExpression CreateSelect(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
@@ -14785,10 +14810,16 @@
       ],
       "Properties": [
         {
+          "Member": "virtual bool EmptyGroupingSetReturnsRowForEmptySource { get; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitorDependencies RelationalDependencies { get; }"
         },
         {
           "Member": "virtual bool SupportsExtremalKeyLookup { get; }"
+        },
+        {
+          "Member": "virtual bool SupportsGroupingSets { get; }"
         }
       ]
     },
@@ -18430,6 +18461,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitExists(Microsoft.EntityFrameworkCore.Query.SqlExpressions.ExistsExpression existsExpression, bool allowOptimizedExpansion, out bool nullable);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression, out bool nullable);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitIn(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InExpression inExpression, bool allowOptimizedExpansion, out bool nullable);"

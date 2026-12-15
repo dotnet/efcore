@@ -236,6 +236,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
+        /// </summary>
+        public static string FullyQualifyTypesDescription
+            => GetString("FullyQualifyTypesDescription");
+
+        /// <summary>
         ///     Unable to retrieve project metadata. Ensure it's an SDK-style project or a file-based app.
         /// </summary>
         public static string GetMetadataFailed
@@ -350,6 +356,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string MigrationsRemoveForceDescription
             => GetString("MigrationsRemoveForceDescription");
+
+        /// <summary>
+        ///     An additional directory to look for the migration files in, if they are not under the project directory. Paths are relative to the project or file-based app directory.
+        /// </summary>
+        public static string MigrationsRemoveOutputDirDescription
+            => GetString("MigrationsRemoveOutputDirDescription");
 
         /// <summary>
         ///     Remove the migration without connecting to the database.

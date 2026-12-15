@@ -303,6 +303,64 @@ public class DbContextOperationsTest
         Assert.DoesNotContain("Compiled Models", code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Optimize_fully_qualifies_type_names_only_when_requested(bool fullyQualifyTypes)
+    {
+        using var directory = new TempDirectory();
+        var assembly = MockAssembly.Create(typeof(BlogContext));
+        var reporter = new TestOperationReporter();
+        var operations = new TestDbContextOperations(
+            reporter,
+            assembly,
+            assembly,
+            project: "",
+            projectDir: directory.Path,
+            rootNamespace: "RootNamespace",
+            language: "C#",
+            nullable: false,
+            args: [],
+            new TestAppServiceProviderFactory(assembly, reporter, throwOnCreate: true));
+
+        var files = operations.Optimize(
+            null, null, contextTypeName: typeof(BlogContext).FullName, null,
+            scaffoldModel: true, precompileQueries: false, nativeAot: false, fullyQualifyTypes: fullyQualifyTypes);
+
+        var code = string.Concat(files.Select(File.ReadAllText));
+        Assert.Equal(fullyQualifyTypes, code.Contains("global::Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType"));
+    }
+
+    [Fact]
+    public void Optimize_fully_qualifies_type_names_with_custom_CSharpHelper()
+    {
+        using var directory = new TempDirectory();
+        var assembly = MockAssembly.Create(typeof(CustomLiteralContext), typeof(CustomLiteralDesignTimeServices));
+        var reporter = new TestOperationReporter();
+        var operations = new TestDbContextOperations(
+            reporter,
+            assembly,
+            assembly,
+            project: "",
+            projectDir: directory.Path,
+            rootNamespace: "RootNamespace",
+            language: "C#",
+            nullable: false,
+            args: [],
+            new TestAppServiceProviderFactory(assembly, reporter, throwOnCreate: true));
+
+        var files = operations.Optimize(
+            null, null, contextTypeName: typeof(CustomLiteralContext).FullName, null,
+            scaffoldModel: true, precompileQueries: false, nativeAot: false, fullyQualifyTypes: true);
+
+        var code = string.Concat(files.Select(File.ReadAllText));
+        Assert.Contains("global::Microsoft.EntityFrameworkCore.Metadata.RuntimeEntityType", code);
+        Assert.Contains(
+            "new global::Microsoft.EntityFrameworkCore.Design.Internal.DbContextOperationsTest.CustomAnnotationValue(\"Custom\")",
+            code);
+        Assert.Null(CSharpCodeGenerationOptions.Current);
+    }
+
     [Fact]
     public void GetContextInfo_returns_correct_info()
     {
@@ -668,5 +726,36 @@ public class DbContextOperationsTest
     private class Blog
     {
         public int Id { get; set; }
+    }
+
+    private class CustomLiteralContext(DbContextOptions<CustomLiteralContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Blog>().HasAnnotation("Custom", new CustomAnnotationValue("Custom"));
+    }
+
+    private class CustomLiteralContextFactory : IDesignTimeDbContextFactory<CustomLiteralContext>
+    {
+        public CustomLiteralContext CreateDbContext(string[] args)
+            => new(new DbContextOptionsBuilder<CustomLiteralContext>().UseSqlite("Data Source=:memory:").Options);
+    }
+
+    private class CustomAnnotationValue(string value)
+    {
+        public string Value { get; } = value;
+    }
+
+    private class CustomLiteralCSharpHelper(ITypeMappingSource typeMappingSource) : CSharpHelper(typeMappingSource)
+    {
+        public override string UnknownLiteral(object? value)
+            => value is CustomAnnotationValue customValue
+                ? "new " + Reference(typeof(CustomAnnotationValue)) + "(" + Literal(customValue.Value) + ")"
+                : base.UnknownLiteral(value);
+    }
+
+    private class CustomLiteralDesignTimeServices : IDesignTimeServices
+    {
+        public void ConfigureDesignTimeServices(IServiceCollection services)
+            => services.AddSingleton<ICSharpHelper, CustomLiteralCSharpHelper>();
     }
 }

@@ -1658,6 +1658,17 @@ public class DbContextPoolingTest(NorthwindQuerySqlServerFixture<NoopModelCustom
 
         Assert.Equal(ConnectionState.Closed, connection1.State);
 
+        if (async)
+        {
+            await context2.Database.ExecuteSqlRawAsync("SELECT 1");
+        }
+        else
+        {
+            context2.Database.ExecuteSqlRaw("SELECT 1");
+        }
+
+        Assert.Equal(ConnectionState.Closed, connection2.State);
+
         await Dispose(serviceScope, async);
     }
 
@@ -1732,6 +1743,17 @@ public class DbContextPoolingTest(NorthwindQuerySqlServerFixture<NoopModelCustom
 
         Assert.Equal(ConnectionState.Open, connection.State);
 
+        if (async)
+        {
+            await context2.Database.ExecuteSqlRawAsync("SELECT 1");
+        }
+        else
+        {
+            context2.Database.ExecuteSqlRaw("SELECT 1");
+        }
+
+        Assert.Equal(ConnectionState.Open, connection.State);
+
         await Dispose(serviceScope, async);
     }
 
@@ -1797,6 +1819,17 @@ public class DbContextPoolingTest(NorthwindQuerySqlServerFixture<NoopModelCustom
         Assert.Same(connection1, connection2);
 
         Assert.Equal(ConnectionState.Closed, connection1.State);
+
+        if (async)
+        {
+            await context2.Database.ExecuteSqlRawAsync("SELECT 1");
+        }
+        else
+        {
+            context2.Database.ExecuteSqlRaw("SELECT 1");
+        }
+
+        Assert.Equal(ConnectionState.Closed, connection2.State);
 
         await Dispose(context2, async);
     }
@@ -1879,6 +1912,17 @@ public class DbContextPoolingTest(NorthwindQuerySqlServerFixture<NoopModelCustom
         Assert.Same(context1, context2);
 
         Assert.Same(connection, context2.Database.GetDbConnection());
+
+        Assert.Equal(ConnectionState.Open, connection.State);
+
+        if (async)
+        {
+            await context2.Database.ExecuteSqlRawAsync("SELECT 1");
+        }
+        else
+        {
+            context2.Database.ExecuteSqlRaw("SELECT 1");
+        }
 
         Assert.Equal(ConnectionState.Open, connection.State);
 

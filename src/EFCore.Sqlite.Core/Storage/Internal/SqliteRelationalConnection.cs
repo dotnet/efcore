@@ -140,6 +140,41 @@ public class SqliteRelationalConnection : RelationalConnection, ISqliteRelationa
                 static (decimal? m) => -m,
                 isDeterministic: true);
 
+            sqliteConnection.CreateFunction(
+                name: "ef_ticks",
+                static (TimeSpan? value) => value?.Ticks,
+                isDeterministic: true);
+
+            // SQLite's round() rounds half away from zero; .NET TimeSpan scaling rounds half to even.
+            sqliteConnection.CreateFunction(
+                name: "ef_round",
+                static (double? value) => value is null ? default(double?) : Math.Round(value.Value),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
+                name: "ef_timespan",
+                static (long? ticks) => ticks is null ? default(TimeSpan?) : new TimeSpan(ticks.Value),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
+                name: "ef_time_add",
+                static (TimeOnly? time, long? ticks) => time.HasValue && ticks.HasValue
+                    ? time.Value.Add(TimeSpan.FromTicks(ticks.Value))
+                    : default(TimeOnly?),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
+                name: "ef_time",
+                static (DateTime? dateTime) => dateTime.HasValue ? TimeOnly.FromDateTime(dateTime.Value) : default(TimeOnly?),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
+                name: "ef_datetime",
+                static (DateOnly? date, TimeOnly? time) => date.HasValue && time.HasValue
+                    ? date.Value.ToDateTime(time.Value)
+                    : default(DateTime?),
+                isDeterministic: true);
+
             sqliteConnection.CreateAggregate(
                 name: "ef_avg",
                 seed: (0m, 0ul),

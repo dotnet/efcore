@@ -645,13 +645,12 @@ FROM [Orders] AS [o0]
 
         AssertSql(
             """
-SELECT COUNT(*) AS [c]
-FROM [Orders] AS [o]
-GROUP BY [o].[OrderID]
-UNION
-SELECT COUNT(*) AS [c]
-FROM [Orders] AS [o0]
-GROUP BY [o0].[OrderID]
+SELECT [o0].[c]
+FROM (
+    SELECT DISTINCT COUNT(*) AS [c]
+    FROM [Orders] AS [o]
+    GROUP BY GROUPING SETS (([o].[OrderID]), ([o].[OrderID]))
+) AS [o0]
 """);
     }
 

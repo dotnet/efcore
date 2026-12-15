@@ -254,7 +254,7 @@ LIMIT 2
         {
             modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
             var timestampConverter = new ValueConverter<DateTime, long>(
-                v => new DateTimeOffset(v).ToUnixTimeMilliseconds(),
+                v => new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
                 v => DateTimeOffset.FromUnixTimeMilliseconds(v).UtcDateTime);
             var bytesConverter = new ValueConverter<byte[], string>(
                 v => Convert.ToBase64String(v), v => Convert.FromBase64String(v));
