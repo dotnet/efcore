@@ -115,12 +115,12 @@ public class SqliteSqlTranslatingExpressionVisitor(
     protected override SqlExpression? TranslateToProviderValue(
         SqlExpression unconvertedValue,
         ProviderValueFormat format,
-        RelationalTypeMapping providerTypeMapping)
+        RelationalTypeMapping convertedTypeMapping)
     {
         if (format != ProviderValueFormat.Ticks
             || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
         {
-            return base.TranslateToProviderValue(unconvertedValue, format, providerTypeMapping);
+            return base.TranslateToProviderValue(unconvertedValue, format, convertedTypeMapping);
         }
 
         // A DateTime is text of the form 'yyyy-MM-dd HH:mm:ss[.fffffff]':
@@ -152,7 +152,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             _sqlExpressionFactory.Convert(fractionText, typeof(long), longTypeMapping),
             longTypeMapping);
 
-        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, providerTypeMapping);
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, convertedTypeMapping);
     }
 
     /// <summary>

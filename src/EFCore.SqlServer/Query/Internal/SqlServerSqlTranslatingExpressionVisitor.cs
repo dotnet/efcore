@@ -91,12 +91,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     protected override SqlExpression? TranslateToProviderValue(
         SqlExpression unconvertedValue,
         ProviderValueFormat format,
-        RelationalTypeMapping providerTypeMapping)
+        RelationalTypeMapping convertedTypeMapping)
     {
         if (format != ProviderValueFormat.Ticks
             || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
         {
-            return base.TranslateToProviderValue(unconvertedValue, format, providerTypeMapping);
+            return base.TranslateToProviderValue(unconvertedValue, format, convertedTypeMapping);
         }
 
         // DATEDIFF_BIG(microsecond, '0001-01-01', x) * 10 + DATEPART(nanosecond, x) % 1000 / 100, which is exact: a difference
@@ -128,7 +128,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 longTypeMapping);
         }
 
-        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, providerTypeMapping);
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, convertedTypeMapping);
     }
 
     /// <summary>
