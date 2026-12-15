@@ -871,6 +871,88 @@ public static class CoreLoggerExtensions
         => ((EventDefinition<string>)definition).GenerateMessage(((AssemblyEventData)payload).Assembly.ToString());
 
     /// <summary>
+    ///     Logs for the <see cref="CoreEventId.ProviderValueConvertedInQuery" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="valueConverter">The value converter.</param>
+    /// <param name="expression">The value-converted expression whose provider value is converted.</param>
+    /// <param name="property">The property that the expression gets its value from, if any.</param>
+    public static void ProviderValueConvertedInQuery(
+        this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
+        ValueConverter valueConverter,
+        Expression expression,
+        IProperty? property)
+    {
+        var definition = CoreResources.LogProviderValueConvertedInQuery(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new ProviderValueConversionEventData(
+                definition,
+                ProviderValueConvertedInQuery,
+                valueConverter,
+                expression,
+                property);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string ProviderValueConvertedInQuery(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string>)definition;
+        var p = (ProviderValueConversionEventData)payload;
+        return d.GenerateMessage(p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName());
+    }
+
+    /// <summary>
+    ///     Logs for the <see cref="CoreEventId.ProviderValueUsedInQueryWarning" /> event.
+    /// </summary>
+    /// <param name="diagnostics">The diagnostics logger to use.</param>
+    /// <param name="valueConverter">The value converter.</param>
+    /// <param name="expression">The value-converted expression that is used by its provider value.</param>
+    /// <param name="property">The property that the expression gets its value from, if any.</param>
+    public static void ProviderValueUsedInQueryWarning(
+        this IDiagnosticsLogger<DbLoggerCategory.Query> diagnostics,
+        ValueConverter valueConverter,
+        Expression expression,
+        IProperty? property)
+    {
+        var definition = CoreResources.LogProviderValueUsedInQuery(diagnostics);
+
+        if (diagnostics.ShouldLog(definition))
+        {
+            definition.Log(
+                diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName(), valueConverter.ModelClrType.ShortDisplayName());
+        }
+
+        if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
+        {
+            var eventData = new ProviderValueConversionEventData(
+                definition,
+                ProviderValueUsedInQueryWarning,
+                valueConverter,
+                expression,
+                property);
+
+            diagnostics.DispatchEventData(definition, eventData, diagnosticSourceEnabled, simpleLogEnabled);
+        }
+    }
+
+    private static string ProviderValueUsedInQueryWarning(EventDefinitionBase definition, EventData payload)
+    {
+        var d = (EventDefinition<string, string, string>)definition;
+        var p = (ProviderValueConversionEventData)payload;
+        return d.GenerateMessage(
+            p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName(), p.ValueConverter.ModelClrType.ShortDisplayName());
+    }
+
+    /// <summary>
     ///     Logs for the <see cref="CoreEventId.PossibleUnintendedCollectionNavigationNullComparisonWarning" /> event.
     /// </summary>
     /// <param name="diagnostics">The diagnostics logger to use.</param>

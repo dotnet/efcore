@@ -81,7 +81,8 @@ public class CoreEventIdTest : EventIdTestBase
                 () => new List<IDictionary<string, string>> { new Dictionary<string, string> { { "A", "B" } } }
             },
             { typeof(IDictionary<string, string>), () => new Dictionary<string, string>() },
-            { typeof(Assembly), () => MockAssembly.Create() }
+            { typeof(Assembly), () => MockAssembly.Create() },
+            { typeof(ValueConverter), () => new BoolToZeroOneConverter<int>() }
         };
 
         TestEventLogging(

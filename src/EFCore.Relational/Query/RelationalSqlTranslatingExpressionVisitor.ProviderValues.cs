@@ -303,7 +303,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     // Makes two values that the database is to compare with each other comparable by their model values: a value-converted side
     // whose provider value does not compare like the model values becomes the value as the database would hold it with no value
     // converter. Where the provider cannot convert a provider value they are compared as they are and
-    // ProviderValueComparedInQueryWarning is logged.
+    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -388,14 +388,14 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         // it is, which is what the database made of it before it knew anything about the conversion.
         if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
                 left.TypeMapping!.Converter!, left, FindConvertedProperty(left));
             return (left, right);
         }
 
         if (unconvertedRight is null && IsUnconvertedValueOf(left, right))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
                 right.TypeMapping!.Converter!, right, FindConvertedProperty(right));
             return (left, right);
         }
@@ -446,7 +446,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             if (expression.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
                 && !IsDefaultConversion(converter))
             {
-                _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+                _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
                     converter, expression, FindConvertedProperty(expression));
             }
         }
@@ -455,7 +455,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             if (unconverted is not null)
             {
-                _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(
+                _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
                     expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
             }
         }
@@ -499,7 +499,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
     // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
     // value converter. Where the provider cannot convert the provider value it is returned as it is and
-    // ProviderValueComparedInQueryWarning is logged.
+    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -513,7 +513,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     // Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is value-
     // converted and equal model values can have different provider values, the result is the value as the database would hold it
     // with no value converter. Where the provider cannot convert the provider value it is returned as it is and
-    // ProviderValueComparedInQueryWarning is logged.
+    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -568,13 +568,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         if (unconvertedFirst is null && first.TypeMapping is { ProviderValueSemantics: not null, Converter: { } firstConverter }
             && !IsDefaultConversion(firstConverter))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(firstConverter, first, FindConvertedProperty(first));
+            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(firstConverter, first, FindConvertedProperty(first));
         }
 
         if (unconvertedSecond is null && second.TypeMapping is { ProviderValueSemantics: not null, Converter: { } secondConverter }
             && !IsDefaultConversion(secondConverter))
         {
-            _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
                 secondConverter, second, FindConvertedProperty(second));
         }
 
@@ -678,7 +678,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return unconverted;
         }
 
-        _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+        _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
             expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
 
         return expression;
@@ -689,7 +689,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var unconverted = TranslateFromProviderValue(expression);
         if (unconverted is not null)
         {
-            _queryCompilationContext.Logger.ProviderValueConvertedInQueryWarning(
+            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
                 expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
         }
 

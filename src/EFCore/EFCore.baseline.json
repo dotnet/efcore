@@ -2929,6 +2929,12 @@
           "Value": "35000"
         },
         {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueConvertedInQuery"
+        },
+        {
+          "Member": "static readonly Microsoft.Extensions.Logging.EventId ProviderValueUsedInQueryWarning"
+        },
+        {
           "Member": "static readonly Microsoft.Extensions.Logging.EventId QueryCanceled"
         },
         {
@@ -3191,6 +3197,12 @@
         },
         {
           "Member": "static void PropertyChangeDetectedSensitive(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.ChangeTracking> diagnostics, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.InternalEntityEntry internalEntityEntry, Microsoft.EntityFrameworkCore.Metadata.IProperty property, object? oldValue, object? newValue);"
+        },
+        {
+          "Member": "static void ProviderValueConvertedInQuery(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
+        },
+        {
+          "Member": "static void ProviderValueUsedInQueryWarning(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
         },
         {
           "Member": "static void QueryCanceled(this Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> diagnostics, System.Type contextType);"
@@ -20212,6 +20224,25 @@
         },
         {
           "Member": "virtual string MismatchedProviderName { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Diagnostics.ProviderValueConversionEventData : Microsoft.EntityFrameworkCore.Diagnostics.EventData",
+      "Methods": [
+        {
+          "Member": "ProviderValueConversionEventData(Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase eventDefinition, System.Func<Microsoft.EntityFrameworkCore.Diagnostics.EventDefinitionBase, Microsoft.EntityFrameworkCore.Diagnostics.EventData, string> messageGenerator, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter valueConverter, System.Linq.Expressions.Expression expression, Microsoft.EntityFrameworkCore.Metadata.IProperty? property);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Linq.Expressions.Expression Expression { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.IProperty? Property { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter ValueConverter { get; }"
         }
       ]
     },

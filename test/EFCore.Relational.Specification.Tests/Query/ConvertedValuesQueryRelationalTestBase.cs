@@ -196,11 +196,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // provider values. These values all have the same kind, for which the binary form happens to sort like them.
         await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsBinary).Select(e => e.Id), assertOrder: true);
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning)
-            .Message;
+        var (level, _, message, _, _) = Assert.Single(
+            Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
 
+        Assert.Equal(LogLevel.Warning, level);
         Assert.Equal(
-            RelationalResources.LogProviderValueComparedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
@@ -316,8 +317,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 .Select(e => e.Id),
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Id == 3).Select(e => e.Id));
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
     }
 
     [Fact]
@@ -414,11 +415,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().Where(e => false).Select(e => e.Id),
             assertEmpty: true);
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning)
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning)
             .Message;
 
         Assert.Equal(
-            RelationalResources.LogProviderValueComparedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.DecimalWithoutFormat", "ValueConverter<decimal, string>", "decimal"),
             message);
     }
@@ -553,11 +554,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // do that depends on the database, so the query is only translated here.
         context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.UnconvertedDateTime).Select(e => e.Id).ToQueryString();
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning)
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning)
             .Message;
 
         Assert.Equal(
-            RelationalResources.LogProviderValueComparedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
@@ -685,11 +686,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         context.Set<ConvertedValuesEntity>().Where(e => e.UnconvertedDateTime == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning)
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning)
             .Message;
 
         Assert.Equal(
-            RelationalResources.LogProviderValueComparedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
@@ -704,7 +705,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         context.Set<ConvertedValuesEntity>().Select(e => e.DateTimeAsBinary)
             .Concat(context.Set<ConvertedValuesEntity>().Select(e => e.UnconvertedDateTime)).ToQueryString();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -941,16 +942,18 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual async Task Converting_a_provider_value_logs_a_warning()
+    public virtual async Task Converting_a_provider_value_is_logged_as_information()
     {
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Skip(2).Select(e => e.Id), assertOrder: true);
 
-        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning)
-            .Message;
+        // The result is right and only an index is lost, so this does not throw where warnings are errors.
+        var (level, _, message, _, _) = Assert.Single(
+            Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
 
+        Assert.Equal(LogLevel.Information, level);
         Assert.Equal(
-            RelationalResources.LogProviderValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+            CoreResources.LogProviderValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
                 .GenerateMessage("c.EnumAsString", "EnumToStringConverter<ConvertedEnum>"),
             message);
     }
@@ -962,7 +965,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.Id > 1).Select(e => e.Id));
 
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
     }
 
     [Fact]
@@ -1014,8 +1017,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.DoesNotContain(
             Fixture.ListLoggerFactory.Log,
-            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
-                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+            l => l.Id == CoreEventId.ProviderValueConvertedInQuery
+                || l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1046,8 +1049,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.DoesNotContain(
             Fixture.ListLoggerFactory.Log,
-            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
-                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+            l => l.Id == CoreEventId.ProviderValueConvertedInQuery
+                || l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1060,8 +1063,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.DoesNotContain(
             Fixture.ListLoggerFactory.Log,
-            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
-                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+            l => l.Id == CoreEventId.ProviderValueConvertedInQuery
+                || l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1108,8 +1111,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.DoesNotContain(
             Fixture.ListLoggerFactory.Log,
-            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
-                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+            l => l.Id == CoreEventId.ProviderValueConvertedInQuery
+                || l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1119,7 +1122,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsNeinJa).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
     }
 
     [Fact]
@@ -1160,7 +1163,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // database, so the query is only translated here.
         context.Set<ConvertedValuesEntity>().Where(e => e.TimeSpanAsTicks == e.UnconvertedTimeSpan).Select(e => e.Id).ToQueryString();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1210,7 +1213,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // A combination of flags is stored as a list of names, which no map covers, so the text is ordered as it is.
         await context.Set<ConvertedValuesEntity>().OrderBy(e => e.FlagsEnumAsString).Select(e => e.Id).ToListAsync();
 
-        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1231,7 +1234,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         await context.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalWithoutFormat)
             .Union(context.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalWithoutFormat)).ToListAsync();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1244,11 +1247,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         var sql = context.Set<ConvertedValuesTagged>().Where(e => ConvertedValuesTag.Compare(e.Tag, e.OtherTag) > 0).ToQueryString();
 
         Assert.Contains("Compare", sql);
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
-    public virtual async Task Converting_a_provider_value_with_no_property_logs_a_warning()
+    public virtual async Task Converting_a_provider_value_with_no_property_is_logged()
     {
         // The value comes out of a subquery, where no property is behind it.
         await AssertQueryScalar(
@@ -1256,7 +1259,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 .ThenBy(e => e.Id).Select(e => e.Id),
             assertOrder: true);
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
     }
 
     [Fact]
@@ -1327,7 +1330,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // one becomes the other, so they are compared as they always were.
         await context.Set<ConvertedValuesEntity>().Where(e => e.AmountAsCents > e.Id * 0.5m).Select(e => e.Id).ToListAsync();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1338,7 +1341,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         // Both are stored as text, but not as the same text, and nothing says how one becomes the other.
         await context.Set<ConvertedValuesEntity>().Where(e => e.PrefixedText == e.PlainText).Select(e => e.Id).ToListAsync();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     [Fact]
@@ -1347,7 +1350,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.PrefixedText == e.OtherPrefixedText).Select(e => e.Id));
 
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
@@ -1453,7 +1456,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
             => base.AddOptions(builder).ConfigureWarnings(
-                w => w.Log(RelationalEventId.ProviderValueConvertedInQueryWarning, RelationalEventId.ProviderValueComparedInQueryWarning));
+                w => w.Log(CoreEventId.ProviderValueUsedInQueryWarning));
 
         protected override Task SeedAsync(ConvertedValuesContext context)
         {

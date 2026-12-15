@@ -1071,14 +1071,6 @@
     <value>Possible unintended use of method 'Equals' for arguments '{left}' and '{right}' of different types in a query. This comparison will always return false.</value>
     <comment>Warning RelationalEventId.QueryPossibleUnintendedUseOfEqualsWarning string string</comment>
   </data>
-  <data name="LogProviderValueComparedInQuery" xml:space="preserve">
-    <value>The query compares or orders '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from comparing or ordering the values themselves. See https://aka.ms/efcore-docs-value-converters for more information.</value>
-    <comment>Warning RelationalEventId.ProviderValueComparedInQueryWarning string string string</comment>
-  </data>
-  <data name="LogProviderValueConvertedInQuery" xml:space="preserve">
-    <value>The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its provider value. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.</value>
-    <comment>Warning RelationalEventId.ProviderValueConvertedInQueryWarning string string</comment>
-  </data>
   <data name="LogReleasedTransactionSavepoint" xml:space="preserve">
     <value>Released transaction savepoint.</value>
     <comment>Debug RelationalEventId.ReleasedTransactionSavepoint</comment>
