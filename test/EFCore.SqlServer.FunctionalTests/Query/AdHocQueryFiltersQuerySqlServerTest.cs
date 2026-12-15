@@ -1095,6 +1095,31 @@ FROM [Parents] AS [p]
 """);
     }
 
+    public override async Task Guarded_single_result_subquery_read_through_filtered_navigation_reads_same_row(bool async)
+    {
+        await base.Guarded_single_result_subquery_read_through_filtered_navigation_reads_same_row(async);
+
+        AssertSql(
+            """
+SELECT [s].[Value], CASE
+    WHEN [d].[GroupId] > 1 THEN [s].[Value]
+END AS [GuardedValue]
+FROM [Dependents] AS [d]
+OUTER APPLY (
+    SELECT TOP(1) [p0].[Value]
+    FROM [Dependents] AS [d0]
+    INNER JOIN (
+        SELECT [p].[Id], [p].[Value]
+        FROM [Principals] AS [p]
+        WHERE [p].[Filtered] = CAST(0 AS bit)
+    ) AS [p0] ON [d0].[PrincipalId] = [p0].[Id]
+    WHERE [d0].[GroupId] <= [d].[GroupId]
+    ORDER BY [d0].[GroupId] DESC
+) AS [s]
+ORDER BY [d].[GroupId]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

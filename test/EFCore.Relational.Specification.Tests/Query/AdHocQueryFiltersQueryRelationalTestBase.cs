@@ -1043,6 +1043,32 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
         }
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Guarded_single_result_subquery_read_through_filtered_navigation_reads_same_row(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = from d in context.Dependents
+                    let latest = context.Dependents
+                        .Where(e => e.GroupId <= d.GroupId)
+                        .OrderByDescending(e => e.GroupId)
+                        .FirstOrDefault()
+                    orderby d.GroupId
+                    select new
+                    {
+                        Value = (int?)latest!.Principal.Value,
+                        GuardedValue = d.GroupId > 1 ? (int?)latest.Principal.Value : null
+                    };
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([(10, null), (10, 10)], results.Select(r => (r.Value, r.GuardedValue)));
+    }
+
     protected class Context38965(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Principal38965> Principals

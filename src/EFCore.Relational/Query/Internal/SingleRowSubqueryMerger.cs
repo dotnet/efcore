@@ -141,10 +141,18 @@ public class SingleRowSubqueryMerger(SqlAliasManager sqlAliasManager, IReadOnlyS
         };
 
     private static bool ReadsStoredColumn(SelectExpression subquery)
-        => subquery.Projection[0].Expression is ColumnExpression member
-            && subquery.Tables.Select(t => t.UnwrapJoin()).OfType<TableExpression>().FirstOrDefault(t => t.Alias == member.TableAlias)
-                is { Table: ITable table }
-            && table.FindColumn(member.Name) is { ComputedColumnSql: null };
+        => ReadsStoredColumn(subquery.Projection[0], subquery.Tables);
+
+    // A navigation to an entity with a query filter is joined as a derived table over the entity's table.
+    private static bool ReadsStoredColumn(ProjectionExpression projection, IEnumerable<TableExpressionBase> tables)
+        => projection.Expression is ColumnExpression column
+            && tables.Select(t => t.UnwrapJoin()).FirstOrDefault(t => t.Alias == column.TableAlias) switch
+            {
+                TableExpression { Table: ITable table } => table.FindColumn(column.Name) is { ComputedColumnSql: null },
+                SelectExpression derived => derived.Projection.FirstOrDefault(p => p.Alias == column.Name) is { } inner
+                    && ReadsStoredColumn(inner, derived.Tables),
+                _ => false
+            };
 
     private static void AddRead(List<Row> rows, ScalarSubqueryExpression read)
     {
