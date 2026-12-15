@@ -2808,6 +2808,19 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression",
+      "Methods": [
+        {
+          "Member": "GroupingSetsExpression(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> sets);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> Sets { get; }"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Storage.GuidTypeMapping : Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping<System.Guid>",
       "Methods": [
         {
@@ -9154,6 +9167,9 @@
           "Member": "virtual System.Linq.Expressions.Expression VisitFullJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.FullJoinExpression fullJoinExpression);"
         },
         {
+          "Member": "virtual System.Linq.Expressions.Expression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression);"
+        },
+        {
           "Member": "virtual System.Linq.Expressions.Expression VisitInnerJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InnerJoinExpression innerJoinExpression);"
         },
         {
@@ -14746,6 +14762,9 @@
           "Stage": "Experimental"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression CreateGroupingId(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression> columns);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SelectExpression CreateSelect(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
@@ -14788,10 +14807,16 @@
       ],
       "Properties": [
         {
+          "Member": "virtual bool EmptyGroupingSetReturnsRowForEmptySource { get; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitorDependencies RelationalDependencies { get; }"
         },
         {
           "Member": "virtual bool SupportsExtremalKeyLookup { get; }"
+        },
+        {
+          "Member": "virtual bool SupportsGroupingSets { get; }"
         }
       ]
     },
@@ -18433,6 +18458,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitExists(Microsoft.EntityFrameworkCore.Query.SqlExpressions.ExistsExpression existsExpression, bool allowOptimizedExpansion, out bool nullable);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression, out bool nullable);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitIn(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InExpression inExpression, bool allowOptimizedExpansion, out bool nullable);"

@@ -358,6 +358,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 => VisitCollate(collateExpression, allowOptimizedExpansion, out nullable),
             ColumnExpression columnExpression
                 => VisitColumn(columnExpression, allowOptimizedExpansion, out nullable),
+            GroupingSetsExpression groupingSetsExpression
+                => VisitGroupingSets(groupingSetsExpression, out nullable),
             MergeColumnReferenceExpression mergeColumnReferenceExpression
                 => VisitMergeColumnReference(mergeColumnReferenceExpression, out nullable),
             DistinctExpression distinctExpression
@@ -1490,6 +1492,19 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         }
 
         return result;
+    }
+
+    /// <summary>
+    ///     Visits a <see cref="GroupingSetsExpression" /> and computes its nullability.
+    /// </summary>
+    /// <param name="groupingSetsExpression">A grouping sets expression to visit.</param>
+    /// <param name="nullable">A bool value indicating whether the sql expression is nullable.</param>
+    /// <returns>An optimized sql expression.</returns>
+    protected virtual SqlExpression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression, out bool nullable)
+    {
+        nullable = false;
+
+        return (SqlExpression)base.VisitExtension(groupingSetsExpression);
     }
 
     /// <summary>
