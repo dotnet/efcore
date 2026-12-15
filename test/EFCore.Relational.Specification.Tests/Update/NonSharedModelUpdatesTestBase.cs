@@ -2799,11 +2799,13 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
 
                 copy = (TableSplitComplexOwner)entry.CurrentValues.Clone().ToObject();
                 AssertDetail(copy);
+                AssertPayload(copy);
                 Assert.NotNull(copy.OptionalDetail);
                 Assert.Null(copy.OptionalDetail.Value);
 
                 copy = (TableSplitComplexOwner)entry.OriginalValues.ToObject();
                 AssertDetail(copy);
+                AssertPayload(copy);
                 Assert.Null(copy.OptionalDetail);
             });
 
@@ -2962,6 +2964,158 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         }
 
         public int PayloadSetterCalls { get; private set; }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public virtual async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<DiscriminatedComplexOwner>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.OptionalDetail).HasDiscriminator();
+                b.ComplexProperty(e => e.Payload, p => p.ComplexProperty(e => e.Detail).HasDiscriminator());
+            }),
+            addServices: useDelegatingMaterializer ? AddDelegatingMaterializerSource : null);
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new DiscriminatedComplexOwner
+                    {
+                        Id = 1,
+                        OptionalDetail = new TableSplitDetail { Value = "Stored" },
+                        Payload = new TableSplitPayload { Detail = new TableSplitDetail { Value = "Stored payload" } }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = async
+                    ? await context.Set<DiscriminatedComplexOwner>().SingleAsync()
+                    : context.Set<DiscriminatedComplexOwner>().Single();
+                var entry = context.Entry(owner);
+
+                var optionalDetailType = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.OptionalDetail))!.ComplexType;
+                var payloadDetailType = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.Payload))!.ComplexType
+                    .FindComplexProperty(nameof(TableSplitPayload.Detail))!.ComplexType;
+                foreach (var complexType in new[] { optionalDetailType, payloadDetailType })
+                {
+                    var discriminatorProperty = complexType.FindDiscriminatorProperty()!;
+                    Assert.Equal(complexType.GetDiscriminatorValue(), entry.CurrentValues[discriminatorProperty]);
+                    Assert.Equal(complexType.GetDiscriminatorValue(), entry.OriginalValues[discriminatorProperty]);
+                }
+
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                AssertOwner((DiscriminatedComplexOwner)entry.CurrentValues.ToObject());
+                AssertOwner((DiscriminatedComplexOwner)entry.OriginalValues.ToObject());
+
+                owner.OptionalDetail = null;
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await context.Set<DiscriminatedComplexOwner>().SingleAsync();
+                Assert.Null(owner.OptionalDetail);
+                Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+
+        static void AssertOwner(DiscriminatedComplexOwner owner)
+        {
+            Assert.Equal("Stored", owner.OptionalDetail?.Value);
+            Assert.Equal("Stored payload", owner.Payload.Detail?.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public virtual async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<DiscriminatedComplexOwner>(b =>
+            {
+                b.Ignore(e => e.Payload);
+                var detail = b.ComplexProperty(e => e.OptionalDetail);
+                if (useValueTypeDiscriminator)
+                {
+                    detail.HasDiscriminator<int>("Discriminator").HasValue(1);
+                }
+                else
+                {
+                    detail.HasDiscriminator();
+                }
+            }));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new DiscriminatedComplexOwner { OptionalDetail = new TableSplitDetail() });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await QuerySingle(context.Set<DiscriminatedComplexOwner>(), async);
+                Assert.NotNull(owner.OptionalDetail);
+                var entry = context.Entry(owner);
+                var discriminator = entry.Metadata.FindComplexProperty(nameof(DiscriminatedComplexOwner.OptionalDetail))!
+                    .ComplexType.FindDiscriminatorProperty()!;
+
+                if (useValueTypeDiscriminator)
+                {
+                    Assert.Equal(typeof(int), discriminator.ClrType);
+                    Assert.Equal(1, entry.OriginalValues[discriminator]);
+                }
+
+                await SetColumnValueAsync(context, nameof(DiscriminatedComplexOwner), "OptionalDetail_Discriminator", "NULL");
+                TestSqlLoggerFactory.Clear();
+
+                if (async)
+                {
+                    await entry.ReloadAsync();
+                }
+                else
+                {
+                    entry.Reload();
+                }
+
+                Assert.Null(owner.OptionalDetail);
+                var expectedDiscriminator = useValueTypeDiscriminator ? (object)0 : null;
+                Assert.Equal(expectedDiscriminator, entry.OriginalValues[discriminator]);
+                Assert.Equal(expectedDiscriminator, entry.CurrentValues[discriminator]);
+                Assert.Equal(EntityState.Unchanged, entry.State);
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                // A tracking query of the same row tracks the same values
+                context.ChangeTracker.Clear();
+                var queried = await QuerySingle(context.Set<DiscriminatedComplexOwner>(), async);
+                var queriedEntry = context.Entry(queried);
+                Assert.Null(queried.OptionalDetail);
+                Assert.Equal(expectedDiscriminator, queriedEntry.OriginalValues[discriminator]);
+                Assert.Equal(expectedDiscriminator, queriedEntry.CurrentValues[discriminator]);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    private class DiscriminatedComplexOwner
+    {
+        public int Id { get; set; }
+        public TableSplitDetail? OptionalDetail { get; set; }
+        public TableSplitPayload Payload { get; set; }
     }
 
     public struct TableSplitPayload

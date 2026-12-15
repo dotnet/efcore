@@ -2277,6 +2277,47 @@ LIMIT 1
 """);
     }
 
+    public override async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        await base.Tracking_query_loads_the_discriminators_of_optional_complex_properties(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='TableSplitDetail' (Size = 16)
+@p2='Stored' (Size = 6)
+@p3='TableSplitDetail' (Size = 16)
+@p4='Stored payload' (Size = 14)
+
+INSERT INTO "DiscriminatedComplexOwner" ("Id", "OptionalDetail_Discriminator", "OptionalDetail_Value", "Payload_Detail_Discriminator", "Payload_Detail_Value")
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."Payload_Detail_Discriminator", "d"."Payload_Detail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
+""",
+            //
+            """
+@p2='1'
+@p0=NULL
+@p1=NULL
+
+UPDATE "DiscriminatedComplexOwner" SET "OptionalDetail_Discriminator" = @p0, "OptionalDetail_Value" = @p1
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."Payload_Detail_Discriminator", "d"."Payload_Detail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
+""");
+    }
+
     public override async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
     {
         await base.Property_values_keep_the_complex_objects_created_by_the_materializer(async);
@@ -2289,6 +2330,29 @@ SELECT "t"."Id", "t"."ClearedDetail_Discriminator", "t"."ClearedDetail_Value", "
 FROM "TableSplitComplexOwner" AS "t"
 WHERE "t"."Id" = @p
 LIMIT 1
+""");
+    }
+
+    public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        await base.Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+            async, useValueTypeDiscriminator);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value", "d"."OptionalDetail_Discriminator" IS NULL
+FROM "DiscriminatedComplexOwner" AS "d"
+WHERE "d"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+SELECT "d"."Id", "d"."OptionalDetail_Discriminator", "d"."OptionalDetail_Value"
+FROM "DiscriminatedComplexOwner" AS "d"
+LIMIT 2
 """);
     }
 
