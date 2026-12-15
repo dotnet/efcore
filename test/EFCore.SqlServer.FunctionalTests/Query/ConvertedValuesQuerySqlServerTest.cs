@@ -2148,6 +2148,21 @@ WHERE [c0].[Group] = 2
         AssertSql();
     }
 
+    public override async Task OrderBy_value_converted_like_the_default_by_a_plain_converter_logs_no_warning()
+    {
+        await base.OrderBy_value_converted_like_the_default_by_a_plain_converter_logs_no_warning();
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[AddressWithPlainConverter]
+OFFSET @p ROWS
+""");
+    }
+
     public override async Task Converting_a_provider_value_with_no_property_logs_a_warning()
     {
         await base.Converting_a_provider_value_with_no_property_logs_a_warning();
