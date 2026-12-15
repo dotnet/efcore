@@ -1625,7 +1625,7 @@ WHERE "c"."JsonDetails" ->> 'Status' IN (@value_gt1, @value_gt2)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-WHERE "c"."JsonDetails" ->> 'Amount' COLLATE "EF_DECIMAL" = @value
+WHERE ("c"."JsonDetails" ->> 'Amount') COLLATE "EF_DECIMAL" = @value
 """);
     }
 
@@ -2047,6 +2047,33 @@ UNION
 SELECT "c0"."DecimalAsString" COLLATE "EF_DECIMAL" AS "c"
 FROM "ConvertedValuesEntity" AS "c0"
 WHERE "c0"."Id" <= 5
+""");
+    }
+
+    protected override string OrdinalCollation
+        => "NOCASE";
+
+    public override async Task OrderBy_enum_as_string_with_collation_orders_provider_values()
+    {
+        await base.OrderBy_enum_as_string_with_collation_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."EnumAsString" COLLATE "NOCASE", "c"."Id"
+""");
+    }
+
+    public override async Task Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning()
+    {
+        await base.Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."AmountAsCents" > ef_multiply(CAST("c"."Id" AS TEXT), '0.5')
 """);
     }
 

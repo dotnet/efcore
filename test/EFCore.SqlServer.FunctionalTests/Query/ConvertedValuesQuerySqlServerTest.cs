@@ -2155,6 +2155,33 @@ WHERE [c0].[Id] <= 5
 """);
     }
 
+    protected override string OrdinalCollation
+        => "Latin1_General_100_BIN2";
+
+    public override async Task OrderBy_enum_as_string_with_collation_orders_provider_values()
+    {
+        await base.OrderBy_enum_as_string_with_collation_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[EnumAsString] COLLATE Latin1_General_100_BIN2, [c].[Id]
+""");
+    }
+
+    public override async Task Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning()
+    {
+        await base.Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[AmountAsCents] > CAST([c].[Id] AS decimal(18,2)) * 0.5
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

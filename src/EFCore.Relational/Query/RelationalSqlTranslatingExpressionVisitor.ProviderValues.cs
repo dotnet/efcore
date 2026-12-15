@@ -341,9 +341,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (left, right);
         }
 
-        // Two numbers of different types are compared by value by the database. Keys and foreign keys are always compared for
-        // equality as they are stored, also where a foreign key is stored differently from the key it references.
-        if (ProviderFormClrType(left).IsNumeric() && ProviderFormClrType(right).IsNumeric()
+        // Two numbers of different types are compared by value by the database, where each is stored as the number it is. Keys
+        // and foreign keys are always compared for equality as they are stored, also where a foreign key is stored differently
+        // from the key it references.
+        if (IsStoredAsItsNumber(left) && IsStoredAsItsNumber(right)
             || !ordering && (IsKeyOrForeignKey(left) || IsKeyOrForeignKey(right)))
         {
             return (left, right);
@@ -513,6 +514,24 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     private static bool HasSameProviderForm(SqlExpression expression, SqlExpression other)
         => ProviderFormClrType(expression) == ProviderFormClrType(other);
 
+    // A number with no value converter, or with one that only casts it to another type of number. A converter that computes
+    // another number, such as a number of cents for an amount, stores a number that is not the value.
+    private static bool IsStoredAsItsNumber(SqlExpression expression)
+        => ProviderFormClrType(expression).IsNumeric()
+            && (expression.TypeMapping?.Converter is not { } converter
+                || converter.ConvertToProviderExpression is { Parameters: [var parameter], Body: var body }
+                && RemoveConverts(body) == parameter);
+
+    private static Expression RemoveConverts(Expression expression)
+    {
+        while (expression is UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } unary)
+        {
+            expression = unary.Operand;
+        }
+
+        return expression;
+    }
+
     private static Type ProviderFormClrType(SqlExpression expression)
         => (expression.TypeMapping!.Converter?.ProviderClrType ?? expression.TypeMapping.ClrType).UnwrapNullableType();
 
@@ -548,10 +567,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         => Dependencies.TypeMappingSource.FindMapping(converter.ModelClrType.UnwrapNullableType())
                 is { Converter: { } unconvertedConverter }
             && unconvertedConverter.ProviderClrType == converter.ProviderClrType
-            // A compiled model has the same conversion as a plain ValueConverter<,>.
+            // A compiled model has every converter as a plain ValueConverter<,>, with expressions that are not written as the
+            // converter's own are. The one that says of its provider values what the default says is taken to be the default.
             && (unconvertedConverter.GetType() == converter.GetType()
-                || ExpressionEqualityComparer.Instance.Equals(
-                    unconvertedConverter.ConvertToProviderExpression, converter.ConvertToProviderExpression));
+                || converter.GetType().IsGenericType
+                && converter.GetType().GetGenericTypeDefinition() == typeof(ValueConverter<,>)
+                && unconvertedConverter.ProviderValueSemantics is { } defaultSemantics
+                && converter.ProviderValueSemantics is { } semantics
+                && semantics.PreservesEquality == defaultSemantics.PreservesEquality
+                && semantics.PreservesOrder == defaultSemantics.PreservesOrder
+                && semantics.Format is null
+                && defaultSemantics.Format is null);
 
     // A provider value that does not compare like the model values and that the provider cannot convert is compared as it is,
     // as it was before converters said anything about their provider values. The result can be wrong, hence the warning.

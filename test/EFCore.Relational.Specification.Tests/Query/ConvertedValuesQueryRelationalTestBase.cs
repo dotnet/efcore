@@ -1071,6 +1071,40 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsStringWithoutPrecision)
                 .Union(ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsString)));
 
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_with_collation_orders_provider_values()
+    {
+        // The collation is asked for the text, so the text is what is ordered.
+        var parameter = Expression.Parameter(typeof(ConvertedValuesEntity), "e");
+        var keySelector = Expression.Lambda<Func<ConvertedValuesEntity, ConvertedEnum>>(
+            Expression.Call(
+                typeof(RelationalDbFunctionsExtensions), nameof(RelationalDbFunctionsExtensions.Collate), [typeof(ConvertedEnum)],
+                Expression.Constant(EF.Functions),
+                Expression.Property(parameter, nameof(ConvertedValuesEntity.EnumAsString)),
+                Expression.Constant(OrdinalCollation)),
+            parameter);
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(keySelector).ThenBy(e => e.Id).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString.ToString(), StringComparer.Ordinal).ThenBy(e => e.Id)
+                .Select(e => e.Id),
+            assertOrder: true);
+    }
+
+    protected abstract string OrdinalCollation { get; }
+
+    [Fact]
+    public virtual async Task Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // An amount that is stored as a number of cents is not the number that the database computes, and nothing says how
+        // one becomes the other, so they are compared as they always were.
+        await context.Set<ConvertedValuesEntity>().Where(e => e.AmountAsCents > e.Id * 0.5m).Select(e => e.Id).ToListAsync();
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -1121,6 +1155,10 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DoubleAsString).HasConversion<string>();
                     b.Property(e => e.BoolAsYN).HasConversion(new BoolToStringConverter("N", "Y"));
                     b.Property(e => e.NullableBoolAsInt).HasConversion<int>();
+                    b.Property(e => e.AmountAsCents).HasConversion(
+                        v => (long)(v * 100m),
+                        v => v / 100m,
+                        new ProviderValueSemantics(preservesEquality: true, preservesOrder: true));
                     b.ComplexProperty(
                         e => e.Details, c =>
                         {
@@ -1218,6 +1256,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public double DoubleAsString { get; set; }
         public bool BoolAsYN { get; set; }
         public bool? NullableBoolAsInt { get; set; }
+        public decimal AmountAsCents { get; set; }
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
         public decimal? NullableDecimalAsString { get; set; }
@@ -1292,6 +1331,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => 0, _ => 100 },
                 BoolAsYN = boolValue,
                 NullableBoolAsInt = id % 3 == 0 ? null : boolValue,
+                AmountAsCents = id * 1.25m,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
                 NullableDecimalAsString = id is 2 or 4 ? null : decimalValue,

@@ -467,6 +467,33 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override Expression VisitCollate(CollateExpression collateExpression)
+    {
+        // COLLATE binds more tightly than the JSON operators, so it would apply to the last segment of the path.
+        var operand = collateExpression.Operand;
+        while (operand is ClrTypeChangeExpression clrTypeChangeExpression)
+        {
+            operand = clrTypeChangeExpression.Operand;
+        }
+
+        if (operand is JsonScalarExpression { Path.Count: > 0 })
+        {
+            Sql.Append("(");
+            Visit(collateExpression.Operand);
+            Sql.Append(") COLLATE ").Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(collateExpression.Collation));
+
+            return collateExpression;
+        }
+
+        return base.VisitCollate(collateExpression);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitJsonScalar(JsonScalarExpression jsonScalarExpression)
     {
         Visit(jsonScalarExpression.Json);
