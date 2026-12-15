@@ -1290,6 +1290,133 @@ WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
+    public override async Task Where_enum_as_string_CompareTo_parameter()
+    {
+        await base.Where_enum_as_string_CompareTo_parameter();
+
+        AssertSql(
+            """
+@value='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END > @value
+""");
+    }
+
+    public override async Task Where_decimal_as_string_static_Compare_parameter()
+    {
+        await base.Where_decimal_as_string_static_Compare_parameter();
+
+        AssertSql(
+            """
+@value='9.5' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) > @value
+""");
+    }
+
+    public override void MaxBy_and_MinBy_enum_as_string()
+    {
+        base.MaxBy_and_MinBy_enum_as_string();
+
+        AssertSql(
+            """
+SELECT TOP(1) [c].[Id], [c].[EnumAsString]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END DESC
+""",
+            //
+            """
+SELECT TOP(1) [c].[Id], [c].[EnumAsString]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END
+""");
+    }
+
+    public override async Task GroupBy_Join_ordered_by_enum_as_string()
+    {
+        await base.GroupBy_Join_ordered_by_enum_as_string();
+
+        AssertSql(
+            """
+SELECT ISNULL(STRING_AGG(ISNULL([c].[PlainText], N''), N',') WITHIN GROUP (ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END), N'')
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[Group]
+""");
+    }
+
+    public override void Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        base.Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override void Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning()
+    {
+        base.Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
+    {
+        await base.ExecuteUpdate_sets_enum_as_string_to_provider_values();
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[EnumAsString] = [c].[OtherEnumAsString]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Id] = 1
+""",
+            //
+            """
+@p='Bravo' (Nullable = false) (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[EnumAsString] = @p
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Id] = 2
+""",
+            //
+            """
+SELECT [c].[EnumAsString]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Id] <= 2
+ORDER BY [c].[Id]
+""");
+    }
+
     public override async Task Where_nullable_decimal_as_string_is_null()
     {
         await base.Where_nullable_decimal_as_string_is_null();

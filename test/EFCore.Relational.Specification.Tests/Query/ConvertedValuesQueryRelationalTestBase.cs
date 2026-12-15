@@ -622,6 +622,92 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual Task Where_enum_as_string_CompareTo_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString.CompareTo(value) > 0).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_static_Compare_parameter()
+    {
+        var value = 9.5m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => decimal.Compare(e.DecimalAsString, value) > 0).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual void MaxBy_and_MinBy_enum_as_string()
+    {
+        using var context = Fixture.CreateContext();
+
+        Assert.Equal(4, context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).MaxBy(e => e.EnumAsString)!.Id);
+        Assert.Equal(1, context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).MinBy(e => e.EnumAsString)!.Id);
+    }
+
+    [Fact]
+    public virtual Task GroupBy_Join_ordered_by_enum_as_string()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group)
+                .Select(g => string.Join(",", g.OrderBy(e => e.EnumAsString).Select(e => e.PlainText))));
+
+    [Fact]
+    public virtual void Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        context.Set<ConvertedValuesEntity>().Where(e => e.UnconvertedDateTime == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
+
+        var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning)
+            .Message;
+
+        Assert.Equal(
+            RelationalResources.LogProviderValueComparedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
+                .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
+            message);
+    }
+
+    [Fact]
+    public virtual void Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The rows of the two sides would be in two forms. Whether the database accepts that depends on the database, so the
+        // query is only translated here.
+        context.Set<ConvertedValuesEntity>().Select(e => e.DateTimeAsBinary)
+            .Concat(context.Set<ConvertedValuesEntity>().Select(e => e.UnconvertedDateTime)).ToQueryString();
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The transaction is not committed, so the rows stay as they were for the other tests.
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+
+                // A value that is set is stored, not compared: it stays the provider value.
+                await context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.EnumAsString, e => e.OtherEnumAsString));
+                await context.Set<ConvertedValuesEntity>().Where(e => e.Id == 2)
+                    .ExecuteUpdateAsync(s => s.SetProperty(e => e.EnumAsString, ConvertedEnum.Bravo));
+
+                Assert.Equal(
+                    [ConvertedEnum.Alpha, ConvertedEnum.Bravo],
+                    await context.Set<ConvertedValuesEntity>().Where(e => e.Id <= 2).OrderBy(e => e.Id).Select(e => e.EnumAsString)
+                        .ToListAsync());
+            });
+    }
+
+    [Fact]
     public virtual Task Where_nullable_decimal_as_string_is_null()
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString == null).Select(e => e.Id));
 
