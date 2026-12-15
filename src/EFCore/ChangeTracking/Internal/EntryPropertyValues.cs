@@ -806,10 +806,10 @@ public abstract class EntryPropertyValues : PropertyValues
         foreach (var nestedComplexProperty in complexType.GetComplexProperties())
         {
             if (nestedComplexProperty.IsCollection
-                && !nestedComplexProperty.IsShadowProperty()
-                && nestedComplexProperty.PropertyInfo is { CanWrite: true } propertyInfo)
+                && !nestedComplexProperty.IsShadowProperty())
             {
-                propertyInfo.SetValue(complexObject, propertyValues[nestedComplexProperty]);
+                complexObject = ((IRuntimePropertyBase)nestedComplexProperty).MaterializationSetter.SetClrValue(
+                    complexObject, propertyValues[nestedComplexProperty]);
             }
         }
 
