@@ -228,9 +228,11 @@ public class AnnotationCodeGenerator : IAnnotationCodeGenerator
             && entityType.IsOwned())
         {
             methodCallCodeFragments.Add(
-                new MethodCallCodeFragment(
-                    nameof(RelationalOwnedNavigationBuilderExtensions.ToJson),
-                    containerColumnName));
+                containerColumnName.Length == 0
+                    ? new MethodCallCodeFragment(nameof(RelationalOwnedNavigationBuilderExtensions.ToJson))
+                    : new MethodCallCodeFragment(
+                        nameof(RelationalOwnedNavigationBuilderExtensions.ToJson),
+                        containerColumnName));
 
             annotations.Remove(RelationalAnnotationNames.ContainerColumnName);
         }

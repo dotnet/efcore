@@ -3439,6 +3439,38 @@ namespace Microsoft.EntityFrameworkCore
         }
 
         [Fact]
+        public void Throws_changing_exception_logging_in_options_when_UseInternalServiceProvider()
+        {
+            var serviceProvider = new ServiceCollection()
+                .AddEntityFrameworkInMemoryDatabase()
+                .BuildServiceProvider(validateScopes: true);
+
+            using (var context = new ConstructorTestContextWithOC3A(
+                       new DbContextOptionsBuilder<ConstructorTestContextWithOC3A>()
+                           .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                           .UseInternalServiceProvider(serviceProvider)
+                           .EnableExceptionLogging()
+                           .Options))
+            {
+                Assert.NotNull(context.Model);
+            }
+
+            using (var context = new ConstructorTestContextWithOC3A(
+                       new DbContextOptionsBuilder<ConstructorTestContextWithOC3A>()
+                           .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                           .UseInternalServiceProvider(serviceProvider)
+                           .EnableExceptionLogging(false)
+                           .Options))
+            {
+                Assert.Equal(
+                    CoreStrings.SingletonOptionChanged(
+                        nameof(DbContextOptionsBuilder.EnableExceptionLogging),
+                        nameof(DbContextOptionsBuilder.UseInternalServiceProvider)),
+                    Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+            }
+        }
+
+        [Fact]
         public void Throws_changing_sensitive_data_logging_with_AddDbContext_when_UseInternalServiceProvider()
         {
             var serviceProvider = new ServiceCollection()

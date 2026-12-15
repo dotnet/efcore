@@ -15,6 +15,41 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal
         : ModelCodeGeneratorTestBase(fixture, output)
     {
         [Fact]
+        public Task Primitive_collections_use_primitive_collection_configuration()
+            => TestAsync(
+                modelBuilder => modelBuilder.Entity("Entity", entity =>
+                {
+                    entity.PrimitiveCollection(typeof(List<int>), "Values")
+                        .HasColumnName("values")
+                        .HasComment("Collection comment")
+                        .HasDefaultValueSql("N'[]'");
+                    entity.Property<byte[]>("Binary").HasColumnName("binary");
+                    entity.Property<string>("Text").HasColumnName("text");
+                }),
+                new ModelCodeGenerationOptions(),
+                code =>
+                {
+                    Assert.Contains("entity.PrimitiveCollection(e => e.Values)", code.ContextFile.Code);
+                    Assert.Contains(".HasColumnName(\"values\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Binary).HasColumnName(\"binary\")", code.ContextFile.Code);
+                    Assert.Contains(".HasComment(\"Collection comment\")", code.ContextFile.Code);
+                    Assert.Contains(".HasDefaultValueSql(\"N'[]'\")", code.ContextFile.Code);
+                    Assert.Contains("entity.Property(e => e.Text).HasColumnName(\"text\")", code.ContextFile.Code);
+                },
+                model =>
+                {
+                    var entity = Assert.Single(model.GetEntityTypes());
+                    var values = entity.FindProperty("Values")!;
+                    Assert.True(values.IsPrimitiveCollection);
+                    Assert.Equal(typeof(int), values.GetElementType()!.ClrType);
+                    Assert.Equal("values", values.GetColumnName());
+                    Assert.Equal("Collection comment", values.GetComment());
+                    Assert.Equal("N'[]'", values.GetDefaultValueSql());
+                    Assert.False(entity.FindProperty("Binary")!.IsPrimitiveCollection);
+                    Assert.False(entity.FindProperty("Text")!.IsPrimitiveCollection);
+                });
+
+        [Fact]
         public Task Empty_model()
             => TestAsync(
                 modelBuilder => { },
@@ -1049,6 +1084,72 @@ public partial class TestDbContext : DbContext
 
                     var mixedIndex = Assert.Single(entityType.GetIndexes(), i => i.Name == "IX_mixed");
                     Assert.Equal([false, true, false], mixedIndex.IsDescending);
+                });
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public Task Unconstrained_foreign_key(bool unique, bool useDataAnnotations)
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("PrincipalEntity").Property<int>("Id");
+                    var dependent = modelBuilder.Entity("DependentEntity");
+                    dependent.Property<int>("Id");
+                    dependent.Property<int>("PrincipalId");
+
+                    if (unique)
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithOne("Dependent")
+                            .HasForeignKey("DependentEntity", "PrincipalId")
+                            .IsConstrained(false);
+                    }
+                    else
+                    {
+                        dependent.HasOne("PrincipalEntity", "Principal").WithMany("Dependents")
+                            .HasForeignKey("PrincipalId")
+                            .IsConstrained(false);
+                    }
+                },
+                new ModelCodeGenerationOptions { UseDataAnnotations = useDataAnnotations },
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var foreignKey = Assert.Single(model.FindEntityType("TestNamespace.DependentEntity")!.GetForeignKeys());
+                    Assert.False(foreignKey.IsConstrained);
+                    Assert.True(foreignKey.IsRequired);
+                    Assert.Equal(unique, foreignKey.IsUnique);
+                });
+
+        [Fact]
+        public Task Unconstrained_many_to_many_foreign_key()
+            => TestAsync(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity("Blog").Property<int>("Id");
+                    modelBuilder.Entity("Post", b =>
+                    {
+                        b.Property<int>("Id");
+                        b.HasMany("Blog", "Blogs").WithMany("Posts")
+                            .UsingEntity(
+                                "PostBlog",
+                                r => r.HasOne("Blog", null).WithMany().HasForeignKey("BlogId").IsConstrained(false),
+                                l => l.HasOne("Post", null).WithMany().HasForeignKey("PostId"));
+                    });
+                },
+                new ModelCodeGenerationOptions(),
+                code => Assert.Contains(".IsConstrained(false)", code.ContextFile.Code),
+                model =>
+                {
+                    var joinEntityType = model.FindEntityType("PostBlog")!;
+                    var foreignKeys = joinEntityType.GetForeignKeys().OrderBy(fk => fk.PrincipalEntityType.Name, StringComparer.Ordinal);
+                    Assert.Collection(
+                        foreignKeys,
+                        fk => Assert.False(fk.IsConstrained),
+                        fk => Assert.True(fk.IsConstrained));
+                    Assert.All(foreignKeys, fk => Assert.Single(fk.GetReferencingSkipNavigations()));
                 });
 
         [Fact]

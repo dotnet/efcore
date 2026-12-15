@@ -153,7 +153,16 @@ public class InternalNavigationBuilder :
     public virtual bool CanSetIsRequired(bool? required, ConfigurationSource configurationSource)
     {
         var foreignKey = Metadata.ForeignKey;
-        return foreignKey.IsUnique ? foreignKey.GetPrincipalEndConfigurationSource() != null && (Metadata.IsOnDependent ? foreignKey.Builder.CanSetIsRequired(required, configurationSource) : foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource)) : Metadata.IsOnDependent && foreignKey.Builder.CanSetIsRequired(required, configurationSource);
+        if (foreignKey.IsUnique
+            && foreignKey.GetPrincipalEndConfigurationSource() == null)
+        {
+            return false;
+        }
+
+        return Metadata.IsOnDependent
+            ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
+            : (foreignKey.IsUnique || foreignKey.IsOwnership)
+                && foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource);
     }
 
     /// <summary>
@@ -164,31 +173,38 @@ public class InternalNavigationBuilder :
     /// </summary>
     public virtual InternalNavigationBuilder? IsRequired(bool? required, ConfigurationSource configurationSource)
     {
-        if (configurationSource == ConfigurationSource.Explicit
-            || CanSetIsRequired(required, configurationSource))
+        if (configurationSource != ConfigurationSource.Explicit
+            && !CanSetIsRequired(required, configurationSource))
         {
-            var foreignKey = Metadata.ForeignKey;
-            return foreignKey.IsUnique
-                ? foreignKey.GetPrincipalEndConfigurationSource() == null
-                    ? throw new InvalidOperationException(
-                        CoreStrings.AmbiguousEndRequiredDependentNavigation(
-                            Metadata.DeclaringEntityType.DisplayName(),
-                            Metadata.Name,
-                            foreignKey.Properties.Format()))
-                    : Metadata.IsOnDependent
-                        ? foreignKey.Builder.IsRequired(required, configurationSource)!
-                            .Metadata.DependentToPrincipal!.Builder
-                        : foreignKey.Builder.IsRequiredDependent(required, configurationSource)!
-                            .Metadata.PrincipalToDependent!.Builder
-                : Metadata.IsOnDependent
-                    ? foreignKey.Builder.IsRequired(required, configurationSource)!
-                        .Metadata.DependentToPrincipal!.Builder
-                    : throw new InvalidOperationException(
-                        CoreStrings.NonUniqueRequiredDependentNavigation(
-                            foreignKey.PrincipalEntityType.DisplayName(), Metadata.Name));
+            return null;
         }
 
-        return null;
+        var foreignKey = Metadata.ForeignKey;
+        if (foreignKey.IsUnique
+            && foreignKey.GetPrincipalEndConfigurationSource() == null)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.AmbiguousEndRequiredDependentNavigation(
+                    Metadata.DeclaringEntityType.DisplayName(),
+                    Metadata.Name,
+                    foreignKey.Properties.Format()));
+        }
+
+        if (Metadata.IsOnDependent)
+        {
+            return foreignKey.Builder.IsRequired(required, configurationSource)!
+                .Metadata.DependentToPrincipal!.Builder;
+        }
+
+        if (!foreignKey.IsUnique
+            && !foreignKey.IsOwnership)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.NonOwnedCollectionNavigationIsRequired(Metadata.Name, Metadata.DeclaringEntityType.DisplayName()));
+        }
+
+        return foreignKey.Builder.IsRequiredDependent(required, configurationSource)!
+            .Metadata.PrincipalToDependent!.Builder;
     }
 
     IConventionPropertyBase IConventionPropertyBaseBuilder<IConventionNavigationBuilder>.Metadata

@@ -233,6 +233,34 @@ public abstract class NavigationAttributeConventionBase<TAttribute>
     }
 
     /// <summary>
+    ///     Called after the backing field for a navigation is changed.
+    /// </summary>
+    /// <param name="navigationBuilder">The builder for the navigation.</param>
+    /// <param name="newFieldInfo">The new field.</param>
+    /// <param name="oldFieldInfo">The old field.</param>
+    /// <param name="context">Additional information associated with convention execution.</param>
+    public virtual void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        FieldInfo? newFieldInfo,
+        FieldInfo? oldFieldInfo,
+        IConventionContext<FieldInfo> context)
+    {
+        if (navigationBuilder.Metadata.PropertyInfo != null)
+        {
+            return;
+        }
+
+        foreach (var attribute in GetAttributes<TAttribute>(newFieldInfo))
+        {
+            ProcessNavigationFieldChanged(navigationBuilder, attribute, context);
+            if (((IReadableConventionContext)context).ShouldStopProcessing())
+            {
+                break;
+            }
+        }
+    }
+
+    /// <summary>
     ///     Called after a skip navigation is added to the entity type.
     /// </summary>
     /// <param name="skipNavigationBuilder">The builder for the skip navigation.</param>
@@ -437,6 +465,18 @@ public abstract class NavigationAttributeConventionBase<TAttribute>
         IConventionNavigationBuilder navigationBuilder,
         TAttribute attribute,
         IConventionContext<IConventionNavigationBuilder> context)
+        => throw new NotSupportedException();
+
+    /// <summary>
+    ///     Called after the backing field for a navigation with an attribute is changed.
+    /// </summary>
+    /// <param name="navigationBuilder">The builder for the navigation.</param>
+    /// <param name="attribute">The attribute.</param>
+    /// <param name="context">Additional information associated with convention execution.</param>
+    public virtual void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        TAttribute attribute,
+        IConventionContext<FieldInfo> context)
         => throw new NotSupportedException();
 
     /// <summary>

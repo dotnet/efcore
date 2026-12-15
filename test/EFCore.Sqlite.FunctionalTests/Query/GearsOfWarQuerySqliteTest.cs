@@ -3,6 +3,7 @@
 
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+using Microsoft.EntityFrameworkCore.TestModels.GearsOfWarModel;
 
 namespace Microsoft.EntityFrameworkCore.Query;
 
@@ -25,7 +26,9 @@ public class GearsOfWarQuerySqliteTest : GearsOfWarQueryRelationalTestBase<Gears
 
         AssertSql(
             """
-SELECT "m"."Duration"
+@interval='00:00:00.0000010'
+
+SELECT ef_timespan(ef_ticks("m"."Duration") + ef_ticks(@interval))
 FROM "Missions" AS "m"
 """);
     }
@@ -681,7 +684,7 @@ FROM (
         GROUP BY "g0"."HasSoulPatch"
     ) AS "g1" ON length("g"."Nickname") = "g1"."c"
     ORDER BY "g"."Nickname"
-    LIMIT @p1 OFFSET @p
+    LIMIT max(@p1, 0) OFFSET @p
 ) AS "s"
 LEFT JOIN "Weapons" AS "w" ON "s"."FullName" = "w"."OwnerFullName"
 ORDER BY "s"."Nickname", "s"."SquadId", "s"."HasSoulPatch0"
@@ -782,7 +785,7 @@ SELECT "w1"."Id", "w1"."AmmunitionType", "w1"."IsAutomatic", "w1"."Name", "w1"."
 FROM (
     SELECT "g"."FullName"
     FROM "Gears" AS "g"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "g0"
 LEFT JOIN (
     SELECT "w0"."Id", "w0"."AmmunitionType", "w0"."IsAutomatic", "w0"."Name", "w0"."OwnerFullName", "w0"."SynergyWithId"
@@ -1439,7 +1442,7 @@ FROM (
     FROM "Gears" AS "g"
     WHERE NOT ("g"."HasSoulPatch")
     ORDER BY "g"."FullName"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "g0"
 ORDER BY "g0"."Rank"
 """);
@@ -4127,7 +4130,7 @@ FROM (
     SELECT "g"."FullName", "g"."Rank"
     FROM "Gears" AS "g"
     WHERE NOT ("g"."HasSoulPatch")
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "g0"
 ORDER BY "g0"."FullName", "g0"."Rank"
 """);
@@ -5129,7 +5132,7 @@ FROM (
     SELECT "g"."FullName", "g"."Rank"
     FROM "Gears" AS "g"
     WHERE NOT ("g"."HasSoulPatch")
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "g0"
 ORDER BY "g0"."Rank"
 """);
@@ -5247,7 +5250,7 @@ FROM "Gears" AS "g"
 SELECT "g"."Rank" & 1
 FROM "Gears" AS "g"
 ORDER BY "g"."Nickname"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -5521,7 +5524,7 @@ FROM (
     SELECT "g"."FullName", "g"."Rank"
     FROM "Gears" AS "g"
     WHERE NOT ("g"."HasSoulPatch")
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "g0"
 ORDER BY "g0"."Rank"
 """);
@@ -6030,7 +6033,7 @@ FROM (
     LEFT JOIN "Gears" AS "g" ON "l"."DefeatedByNickname" = "g"."Nickname" AND "l"."DefeatedBySquadId" = "g"."SquadId"
     LEFT JOIN "Tags" AS "t" ON ("g"."Nickname" = "t"."GearNickName" OR ("g"."Nickname" IS NULL AND "t"."GearNickName" IS NULL)) AND ("g"."SquadId" = "t"."GearSquadId" OR ("g"."SquadId" IS NULL AND "t"."GearSquadId" IS NULL))
     ORDER BY "t"."Note"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "s"
 LEFT JOIN "Weapons" AS "w" ON "s"."FullName" = "w"."OwnerFullName"
 ORDER BY "s"."Note", "s"."Name"
@@ -6896,7 +6899,7 @@ WHERE (
 SELECT "g"."Rank" & @value
 FROM "Gears" AS "g"
 ORDER BY "g"."Nickname"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -7883,9 +7886,32 @@ FROM "Gears" AS "g"
 
     public override async Task Client_eval_followed_by_aggregate_operation(bool async)
     {
-        await base.Client_eval_followed_by_aggregate_operation(async);
+        // TimeSpan.Ticks is translated on SQLite, so unlike other relational providers the aggregates don't throw.
+        await AssertSum(async, ss => ss.Set<Mission>().Select(m => m.Duration.Ticks));
+        await AssertAverage(async, ss => ss.Set<Mission>().Select(m => m.Duration.Ticks));
+        await AssertMin(async, ss => ss.Set<Mission>().Select(m => m.Duration.Ticks));
+        await AssertMax(async, ss => ss.Set<Mission>().Select(m => m.Duration.Ticks));
 
-        AssertSql();
+        AssertSql(
+            """
+SELECT COALESCE(SUM(ef_ticks("m"."Duration")), 0)
+FROM "Missions" AS "m"
+""",
+            //
+            """
+SELECT AVG(CAST(ef_ticks("m"."Duration") AS REAL))
+FROM "Missions" AS "m"
+""",
+            //
+            """
+SELECT MIN(ef_ticks("m"."Duration"))
+FROM "Missions" AS "m"
+""",
+            //
+            """
+SELECT MAX(ef_ticks("m"."Duration"))
+FROM "Missions" AS "m"
+""");
     }
 
     public override async Task Client_member_and_unsupported_string_Equals_in_the_same_query(bool async)

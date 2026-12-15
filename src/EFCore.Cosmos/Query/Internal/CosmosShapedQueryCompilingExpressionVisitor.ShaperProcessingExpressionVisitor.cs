@@ -447,7 +447,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             if (IsValueBufferTryReadValueMethodCall(node, out var property))
             {
                 var typeMapping = property.GetTypeMapping();
-                var jsonValueReaderWriter = property.GetJsonValueReaderWriter() ?? typeMapping.JsonValueReaderWriter;
+                var jsonValueReaderWriter = typeMapping.JsonValueReaderWriter;
                 Debug.Assert(
                     jsonValueReaderWriter != null,
                     "JsonValueReaderWriter should not be null since we are in Cosmos provider and all types should have JsonValueReaderWriter");
@@ -574,6 +574,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 .Visit(tryGetEntryAssignment);
 
             shaperExpressions.Add(tryGetEntryAssignment);
+            var entityProperty = typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!;
 
             //if (entry != default)
             //{
@@ -585,7 +586,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             //    {
             //        action();
             //    }
-            //    queryContext.StartTracking(entityType, instance, shadowSnapshot);
+            //    instance = queryContext.StartTracking(entityType, instance, shadowSnapshot).Entity;
             //}
             shaperExpressions.Add(
                 IfThenElse(
@@ -593,13 +594,19 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     Assign(
                         instanceVariable,
                         Convert(
-                            MakeMemberAccess(entryVariable, typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!),
+                            MakeMemberAccess(entryVariable, entityProperty),
                             instanceVariable.Type)),
                     Block(
                         ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)),
-                        Call(
-                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
-                            shadowSnapshotVariable))));
+                        Assign(
+                            instanceVariable,
+                            Convert(
+                                MakeMemberAccess(
+                                    Call(
+                                        QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable,
+                                        instanceVariable, shadowSnapshotVariable),
+                                    entityProperty),
+                                instanceVariable.Type)))));
 
             // return instance
             shaperExpressions.Add(instanceVariable);
@@ -859,7 +866,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                             discriminatorValueVariable,
                                             ReadJsonValue(
                                                 _jsonReaderManagerVariable,
-                                                discriminatorProperty.GetJsonValueReaderWriter() ?? typeMapping.JsonValueReaderWriter!,
+                                                typeMapping.JsonValueReaderWriter!,
                                                 typeMapping, discriminatorProperty.ClrType.MakeNullable(), true)),
                                         // goto EndRead
                                         Break(breakLabel, typeof(void))),
@@ -1102,7 +1109,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     finalBlockVariables.Add(propertyVariable);
 
                     var typeMapping = property.GetTypeMapping();
-                    var jsonValueReaderWriter = property.GetJsonValueReaderWriter() ?? typeMapping.JsonValueReaderWriter;
+                    var jsonValueReaderWriter = typeMapping.JsonValueReaderWriter;
                     Debug.Assert(
                         jsonValueReaderWriter != null,
                         "JsonValueReaderWriter should not be null since we are in Cosmos provider and all types should have JsonValueReaderWriter");

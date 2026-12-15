@@ -1364,7 +1364,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && ct.ComplexProperty.IsCollection
                 && !ct.ComplexProperty.DeclaringType.IsMappedToJson())
             || jsonColumn.Table.EntityTypeMappings.Any(m => m.TypeBase is IEntityType et
-                && et.GetContainerColumnName() == jsonColumn.Name
+                && et.GetContainerColumnName(StoreObjectIdentifier.Table(jsonColumn.Table.Name, jsonColumn.Table.Schema)) == jsonColumn.Name
                 && et.FindOwnership() is { IsUnique: false, PrincipalEntityType: var principal }
                 && !principal.IsMappedToJson());
 
@@ -2619,7 +2619,12 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         static bool AnnotationValuesEqual(IAnnotation left, IAnnotation right)
             => left.Value is string leftString && right.Value is string rightString
                 ? MultilineEquals(leftString, rightString)
-                : StructuralComparisons.StructuralEqualityComparer.Equals(left.Value, right.Value);
+                : left.Value is IReadOnlyDictionary<string, string> leftDictionary
+                && right.Value is IReadOnlyDictionary<string, string> rightDictionary
+                    ? leftDictionary.Count == rightDictionary.Count
+                        && leftDictionary.OrderBy(e => e.Key, StringComparer.Ordinal)
+                            .SequenceEqual(rightDictionary.OrderBy(e => e.Key, StringComparer.Ordinal))
+                    : StructuralComparisons.StructuralEqualityComparer.Equals(left.Value, right.Value);
     }
 
     private static bool MultilineEquals(

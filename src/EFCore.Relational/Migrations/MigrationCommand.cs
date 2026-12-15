@@ -39,6 +39,11 @@ public class MigrationCommand
     public virtual bool TransactionSuppressed { get; }
 
     /// <summary>
+    ///     Indicates whether the command affects the migration history.
+    /// </summary>
+    public virtual bool AffectsHistory { get; set; }
+
+    /// <summary>
     ///     The SQL command text that will be executed against the database.
     /// </summary>
     public virtual string CommandText

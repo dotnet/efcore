@@ -150,11 +150,6 @@ namespace TestNamespace
             eb.Property(e => e.Id).ValueGeneratedNever();
             eb.HasAlternateKey(e => e.Id);
 
-            eb.Property(e => e.AlternateId).Metadata.SetJsonValueReaderWriterType(
-                jsonColumns
-                    ? typeof(MyJsonGuidReaderWriter)
-                    : typeof(JsonGuidReaderWriter));
-
             eb.OwnsOne(
                 e => e.Owned, ob =>
                 {
@@ -353,7 +348,7 @@ namespace TestNamespace
             Assert.NotNull(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter);
             Assert.NotNull(ipAddressElementType.GetValueComparer());
             Assert.Null(ipAddressElementType.GetValueConverter());
-            Assert.Null(ipAddressElementType.GetJsonValueReaderWriter());
+            Assert.Same(ipAddressElementType.GetTypeMapping().JsonValueReaderWriter, ipAddressElementType.GetJsonValueReaderWriter());
         }
 
         Assert.Null(model.FindEntityType(typeof(AbstractBase)));
@@ -509,7 +504,7 @@ namespace TestNamespace
         Assert.Same(collectionOwnership, collectionOwnedType.FindOwnership());
         Assert.True(collectionOwnership.IsOwnership);
         Assert.True(collectionOwnership.IsRequired);
-        Assert.False(collectionOwnership.IsRequiredDependent);
+        Assert.Equal(!jsonColumns, collectionOwnership.IsRequiredDependent);
         Assert.False(collectionOwnership.IsUnique);
         Assert.Null(collectionOwnership.DependentToPrincipal);
         Assert.Same(ownedCollectionNavigation, collectionOwnership.PrincipalToDependent);

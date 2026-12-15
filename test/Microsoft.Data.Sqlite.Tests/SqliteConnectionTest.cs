@@ -152,6 +152,41 @@ public class SqliteConnectionTest
         connection.Open();
     }
 
+    [Theory]
+    [InlineData(@"|DataDirectory|\local.db")]
+    [InlineData("|DataDirectory|/local.db")]
+    [InlineData("|datadirectory|/local.db")]
+    public void Open_adjusts_data_directory_path_when_separator_after_macro(string dataSource)
+    {
+        if (Path.DirectorySeparatorChar != '\\'
+            && dataSource.Contains('\\'))
+        {
+            // A backslash is a regular file name character on Unix
+            return;
+        }
+
+        var dataSubDirectory = Path.Combine(AppContext.BaseDirectory, "DataFolder");
+
+        if (!Directory.Exists(dataSubDirectory))
+        {
+            Directory.CreateDirectory(dataSubDirectory);
+        }
+
+        AppDomain.CurrentDomain.SetData("DataDirectory", dataSubDirectory);
+
+        try
+        {
+            using var connection = new SqliteConnection("Data Source=" + dataSource);
+            connection.Open();
+
+            Assert.Equal(Path.Combine(dataSubDirectory, "local.db"), connection.DataSource);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.SetData("DataDirectory", null);
+        }
+    }
+
     [Fact]
     public void Open_adjusts_data_directory_path()
     {
@@ -860,6 +895,54 @@ public class SqliteConnectionTest
         connection.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (0);");
 
         Assert.Equal(0, connection.ExecuteNonQuery("CREATE INDEX ValidIndex ON Data (Value) WHERE test(Value) = 0;"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateFunction_replaces_aggregate_with_same_name_after_reopen(bool createWhenClosed)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        if (!createWhenClosed)
+        {
+            connection.Open();
+        }
+
+        connection.CreateAggregate("test", 0L, (long a, long x) => a + x);
+        connection.CreateFunction("test", (long x) => x * 10);
+        connection.Close();
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT test(x) FROM (SELECT 1 AS x UNION ALL SELECT 2) ORDER BY 1;");
+
+        Assert.True(reader.Read());
+        Assert.Equal(10L, reader.GetInt64(0));
+        Assert.True(reader.Read());
+        Assert.Equal(20L, reader.GetInt64(0));
+        Assert.False(reader.Read());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateAggregate_replaces_function_with_same_name_after_reopen(bool createWhenClosed)
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        if (!createWhenClosed)
+        {
+            connection.Open();
+        }
+
+        connection.CreateFunction("test", (long x) => x * 10);
+        connection.CreateAggregate("test", 0L, (long a, long x) => a + x);
+        connection.Close();
+        connection.Open();
+
+        using var reader = connection.ExecuteReader("SELECT test(x) FROM (SELECT 1 AS x UNION ALL SELECT 2);");
+
+        Assert.True(reader.Read());
+        Assert.Equal(3L, reader.GetInt64(0));
+        Assert.False(reader.Read());
     }
 
     [Fact]
