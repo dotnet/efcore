@@ -1896,7 +1896,7 @@ ORDER BY CASE JSON_VALUE([c].[JsonDetails], '$.Status')
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST(JSON_VALUE([c].[JsonDetails], '$.Status') AS int)
+    ELSE TRY_CONVERT(int, JSON_VALUE([c].[JsonDetails], '$.Status'))
 END, [c].[Id]
 """);
         }
@@ -1922,8 +1922,8 @@ WHERE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)) IN (@val
         {
             AssertSql(
                 """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1955,7 +1955,7 @@ WHERE TRY_CONVERT(decimal(30,5), JSON_VALUE([c].[JsonDetails], '$.Amount' RETURN
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount') AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), JSON_VALUE([c].[JsonDetails], '$.Amount')) = @value
 """);
         }
     }
