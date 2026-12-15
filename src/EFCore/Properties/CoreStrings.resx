@@ -1680,6 +1680,12 @@
   <data name="PropertyWrongType" xml:space="preserve">
     <value>The property '{property}' cannot be removed from the type '{type}' because it is declared on the '{otherType}' type.</value>
   </data>
+  <data name="ProviderValueMapDuplicateProviderValue" xml:space="preserve">
+    <value>The provider value '{providerValue}' is in the map of provider values more than once. Each provider value stands for one model value.</value>
+  </data>
+  <data name="ProviderValueMapOtherValuesAmbiguous" xml:space="preserve">
+    <value>Provider values that are not in the map can have a format or stand for one model value, but not both.</value>
+  </data>
   <data name="QueryEntityMaterializationConditionWrongShape" xml:space="preserve">
     <value>The materialization condition passed for entity shaper of entity type '{entityType}' is not of the correct shape. A materialization condition must be a 'LambdaExpression' of 'Func&lt;ValueBuffer, IEntityType&gt;'.</value>
   </data>

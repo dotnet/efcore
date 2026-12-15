@@ -818,6 +818,259 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
     }
 
+    [Fact]
+    public virtual Task Where_not_enum_as_string_greater_than_parameter_includes_values_that_have_no_name()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        // The negation of a test for the names of the values that satisfy the comparison holds for every value that has no name.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => !(e.EnumWithUnnamedValuesAsString > value)).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => !(e.EnumWithUnnamedValuesAsString > value && Enum.IsDefined(e.EnumWithUnnamedValuesAsString)))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Distinct_anonymous_type_with_decimal_as_string()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.BoolAsString, e.DecimalAsString }).Distinct(),
+            elementSorter: e => (e.BoolAsString, e.DecimalAsString));
+
+    [Fact]
+    public virtual Task Union_anonymous_type_with_decimal_as_string()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => new { e.BoolAsString, e.DecimalAsString })
+                .Union(ss.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => new { e.BoolAsString, e.DecimalAsString })),
+            elementSorter: e => (e.BoolAsString, e.DecimalAsString));
+
+    [Fact]
+    public virtual Task Where_two_enums_as_string_greater_than_one_parameter()
+    {
+        var value = 1;
+
+        // One parameter compared with two enums has a list of names for each.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => (int)e.EnumAsString > value || (int)e.SecondEnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task Where_and_OrderBy_value_with_converter_that_declares_nothing_compares_provider_values()
+    {
+        var value = 10;
+        using var context = Fixture.CreateContext();
+
+        // The text is compared and ordered as text, as it always was, and nothing is logged.
+        await context.Set<ConvertedValuesEntity>().Where(e => e.UndeclaredIntAsString > value).OrderBy(e => e.UndeclaredIntAsString)
+            .Select(e => e.Id).ToListAsync();
+
+        Assert.DoesNotContain(
+            Fixture.ListLoggerFactory.Log,
+            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
+                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_decimal_as_string_key_orders_model_values()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalKeyAsString).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task GroupBy_decimal_as_string_key_groups_provider_values()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalKeyAsString).Select(g => g.Count()));
+
+    [Fact]
+    public virtual Task Contains_decimal_as_string_key_in_parameter_values_compares_provider_values()
+    {
+        var values = new[] { 1.5m, 4.5m };
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => values.Contains(e.DecimalKeyAsString)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_value_converted_by_default_logs_no_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        await context.Set<ConvertedValuesEntity>().OrderBy(e => e.Address).Skip(1).Select(e => e.Id).ToListAsync();
+
+        Assert.DoesNotContain(
+            Fixture.ListLoggerFactory.Log,
+            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
+                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_with_precision_only_equal_to_parameter()
+    {
+        var value = 2.125m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DecimalAsStringPrecisionOnly == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_int_as_long_compared_to_int_column_compares_provider_values()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsLong == e.Id + 8 || e.IntAsLong < e.Id).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task OrderBy_value_with_declared_value_map()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Level).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_value_with_declared_value_map_greater_than_parameter()
+    {
+        var value = 1;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Level > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_value_with_declared_value_map_and_enum_as_string_greater_than_one_parameter()
+    {
+        var value = 1;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Level > value && (int)e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_bool_as_string_that_sorts_like_bool_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsYN).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+        Assert.DoesNotContain(
+            Fixture.ListLoggerFactory.Log,
+            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
+                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_double_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DoubleAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_conditional_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => (e.Group == 1 ? e.EnumAsString : e.OtherEnumAsString) > value)
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_less_than_coalesced_parameters()
+    {
+        DateTime? first = null;
+        DateTime? second = new DateTime(2022, 6, 1);
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks < (first ?? second)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_with_two_names_for_one_value()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.AliasedEnumAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_enum_as_string_with_two_names_for_one_value_greater_than_or_equal_to_parameter()
+    {
+        var value = AliasedEnum.Beta;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.AliasedEnumAsString >= value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_flags_enum_as_string_orders_provider_values()
+    {
+        using var context = Fixture.CreateContext();
+
+        // A combination of flags is stored as a list of names, which no map covers, so the text is ordered as it is.
+        await context.Set<ConvertedValuesEntity>().OrderBy(e => e.FlagsEnumAsString).Select(e => e.Id).ToListAsync();
+
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_Group_ThenBy_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.Group).ThenBy(e => e.DecimalAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Max_enum_as_string_with_no_grouping()
+        => AssertMax(async: true, ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString));
+
+    [Fact]
+    public virtual async Task Union_value_without_preserved_equality_or_format_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        await context.Set<ConvertedValuesEntity>().Where(e => e.Group == 1).Select(e => e.DecimalWithoutFormat)
+            .Union(context.Set<ConvertedValuesEntity>().Where(e => e.Group == 2).Select(e => e.DecimalWithoutFormat)).ToListAsync();
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task Converting_a_provider_value_with_no_property_logs_a_warning()
+    {
+        // The value comes out of a subquery, where no property is behind it.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).Distinct().OrderBy(e => e.EnumAsString)
+                .ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number()
+    {
+        using var context = Fixture.CreateContext();
+
+        // A name that the enum had once. The column is ordered by and not read, so the query has to run as it always did.
+        var helper = context.GetService<ISqlGenerationHelper>();
+        var entityType = context.Model.FindEntityType(typeof(ConvertedValuesEntity))!;
+        var update = "UPDATE " + helper.DelimitIdentifier(entityType.GetTableName()!, entityType.GetSchema())
+            + " SET " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.OtherEnumAsString)) + " = 'Retired'"
+            + " WHERE " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.Id)) + " = 6";
+
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                await context.Database.ExecuteSqlRawAsync(update);
+
+                var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.OtherEnumAsString).Select(e => e.Id)
+                    .ToListAsync();
+
+                Assert.Equal(6, ids.Count);
+            });
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_bool_as_int_equal_to_computed_bool()
+        // A null is not false.
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableBoolAsInt == (e.Group > 100)).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Union_decimal_as_string_without_precision_and_with_precision()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsStringWithoutPrecision)
+                .Union(ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsString)));
+
     public abstract class ConvertedValuesQueryFixtureBase : QueryFixtureBase<ConvertedValuesContext>
     {
         private ConvertedValuesData _expectedData;
@@ -850,6 +1103,24 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                     b.Property(e => e.DateTimeAsBinary).HasConversion<long>();
                     b.Property(e => e.EnumAsNonUnicodeString).HasConversion<string>().HasMaxLength(20).IsUnicode(false);
+                    b.Property(e => e.AliasedEnumAsString).HasConversion<string>();
+                    b.Property(e => e.FlagsEnumAsString).HasConversion<string>();
+                    b.Property(e => e.SecondEnumAsString).HasConversion<string>();
+                    b.Property(e => e.UndeclaredIntAsString).HasConversion(
+                        v => v.ToString(CultureInfo.InvariantCulture), v => int.Parse(v, CultureInfo.InvariantCulture));
+                    b.Property(e => e.Level).HasConversion(
+                        v => v == 1 ? "Low" : "High",
+                        v => v == "Low" ? 1 : 2,
+                        new ProviderValueSemantics(
+                            preservesEquality: true,
+                            preservesOrder: false,
+                            new ProviderValueMapFormat(
+                                [new KeyValuePair<object, object>("Low", 1), new KeyValuePair<object, object>("High", 2)])));
+                    b.Property(e => e.DecimalAsStringPrecisionOnly).HasConversion<string>().HasPrecision(30);
+                    b.Property(e => e.IntAsLong).HasConversion<long>();
+                    b.Property(e => e.DoubleAsString).HasConversion<string>();
+                    b.Property(e => e.BoolAsYN).HasConversion(new BoolToStringConverter("N", "Y"));
+                    b.Property(e => e.NullableBoolAsInt).HasConversion<int>();
                     b.ComplexProperty(
                         e => e.Details, c =>
                         {
@@ -903,6 +1174,30 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Bravo = 10
     }
 
+    // Zeta and Alias are two names for one value.
+    public enum AliasedEnum
+    {
+        Zeta = 1,
+        Alias = 1,
+        Beta = 2,
+        Alpha = 3
+    }
+
+    [Flags]
+    public enum FlagsEnum
+    {
+        None = 0,
+        Write = 1,
+        Read = 2
+    }
+
+    public enum SecondEnum
+    {
+        Two = 2,
+        One = 1,
+        Zero = 0
+    }
+
     public class ConvertedValuesEntity
     {
         public int Id { get; set; }
@@ -913,6 +1208,16 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ConvertedEnum EnumAsNonUnicodeString { get; set; }
         public ConvertedEnum EnumWithUnnamedValuesAsString { get; set; }
         public ConvertedEnum UnconvertedEnum { get; set; }
+        public AliasedEnum AliasedEnumAsString { get; set; }
+        public FlagsEnum FlagsEnumAsString { get; set; }
+        public SecondEnum SecondEnumAsString { get; set; }
+        public int UndeclaredIntAsString { get; set; }
+        public int Level { get; set; }
+        public decimal DecimalAsStringPrecisionOnly { get; set; }
+        public int IntAsLong { get; set; }
+        public double DoubleAsString { get; set; }
+        public bool BoolAsYN { get; set; }
+        public bool? NullableBoolAsInt { get; set; }
         public int IntAsString { get; set; }
         public decimal DecimalAsString { get; set; }
         public decimal? NullableDecimalAsString { get; set; }
@@ -977,6 +1282,16 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 // 5 and 30 have no name and are stored as the text of the number.
                 EnumWithUnnamedValuesAsString = id == 2 ? (ConvertedEnum)5 : id == 5 ? (ConvertedEnum)30 : enumValue,
                 UnconvertedEnum = unconvertedEnumValue,
+                AliasedEnumAsString = (AliasedEnum)(id % 3 + 1),
+                FlagsEnumAsString = (FlagsEnum)(id % 4),
+                SecondEnumAsString = (SecondEnum)(id % 3),
+                UndeclaredIntAsString = intValue,
+                Level = id % 2 + 1,
+                DecimalAsStringPrecisionOnly = decimalValue,
+                IntAsLong = intValue,
+                DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => 0, _ => 100 },
+                BoolAsYN = boolValue,
+                NullableBoolAsInt = id % 3 == 0 ? null : boolValue,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
                 NullableDecimalAsString = id is 2 or 4 ? null : decimalValue,

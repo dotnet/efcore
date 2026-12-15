@@ -3129,6 +3129,20 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 property, type, otherType);
 
         /// <summary>
+        ///     The provider value '{providerValue}' is in the map of provider values more than once. Each provider value stands for one model value.
+        /// </summary>
+        public static string ProviderValueMapDuplicateProviderValue(object? providerValue)
+            => string.Format(
+                GetString("ProviderValueMapDuplicateProviderValue", nameof(providerValue)),
+                providerValue);
+
+        /// <summary>
+        ///     Provider values that are not in the map can have a format or stand for one model value, but not both.
+        /// </summary>
+        public static string ProviderValueMapOtherValuesAmbiguous
+            => GetString("ProviderValueMapOtherValuesAmbiguous");
+
+        /// <summary>
         ///     The materialization condition passed for entity shaper of entity type '{entityType}' is not of the correct shape. A materialization condition must be a 'LambdaExpression' of 'Func&lt;ValueBuffer, IEntityType&gt;'.
         /// </summary>
         public static string QueryEntityMaterializationConditionWrongShape(object? entityType)

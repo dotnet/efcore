@@ -35,8 +35,15 @@ public abstract class ProviderValueFormat
         = typeof(ProviderValueFormat).GetProperty(nameof(InvariantText))!;
 
     /// <summary>
-    ///     The provider value is the invariant-culture text of the model value.
+    ///     The provider value is the text that the value converters of EF Core write for the model value: for a number, its
+    ///     digits in the invariant culture as <see cref="NumberToStringConverter{TNumber}" /> writes them, and for a
+    ///     <see cref="DateTimeOffset" />, <c>yyyy-MM-dd HH:mm:ss.FFFFFFFzzz</c> as
+    ///     <see cref="DateTimeOffsetToStringConverter" /> writes it.
     /// </summary>
+    /// <remarks>
+    ///     A database provider converts this text in a query only for the types of model value for which it knows that its
+    ///     conversion reads exactly this text.
+    /// </remarks>
     public static ProviderValueFormat InvariantText { get; } = new InvariantTextFormat();
 
     /// <summary>

@@ -6,10 +6,18 @@ using System.Diagnostics.CodeAnalysis;
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 /// <summary>
-///     The provider values are a known, finite list, each standing for one model value.
+///     The provider values that the converter writes are a known list, each standing for one model value. What the converter
+///     reads that is not in the list either has another format or stands for one model value.
 /// </summary>
 /// <remarks>
-///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+///     <para>
+///         The map describes the provider values that the converter writes. A value written by something else in a spelling
+///         that the converter also reads, such as an enum name in another casing, is not one of them.
+///     </para>
+///     <para>
+///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and
+///         examples.
+///     </para>
 /// </remarks>
 public class ProviderValueMapFormat : ProviderValueFormat
 {
@@ -39,15 +47,28 @@ public class ProviderValueMapFormat : ProviderValueFormat
     {
         Check.NotNull(entries);
 
-        Entries = entries.ToList();
-        OtherValuesFormat = otherValuesFormat;
-        OtherValuesModelValue = otherValuesModelValue;
+        if (otherValuesFormat is not null
+            && otherValuesModelValue is not null)
+        {
+            throw new ArgumentException(CoreStrings.ProviderValueMapOtherValuesAmbiguous, nameof(otherValuesModelValue));
+        }
 
-        foreach (var (providerValue, modelValue) in Entries)
+        var entryArray = entries.ToArray();
+        var providerValues = new HashSet<object>();
+        foreach (var (providerValue, modelValue) in entryArray)
         {
             Check.NotNull(providerValue, nameof(entries));
             Check.NotNull(modelValue, nameof(entries));
+
+            if (!providerValues.Add(providerValue))
+            {
+                throw new ArgumentException(CoreStrings.ProviderValueMapDuplicateProviderValue(providerValue), nameof(entries));
+            }
         }
+
+        Entries = Array.AsReadOnly(entryArray);
+        OtherValuesFormat = otherValuesFormat;
+        OtherValuesModelValue = otherValuesModelValue;
     }
 
     /// <summary>
