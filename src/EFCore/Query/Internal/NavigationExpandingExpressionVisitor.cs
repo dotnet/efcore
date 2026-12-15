@@ -1720,13 +1720,24 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return new NavigationExpansionExpression(newSource, navigationTree, navigationTree, parameterName);
     }
 
-    private static Expression SnapshotSelectorStructure(Expression expression)
-        => expression is NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: not null } navigationExpansion
-            // A cardinality-reduced subquery yields its pending selector's shape as the element
-            // (e.g. the group element entity for g.OrderBy(...).First()), so entity references
-            // survive and navigations can still be expanded on the result.
-            ? SnapshotExpression(navigationExpansion.PendingSelector)
-            : SnapshotExpression(expression);
+    private Expression SnapshotSelectorStructure(Expression expression)
+    {
+        if (expression is not NavigationExpansionExpression { CardinalityReducingGenericMethodInfo: { } method } navigationExpansion)
+        {
+            return SnapshotExpression(expression);
+        }
+
+        // A cardinality-reduced subquery yields its pending selector's shape as the element
+        // (e.g. the group element entity for g.OrderBy(...).First()), so entity references
+        // survive and navigations can still be expanded on the result.
+        var structure = SnapshotExpression(navigationExpansion.PendingSelector);
+
+        // The OrDefault operators yield null when the subquery has no row, so a required navigation on the result has
+        // to be a left join: an inner join would remove the whole group.
+        return method.Name.EndsWith("OrDefault", StringComparison.Ordinal)
+            ? _entityReferenceOptionalMarkingExpressionVisitor.Visit(structure)
+            : structure;
+    }
 
     /// <summary>
     ///     Rewrites GroupBy(k).Select(g => ...aggregates...) so reference navigations used in aggregate
@@ -2148,6 +2159,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         private static readonly string[] PredicateAggregateMethodNames =
             [nameof(Enumerable.Any), nameof(Enumerable.All), nameof(Enumerable.Count), nameof(Enumerable.LongCount)];
 
+        private readonly HashSet<ParameterExpression> _enclosingLambdaParameters = [];
         private int _elementLambdaDepth;
 
         public List<GroupingAggregateCall> Aggregates { get; } = [];
@@ -2156,12 +2168,28 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         [return: NotNullIfNotNull(nameof(node))]
         public override Expression? Visit(Expression? node)
         {
-            if (node == groupingParameter)
+            // An aggregate which refers to a parameter of a lambda around it in the result selector
+            // (customers.Select(c => g.Count(o => o.Customer.Name == c.Name))) depends on that lambda's element, and
+            // expanding the rest of the result selector rebinds the lambda to a new parameter, so it can't be lifted.
+            if (node == groupingParameter
+                || (_elementLambdaDepth > 0
+                    && node is ParameterExpression parameter
+                    && _enclosingLambdaParameters.Contains(parameter)))
             {
                 HasUnsupportedUsage = true;
             }
 
             return base.Visit(node);
+        }
+
+        protected override Expression VisitLambda<T>(Expression<T> node)
+        {
+            if (_elementLambdaDepth == 0)
+            {
+                _enclosingLambdaParameters.UnionWith(node.Parameters);
+            }
+
+            return base.VisitLambda(node);
         }
 
         protected override Expression VisitMember(MemberExpression node)
@@ -2189,7 +2217,7 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
                 {
                     if (lambda != null)
                     {
-                        base.Visit(lambda.Body);
+                        Visit(lambda.Body);
                     }
                 }
 

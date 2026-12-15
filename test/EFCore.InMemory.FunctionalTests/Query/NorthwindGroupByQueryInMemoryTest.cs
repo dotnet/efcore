@@ -176,9 +176,17 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => Assert.ThrowsAsync<NotImplementedException>(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 
-    // The in-memory provider can't translate a navigation on the result of a FirstOrDefault() subquery that reads
-    // an aggregate of the grouping.
+    // The in-memory provider can't translate a navigation on the result of a FirstOrDefault() subquery in a grouping's
+    // projection.
     public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
         => AssertUnableToTranslateEFProperty(
             () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+
+    public override Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async));
+
+    public override Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async));
 }

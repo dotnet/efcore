@@ -252,6 +252,10 @@ GROUP BY "o"."CustomerID"
         => Assert.ThrowsAsync<SqliteException>(
             () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
 
+    public override Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
+        => AssertApplyNotSupported(
+            () => base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async));
+
     public override Task GroupBy_composite_key_member_in_projected_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.GroupBy_composite_key_member_in_projected_First_ordered(async));
 

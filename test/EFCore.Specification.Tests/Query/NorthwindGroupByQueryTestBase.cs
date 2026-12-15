@@ -839,6 +839,94 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 .Select(c => c!.Orders.Count()),
             elementSorter: e => e);
 
+    // The Count refers to the parameter of a lambda in the rest of the projection, so the aggregates can't be lifted.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.Customer!.City)
+                .Select(g => new
+                {
+                    g.Key,
+                    LastCompany = g.Max(o => o.Customer!.CompanyName),
+                    Counts = ss.Set<Customer>()
+                        .Where(c => c.City == g.Key)
+                        .OrderBy(c => c.CustomerID)
+                        .Select(c => g.Count(o => o.Customer!.CompanyName == c.CompanyName))
+                        .ToList()
+                }),
+            elementSorter: e => e.Key,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Key, a.Key);
+                Assert.Equal(e.LastCompany, a.LastCompany);
+                AssertCollection(e.Counts, a.Counts, ordered: true);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_through_navigation_capturing_subquery_predicate_parameter(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Region = g.Max(o => o.Customer!.Region),
+                    Buyers = ss.Set<Customer>().Count(c => g.Any(o => o.Customer!.CompanyName == c.CompanyName))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.Customer!.City)
+                .Select(g => new
+                {
+                    g.Key,
+                    LastCompany = g.Max(o => o.Customer!.CompanyName),
+                    Customers = ss.Set<Customer>().Select(c => c.City).Count(c => g.Max<Order, string?>(o => c) == g.Key)
+                }),
+            elementSorter: e => e.Key);
+
+    // Most groups have no matching order detail. They must survive the required navigation on the FirstOrDefault() result.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => ss.Set<OrderDetail>()
+                    .Where(od => od.Quantity > 100 && od.Order.Customer!.City == g.Max<Order, string?>(o => o.Customer!.City))
+                    .OrderBy(od => od.OrderID).ThenBy(od => od.ProductID)
+                    .FirstOrDefault())
+                .Select(od => od!.Order.CustomerID),
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.CustomerID)
+                .Select(g => ss.Set<OrderDetail>()
+                    .Where(od => od.Quantity > 100 && od.Order.Customer!.City == g.Max<Order, string?>(o => o.Customer!.City))
+                    .OrderBy(od => od.OrderID).ThenBy(od => od.ProductID)
+                    .FirstOrDefault())
+                .Select(od => od == null ? null : od.Order.CustomerID),
+            elementSorter: e => e);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>()
+                .GroupBy(od => od.ProductID)
+                .Select(g => g.Where(od => od.Quantity > 100).OrderBy(od => od.OrderID).FirstOrDefault())
+                .Select(od => od!.Order.CustomerID),
+            ss => ss.Set<OrderDetail>()
+                .GroupBy(od => od.ProductID)
+                .Select(g => g.Where(od => od.Quantity > 100).OrderBy(od => od.OrderID).FirstOrDefault())
+                .Select(od => od == null ? null : od.Order.CustomerID),
+            elementSorter: e => e);
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_with_aggregate_containing_complex_where(bool async)
         => AssertQuery(

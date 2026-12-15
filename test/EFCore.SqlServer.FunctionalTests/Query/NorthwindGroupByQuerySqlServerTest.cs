@@ -3070,6 +3070,139 @@ GROUP BY [c].[City]
 """);
     }
 
+    public override async Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async);
+
+        AssertSql(
+            """
+SELECT [s].[City], [s].[c], [c5].[c], [c5].[CustomerID]
+FROM (
+    SELECT [c].[City], (
+        SELECT MAX([c1].[CompanyName])
+        FROM [Orders] AS [o0]
+        LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+        LEFT JOIN [Customers] AS [c1] ON [o0].[CustomerID] = [c1].[CustomerID]
+        WHERE [c].[City] = [c0].[City] OR ([c].[City] IS NULL AND [c0].[City] IS NULL)) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [c].[City]
+) AS [s]
+OUTER APPLY (
+    SELECT (
+        SELECT COUNT(*)
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+        LEFT JOIN [Customers] AS [c4] ON [o1].[CustomerID] = [c4].[CustomerID]
+        WHERE ([s].[City] = [c3].[City] OR ([s].[City] IS NULL AND [c3].[City] IS NULL)) AND [c4].[CompanyName] = [c2].[CompanyName]) AS [c], [c2].[CustomerID]
+    FROM [Customers] AS [c2]
+    WHERE [c2].[City] = [s].[City] OR ([c2].[City] IS NULL AND [s].[City] IS NULL)
+) AS [c5]
+ORDER BY [s].[City], [c5].[CustomerID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_capturing_subquery_predicate_parameter(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_capturing_subquery_predicate_parameter(async);
+
+        AssertSql(
+            """
+SELECT [o].[EmployeeID] AS [Key], (
+    SELECT MAX([c].[Region])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c] ON [o0].[CustomerID] = [c].[CustomerID]
+    WHERE [o].[EmployeeID] = [o0].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o0].[EmployeeID] IS NULL)) AS [Region], (
+    SELECT COUNT(*)
+    FROM [Customers] AS [c0]
+    WHERE EXISTS (
+        SELECT 1
+        FROM [Orders] AS [o1]
+        LEFT JOIN [Customers] AS [c1] ON [o1].[CustomerID] = [c1].[CustomerID]
+        WHERE ([o].[EmployeeID] = [o1].[EmployeeID] OR ([o].[EmployeeID] IS NULL AND [o1].[EmployeeID] IS NULL)) AND [c1].[CompanyName] = [c0].[CompanyName])) AS [Buyers]
+FROM [Orders] AS [o]
+GROUP BY [o].[EmployeeID]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT [c].[City] AS [Key], (
+    SELECT MAX([c1].[CompanyName])
+    FROM [Orders] AS [o0]
+    LEFT JOIN [Customers] AS [c0] ON [o0].[CustomerID] = [c0].[CustomerID]
+    LEFT JOIN [Customers] AS [c1] ON [o0].[CustomerID] = [c1].[CustomerID]
+    WHERE [c].[City] = [c0].[City] OR ([c].[City] IS NULL AND [c0].[City] IS NULL)) AS [LastCompany], (
+    SELECT COUNT(*)
+    FROM [Customers] AS [c2]
+    WHERE (
+        SELECT MAX([s].[City])
+        FROM (
+            SELECT [c2].[City]
+            FROM [Orders] AS [o1]
+            LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+            WHERE [c].[City] = [c3].[City] OR ([c].[City] IS NULL AND [c3].[City] IS NULL)
+        ) AS [s]) = [c].[City] OR ((
+        SELECT MAX([s].[City])
+        FROM (
+            SELECT [c2].[City]
+            FROM [Orders] AS [o1]
+            LEFT JOIN [Customers] AS [c3] ON [o1].[CustomerID] = [c3].[CustomerID]
+            WHERE [c].[City] = [c3].[City] OR ([c].[City] IS NULL AND [c3].[City] IS NULL)
+        ) AS [s]) IS NULL AND [c].[City] IS NULL)) AS [Customers]
+FROM [Orders] AS [o]
+LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+GROUP BY [c].[City]
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID]
+FROM (
+    SELECT MAX([c].[City]) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [o].[CustomerID]
+) AS [s]
+LEFT JOIN [Orders] AS [o0] ON (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Order Details] AS [o1]
+    INNER JOIN [Orders] AS [o2] ON [o1].[OrderID] = [o2].[OrderID]
+    LEFT JOIN [Customers] AS [c0] ON [o2].[CustomerID] = [c0].[CustomerID]
+    WHERE [o1].[Quantity] > CAST(100 AS smallint) AND ([c0].[City] = [s].[c] OR ([c0].[City] IS NULL AND [s].[c] IS NULL))
+    ORDER BY [o1].[OrderID], [o1].[ProductID]) = [o0].[OrderID]
+""");
+    }
+
+    public override async Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+    {
+        await base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT [o0].[CustomerID]
+FROM (
+    SELECT [o].[ProductID]
+    FROM [Order Details] AS [o]
+    GROUP BY [o].[ProductID]
+) AS [o2]
+LEFT JOIN [Orders] AS [o0] ON (
+    SELECT TOP(1) [o1].[OrderID]
+    FROM [Order Details] AS [o1]
+    WHERE [o2].[ProductID] = [o1].[ProductID] AND [o1].[Quantity] > CAST(100 AS smallint)
+    ORDER BY [o1].[OrderID]) = [o0].[OrderID]
+""");
+    }
+
     public override async Task GroupBy_with_aggregate_containing_complex_where(bool async)
     {
         await base.GroupBy_with_aggregate_containing_complex_where(async);
