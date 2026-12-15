@@ -99,6 +99,12 @@ public class ShadowValuesFactoryFactory : SnapshotFactoryFactory<IDictionary<str
                     property.ClrType);
         }
 
+        if (property.DeclaringType is IComplexType)
+        {
+            // The values are keyed by name, which isn't unique for the properties of complex types, e.g. their discriminators
+            return property.ClrType.GetDefaultValueConstant();
+        }
+
         return Expression.Condition(
             Expression.Call(parameter, PropertyAccessorsFactory.ContainsKeyMethod, Expression.Constant(property.Name)),
             Expression.Convert(

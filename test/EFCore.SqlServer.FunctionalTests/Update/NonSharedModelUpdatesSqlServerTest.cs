@@ -2115,6 +2115,49 @@ WHERE [c].[Id] = @p
 """);
     }
 
+    public override async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        await base.Tracking_query_loads_the_discriminators_of_optional_complex_properties(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='TableSplitDetail' (Size = 4000)
+@p2='Stored' (Size = 4000)
+@p3='TableSplitDetail' (Size = 4000)
+@p4='Stored payload' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [DiscriminatedComplexOwner] ([Id], [OptionalDetail_Discriminator], [OptionalDetail_Value], [Payload_Detail_Discriminator], [Payload_Detail_Value])
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], [d].[Payload_Detail_Discriminator], [d].[Payload_Detail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""",
+            //
+            """
+@p2='1'
+@p0=NULL (Size = 4000)
+@p1=NULL (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [DiscriminatedComplexOwner] SET [OptionalDetail_Discriminator] = @p0, [OptionalDetail_Value] = @p1
+OUTPUT 1
+WHERE [Id] = @p2;
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], [d].[Payload_Detail_Discriminator], [d].[Payload_Detail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""");
+    }
+
     public override async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
     {
         await base.Property_values_keep_the_complex_objects_created_by_the_materializer(async);
@@ -2138,6 +2181,30 @@ END
 FROM [TableSplitComplexOwner] AS [t]
 WHERE [t].[Id] = @p
 """;
+
+    public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        await base.Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+            async, useValueTypeDiscriminator);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], CASE
+    WHEN [d].[OptionalDetail_Discriminator] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [DiscriminatedComplexOwner] AS [d]
+WHERE [d].[Id] = @p
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""");
+    }
 
     public override async Task Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(bool async)
     {
