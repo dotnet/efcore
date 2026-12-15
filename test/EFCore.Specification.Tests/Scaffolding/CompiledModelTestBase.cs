@@ -504,7 +504,7 @@ namespace TestNamespace
         Assert.Same(collectionOwnership, collectionOwnedType.FindOwnership());
         Assert.True(collectionOwnership.IsOwnership);
         Assert.True(collectionOwnership.IsRequired);
-        Assert.False(collectionOwnership.IsRequiredDependent);
+        Assert.Equal(!jsonColumns, collectionOwnership.IsRequiredDependent);
         Assert.False(collectionOwnership.IsUnique);
         Assert.Null(collectionOwnership.DependentToPrincipal);
         Assert.Same(ownedCollectionNavigation, collectionOwnership.PrincipalToDependent);

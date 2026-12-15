@@ -638,8 +638,7 @@ public partial class OwnedType0EntityType
             onDependent: false,
             typeof(IList<CompiledModelTestBase.OwnedType>),
             fieldInfo: typeof(CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>).GetField("ManyOwned", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly),
-            eagerLoaded: true,
-            nullable: true);
+            eagerLoaded: true);
 
         manyOwned.SetGetter(
             IList<CompiledModelTestBase.OwnedType> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned(instance),

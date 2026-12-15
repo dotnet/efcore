@@ -4802,7 +4802,8 @@ partial class Snapshot : ModelSnapshot
                                             .HasForeignKey("EntityWithStringKeyEntityWithTwoPropertiesEntityWithOnePropertyId");
                                     });
 
-                                b2.Navigation("Properties");
+                                b2.Navigation("Properties")
+                                    .IsRequired(false);
                             });
 
                         b1.Navigation("EntityWithOneProperty");
@@ -4855,6 +4856,7 @@ partial class Snapshot : ModelSnapshot
                 Assert.Equal("EntityWithStringKeyEntityWithTwoPropertiesEntityWithOnePropertyId", ownership3.Properties[0].Name);
                 Assert.Equal(nameof(EntityWithStringKey.Properties), ownership3.PrincipalToDependent!.Name);
                 Assert.True(ownership3.IsRequired);
+                Assert.False(ownership3.IsRequiredDependent);
                 Assert.False(ownership3.IsUnique);
 
                 var ownedType3 = ownership3.DeclaringEntityType;
