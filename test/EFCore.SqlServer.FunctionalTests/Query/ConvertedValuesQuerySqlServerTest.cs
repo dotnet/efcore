@@ -1624,8 +1624,10 @@ WHERE CAST([c].[Details_Amount] AS decimal(30,5)) = @value
     {
         await base.OrderBy_enum_as_string_in_json();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            AssertSql(
+                """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
 ORDER BY CASE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max))
@@ -1636,14 +1638,32 @@ ORDER BY CASE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max))
     ELSE CAST(JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)) AS int)
 END, [c].[Id]
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE JSON_VALUE([c].[JsonDetails], '$.Status')
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE CAST(JSON_VALUE([c].[JsonDetails], '$.Status') AS int)
+END, [c].[Id]
+""");
+        }
     }
 
     public override async Task Where_enum_as_string_in_json_greater_than_parameter()
     {
         await base.Where_enum_as_string_in_json_greater_than_parameter();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            AssertSql(
+                """
 @value_gt1='Mike' (Nullable = false) (Size = 4000)
 @value_gt2='Bravo' (Nullable = false) (Size = 4000)
 
@@ -1651,20 +1671,47 @@ SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
 WHERE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)) IN (@value_gt1, @value_gt2)
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+@value_gt1='Mike' (Nullable = false) (Size = 4000)
+@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE JSON_VALUE([c].[JsonDetails], '$.Status') IN (@value_gt1, @value_gt2)
+""");
+        }
     }
 
     public override async Task Where_decimal_as_string_in_json_equal_to_parameter()
     {
         await base.Where_decimal_as_string_in_json_equal_to_parameter();
 
-        AssertSql(
-            """
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            AssertSql(
+                """
 @value='10.000' (Precision = 30) (Scale = 5)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
 WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount' RETURNING nvarchar(64)) AS decimal(30,5)) = @value
 """);
+        }
+        else
+        {
+            AssertSql(
+                """
+@value='10.000' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount') AS decimal(30,5)) = @value
+""");
+        }
     }
 
     [Fact]
