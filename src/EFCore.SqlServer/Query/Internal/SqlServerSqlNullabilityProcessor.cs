@@ -327,9 +327,13 @@ public class SqlServerSqlNullabilityProcessor(
     private static RelationalTypeMapping WidenParameterElementTypeMapping(RelationalTypeMapping typeMapping)
         => typeMapping switch
         {
-            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: "nvarchar" or "nchar" }
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeType }
+                when storeType.Equals("nvarchar", StringComparison.OrdinalIgnoreCase)
+                || storeType.Equals("nchar", StringComparison.OrdinalIgnoreCase)
                 => typeMapping.WithStoreTypeAndSize("nvarchar(max)", -1),
-            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: "varchar" or "char" }
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeType }
+                when storeType.Equals("varchar", StringComparison.OrdinalIgnoreCase)
+                || storeType.Equals("char", StringComparison.OrdinalIgnoreCase)
                 => typeMapping.WithStoreTypeAndSize("varchar(max)", -1),
             _ => typeMapping
         };

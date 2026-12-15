@@ -2988,6 +2988,10 @@ WHERE [s].[Code] IN (
     [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
     [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
     [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
     public async Task Contains_does_not_match_string_values_that_do_not_fit_sized_store_types(
         string storeType,
         string expectedStoreType,
@@ -3020,6 +3024,10 @@ WHERE [s].[Code] IN (
     [InlineData("varchar", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
     [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
     [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
     public async Task Contains_does_not_match_string_values_that_do_not_fit_unsized_store_types(
         string storeType,
         string expectedStoreType,
@@ -4722,10 +4730,26 @@ GROUP BY [e].[GroupKey]
 
     #region 35436
 
-    [Fact]
-    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types(bool upperCase)
     {
-        var contextFactory = await InitializeNonSharedTest<Context35436>(seed: c => c.SeedAsync());
+        var contextFactory = await InitializeNonSharedTest<Context35436>(
+            onModelCreating: b =>
+            {
+                if (upperCase)
+                {
+                    foreach (var property in b.Entity<Dates35436>().Metadata.GetProperties())
+                    {
+                        if (property.GetColumnType() is { } storeType)
+                        {
+                            property.SetColumnType(storeType.ToUpperInvariant());
+                        }
+                    }
+                }
+            },
+            seed: c => c.SeedAsync());
         using var context = contextFactory.CreateDbContext();
 
         var expected = context.Dates.AsNoTracking().OrderBy(d => d.Id).ToList()

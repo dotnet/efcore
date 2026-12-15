@@ -121,8 +121,10 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
     protected override string GenerateNonNullSqlLiteral(object value)
         => StoreTypeNameBase switch
         {
-            "json" => $"CAST('{EscapeSqlLiteral((string)value)}' AS json)",
-            "nvarchar" => $"'{EscapeSqlLiteral((string)value)}'",
+            var storeType when storeType.Equals("json", StringComparison.OrdinalIgnoreCase)
+                => $"CAST('{EscapeSqlLiteral((string)value)}' AS json)",
+            var storeType when storeType.Equals("nvarchar", StringComparison.OrdinalIgnoreCase)
+                => $"'{EscapeSqlLiteral((string)value)}'",
 
             _ => throw new UnreachableException()
         };
@@ -144,7 +146,7 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
     /// </summary>
     protected override void ConfigureParameter(DbParameter parameter)
     {
-        if (StoreType == "json"
+        if (StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
             && parameter is SqlParameter sqlParameter) // To avoid crashing wrapping providers
         {
             sqlParameter.SqlDbType = SqlDbType.Json;

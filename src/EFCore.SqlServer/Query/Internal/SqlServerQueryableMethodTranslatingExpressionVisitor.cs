@@ -19,6 +19,12 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 /// </summary>
 public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQueryableMethodTranslatingExpressionVisitor
 {
+    private static readonly HashSet<string> JsonContainsSupportedStoreTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bigint", "int", "smallint", "tinyint", "decimal", "numeric", "float", "real", "money", "smallmoney",
+        "bit", "char", "varchar", "nchar", "nvarchar"
+    };
+
     private readonly SqlServerQueryCompilationContext _queryCompilationContext;
     private readonly IRelationalTypeMappingSource _typeMappingSource;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
@@ -721,10 +727,8 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             // JSON_CONTAINS only accepts numeric, character and bit SQL values, and the item must use the same
             // representation as the collection elements.
             && _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedItem) is
-            {
-                TypeMapping.StoreTypeNameBase: "bigint" or "int" or "smallint" or "tinyint" or "decimal" or "numeric"
-                    or "float" or "real" or "money" or "smallmoney" or "bit" or "char" or "varchar" or "nchar" or "nvarchar"
-            } mappedItem
+            { TypeMapping: { } itemTypeMapping } mappedItem
+            && JsonContainsSupportedStoreTypes.Contains(itemTypeMapping.StoreTypeNameBase)
             && string.Equals(
                 mappedItem.TypeMapping!.StoreTypeNameBase, elementTypeMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
             // Literal untyped NULL not supported as item by JSON_CONTAINS().
