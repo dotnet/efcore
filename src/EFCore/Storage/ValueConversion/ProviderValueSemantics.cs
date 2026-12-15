@@ -14,6 +14,11 @@ namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 ///         A converter that supplies none of this is queried against its provider values.
 ///     </para>
 ///     <para>
+///         This describes the provider values that the converter writes for values that are not <see langword="null" />, as a
+///         comparison by ordinal sees them. A database that compares text by a collation that ignores case or accents can
+///         see two of them as equal, or sort them differently.
+///     </para>
+///     <para>
 ///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
 ///     </para>
 /// </remarks>
@@ -26,11 +31,13 @@ public class ProviderValueSemantics
     ///     Creates a new <see cref="ProviderValueSemantics" /> instance.
     /// </summary>
     /// <param name="preservesEquality">
-    ///     <see langword="true" /> if two model values are equal exactly when their provider values are equal.
+    ///     <see langword="true" /> if two model values are equal exactly when the provider values that the converter writes
+    ///     for them are equal, where strings are compared by ordinal and byte arrays byte by byte.
     /// </param>
     /// <param name="preservesOrder">
-    ///     <see langword="true" /> if provider values sort in the same order as the model values, where strings are compared by
-    ///     ordinal and byte arrays byte by byte.
+    ///     <see langword="true" /> if the provider values that the converter writes sort in the order that
+    ///     <see cref="Comparer{T}.Default" /> gives the model values, where strings are compared by ordinal and byte arrays byte
+    ///     by byte.
     /// </param>
     /// <param name="format">
     ///     A description of the provider values from which a database provider can obtain the unconverted value, or
@@ -44,13 +51,15 @@ public class ProviderValueSemantics
     }
 
     /// <summary>
-    ///     <see langword="true" /> if two model values are equal exactly when their provider values are equal.
+    ///     <see langword="true" /> if two model values are equal exactly when the provider values that the converter writes
+    ///     for them are equal, where strings are compared by ordinal and byte arrays byte by byte.
     /// </summary>
     public virtual bool PreservesEquality { get; }
 
     /// <summary>
-    ///     <see langword="true" /> if provider values sort in the same order as the model values, where strings are compared by
-    ///     ordinal and byte arrays byte by byte.
+    ///     <see langword="true" /> if the provider values that the converter writes sort in the order that
+    ///     <see cref="Comparer{T}.Default" /> gives the model values, where strings are compared by ordinal and byte arrays byte
+    ///     by byte.
     /// </summary>
     public virtual bool PreservesOrder { get; }
 

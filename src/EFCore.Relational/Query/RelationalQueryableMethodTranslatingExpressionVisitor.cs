@@ -1321,16 +1321,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             _queryCompilationContext.Logger.DistinctAfterOrderByWithoutRowLimitingOperatorWarning();
         }
 
-        // Remove duplicates of the model value, not of its provider value, where equal values can be stored differently.
-        if (TryGetProjection(source, out var projection)
-            && _sqlTranslator.ConvertToEquatable(projection) is var equatableProjection
-            && equatableProjection != projection)
-        {
-            selectExpression.ReplaceProjection(
-                new Dictionary<ProjectionMember, Expression> { { new ProjectionMember(), equatableProjection } });
-        }
-
-        selectExpression.ApplyDistinct();
+        // Remove duplicates of the model values, not of their provider values, where equal values can be stored differently.
+        selectExpression.ApplyDistinct(_sqlTranslator.ConvertToEquatable);
         return source;
     }
 

@@ -4532,6 +4532,9 @@
           "Member": "static string PropertyWrongType(object? property, object? type, object? otherType);"
         },
         {
+          "Member": "static string ProviderValueMapDuplicateProviderValue(object? providerValue);"
+        },
+        {
           "Member": "static string QueryEntityMaterializationConditionWrongShape(object? entityType);"
         },
         {
@@ -4883,6 +4886,9 @@
         },
         {
           "Member": "static string PropertyMethodInvoked { get; }"
+        },
+        {
+          "Member": "static string ProviderValueMapOtherValuesAmbiguous { get; }"
         },
         {
           "Member": "static string QueryNotPrecompiled { get; }"

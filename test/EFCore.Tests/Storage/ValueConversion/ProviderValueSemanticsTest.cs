@@ -261,6 +261,43 @@ public class ProviderValueSemanticsTest
     }
 
     [Fact]
+    public void Value_table_has_every_name_of_an_enum_value_with_two_names()
+    {
+        var table = Assert.IsType<ProviderValueMapFormat>(new EnumToStringConverter<Aliased>().ProviderValueSemantics!.Format);
+
+        Assert.Equal(
+            [
+                new KeyValuePair<object, object>("First", Aliased.First),
+                new KeyValuePair<object, object>("Alias", Aliased.First),
+                new KeyValuePair<object, object>("Second", Aliased.Second)
+            ],
+            table.Entries.OrderBy(e => (int)(Aliased)e.Value));
+    }
+
+    [Fact]
+    public void Value_table_cannot_have_one_provider_value_twice()
+        => Assert.StartsWith(
+            CoreStrings.ProviderValueMapDuplicateProviderValue("A"),
+            Assert.Throws<ArgumentException>(
+                () => new ProviderValueMapFormat(
+                    [new KeyValuePair<object, object>("A", 1), new KeyValuePair<object, object>("A", 2)])).Message);
+
+    [Fact]
+    public void Value_table_cannot_read_other_values_in_two_ways()
+        => Assert.StartsWith(
+            CoreStrings.ProviderValueMapOtherValuesAmbiguous,
+            Assert.Throws<ArgumentException>(
+                () => new ProviderValueMapFormat(
+                    [new KeyValuePair<object, object>("A", 1)], ProviderValueFormat.InvariantText, otherValuesModelValue: 0)).Message);
+
+    private enum Aliased
+    {
+        First = 1,
+        Alias = 1,
+        Second = 2
+    }
+
+    [Fact]
     public void Nothing_is_claimed_by_a_converter_that_says_nothing()
     {
         Assert.Null(new ValueConverter<int, string>(v => v.ToString(), v => int.Parse(v)).ProviderValueSemantics);

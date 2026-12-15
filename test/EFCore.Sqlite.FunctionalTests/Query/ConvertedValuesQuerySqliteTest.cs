@@ -114,8 +114,8 @@ WHERE "c"."EnumAsString" IN ('Mike', 'Bravo')
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -129,9 +129,9 @@ WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2)
 
         AssertSql(
             """
-@value_ge1='Alpha' (Nullable = false) (Size = 5)
-@value_ge2='Mike' (Nullable = false) (Size = 4)
-@value_ge3='Bravo' (Nullable = false) (Size = 5)
+@value_ge1='Alpha' (Size = 5)
+@value_ge2='Mike' (Size = 4)
+@value_ge3='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -145,8 +145,8 @@ WHERE "c"."EnumAsString" IN (@value_ge1, @value_ge2, @value_ge3)
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -864,12 +864,12 @@ WHERE 0
 
         AssertSql(
             """
-@low_ge1='Alpha' (Nullable = false) (Size = 5)
-@low_ge2='Mike' (Nullable = false) (Size = 4)
-@low_ge3='Bravo' (Nullable = false) (Size = 5)
-@high_lt1='Zulu' (Nullable = false) (Size = 4)
-@high_lt2='Alpha' (Nullable = false) (Size = 5)
-@high_lt3='Mike' (Nullable = false) (Size = 4)
+@low_ge1='Alpha' (Size = 5)
+@low_ge2='Mike' (Size = 4)
+@low_ge3='Bravo' (Size = 5)
+@high_lt1='Zulu' (Size = 4)
+@high_lt2='Alpha' (Size = 5)
+@high_lt3='Mike' (Size = 4)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -883,9 +883,9 @@ WHERE "c"."EnumAsString" IN (@low_ge1, @low_ge2, @low_ge3) AND "c"."EnumAsString
 
         AssertSql(
             """
-@p_gt1='Alpha' (Nullable = false) (Size = 5)
-@p_gt2='Mike' (Nullable = false) (Size = 4)
-@p_gt3='Bravo' (Nullable = false) (Size = 5)
+@p_gt1='Alpha' (Size = 5)
+@p_gt2='Mike' (Size = 4)
+@p_gt3='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -899,9 +899,9 @@ WHERE "c"."EnumAsString" IN (@p_gt1, @p_gt2, @p_gt3)
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 5)
-@value_gt2='Mike' (Nullable = false) (Size = 4)
-@value_gt3='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Alpha' (Size = 5)
+@value_gt2='Mike' (Size = 4)
+@value_gt3='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -927,8 +927,8 @@ WHERE 0
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -937,7 +937,7 @@ ORDER BY "c"."Id"
 """,
             //
             """
-@value_gt1='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1087,9 +1087,9 @@ LIMIT -1 OFFSET @p
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 5)
-@value_gt2='Mike' (Nullable = false) (Size = 4)
-@value_gt3='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Alpha' (Size = 5)
+@value_gt2='Mike' (Size = 4)
+@value_gt3='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1103,9 +1103,9 @@ WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2, @value_gt3) AND "c"."Id" > 
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
-@value_lt1='Zulu' (Nullable = false) (Size = 4)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+@value_lt1='Zulu' (Size = 4)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1122,9 +1122,9 @@ WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) AND EXISTS (
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
-@value_lt1='Zulu' (Nullable = false) (Size = 4)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+@value_lt1='Zulu' (Size = 4)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1150,8 +1150,8 @@ WHERE "c"."EnumAsString" IN ('Mike', 'Bravo')
 
         AssertSql(
             """
-@value_lt1='Zulu' (Nullable = false) (Size = 4)
-@value_lt2='Alpha' (Nullable = false) (Size = 5)
+@value_lt1='Zulu' (Size = 4)
+@value_lt2='Alpha' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1165,9 +1165,9 @@ WHERE "c"."EnumAsString" IN (@value_lt1, @value_lt2)
 
         AssertSql(
             """
-@value_le1='Zulu' (Nullable = false) (Size = 4)
-@value_le2='Alpha' (Nullable = false) (Size = 5)
-@value_le3='Mike' (Nullable = false) (Size = 4)
+@value_le1='Zulu' (Size = 4)
+@value_le2='Alpha' (Size = 5)
+@value_le3='Mike' (Size = 4)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1181,9 +1181,9 @@ WHERE "c"."EnumAsString" IN (@value_le1, @value_le2, @value_le3)
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 5)
-@value_gt2='Mike' (Nullable = false) (Size = 4)
-@value_gt3='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Alpha' (Size = 5)
+@value_gt2='Mike' (Size = 4)
+@value_gt3='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1391,8 +1391,8 @@ END, "c"."Id"
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1424,8 +1424,8 @@ GROUP BY "c"."Group"
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 UPDATE "ConvertedValuesEntity" AS "c"
 SET "Group" = "c"."Group"
@@ -1464,8 +1464,8 @@ WHERE 0
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1473,7 +1473,7 @@ WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2)
 """,
             //
             """
-@value_gt1='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1541,8 +1541,8 @@ END, "c"."Id"
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1606,8 +1606,8 @@ END, "c"."Id"
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4)
-@value_gt2='Bravo' (Nullable = false) (Size = 5)
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
@@ -1626,6 +1626,427 @@ WHERE "c"."JsonDetails" ->> 'Status' IN (@value_gt1, @value_gt2)
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
 WHERE "c"."JsonDetails" ->> 'Amount' COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Where_not_enum_as_string_greater_than_parameter_includes_values_that_have_no_name()
+    {
+        await base.Where_not_enum_as_string_greater_than_parameter_includes_values_that_have_no_name();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumWithUnnamedValuesAsString" NOT IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Distinct_anonymous_type_with_decimal_as_string()
+    {
+        await base.Distinct_anonymous_type_with_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT DISTINCT "c"."BoolAsString", "c"."DecimalAsString" COLLATE "EF_DECIMAL" AS "DecimalAsString"
+FROM "ConvertedValuesEntity" AS "c"
+""");
+    }
+
+    public override async Task Union_anonymous_type_with_decimal_as_string()
+    {
+        await base.Union_anonymous_type_with_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."BoolAsString", "c"."DecimalAsString" COLLATE "EF_DECIMAL" AS "DecimalAsString"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Group" = 1
+UNION
+SELECT "c0"."BoolAsString", "c0"."DecimalAsString" COLLATE "EF_DECIMAL" AS "DecimalAsString"
+FROM "ConvertedValuesEntity" AS "c0"
+WHERE "c0"."Group" = 2
+""");
+    }
+
+    public override async Task Where_two_enums_as_string_greater_than_one_parameter()
+    {
+        await base.Where_two_enums_as_string_greater_than_one_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+@value_gt_21='Two' (Size = 3)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) OR "c"."SecondEnumAsString" = @value_gt_21
+""");
+    }
+
+    public override async Task Where_and_OrderBy_value_with_converter_that_declares_nothing_compares_provider_values()
+    {
+        await base.Where_and_OrderBy_value_with_converter_that_declares_nothing_compares_provider_values();
+
+        AssertSql(
+            """
+@value='10' (Nullable = false) (Size = 2)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."UndeclaredIntAsString" > @value
+ORDER BY "c"."UndeclaredIntAsString"
+""");
+    }
+
+    public override async Task OrderBy_decimal_as_string_key_orders_model_values()
+    {
+        await base.OrderBy_decimal_as_string_key_orders_model_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."DecimalKeyAsString" COLLATE "EF_DECIMAL"
+""");
+    }
+
+    public override async Task GroupBy_decimal_as_string_key_groups_provider_values()
+    {
+        await base.GroupBy_decimal_as_string_key_groups_provider_values();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."DecimalKeyAsString"
+""");
+    }
+
+    public override async Task Contains_decimal_as_string_key_in_parameter_values_compares_provider_values()
+    {
+        await base.Contains_decimal_as_string_key_in_parameter_values_compares_provider_values();
+
+        AssertSql(
+            """
+@values1='1.5' (Nullable = false) (Size = 3)
+@values2='4.5' (Nullable = false) (Size = 3)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalKeyAsString" IN (@values1, @values2)
+""");
+    }
+
+    public override async Task OrderBy_value_converted_by_default_logs_no_warning()
+    {
+        await base.OrderBy_value_converted_by_default_logs_no_warning();
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."Address"
+LIMIT -1 OFFSET @p
+""");
+    }
+
+    public override async Task Where_decimal_as_string_with_precision_only_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_with_precision_only_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='2.125'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsStringPrecisionOnly" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Where_int_as_long_compared_to_int_column_compares_provider_values()
+    {
+        await base.Where_int_as_long_compared_to_int_column_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."IntAsLong" = "c"."Id" + 8 OR "c"."IntAsLong" < "c"."Id"
+""");
+    }
+
+    public override async Task OrderBy_value_with_declared_value_map()
+    {
+        await base.OrderBy_value_with_declared_value_map();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."Level"
+    WHEN 'Low' THEN 1
+    WHEN 'High' THEN 2
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_value_with_declared_value_map_greater_than_parameter()
+    {
+        await base.Where_value_with_declared_value_map_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Level" = @value_gt1
+""");
+    }
+
+    public override async Task Where_value_with_declared_value_map_and_enum_as_string_greater_than_one_parameter()
+    {
+        await base.Where_value_with_declared_value_map_and_enum_as_string_greater_than_one_parameter();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4)
+@value_gt_21='Mike' (Size = 4)
+@value_gt_22='Bravo' (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Level" = @value_gt1 AND "c"."EnumAsString" IN (@value_gt_21, @value_gt_22)
+""");
+    }
+
+    public override async Task OrderBy_bool_as_string_that_sorts_like_bool_orders_provider_values()
+    {
+        await base.OrderBy_bool_as_string_that_sorts_like_bool_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."BoolAsYN", "c"."Id"
+""");
+    }
+
+    public override async Task OrderBy_double_as_string()
+    {
+        await base.OrderBy_double_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CAST("c"."DoubleAsString" AS REAL), "c"."Id"
+""");
+    }
+
+    public override async Task Where_conditional_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_conditional_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE
+    WHEN "c"."Group" = 1 THEN "c"."EnumAsString"
+    ELSE "c"."OtherEnumAsString"
+END IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_coalesced_parameters()
+    {
+        await base.Where_DateTime_as_ticks_less_than_coalesced_parameters();
+
+        AssertSql(
+            """
+@second='637896384000000000' (Nullable = true)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" < @second
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_two_names_for_one_value()
+    {
+        await base.OrderBy_enum_as_string_with_two_names_for_one_value();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."AliasedEnumAsString"
+    WHEN 'Zeta' THEN 1
+    WHEN 'Alias' THEN 1
+    WHEN 'Beta' THEN 2
+    WHEN 'Alpha' THEN 3
+    ELSE CAST("c"."AliasedEnumAsString" AS INTEGER)
+END, "c"."Id"
+""");
+    }
+
+    public override async Task Where_enum_as_string_with_two_names_for_one_value_greater_than_or_equal_to_parameter()
+    {
+        await base.Where_enum_as_string_with_two_names_for_one_value_greater_than_or_equal_to_parameter();
+
+        AssertSql(
+            """
+@value_ge1='Beta' (Size = 4)
+@value_ge2='Alpha' (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."AliasedEnumAsString" IN (@value_ge1, @value_ge2)
+""");
+    }
+
+    public override async Task OrderBy_flags_enum_as_string_orders_provider_values()
+    {
+        await base.OrderBy_flags_enum_as_string_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."FlagsEnumAsString"
+""");
+    }
+
+    public override async Task OrderBy_Group_ThenBy_decimal_as_string()
+    {
+        await base.OrderBy_Group_ThenBy_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."Group", "c"."DecimalAsString" COLLATE "EF_DECIMAL", "c"."Id"
+""");
+    }
+
+    public override async Task Max_enum_as_string_with_no_grouping()
+    {
+        await base.Max_enum_as_string_with_no_grouping();
+
+        AssertSql(
+            """
+SELECT MAX(CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END)
+FROM "ConvertedValuesEntity" AS "c"
+""");
+    }
+
+    public override async Task Union_value_without_preserved_equality_or_format_logs_a_warning()
+    {
+        await base.Union_value_without_preserved_equality_or_format_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT "c"."DecimalWithoutFormat"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Group" = 1
+UNION
+SELECT "c0"."DecimalWithoutFormat"
+FROM "ConvertedValuesEntity" AS "c0"
+WHERE "c0"."Group" = 2
+""");
+    }
+
+    public override async Task Converting_a_provider_value_with_no_property_logs_a_warning()
+    {
+        await base.Converting_a_provider_value_with_no_property_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT "c0"."Id"
+FROM (
+    SELECT DISTINCT "c"."Id", "c"."EnumAsString"
+    FROM "ConvertedValuesEntity" AS "c"
+) AS "c0"
+ORDER BY CASE "c0"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c0"."EnumAsString" AS INTEGER)
+END, "c0"."Id"
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number()
+    {
+        await base.OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number();
+
+        AssertSql(
+            """
+UPDATE "ConvertedValuesEntity" SET "OtherEnumAsString" = 'Retired' WHERE "Id" = 6
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."OtherEnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."OtherEnumAsString" AS INTEGER)
+END
+""");
+    }
+
+    public override async Task Where_nullable_bool_as_int_equal_to_computed_bool()
+    {
+        await base.Where_nullable_bool_as_int_equal_to_computed_bool();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE "c"."NullableBoolAsInt"
+    WHEN 0 THEN 0
+    WHEN 1 THEN 1
+    ELSE CASE
+        WHEN "c"."NullableBoolAsInt" IS NOT NULL THEN 0
+    END
+END = ("c"."Group" > 100)
+""");
+    }
+
+    public override async Task Union_decimal_as_string_without_precision_and_with_precision()
+    {
+        await base.Union_decimal_as_string_without_precision_and_with_precision();
+
+        AssertSql(
+            """
+SELECT "c"."DecimalAsStringWithoutPrecision" COLLATE "EF_DECIMAL" AS "c"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Id" <= 5
+UNION
+SELECT "c0"."DecimalAsString" COLLATE "EF_DECIMAL" AS "c"
+FROM "ConvertedValuesEntity" AS "c0"
+WHERE "c0"."Id" <= 5
 """);
     }
 

@@ -293,7 +293,30 @@ public sealed partial class SelectExpression : TableExpressionBase
     ///     Applies DISTINCT operator to the projections of the <see cref="SelectExpression" />.
     /// </summary>
     public void ApplyDistinct()
+        => ApplyDistinct(valueConverter: null);
+
+    internal void ApplyDistinct(Func<SqlExpression, SqlExpression>? valueConverter)
     {
+        // Each projected value becomes one whose duplicates are the duplicates of the model value.
+        if (valueConverter is not null)
+        {
+            for (var i = 0; i < _clientProjections.Count; i++)
+            {
+                if (_clientProjections[i] is SqlExpression sqlExpression)
+                {
+                    _clientProjections[i] = valueConverter(sqlExpression);
+                }
+            }
+
+            foreach (var (projectionMember, expression) in _projectionMapping.ToList())
+            {
+                if (expression is SqlExpression sqlExpression)
+                {
+                    _projectionMapping[projectionMember] = valueConverter(sqlExpression);
+                }
+            }
+        }
+
         if (_clientProjections.Count > 0
             && _clientProjections.Any(e => e is ShapedQueryExpression { ResultCardinality: ResultCardinality.Enumerable }))
         {

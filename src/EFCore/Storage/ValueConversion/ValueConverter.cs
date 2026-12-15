@@ -107,9 +107,7 @@ public abstract class ValueConverter
         ConvertsNulls = convertsNulls;
         MappingHints = mappingHints;
 
-        // What a converter says about its provider values is about values. A converter that also converts nulls decides what
-        // null is in the store, which those facts do not cover, so its provider values are compared as they are.
-        ProviderValueSemantics = convertsNulls ? null : providerValueSemantics;
+        ProviderValueSemantics = providerValueSemantics;
     }
 
     private static LambdaExpression EnsureContextParameter(LambdaExpression expression)
@@ -203,11 +201,18 @@ public abstract class ValueConverter
 
     /// <summary>
     ///     How the provider values relate to the model values for equality and ordering, which query translation uses to compare
-    ///     and order by the model values. <see langword="null" /> if the converter says nothing or converts nulls, in which
-    ///     case queries compare and order by the provider values.
+    ///     and order by the model values. <see langword="null" /> if the converter says nothing, in which case queries compare
+    ///     and order by the provider values.
     /// </summary>
     /// <remarks>
-    ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+    ///     <para>
+    ///         This describes values that are not <see langword="null" />. Query translation does not use it for a converter
+    ///         that <see cref="ConvertsNulls" />, which decides what <see langword="null" /> is in the database.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information
+    ///         and examples.
+    ///     </para>
     /// </remarks>
     public virtual ProviderValueSemantics? ProviderValueSemantics { get; }
 

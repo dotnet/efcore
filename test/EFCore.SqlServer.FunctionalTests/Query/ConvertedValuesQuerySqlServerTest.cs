@@ -27,7 +27,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END, [c].[Id]
 """);
     }
@@ -45,13 +45,13 @@ ORDER BY CASE [c].[OtherEnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[OtherEnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[OtherEnumAsString])
 END DESC, CASE [c].[EnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END, [c].[Id]
 """);
     }
@@ -69,7 +69,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END, [c].[Id]
 """);
     }
@@ -90,7 +90,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END, [c].[Id]
 OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
 """);
@@ -114,8 +114,8 @@ WHERE [c].[EnumAsString] IN (N'Mike', N'Bravo')
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -129,9 +129,9 @@ WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2)
 
         AssertSql(
             """
-@value_ge1='Alpha' (Nullable = false) (Size = 4000)
-@value_ge2='Mike' (Nullable = false) (Size = 4000)
-@value_ge3='Bravo' (Nullable = false) (Size = 4000)
+@value_ge1='Alpha' (Size = 4000)
+@value_ge2='Mike' (Size = 4000)
+@value_ge3='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -145,8 +145,8 @@ WHERE [c].[EnumAsString] IN (@value_ge1, @value_ge2, @value_ge3)
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -167,13 +167,13 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END > CASE [c].[OtherEnumAsString]
     WHEN N'Zulu' THEN 0
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[OtherEnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[OtherEnumAsString])
 END
 """);
     }
@@ -191,7 +191,7 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END > [c].[UnconvertedEnum]
 """);
     }
@@ -209,7 +209,7 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END = [c].[UnconvertedEnum]
 """);
     }
@@ -239,7 +239,7 @@ SELECT MAX(CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -257,7 +257,7 @@ SELECT MIN(CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -275,7 +275,7 @@ SELECT MAX(CASE [c].[NullableEnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[NullableEnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[NullableEnumAsString])
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -295,14 +295,14 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END = (
     SELECT MAX(CASE [c0].[EnumAsString]
         WHEN N'Zulu' THEN 0
         WHEN N'Alpha' THEN 1
         WHEN N'Mike' THEN 2
         WHEN N'Bravo' THEN 10
-        ELSE CAST([c0].[EnumAsString] AS int)
+        ELSE TRY_CONVERT(int, [c0].[EnumAsString])
     END)
     FROM [ConvertedValuesEntity] AS [c0])
 """);
@@ -316,7 +316,7 @@ END = (
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CAST([c].[IntAsString] AS int)
+ORDER BY TRY_CONVERT(int, [c].[IntAsString])
 """);
     }
 
@@ -330,7 +330,7 @@ ORDER BY CAST([c].[IntAsString] AS int)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[IntAsString] AS int) > @value
+WHERE TRY_CONVERT(int, [c].[IntAsString]) > @value
 """);
     }
 
@@ -354,7 +354,7 @@ WHERE [c].[IntAsString] = @value
 
         AssertSql(
             """
-SELECT MAX(CAST([c].[IntAsString] AS int))
+SELECT MAX(TRY_CONVERT(int, [c].[IntAsString]))
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
 """);
@@ -368,7 +368,7 @@ GROUP BY [c].[Group]
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CAST([c].[DecimalAsString] AS decimal(30,5)), [c].[Id]
+ORDER BY TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]), [c].[Id]
 """);
     }
 
@@ -382,7 +382,7 @@ ORDER BY CAST([c].[DecimalAsString] AS decimal(30,5)), [c].[Id]
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) > @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) > @value
 """);
     }
 
@@ -392,7 +392,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) > @value
 
         AssertSql(
             """
-SELECT MAX(CAST([c].[DecimalAsString] AS decimal(30,5)))
+SELECT MAX(TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]))
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
 """);
@@ -423,7 +423,7 @@ ORDER BY [c].[DecimalAsStringWithoutPrecision], [c].[Id]
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CAST([c].[DateTimeOffsetAsString] AS datetimeoffset)
+ORDER BY TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString])
 """);
     }
 
@@ -437,7 +437,7 @@ ORDER BY CAST([c].[DateTimeOffsetAsString] AS datetimeoffset)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DateTimeOffsetAsString] AS datetimeoffset) > @value
+WHERE TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString]) > @value
 """);
     }
 
@@ -529,7 +529,7 @@ GROUP BY [c].[Group]
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
@@ -541,7 +541,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) <> 10.0
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) <> 10.0
 """);
     }
 
@@ -555,7 +555,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) <> 10.0
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
@@ -569,7 +569,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
@@ -581,7 +581,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = CAST([c].[OtherDecimalAsString] AS decimal(30,5))
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = TRY_CONVERT(decimal(30,5), [c].[OtherDecimalAsString])
 """);
     }
 
@@ -593,7 +593,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = CAST([c].[OtherDecimalAsStr
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (10.0, 2.125)
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) IN (10.0, 2.125)
 """);
     }
 
@@ -608,7 +608,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (10.0, 2.125)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (@values1, @values2)
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) IN (@values1, @values2)
 """);
     }
 
@@ -620,8 +620,8 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (@values1, @values2)
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (
-    SELECT CAST([c0].[DecimalAsString] AS decimal(30,5))
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) IN (
+    SELECT TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString])
     FROM [ConvertedValuesEntity] AS [c0]
     WHERE [c0].[Id] <> [c].[Id]
 )
@@ -636,7 +636,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) IN (
             """
 SELECT COUNT(*)
 FROM (
-    SELECT CAST([c].[DecimalAsString] AS decimal(30,5)) AS [Key]
+    SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [Key]
     FROM [ConvertedValuesEntity] AS [c]
 ) AS [c0]
 GROUP BY [c0].[Key]
@@ -651,7 +651,7 @@ GROUP BY [c0].[Key]
             """
 SELECT COUNT(*)
 FROM (
-    SELECT [c].[BoolAsString], CAST([c].[DecimalAsString] AS decimal(30,5)) AS [DecimalAsString0]
+    SELECT [c].[BoolAsString], TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [DecimalAsString0]
     FROM [ConvertedValuesEntity] AS [c]
 ) AS [c0]
 GROUP BY [c0].[BoolAsString], [c0].[DecimalAsString0]
@@ -664,7 +664,7 @@ GROUP BY [c0].[BoolAsString], [c0].[DecimalAsString0]
 
         AssertSql(
             """
-SELECT DISTINCT CAST([c].[DecimalAsString] AS decimal(30,5))
+SELECT DISTINCT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString])
 FROM [ConvertedValuesEntity] AS [c]
 """);
     }
@@ -675,11 +675,11 @@ FROM [ConvertedValuesEntity] AS [c]
 
         AssertSql(
             """
-SELECT CAST([c].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c]
 WHERE [c].[Group] = 1
 UNION
-SELECT CAST([c0].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c0]
 WHERE [c0].[Group] = 2
 """);
@@ -726,7 +726,7 @@ SELECT CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END AS [c]
 FROM [ConvertedValuesEntity] AS [c]
 UNION ALL
@@ -857,12 +857,12 @@ WHERE 0 = 1
 
         AssertSql(
             """
-@low_ge1='Alpha' (Nullable = false) (Size = 4000)
-@low_ge2='Mike' (Nullable = false) (Size = 4000)
-@low_ge3='Bravo' (Nullable = false) (Size = 4000)
-@high_lt1='Zulu' (Nullable = false) (Size = 4000)
-@high_lt2='Alpha' (Nullable = false) (Size = 4000)
-@high_lt3='Mike' (Nullable = false) (Size = 4000)
+@low_ge1='Alpha' (Size = 4000)
+@low_ge2='Mike' (Size = 4000)
+@low_ge3='Bravo' (Size = 4000)
+@high_lt1='Zulu' (Size = 4000)
+@high_lt2='Alpha' (Size = 4000)
+@high_lt3='Mike' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -876,9 +876,9 @@ WHERE [c].[EnumAsString] IN (@low_ge1, @low_ge2, @low_ge3) AND [c].[EnumAsString
 
         AssertSql(
             """
-@p_gt1='Alpha' (Nullable = false) (Size = 4000)
-@p_gt2='Mike' (Nullable = false) (Size = 4000)
-@p_gt3='Bravo' (Nullable = false) (Size = 4000)
+@p_gt1='Alpha' (Size = 4000)
+@p_gt2='Mike' (Size = 4000)
+@p_gt3='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -892,9 +892,9 @@ WHERE [c].[EnumAsString] IN (@p_gt1, @p_gt2, @p_gt3)
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 4000)
-@value_gt2='Mike' (Nullable = false) (Size = 4000)
-@value_gt3='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Alpha' (Size = 4000)
+@value_gt2='Mike' (Size = 4000)
+@value_gt3='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -920,8 +920,8 @@ WHERE 0 = 1
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -930,7 +930,7 @@ ORDER BY [c].[Id]
 """,
             //
             """
-@value_gt1='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1024,7 +1024,7 @@ WHERE [c].[DateTimeAsTicks] < @value
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[IntAsString] AS int) = [c].[Id] + 8
+WHERE TRY_CONVERT(int, [c].[IntAsString]) = [c].[Id] + 8
 """);
     }
 
@@ -1041,7 +1041,7 @@ WHERE CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END = [c].[Id] - 1
 """);
     }
@@ -1068,7 +1068,7 @@ ORDER BY CASE [c].[EnumAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
 END, [c].[Id]
 OFFSET @p ROWS
 """);
@@ -1080,9 +1080,9 @@ OFFSET @p ROWS
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 4000)
-@value_gt2='Mike' (Nullable = false) (Size = 4000)
-@value_gt3='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Alpha' (Size = 4000)
+@value_gt2='Mike' (Size = 4000)
+@value_gt3='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1096,9 +1096,9 @@ WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2, @value_gt3) AND [c].[Id] > 
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
-@value_lt1='Zulu' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+@value_lt1='Zulu' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1115,9 +1115,9 @@ WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2) AND EXISTS (
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
-@value_lt1='Zulu' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+@value_lt1='Zulu' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1143,8 +1143,8 @@ WHERE [c].[EnumAsString] IN (N'Mike', N'Bravo')
 
         AssertSql(
             """
-@value_lt1='Zulu' (Nullable = false) (Size = 4000)
-@value_lt2='Alpha' (Nullable = false) (Size = 4000)
+@value_lt1='Zulu' (Size = 4000)
+@value_lt2='Alpha' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1158,9 +1158,9 @@ WHERE [c].[EnumAsString] IN (@value_lt1, @value_lt2)
 
         AssertSql(
             """
-@value_le1='Zulu' (Nullable = false) (Size = 4000)
-@value_le2='Alpha' (Nullable = false) (Size = 4000)
-@value_le3='Mike' (Nullable = false) (Size = 4000)
+@value_le1='Zulu' (Size = 4000)
+@value_le2='Alpha' (Size = 4000)
+@value_le3='Mike' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1174,9 +1174,9 @@ WHERE [c].[EnumAsString] IN (@value_le1, @value_le2, @value_le3)
 
         AssertSql(
             """
-@value_gt1='Alpha' (Nullable = false) (Size = 4000)
-@value_gt2='Mike' (Nullable = false) (Size = 4000)
-@value_gt3='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Alpha' (Size = 4000)
+@value_gt2='Mike' (Size = 4000)
+@value_gt3='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1194,7 +1194,7 @@ WHERE [c].[NullableEnumAsString] NOT IN (@value_gt1, @value_gt2, @value_gt3) OR 
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) <> @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) <> @value
 """);
     }
 
@@ -1206,7 +1206,7 @@ WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) <> @value
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[IntAsString] AS int) > 9
+WHERE TRY_CONVERT(int, [c].[IntAsString]) > 9
 """);
     }
 
@@ -1220,7 +1220,7 @@ WHERE CAST([c].[IntAsString] AS int) > 9
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
@@ -1258,7 +1258,7 @@ WHERE [c].[NullableDecimalAsString] IS NOT NULL
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[NullableDecimalAsString] AS decimal(30,5)) <> @value OR [c].[NullableDecimalAsString] IS NULL
+WHERE TRY_CONVERT(decimal(30,5), [c].[NullableDecimalAsString]) <> @value OR [c].[NullableDecimalAsString] IS NULL
 """);
     }
 
@@ -1282,7 +1282,7 @@ WHERE [c].[NullableDecimalAsString] IS NULL
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY CAST([c].[NullableDecimalAsString] AS decimal(30,5)), [c].[Id]
+ORDER BY TRY_CONVERT(decimal(30,5), [c].[NullableDecimalAsString]), [c].[Id]
 """);
     }
 
@@ -1294,7 +1294,7 @@ ORDER BY CAST([c].[NullableDecimalAsString] AS decimal(30,5)), [c].[Id]
             """
 SELECT [c0].[Key], COUNT(*) AS [Count]
 FROM (
-    SELECT CAST([c].[NullableDecimalAsString] AS decimal(30,5)) AS [Key]
+    SELECT TRY_CONVERT(decimal(30,5), [c].[NullableDecimalAsString]) AS [Key]
     FROM [ConvertedValuesEntity] AS [c]
 ) AS [c0]
 GROUP BY [c0].[Key]
@@ -1309,7 +1309,7 @@ GROUP BY [c0].[Key]
             """
 SELECT [c0].[Key], COUNT(*) AS [Count]
 FROM (
-    SELECT CAST([c].[DecimalAsString] AS decimal(30,5)) AS [Key]
+    SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [Key]
     FROM [ConvertedValuesEntity] AS [c]
 ) AS [c0]
 GROUP BY [c0].[Key]
@@ -1322,7 +1322,7 @@ GROUP BY [c0].[Key]
 
         AssertSql(
             """
-SELECT COUNT(DISTINCT (CAST([c].[DecimalAsString] AS decimal(30,5))))
+SELECT COUNT(DISTINCT (TRY_CONVERT(decimal(30,5), [c].[DecimalAsString])))
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[BoolAsString]
 """);
@@ -1334,11 +1334,11 @@ GROUP BY [c].[BoolAsString]
 
         AssertSql(
             """
-SELECT CAST([c].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c]
 WHERE [c].[Group] = 1
 INTERSECT
-SELECT CAST([c0].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c0]
 WHERE [c0].[Group] = 2
 """);
@@ -1350,11 +1350,11 @@ WHERE [c0].[Group] = 2
 
         AssertSql(
             """
-SELECT CAST([c].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c]
 WHERE [c].[Group] = 1
 EXCEPT
-SELECT CAST([c0].[DecimalAsString] AS decimal(30,5)) AS [c]
+SELECT TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]) AS [c]
 FROM [ConvertedValuesEntity] AS [c0]
 WHERE [c0].[Group] = 2
 """);
@@ -1412,7 +1412,7 @@ ORDER BY CASE [c].[EnumWithUnnamedValuesAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumWithUnnamedValuesAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumWithUnnamedValuesAsString])
 END, [c].[Id]
 """);
     }
@@ -1423,8 +1423,8 @@ END, [c].[Id]
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1443,7 +1443,7 @@ SELECT MAX(CASE [c].[EnumWithUnnamedValuesAsString]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[EnumWithUnnamedValuesAsString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumWithUnnamedValuesAsString])
 END)
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[Group]
@@ -1456,8 +1456,8 @@ GROUP BY [c].[Group]
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SET NOCOUNT OFF;
 UPDATE [c]
@@ -1479,7 +1479,7 @@ SET NOCOUNT OFF;
 UPDATE [c]
 SET [c].[Group] = [c].[Group]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[DecimalAsString] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
 """);
     }
 
@@ -1502,8 +1502,8 @@ WHERE 0 = 1
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1511,7 +1511,7 @@ WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2)
 """,
             //
             """
-@value_gt1='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1539,7 +1539,7 @@ INNER JOIN [ConvertedValuesEntity] AS [c0] ON [c].[DecimalKeyAsString] = [c0].[D
             """
 SELECT [c].[Id] * 10 + [c0].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-INNER JOIN [ConvertedValuesEntity] AS [c0] ON CAST([c].[DecimalAsString] AS decimal(30,5)) = CAST([c0].[OtherDecimalAsString] AS decimal(30,5))
+INNER JOIN [ConvertedValuesEntity] AS [c0] ON TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = TRY_CONVERT(decimal(30,5), [c0].[OtherDecimalAsString])
 """);
     }
 
@@ -1568,7 +1568,7 @@ ORDER BY CASE [c].[EnumAsNonUnicodeString]
     WHEN 'Alpha' THEN 1
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
-    ELSE CAST([c].[EnumAsNonUnicodeString] AS int)
+    ELSE TRY_CONVERT(int, [c].[EnumAsNonUnicodeString])
 END, [c].[Id]
 """);
     }
@@ -1579,8 +1579,8 @@ END, [c].[Id]
 
         AssertSql(
             """
-@value_gt1='Mike' (Nullable = false) (Size = 20) (DbType = AnsiString)
-@value_gt2='Bravo' (Nullable = false) (Size = 20) (DbType = AnsiString)
+@value_gt1='Mike' (Size = 20) (DbType = AnsiString)
+@value_gt2='Bravo' (Size = 20) (DbType = AnsiString)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1601,7 +1601,7 @@ ORDER BY CASE [c].[Details_Status]
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST([c].[Details_Status] AS int)
+    ELSE TRY_CONVERT(int, [c].[Details_Status])
 END, [c].[Id]
 """);
     }
@@ -1616,7 +1616,7 @@ END, [c].[Id]
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST([c].[Details_Amount] AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), [c].[Details_Amount]) = @value
 """);
     }
 
@@ -1635,7 +1635,7 @@ ORDER BY CASE JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max))
     WHEN N'Alpha' THEN 1
     WHEN N'Mike' THEN 2
     WHEN N'Bravo' THEN 10
-    ELSE CAST(JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)) AS int)
+    ELSE TRY_CONVERT(int, JSON_VALUE([c].[JsonDetails], '$.Status' RETURNING nvarchar(max)))
 END, [c].[Id]
 """);
         }
@@ -1664,8 +1664,8 @@ END, [c].[Id]
         {
             AssertSql(
                 """
-@value_gt1='Mike' (Nullable = false) (Size = 4000)
-@value_gt2='Bravo' (Nullable = false) (Size = 4000)
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
@@ -1698,7 +1698,7 @@ WHERE JSON_VALUE([c].[JsonDetails], '$.Status') IN (@value_gt1, @value_gt2)
 
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount' RETURNING nvarchar(64)) AS decimal(30,5)) = @value
+WHERE TRY_CONVERT(decimal(30,5), JSON_VALUE([c].[JsonDetails], '$.Amount' RETURNING nvarchar(64))) = @value
 """);
         }
         else
@@ -1728,6 +1728,430 @@ WHERE CAST(JSON_VALUE([c].[JsonDetails], '$.Amount') AS decimal(30,5)) = @value
 SELECT COUNT(*)
 FROM [ConvertedValuesEntity] AS [c]
 WHERE [c].[DateTimeAsTicks] < DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[Day]) * CAST(10 AS bigint)
+""");
+    }
+
+    public override async Task Where_not_enum_as_string_greater_than_parameter_includes_values_that_have_no_name()
+    {
+        await base.Where_not_enum_as_string_greater_than_parameter_includes_values_that_have_no_name();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumWithUnnamedValuesAsString] NOT IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Distinct_anonymous_type_with_decimal_as_string()
+    {
+        await base.Distinct_anonymous_type_with_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT DISTINCT [c].[BoolAsString], TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [DecimalAsString]
+FROM [ConvertedValuesEntity] AS [c]
+""");
+    }
+
+    public override async Task Union_anonymous_type_with_decimal_as_string()
+    {
+        await base.Union_anonymous_type_with_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[BoolAsString], TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [DecimalAsString]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Group] = 1
+UNION
+SELECT [c0].[BoolAsString], TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]) AS [DecimalAsString]
+FROM [ConvertedValuesEntity] AS [c0]
+WHERE [c0].[Group] = 2
+""");
+    }
+
+    public override async Task Where_two_enums_as_string_greater_than_one_parameter()
+    {
+        await base.Where_two_enums_as_string_greater_than_one_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+@value_gt_21='Two' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2) OR [c].[SecondEnumAsString] = @value_gt_21
+""");
+    }
+
+    public override async Task Where_and_OrderBy_value_with_converter_that_declares_nothing_compares_provider_values()
+    {
+        await base.Where_and_OrderBy_value_with_converter_that_declares_nothing_compares_provider_values();
+
+        AssertSql(
+            """
+@value='10' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[UndeclaredIntAsString] > @value
+ORDER BY [c].[UndeclaredIntAsString]
+""");
+    }
+
+    public override async Task OrderBy_decimal_as_string_key_orders_model_values()
+    {
+        await base.OrderBy_decimal_as_string_key_orders_model_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY TRY_CONVERT(decimal(10,2), [c].[DecimalKeyAsString])
+""");
+    }
+
+    public override async Task GroupBy_decimal_as_string_key_groups_provider_values()
+    {
+        await base.GroupBy_decimal_as_string_key_groups_provider_values();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM [ConvertedValuesEntity] AS [c]
+GROUP BY [c].[DecimalKeyAsString]
+""");
+    }
+
+    public override async Task Contains_decimal_as_string_key_in_parameter_values_compares_provider_values()
+    {
+        await base.Contains_decimal_as_string_key_in_parameter_values_compares_provider_values();
+
+        AssertSql(
+            """
+@values1='1.5' (Nullable = false) (Size = 64)
+@values2='4.5' (Nullable = false) (Size = 64)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DecimalKeyAsString] IN (@values1, @values2)
+""");
+    }
+
+    public override async Task OrderBy_value_converted_by_default_logs_no_warning()
+    {
+        await base.OrderBy_value_converted_by_default_logs_no_warning();
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Address]
+OFFSET @p ROWS
+""");
+    }
+
+    public override async Task Where_decimal_as_string_with_precision_only_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_with_precision_only_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='2.125' (Nullable = false) (Size = 64)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DecimalAsStringPrecisionOnly] = @value
+""");
+    }
+
+    public override async Task Where_int_as_long_compared_to_int_column_compares_provider_values()
+    {
+        await base.Where_int_as_long_compared_to_int_column_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[IntAsLong] = [c].[Id] + 8 OR [c].[IntAsLong] < [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_value_with_declared_value_map()
+    {
+        await base.OrderBy_value_with_declared_value_map();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[Level]
+    WHEN N'Low' THEN 1
+    WHEN N'High' THEN 2
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_value_with_declared_value_map_greater_than_parameter()
+    {
+        await base.Where_value_with_declared_value_map_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Level] = @value_gt1
+""");
+    }
+
+    public override async Task Where_value_with_declared_value_map_and_enum_as_string_greater_than_one_parameter()
+    {
+        await base.Where_value_with_declared_value_map_and_enum_as_string_greater_than_one_parameter();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4000)
+@value_gt_21='Mike' (Size = 4000)
+@value_gt_22='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Level] = @value_gt1 AND [c].[EnumAsString] IN (@value_gt_21, @value_gt_22)
+""");
+    }
+
+    public override async Task OrderBy_bool_as_string_that_sorts_like_bool_orders_provider_values()
+    {
+        await base.OrderBy_bool_as_string_that_sorts_like_bool_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[BoolAsYN], [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_double_as_string()
+    {
+        await base.OrderBy_double_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY TRY_CONVERT(float, [c].[DoubleAsString]), [c].[Id]
+""");
+    }
+
+    public override async Task Where_conditional_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_conditional_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE
+    WHEN [c].[Group] = 1 THEN [c].[EnumAsString]
+    ELSE [c].[OtherEnumAsString]
+END IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_less_than_coalesced_parameters()
+    {
+        await base.Where_DateTime_as_ticks_less_than_coalesced_parameters();
+
+        AssertSql(
+            """
+@second='637896384000000000' (Nullable = true)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] < @second
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_two_names_for_one_value()
+    {
+        await base.OrderBy_enum_as_string_with_two_names_for_one_value();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[AliasedEnumAsString]
+    WHEN N'Zeta' THEN 1
+    WHEN N'Alias' THEN 1
+    WHEN N'Beta' THEN 2
+    WHEN N'Alpha' THEN 3
+    ELSE TRY_CONVERT(int, [c].[AliasedEnumAsString])
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_enum_as_string_with_two_names_for_one_value_greater_than_or_equal_to_parameter()
+    {
+        await base.Where_enum_as_string_with_two_names_for_one_value_greater_than_or_equal_to_parameter();
+
+        AssertSql(
+            """
+@value_ge1='Beta' (Size = 4000)
+@value_ge2='Alpha' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[AliasedEnumAsString] IN (@value_ge1, @value_ge2)
+""");
+    }
+
+    public override async Task OrderBy_flags_enum_as_string_orders_provider_values()
+    {
+        await base.OrderBy_flags_enum_as_string_orders_provider_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[FlagsEnumAsString]
+""");
+    }
+
+    public override async Task OrderBy_Group_ThenBy_decimal_as_string()
+    {
+        await base.OrderBy_Group_ThenBy_decimal_as_string();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Group], TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]), [c].[Id]
+""");
+    }
+
+    public override async Task Max_enum_as_string_with_no_grouping()
+    {
+        await base.Max_enum_as_string_with_no_grouping();
+
+        AssertSql(
+            """
+SELECT MAX(CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END)
+FROM [ConvertedValuesEntity] AS [c]
+""");
+    }
+
+    public override async Task Union_value_without_preserved_equality_or_format_logs_a_warning()
+    {
+        await base.Union_value_without_preserved_equality_or_format_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT [c].[DecimalWithoutFormat]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Group] = 1
+UNION
+SELECT [c0].[DecimalWithoutFormat]
+FROM [ConvertedValuesEntity] AS [c0]
+WHERE [c0].[Group] = 2
+""");
+    }
+
+    public override async Task Converting_a_provider_value_with_no_property_logs_a_warning()
+    {
+        await base.Converting_a_provider_value_with_no_property_logs_a_warning();
+
+        AssertSql(
+            """
+SELECT [c0].[Id]
+FROM (
+    SELECT DISTINCT [c].[Id], [c].[EnumAsString]
+    FROM [ConvertedValuesEntity] AS [c]
+) AS [c0]
+ORDER BY CASE [c0].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c0].[EnumAsString])
+END, [c0].[Id]
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number()
+    {
+        await base.OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number();
+
+        AssertSql(
+            """
+UPDATE [ConvertedValuesEntity] SET [OtherEnumAsString] = 'Retired' WHERE [Id] = 6
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[OtherEnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[OtherEnumAsString])
+END
+""");
+    }
+
+    public override async Task Where_nullable_bool_as_int_equal_to_computed_bool()
+    {
+        await base.Where_nullable_bool_as_int_equal_to_computed_bool();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[NullableBoolAsInt]
+    WHEN 0 THEN CAST(0 AS bit)
+    WHEN 1 THEN CAST(1 AS bit)
+    ELSE CASE
+        WHEN [c].[NullableBoolAsInt] IS NOT NULL THEN CAST(0 AS bit)
+    END
+END = CASE
+    WHEN [c].[Group] > 100 THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""");
+    }
+
+    public override async Task Union_decimal_as_string_without_precision_and_with_precision()
+    {
+        await base.Union_decimal_as_string_without_precision_and_with_precision();
+
+        AssertSql(
+            """
+SELECT [c].[DecimalAsStringWithoutPrecision]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Id] <= 5
+UNION
+SELECT [c0].[DecimalAsString] AS [DecimalAsStringWithoutPrecision]
+FROM [ConvertedValuesEntity] AS [c0]
+WHERE [c0].[Id] <= 5
 """);
     }
 

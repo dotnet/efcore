@@ -168,9 +168,11 @@ public class SqliteSqlTranslatingExpressionVisitor(
         RelationalTypeMapping convertedTypeMapping)
         // SQLite holds a decimal as text itself, so there is nothing to cast. The collation is what compares the text by value:
         // the converter keeps the scale, where the unconverted mapping writes one spelling for each value.
-        // A DateTimeOffset is text to SQLite whether or not it is converted, and no form of it sorts by the instant.
+        // A DateTimeOffset is text to SQLite whether or not it is converted, and no form of it sorts by the instant. An integer
+        // holds no ulong above the largest long. Other types have not been checked.
         => format == ProviderValueFormat.InvariantText
-            && modelClrType != typeof(DateTimeOffset)
+            && (modelClrType.IsEnum ? modelClrType.GetEnumUnderlyingType() : modelClrType) is var valueType
+            && (valueType.IsNumeric() && valueType != typeof(ulong))
             && FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping) is { } unconvertedTypeMapping
                 ? modelClrType == typeof(decimal)
                     ? new CollateExpression(

@@ -66,10 +66,20 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         ProviderValueFormat format,
         Type modelClrType,
         RelationalTypeMapping convertedTypeMapping)
-        // A cast reads the invariant text of a number, a date and time, or a GUID as the same value.
+        // TRY_CONVERT reads the invariant text of a number or a DateTimeOffset as the same value. Text that it cannot read, which
+        // the converter did not write, becomes a null where CAST would fail the query: 'NaN' and 'Infinity' for a floating-point
+        // number, or an enum name that is no longer one. Other types have not been checked.
         => format == ProviderValueFormat.InvariantText
+            && (modelClrType.IsEnum ? modelClrType.GetEnumUnderlyingType() : modelClrType) is var valueType
+            && (valueType.IsNumeric() || valueType == typeof(DateTimeOffset))
             && FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping) is { } unconvertedTypeMapping
-                ? _sqlExpressionFactory.Convert(providerValue, modelClrType, unconvertedTypeMapping)
+                ? _sqlExpressionFactory.Function(
+                    "TRY_CONVERT",
+                    [_sqlExpressionFactory.Fragment(unconvertedTypeMapping.StoreType), providerValue],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, true],
+                    modelClrType,
+                    unconvertedTypeMapping)
                 : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedTypeMapping);
 
     /// <summary>
@@ -108,7 +118,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         var ticks = _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping);
 
         // A date has no time, and DATEPART rejects a time part for it.
-        if (unconvertedValue.TypeMapping?.StoreTypeNameBase != "date")
+        if (!string.Equals(unconvertedValue.TypeMapping?.StoreTypeNameBase, "date", StringComparison.OrdinalIgnoreCase))
         {
             ticks = _sqlExpressionFactory.Add(
                 ticks,
@@ -137,11 +147,10 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         }
 
         // A cast to decimal needs a precision and scale. The type mapping keeps the ones configured for the value, although
-        // its store type has no use for them. The default of decimal(18, 2) would round or overflow the values, so without
-        // them there is nothing to convert to.
-        return convertedTypeMapping.Precision is { } precision
-            ? _typeMappingSource.FindMapping(
-                typeof(decimal), storeTypeName: null, precision: precision, scale: convertedTypeMapping.Scale ?? 0)
+        // its store type has no use for them. The default of decimal(18, 2), or a scale of zero, would round or overflow the
+        // values, so without both there is nothing to convert to.
+        return convertedTypeMapping is { Precision: { } precision, Scale: { } scale }
+            ? _typeMappingSource.FindMapping(typeof(decimal), storeTypeName: null, precision: precision, scale: scale)
             : null;
     }
 

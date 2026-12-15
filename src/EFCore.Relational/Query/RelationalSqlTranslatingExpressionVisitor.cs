@@ -1093,8 +1093,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         // CompareTo and Compare are translated into comparisons of their two operands.
         if (enumerableExpression is null
             && method.ReturnType == typeof(int)
-            && (method.Name == nameof(IComparable.CompareTo) && sqlObject is not null && scalarArguments.Count == 1
-                || method.Name == nameof(string.Compare) && method.IsStatic && scalarArguments.Count == 2))
+            && _model.FindDbFunction(method) is null
+            && (method.Name == nameof(IComparable.CompareTo)
+                && sqlObject is not null
+                && scalarArguments.Count == 1
+                && typeof(IComparable).IsAssignableFrom(method.DeclaringType)
+                || method.Name == nameof(string.Compare)
+                && method.IsStatic
+                && scalarArguments.Count == 2
+                && method.GetParameters() is [var firstParameter, var secondParameter]
+                && firstParameter.ParameterType == method.DeclaringType
+                && secondParameter.ParameterType == method.DeclaringType))
         {
             var (left, right) = AlignProviderValues(sqlObject ?? scalarArguments[0], scalarArguments[^1], ordering: true);
 
@@ -1892,7 +1901,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         var selector = TranslateAggregateArgument(enumerableExpression.Selector);
         if (selector is SqlExpression sqlSelector)
         {
-            if (method.Name is nameof(Queryable.Min) or nameof(Queryable.Max))
+            if (method.Name is nameof(Queryable.Min) or nameof(Queryable.Max)
+                && (method.DeclaringType == typeof(Queryable) || method.DeclaringType == typeof(Enumerable)))
             {
                 selector = ConvertToOrderable(sqlSelector);
             }
