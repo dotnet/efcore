@@ -1314,6 +1314,13 @@ END > @value
 """);
     }
 
+    public override async Task Where_flags_enum_as_string_CompareTo_parameter_is_not_translated()
+    {
+        await base.Where_flags_enum_as_string_CompareTo_parameter_is_not_translated();
+
+        AssertSql();
+    }
+
     public override async Task Where_decimal_as_string_static_Compare_parameter()
     {
         await base.Where_decimal_as_string_static_Compare_parameter();

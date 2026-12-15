@@ -643,6 +643,18 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual Task Where_flags_enum_as_string_CompareTo_parameter_is_not_translated()
+    {
+        var value = FlagsEnum.Read;
+
+        // Enum.CompareTo takes an object, which was never translated. The names of a combination of flags cannot be converted,
+        // so nothing is changed for it, where an enum with a map is compared by its values.
+        return AssertTranslationFailed(
+            () => AssertQueryScalar(
+                ss => ss.Set<ConvertedValuesEntity>().Where(e => e.FlagsEnumAsString.CompareTo(value) > 0).Select(e => e.Id)));
+    }
+
+    [Fact]
     public virtual Task Where_decimal_as_string_static_Compare_parameter()
     {
         var value = 9.5m;

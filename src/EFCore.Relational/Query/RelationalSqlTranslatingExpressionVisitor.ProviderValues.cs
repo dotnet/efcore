@@ -322,9 +322,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         // A value computed by the database that has no type mapping yet would be given the other side's type mapping by
         // inference, as if it were a parameter to be converted. It is an unconverted value.
-        left = MapComputedValueAsUnconverted(left, right);
-        right = MapComputedValueAsUnconverted(right, left);
+        var unconvertedLeft = MapComputedValueAsUnconverted(left, right);
+        var unconvertedRight = MapComputedValueAsUnconverted(right, unconvertedLeft);
 
+        var aligned = AlignMappedProviderValues(unconvertedLeft, unconvertedRight, ordering);
+
+        // Where nothing was converted the two sides are compared as they always were, which includes the type mapping that
+        // a computed value gets by inference.
+        return ReferenceEquals(aligned.Left, unconvertedLeft) && ReferenceEquals(aligned.Right, unconvertedRight)
+            ? (left, right)
+            : aligned;
+    }
+
+    private (SqlExpression Left, SqlExpression Right) AlignMappedProviderValues(SqlExpression left, SqlExpression right, bool ordering)
+    {
         var leftCompares = ProviderValueCompares(left, ordering);
         var rightCompares = ProviderValueCompares(right, ordering);
 
