@@ -192,6 +192,30 @@ ORDER BY [e].[Id]
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_in_delete_predicate_preserves_longer_fallback(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<CoalesceSizeContext>(
+            seed: async c =>
+            {
+                c.Entities.AddRange(new CoalesceSizeEntity { Id = 1 }, new CoalesceSizeEntity { Id = 2, Text = "abc" });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Entities.Where(e => (e.Text ?? "long fallback") == "long fallback");
+        Assert.Equal(1, async ? await query.ExecuteDeleteAsync() : query.ExecuteDelete());
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+DELETE FROM [e]
+FROM [Entities] AS [e]
+WHERE ISNULL(CAST([e].[Text] AS nvarchar(13)), N'long fallback') = N'long fallback'
+""");
+        Assert.Equal(2, (await context.Entities.SingleAsync()).Id);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Coalesce_over_set_operation_preserves_actual_sql_type(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<CoalesceSizeContext>(

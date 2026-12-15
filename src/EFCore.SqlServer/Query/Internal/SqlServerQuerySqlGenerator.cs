@@ -30,6 +30,34 @@ public class SqlServerQuerySqlGenerator(
     private bool _withinTable;
     private SelectExpression? _currentSelect;
 
+    /// <inheritdoc />
+    public override IRelationalCommand GetCommand(Expression queryExpression)
+    {
+        // Bulk updates and deletes render their select expressions without calling VisitSelect.
+        var select = queryExpression switch
+        {
+            UpdateExpression update => update.SelectExpression,
+            DeleteExpression delete => delete.SelectExpression,
+            _ => null
+        };
+
+        if (select is null)
+        {
+            return base.GetCommand(queryExpression);
+        }
+
+        var parentSelect = _currentSelect;
+        _currentSelect = select;
+        try
+        {
+            return base.GetCommand(queryExpression);
+        }
+        finally
+        {
+            _currentSelect = parentSelect;
+        }
+    }
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
