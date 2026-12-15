@@ -3432,6 +3432,134 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             });
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        var contextFactory = await InitializeInitializedJsonDocumentTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(new InitializedJsonDocumentParent { Name = "Null", Document = null, StructDocument = null });
+                context.Add(
+                    new InitializedJsonDocumentParent
+                    {
+                        Name = "Stored",
+                        Document = new InitializedJsonDocument { Title = "Stored", Inner = null },
+                        StructDocument = new InitializedJsonStructDocument { Title = "Stored", Inner = null }
+                    });
+                context.Add(
+                    new InitializedJsonDocumentParent
+                    {
+                        Name = "StoredInner",
+                        Document = new InitializedJsonDocument { Title = "StoredInner", Inner = new() { Value = "Stored" } },
+                        StructDocument = new InitializedJsonStructDocument { Title = "StoredInner", Inner = new() { Value = "Stored" } }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var parents = await QueryList(context.Set<InitializedJsonDocumentParent>().OrderBy(p => p.Name), async);
+
+                AssertLoadedFromDatabase(parents);
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                foreach (var parent in parents)
+                {
+                    if (async)
+                    {
+                        await context.Entry(parent).ReloadAsync();
+                    }
+                    else
+                    {
+                        context.Entry(parent).Reload();
+                    }
+                }
+
+                AssertLoadedFromDatabase(parents);
+                Assert.False(context.ChangeTracker.HasChanges());
+            },
+            async context =>
+            {
+                var parents = await QueryList(
+                    context.Set<InitializedJsonDocumentParent>().AsNoTracking().OrderBy(p => p.Name), async);
+
+                AssertLoadedFromDatabase(parents);
+            });
+
+        static void AssertLoadedFromDatabase(List<InitializedJsonDocumentParent> parents)
+        {
+            Assert.Collection(
+                parents,
+                parent =>
+                {
+                    Assert.Equal("Null", parent.Name);
+                    Assert.Null(parent.Document);
+                    Assert.Null(parent.StructDocument);
+                },
+                parent =>
+                {
+                    Assert.Equal("Stored", parent.Name);
+                    Assert.Equal("Stored", parent.Document!.Title);
+                    Assert.Null(parent.Document.Inner);
+                    Assert.Equal("Stored", parent.StructDocument!.Value.Title);
+                    // The struct declares an optional JSON complex property, which is set to null on the struct itself, not a copy
+                    Assert.Null(parent.StructDocument.Value.Inner);
+                },
+                parent =>
+                {
+                    Assert.Equal("StoredInner", parent.Name);
+                    Assert.Equal("Stored", parent.Document!.Inner!.Value);
+                    Assert.Equal("StoredInner", parent.StructDocument!.Value.Title);
+                    Assert.Equal("Stored", parent.StructDocument.Value.Inner!.Value);
+                });
+        }
+    }
+
+    protected virtual Task<ContextFactory<DbContext>> InitializeInitializedJsonDocumentTest()
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<InitializedJsonDocumentParent>(b =>
+            {
+                b.ComplexProperty(
+                    p => p.Document, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexProperty(x => x.Inner);
+                    });
+                b.ComplexProperty<InitializedJsonStructDocument>(
+                    p => p.StructDocument, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexProperty(x => x.Inner);
+                    });
+            }));
+
+    private class InitializedJsonDocumentParent
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public InitializedJsonDocument? Document { get; set; } = new() { Title = "Initializer", Inner = new() { Value = "Initializer" } };
+        public InitializedJsonStructDocument? StructDocument { get; set; } = new() { Title = "Initializer" };
+    }
+
+    private class InitializedJsonDocument
+    {
+        public string? Title { get; set; }
+        public InitializedJsonInnerDocument? Inner { get; set; } = new() { Value = "Initializer" };
+    }
+
+    private class InitializedJsonInnerDocument
+    {
+        public string? Value { get; set; }
+    }
+
+    private struct InitializedJsonStructDocument()
+    {
+        public string? Title { get; set; }
+        public InitializedJsonInnerDocument? Inner { get; set; } = new() { Value = "Initializer" };
+    }
+
     private static Task<int> SaveChanges(DbContext context, bool async)
         => async ? context.SaveChangesAsync() : Task.FromResult(context.SaveChanges());
 

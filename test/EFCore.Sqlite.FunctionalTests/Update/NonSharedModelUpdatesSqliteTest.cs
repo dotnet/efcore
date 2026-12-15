@@ -2839,6 +2839,81 @@ LIMIT 2
 """);
     }
 
+    public override async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        await base.Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(async);
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false)
+@p1=NULL (Nullable = false)
+@p2='Null' (Size = 4)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 31)
+@p1='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 31)
+@p2='Stored' (Size = 6)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+@p0='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 50)
+@p1='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 50)
+@p2='StoredInner' (Size = 11)
+
+INSERT INTO "InitializedJsonDocumentParent" ("Document", "StructDocument", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Name", "i"."Document", "i"."StructDocument"
+FROM "InitializedJsonDocumentParent" AS "i"
+ORDER BY "i"."Name"
+""",
+            //
+            """
+@p='1'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='2'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='3'
+
+SELECT "i"."Id", "i"."Name", "i"."Document" ->> 'Title', "i"."Document" ->> '$.Inner.Value', "i"."StructDocument" ->> 'Title', "i"."StructDocument" ->> '$.Inner.Value', "i"."Document" IS NULL, "i"."Document" ->> 'Inner' IS NULL, "i"."StructDocument" IS NULL, "i"."StructDocument" ->> 'Inner' IS NULL
+FROM "InitializedJsonDocumentParent" AS "i"
+WHERE "i"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+SELECT "i"."Id", "i"."Name", "i"."Document", "i"."StructDocument"
+FROM "InitializedJsonDocumentParent" AS "i"
+ORDER BY "i"."Name"
+""");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 }

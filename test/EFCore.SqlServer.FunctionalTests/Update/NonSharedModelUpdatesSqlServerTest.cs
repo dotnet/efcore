@@ -2702,6 +2702,107 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """);
     }
 
+    public override async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        await base.Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(async);
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1=NULL (Nullable = false) (Size = 4000)
+@p2='Null' (Size = 4000)
+@p3='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 4000)
+@p4='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 4000)
+@p5='Stored' (Size = 4000)
+@p6='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 4000)
+@p7='{"Title":"StoredInner","Inner":{"Value":"Stored"}}' (Nullable = false) (Size = 4000)
+@p8='StoredInner' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+MERGE [InitializedJsonDocumentParent] USING (
+VALUES (@p0, @p1, @p2, 0),
+(@p3, @p4, @p5, 1),
+(@p6, @p7, @p8, 2)) AS i ([Document], [StructDocument], [Name], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([Document], [StructDocument], [Name])
+VALUES (i.[Document], i.[StructDocument], i.[Name])
+OUTPUT INSERTED.[Id], i._Position;
+""",
+            //
+            """
+SELECT [i].[Id], [i].[Name], [i].[Document], [i].[StructDocument]
+FROM [InitializedJsonDocumentParent] AS [i]
+ORDER BY [i].[Name]
+""",
+            //
+            """
+@p='1'
+
+SELECT TOP(1) [i].[Id], [i].[Name], JSON_VALUE([i].[Document], '$.Title'), JSON_VALUE([i].[Document], '$.Inner.Value'), JSON_VALUE([i].[StructDocument], '$.Title'), JSON_VALUE([i].[StructDocument], '$.Inner.Value'), CASE
+    WHEN [i].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[Document], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [i].[StructDocument] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[StructDocument], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [InitializedJsonDocumentParent] AS [i]
+WHERE [i].[Id] = @p
+""",
+            //
+            """
+@p='2'
+
+SELECT TOP(1) [i].[Id], [i].[Name], JSON_VALUE([i].[Document], '$.Title'), JSON_VALUE([i].[Document], '$.Inner.Value'), JSON_VALUE([i].[StructDocument], '$.Title'), JSON_VALUE([i].[StructDocument], '$.Inner.Value'), CASE
+    WHEN [i].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[Document], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [i].[StructDocument] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[StructDocument], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [InitializedJsonDocumentParent] AS [i]
+WHERE [i].[Id] = @p
+""",
+            //
+            """
+@p='3'
+
+SELECT TOP(1) [i].[Id], [i].[Name], JSON_VALUE([i].[Document], '$.Title'), JSON_VALUE([i].[Document], '$.Inner.Value'), JSON_VALUE([i].[StructDocument], '$.Title'), JSON_VALUE([i].[StructDocument], '$.Inner.Value'), CASE
+    WHEN [i].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[Document], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [i].[StructDocument] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[StructDocument], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [InitializedJsonDocumentParent] AS [i]
+WHERE [i].[Id] = @p
+""",
+            //
+            """
+SELECT [i].[Id], [i].[Name], [i].[Document], [i].[StructDocument]
+FROM [InitializedJsonDocumentParent] AS [i]
+ORDER BY [i].[Name]
+""");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqlServerTestStoreFactory.Instance;
 }
