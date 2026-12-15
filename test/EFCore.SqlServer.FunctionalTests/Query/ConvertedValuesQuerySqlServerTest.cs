@@ -423,7 +423,7 @@ ORDER BY [c].[DecimalAsStringWithoutPrecision], [c].[Id]
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-ORDER BY TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString])
+ORDER BY TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString]), [c].[Id]
 """);
     }
 
@@ -1589,6 +1589,55 @@ ORDER BY [r].[Version] DESC
 """);
     }
 
+    [Fact]
+    public virtual async Task Rowversion_as_a_number_by_default_is_ordered_and_compared_as_it_is()
+    {
+        using var context = Fixture.CreateContext();
+
+        // Both ways of mapping a row version to a number say that its bytes sort as the number.
+        foreach (var entityType in new[] { typeof(RowVersionEntity), typeof(DefaultRowVersionEntity) })
+        {
+            var typeMapping = context.Model.FindEntityType(entityType)!.FindProperty("Version")!.GetRelationalTypeMapping();
+
+            Assert.Equal("rowversion", typeMapping.StoreType);
+            Assert.NotNull(typeMapping.Converter);
+            Assert.True(typeMapping.ProviderValueSemantics!.PreservesOrder);
+        }
+
+        // A ulong, because a long that is a row version with no conversion configured is mapped to bigint.
+        var entities = context.Set<DefaultRowVersionEntity>();
+        var version = 0UL;
+
+        Assert.Equal(2, await entities.CountAsync(e => e.Version > version));
+        Assert.Equal(
+            await entities.MaxAsync(e => e.Version), await entities.OrderByDescending(e => e.Version).Select(e => e.Version).FirstAsync());
+
+        Assert.DoesNotContain(
+            Fixture.ListLoggerFactory.Log,
+            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
+                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+
+        AssertSql(
+            """
+@version='0x0000000000000000' (Nullable = false) (Size = 8)
+
+SELECT COUNT(*)
+FROM [DefaultRowVersionEntity] AS [d]
+WHERE [d].[Version] > @version
+""",
+            //
+            """
+SELECT MAX([d].[Version])
+FROM [DefaultRowVersionEntity] AS [d]
+""",
+            //
+            """
+SELECT TOP(1) [d].[Version]
+FROM [DefaultRowVersionEntity] AS [d]
+ORDER BY [d].[Version] DESC
+""");
+    }
+
     public override async Task OrderBy_enum_as_string_with_values_that_have_no_name()
     {
         await base.OrderBy_enum_as_string_with_values_that_have_no_name();
@@ -2131,6 +2180,107 @@ ORDER BY [c].[BoolAsYN], [c].[Id]
 """);
     }
 
+    public override async Task GroupBy_DateTimeOffset_as_string_groups_equal_instants()
+    {
+        await base.GroupBy_DateTimeOffset_as_string_groups_equal_instants();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT TRY_CONVERT(datetimeoffset, [c].[DateTimeOffsetAsString]) AS [Key]
+    FROM [ConvertedValuesEntity] AS [c]
+) AS [c0]
+GROUP BY [c0].[Key]
+""");
+    }
+
+    public override async Task OrderBy_bool_as_string_that_sorts_like_bool_only_by_case_is_converted()
+    {
+        await base.OrderBy_bool_as_string_that_sorts_like_bool_only_by_case_is_converted();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY CASE [c].[BoolAsNeinJa]
+    WHEN N'Nein' THEN CAST(0 AS bit)
+    WHEN N'ja' THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, [c].[Id]
+""");
+    }
+
+    public override async Task OrderBy_double_as_string_with_NaN()
+    {
+        await base.OrderBy_double_as_string_with_NaN();
+
+        AssertSql(
+            """
+@p0='{"Amount":"1","Status":"Zulu"}' (Nullable = false) (Size = 4000)
+@p1='7'
+@p2='10.0.1.2' (Size = 45)
+@p3='10.0.1.2' (Size = 4000)
+@p4='Beta' (Nullable = false) (Size = 4000)
+@p5='875'
+@p6='ja' (Nullable = false) (Size = 4)
+@p7='Active' (Nullable = false) (Size = 6)
+@p8='Y' (Nullable = false) (Size = 1)
+@p9='630877431670000000'
+@p10='630877431678641969'
+@p11='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 48)
+@p12='0001-01-01T00:00:00.0000000' (DbType = Date)
+@p13='1' (Nullable = false) (Size = 64)
+@p14='1' (Nullable = false) (Size = 64)
+@p15='1' (Nullable = false) (Size = 64)
+@p16='7.5' (Nullable = false) (Size = 64)
+@p17='1' (Nullable = false) (Size = 4000)
+@p18='NaN' (Nullable = false) (Size = 64)
+@p19='Zulu' (Nullable = false) (Size = 20) (DbType = AnsiString)
+@p20='Zulu' (Nullable = false) (Size = 4000)
+@p21='Zulu' (Nullable = false) (Size = 4000)
+@p22='Write, Read' (Nullable = false) (Size = 4000)
+@p23='2'
+@p24='1'
+@p25='1' (Nullable = false) (Size = 64)
+@p26='High' (Nullable = false) (Size = 4000)
+@p27='1' (Nullable = true)
+@p28='1' (Size = 64)
+@p29=NULL (Size = 4000)
+@p30='2' (Nullable = false) (Size = 64)
+@p31='Zulu' (Nullable = false) (Size = 4000)
+@p32='x:T1' (Size = 4000)
+@p33='T7' (Size = 4000)
+@p34='x:T7' (Size = 4000)
+@p35='One' (Nullable = false) (Size = 4000)
+@p36='4200000000'
+@p37='2000-03-04T05:06:07.8641970'
+@p38='0'
+@p39='00:00:00'
+@p40='1' (Nullable = false) (Size = 4000)
+@p41='1' (Size = 64)
+@p42='Zulu' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [ConvertedValuesEntity] ([JsonDetails], [Id], [Address], [AddressWithPlainConverter], [AliasedEnumAsString], [AmountAsCents], [BoolAsNeinJa], [BoolAsString], [BoolAsYN], [DateTimeAsBinary], [DateTimeAsTicks], [DateTimeOffsetAsString], [Day], [DecimalAsString], [DecimalAsStringPrecisionOnly], [DecimalAsStringWithoutPrecision], [DecimalKeyAsString], [DecimalWithoutFormat], [DoubleAsString], [EnumAsNonUnicodeString], [EnumAsString], [EnumWithUnnamedValuesAsString], [FlagsEnumAsString], [Group], [IntAsLong], [IntAsString], [Level], [NullableBoolAsInt], [NullableDecimalAsString], [NullableEnumAsString], [OtherDecimalAsString], [OtherEnumAsString], [OtherPrefixedText], [PlainText], [PrefixedText], [SecondEnumAsString], [TimeSpanAsTicks], [UnconvertedDateTime], [UnconvertedEnum], [UnconvertedTimeSpan], [UndeclaredIntAsString], [Details_Amount], [Details_Status])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42);
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY TRY_CONVERT(float, [c].[DoubleAsString]), [c].[Id]
+""");
+    }
+
+    public override void Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning()
+    {
+        base.Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning();
+
+        AssertSql();
+    }
+
     public override async Task OrderBy_double_as_string()
     {
         await base.OrderBy_double_as_string();
@@ -2441,6 +2591,7 @@ WHERE [c].[PrefixedText] = [c].[OtherPrefixedText] OR ([c].[PrefixedText] IS NUL
             base.OnModelCreating(modelBuilder, context);
 
             modelBuilder.Entity<RowVersionEntity>().Property(e => e.Version).IsRowVersion().HasConversion<byte[]>();
+            modelBuilder.Entity<DefaultRowVersionEntity>().Property(e => e.Version).IsRowVersion();
             modelBuilder.Entity<ConvertedValuesEntity>().Property<DateTime>("Day").HasColumnType("date");
         }
 
@@ -2449,6 +2600,7 @@ WHERE [c].[PrefixedText] = [c].[OtherPrefixedText] OR ([c].[PrefixedText] IS NUL
             await base.SeedAsync(context);
 
             context.AddRange(new RowVersionEntity(), new RowVersionEntity());
+            context.AddRange(new DefaultRowVersionEntity(), new DefaultRowVersionEntity());
             await context.SaveChangesAsync();
         }
     }
@@ -2457,5 +2609,11 @@ WHERE [c].[PrefixedText] = [c].[OtherPrefixedText] OR ([c].[PrefixedText] IS NUL
     {
         public int Id { get; set; }
         public long Version { get; set; }
+    }
+
+    public class DefaultRowVersionEntity
+    {
+        public int Id { get; set; }
+        public ulong Version { get; set; }
     }
 }

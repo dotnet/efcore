@@ -129,8 +129,12 @@ public static class ProviderValueSemanticsFactory
             return null;
         }
 
+        // Text is sorted by a collation, most of which ignore case or put lower case first. Two strings are in order where
+        // they are with and without their case.
         var comparison = falseValue is string falseString && trueValue is string trueString
-            ? string.CompareOrdinal(falseString, trueString)
+            ? Math.Max(
+                string.CompareOrdinal(falseString, trueString),
+                string.Compare(falseString, trueString, StringComparison.OrdinalIgnoreCase))
             : falseValue is IComparable<TProvider> comparable
                 ? comparable.CompareTo(trueValue)
                 : 1;
