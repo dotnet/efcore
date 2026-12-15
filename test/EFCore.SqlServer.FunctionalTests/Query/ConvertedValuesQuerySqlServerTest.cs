@@ -1307,6 +1307,13 @@ END > @value
 """);
     }
 
+    public override async Task Where_flags_enum_as_string_CompareTo_parameter_is_not_translated()
+    {
+        await base.Where_flags_enum_as_string_CompareTo_parameter_is_not_translated();
+
+        AssertSql();
+    }
+
     public override async Task Where_decimal_as_string_static_Compare_parameter()
     {
         await base.Where_decimal_as_string_static_Compare_parameter();
@@ -2540,7 +2547,7 @@ ORDER BY [c].[EnumAsString] COLLATE Latin1_General_100_BIN2, [c].[Id]
             """
 SELECT [c].[Id]
 FROM [ConvertedValuesEntity] AS [c]
-WHERE [c].[AmountAsCents] > CAST([c].[Id] AS decimal(18,2)) * 0.5
+WHERE [c].[AmountAsCents] > CAST([c].[Id] AS bigint) * CAST(50 AS bigint)
 """);
     }
 
