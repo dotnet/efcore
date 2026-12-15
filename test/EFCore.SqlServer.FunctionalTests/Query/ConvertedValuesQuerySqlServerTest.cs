@@ -612,6 +612,72 @@ WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) IN (@values1, @values2)
 """);
     }
 
+    public override async Task Contains_enum_as_string_columns_in_inline_values_of_unconverted_enum()
+    {
+        await base.Contains_enum_as_string_columns_in_inline_values_of_unconverted_enum();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[UnconvertedEnum] IN (
+    SELECT CASE [v].[Value]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [v].[Value])
+    END
+    FROM (VALUES ([c].[EnumAsString]), ([c].[OtherEnumAsString])) AS [v]([Value])
+)
+""");
+    }
+
+    public override async Task Contains_enum_as_string_in_inline_values_of_unconverted_enum_columns()
+    {
+        await base.Contains_enum_as_string_in_inline_values_of_unconverted_enum_columns();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END IN ([c].[UnconvertedEnum], 1)
+""");
+    }
+
+    public override async Task Contains_enum_as_string_in_inline_values_of_enum_as_string_columns()
+    {
+        await base.Contains_enum_as_string_in_inline_values_of_enum_as_string_columns();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN ([c].[OtherEnumAsString], [c].[EnumWithUnnamedValuesAsString])
+""");
+    }
+
+    public override async Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column()
+    {
+        await base.Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DecimalWithoutFormat] IN (
+    SELECT TRY_CONVERT(decimal(30,5), [v].[Value])
+    FROM (VALUES ([c].[OtherDecimalAsString]), (N'3')) AS [v]([Value])
+)
+""");
+    }
+
     public override async Task Contains_decimal_as_string_in_subquery()
     {
         await base.Contains_decimal_as_string_in_subquery();
