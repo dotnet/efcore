@@ -43,7 +43,7 @@ public static class ProviderValueSemanticsFactory
         providerType = providerType.IsEnum ? providerType.GetEnumUnderlyingType() : providerType;
 
         // A cast that can lose or wrap values makes different values equal, or reorders them, so nothing is claimed for it.
-        return (modelType == providerType && LosslessTargets.ContainsKey(modelType))
+        return (modelType == providerType && modelType.IsNumeric())
             || (LosslessTargets.TryGetValue(modelType, out var targets) && targets.Contains(providerType))
                 ? new ProviderValueSemantics(preservesEquality: true, preservesOrder: true)
                 : null;
@@ -97,8 +97,13 @@ public static class ProviderValueSemanticsFactory
     /// </summary>
     public static ProviderValueSemantics ForEnumAsString<TEnum>()
         where TEnum : struct, Enum
-        // A combination of flags is stored as a list of names, which no finite table covers.
-        => new(
+        => EnumAsString<TEnum>.Semantics;
+
+    private static class EnumAsString<TEnum>
+        where TEnum : struct, Enum
+    {
+        // A combination of flags is stored as a list of names, which no finite map covers.
+        public static readonly ProviderValueSemantics Semantics = new(
             preservesEquality: true,
             preservesOrder: false,
             typeof(TEnum).IsDefined(typeof(FlagsAttribute), inherit: false)
@@ -107,6 +112,7 @@ public static class ProviderValueSemanticsFactory
                 : new ProviderValueMapFormat(
                     Enum.GetNames<TEnum>().Select(n => new KeyValuePair<object, object>(n, Enum.Parse<TEnum>(n))),
                     otherValuesFormat: ProviderValueFormat.InvariantText));
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
