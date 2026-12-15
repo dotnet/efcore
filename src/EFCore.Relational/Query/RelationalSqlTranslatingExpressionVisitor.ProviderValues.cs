@@ -90,15 +90,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     /// </summary>
     /// <param name="unconvertedValue">The value, mapped with no value converter.</param>
     /// <param name="format">The format of the provider value.</param>
-    /// <param name="providerTypeMapping">The type mapping of the value-converted value that the result is compared with.</param>
+    /// <param name="convertedTypeMapping">
+    ///     The type mapping with the value converter, which is that of the value-converted value that the result is compared with.
+    /// </param>
     /// <returns>
-    ///     The translated value with <paramref name="providerTypeMapping" /> as its type mapping, or <see langword="null" /> if the
-    ///     provider cannot translate this format.
+    ///     The translated value with <paramref name="convertedTypeMapping" /> as its type mapping, or <see langword="null" /> if
+    ///     the provider cannot translate this format.
     /// </returns>
     protected virtual SqlExpression? TranslateToProviderValue(
         SqlExpression unconvertedValue,
         ProviderValueFormat format,
-        RelationalTypeMapping providerTypeMapping)
+        RelationalTypeMapping convertedTypeMapping)
         => null;
 
     /// <summary>
@@ -401,14 +403,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return (unconvertedLeft ?? left, unconvertedRight ?? right);
     }
 
-    /// <summary>
-    ///     Whether the result of the given function or operator is one of its operands, as it is for <c>COALESCE</c> and
-    ///     <c>NULLIF</c>, as opposed to a value that it computes. An operand that is passed through and compared with a
-    ///     value-converted value is converted like that value, where a computed value is not.
-    /// </summary>
-    /// <param name="expression">A function or operator with no type mapping yet.</param>
-    /// <returns><see langword="true" /> if the result is one of the operands.</returns>
-    protected virtual bool PassesOperandThrough(SqlExpression expression)
+    // Whether the result of the function or operator is one of its operands, as it is for COALESCE and NULLIF, as opposed to a
+    // value that it computes. An operand that is passed through and compared with a value-converted value is converted like
+    // that value, where a computed value is not.
+    private static bool PassesOperandThrough(SqlExpression expression)
         => expression is SqlFunctionExpression { Name: "COALESCE" or "NULLIF" }
             or SqlBinaryExpression { OperatorType: ExpressionType.Coalesce };
 
@@ -434,9 +432,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             && value.Type.UnwrapNullableType() == converter.ModelClrType.UnwrapNullableType();
 
     private SqlExpression? TryConvertToProviderValue(SqlExpression value, SqlExpression converted)
-        => IsUnconvertedValueOf(value, converted) && converted.TypeMapping is { ProviderValueSemantics.Format: { } format } providerTypeMapping
-            ? TranslateToProviderValue(value, format, providerTypeMapping)
-            : null;
+        => IsUnconvertedValueOf(value, converted)
+            && converted.TypeMapping is { ProviderValueSemantics.Format: { } format } convertedTypeMapping
+                ? TranslateToProviderValue(value, format, convertedTypeMapping)
+                : null;
 
     // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
     // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
@@ -637,7 +636,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         // The same expression, seen as what is stored.
         var providerValue = new ClrTypeChangeExpression(expression, converter.ProviderClrType, FindProviderTypeMapping(typeMapping));
 
-        if (TranslateFromProviderValue(providerValue, format, converter.ModelClrType.UnwrapNullableType(), typeMapping) is not { } unconverted)
+        if (TranslateFromProviderValue(providerValue, format, converter.ModelClrType.UnwrapNullableType(), typeMapping)
+            is not { } unconverted)
         {
             return null;
         }
