@@ -528,6 +528,15 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // after it, so the drop stays after the rebuild while the drop-before-create dependency is preserved. See #39876.
         var deferredOperations = new List<MigrationOperation>();
 
+        for (var j = firstDeferredDropIndex; j < operations.Count; j++)
+        {
+            if (operations[j] is CreateIndexOperation createIndex
+                && !createIndex.Table.StartsWith("ef_temp_", StringComparison.Ordinal))
+            {
+                dropDependencies.Add(((createIndex.Table, createIndex.Schema), j));
+            }
+        }
+
         for (var i = operations.Count - 1; i >= 0; i--)
         {
             var operation = operations[i];
@@ -539,8 +548,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 continue;
             }
 
-            if ((i >= firstDeferredDropIndex && operation is CreateIndexOperation)
-                || dropDependencies.Any(
+            if (dropDependencies.Any(
                     d => i >= d.BarrierIndex
                         && (operation is SqlOperation || ReferencesTable(operation, d.DroppedTable))))
             {

@@ -1359,6 +1359,89 @@ CREATE INDEX "IX_Lookup" ON "Other" ("Value");
     }
 
     [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_before_index_and_rename()
+    {
+        Generate(
+            new DropForeignKeyOperation { Table = "Owners", Name = "FK_Owners_Revisions_CurrentRevisionId" },
+            new DropTableOperation { Name = "Revisions" },
+            new DropTableOperation { Name = "Owners" },
+            new CreateIndexOperation { Table = "Other", Name = "IX_Lookup", Columns = ["Value"] },
+            new RenameTableOperation { Name = "Other", NewName = "RenamedOther" });
+
+        AssertSql(
+            """
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Revisions";
+GO
+
+DROP TABLE "Owners";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Lookup" ON "Other" ("Value");
+GO
+
+ALTER TABLE "Other" RENAME TO "RenamedOther";
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_ignored_when_table_is_dropped_with_ef_temp_index()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Blog",
+                x =>
+                {
+                    x.ToTable("Blog");
+                    x.Property<string>("Name");
+                    x.HasIndex("Name").IsUnique();
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(name: "FK_Posts_Blog_BlogId", table: "Posts");
+                migrationBuilder.DropTable(name: "Posts");
+                migrationBuilder.DropColumn(name: "Name", table: "Blog");
+                migrationBuilder.RenameColumn(name: "Title", table: "Blog", newName: "Name");
+                migrationBuilder.CreateIndex(name: "IX_Blog_Name", table: "Blog", column: "Name", unique: true);
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Blog" (
+    "Name" TEXT NULL
+);
+GO
+
+CREATE UNIQUE INDEX "IX_Blog_Name" ON "ef_temp_Blog" ("Name");
+GO
+
+INSERT INTO "ef_temp_Blog" ("Name")
+SELECT "Title"
+FROM "Blog";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Blog";
+GO
+
+ALTER TABLE "ef_temp_Blog" RENAME TO "Blog";
+GO
+
+DROP TABLE "Posts";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
     public virtual void DropPrimaryKey_throws_when_no_model()
     {
         var ex = Assert.Throws<NotSupportedException>(() => Generate(
