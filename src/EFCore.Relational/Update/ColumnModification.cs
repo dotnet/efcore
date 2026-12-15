@@ -131,8 +131,7 @@ public class ColumnModification : IColumnModification
                 ? IsCondition
                 && !IsKey
                 && Entry.EntityState == EntityState.Added
-                && _sharedColumnModifications == null
-                && Column is IColumn column
+                && Column is IColumn { PropertyMappings.Count: 1 } column
                 && column.Table.IsOptional(Entry.EntityType)
                     ? null
                     : GetOriginalValue(Entry, Property!)
