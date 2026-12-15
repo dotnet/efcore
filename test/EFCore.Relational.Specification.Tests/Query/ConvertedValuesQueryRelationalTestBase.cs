@@ -1060,6 +1060,19 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual void Function_named_Compare_is_not_translated_as_a_comparison()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The function has the shape of a Compare method, and the order of the provider values is not that of the tags. A
+        // comparison of the two columns would log that they are compared as they are stored.
+        var sql = context.Set<ConvertedValuesTagged>().Where(e => ConvertedValuesTag.Compare(e.Tag, e.OtherTag) > 0).ToQueryString();
+
+        Assert.Contains("Compare", sql);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
     public virtual async Task Converting_a_provider_value_with_no_property_logs_a_warning()
     {
         // The value comes out of a subquery, where no property is behind it.
@@ -1169,8 +1182,20 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         protected override string StoreName
             => "ConvertedValuesQueryTest";
 
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            base.ConfigureConventions(configurationBuilder);
+
+            configurationBuilder.Properties<ConvertedValuesTag>().HaveConversion<ConvertedValuesTagConverter>();
+            configurationBuilder.DefaultTypeMapping<ConvertedValuesTag>().HasConversion<ConvertedValuesTagConverter>();
+        }
+
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
-            => modelBuilder.Entity<ConvertedValuesEntity>(
+        {
+            modelBuilder.Entity<ConvertedValuesTagged>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.HasDbFunction(typeof(ConvertedValuesTag).GetMethod(nameof(ConvertedValuesTag.Compare))!);
+
+            modelBuilder.Entity<ConvertedValuesEntity>(
                 b =>
                 {
                     b.Property(e => e.Id).ValueGeneratedNever();
@@ -1238,6 +1263,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                             c.Property(d => d.Amount).HasConversion<string>().HasPrecision(30, 5);
                         });
                 });
+        }
 
         protected override bool ShouldLogCategory(string logCategory)
             => logCategory == DbLoggerCategory.Query.Name;
@@ -1341,6 +1367,28 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ConvertedValuesDetails Details { get; set; }
         public ConvertedValuesDetails JsonDetails { get; set; }
     }
+
+    public class ConvertedValuesTagged
+    {
+        public int Id { get; set; }
+        public ConvertedValuesTag Tag { get; set; }
+        public ConvertedValuesTag OtherTag { get; set; }
+    }
+
+    public class ConvertedValuesTag(string text)
+    {
+        public string Text { get; } = text;
+
+        // Mapped to a database function. It is not the comparison of two tags that its name and parameters suggest.
+        public static int Compare(ConvertedValuesTag first, ConvertedValuesTag second)
+            => throw new InvalidOperationException();
+    }
+
+    public class ConvertedValuesTagConverter() : ValueConverter<ConvertedValuesTag, string>(
+        v => v.Text,
+        v => new ConvertedValuesTag(v),
+        mappingHints: null,
+        new ProviderValueSemantics(preservesEquality: true, preservesOrder: false));
 
     public class ConvertedValuesDetails
     {
