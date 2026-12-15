@@ -5309,6 +5309,56 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that its value is used and not its provider value. An index on it cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
+        /// </summary>
+        public static EventDefinition<string, string> LogProviderValueConvertedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        CoreEventId.ProviderValueConvertedInQuery,
+                        LogLevel.Information,
+                        "CoreEventId.ProviderValueConvertedInQuery",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            CoreEventId.ProviderValueConvertedInQuery,
+                            _resourceManager.GetString("LogProviderValueConvertedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
+        }
+        /// <summary>
+        ///     The query uses '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from that of a query over the values themselves, for example where they are compared or ordered. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogProviderValueUsedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((LoggingDefinitions)logger.Definitions).LogProviderValueUsedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((LoggingDefinitions)logger.Definitions).LogProviderValueUsedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        CoreEventId.ProviderValueUsedInQueryWarning,
+                        LogLevel.Warning,
+                        "CoreEventId.ProviderValueUsedInQueryWarning",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            CoreEventId.ProviderValueUsedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueUsedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
+        }
+
+
+        /// <summary>
         ///     A query was canceled for context type '{contextType}'.
         /// </summary>
         public static EventDefinition<Type> LogQueryCanceled(IDiagnosticsLogger logger)

@@ -1,13 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
-
 namespace Microsoft.EntityFrameworkCore.Diagnostics;
 
 /// <summary>
 ///     A <see cref="DiagnosticSource" /> event payload class for events about a value-converted value whose provider value is
-///     converted or compared in a query.
+///     converted or used in a query.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-diagnostics">Logging, events, and diagnostics</see> for more information and examples.
@@ -20,13 +18,13 @@ public class ProviderValueConversionEventData : EventData
     /// <param name="eventDefinition">The event definition.</param>
     /// <param name="messageGenerator">A delegate that generates a log message for this event.</param>
     /// <param name="valueConverter">The value converter.</param>
-    /// <param name="expression">The value-converted expression.</param>
+    /// <param name="expression">The value-converted expression, as the database provider has translated it.</param>
     /// <param name="property">The property that the expression gets its value from, or <see langword="null" /> if there is none.</param>
     public ProviderValueConversionEventData(
         EventDefinitionBase eventDefinition,
         Func<EventDefinitionBase, EventData, string> messageGenerator,
         ValueConverter valueConverter,
-        SqlExpression expression,
+        Expression expression,
         IProperty? property)
         : base(eventDefinition, messageGenerator)
     {
@@ -41,9 +39,9 @@ public class ProviderValueConversionEventData : EventData
     public virtual ValueConverter ValueConverter { get; }
 
     /// <summary>
-    ///     The value-converted expression.
+    ///     The value-converted expression, as the database provider has translated it.
     /// </summary>
-    public virtual SqlExpression Expression { get; }
+    public virtual Expression Expression { get; }
 
     /// <summary>
     ///     The property that the expression gets its value from, or <see langword="null" /> if there is none.

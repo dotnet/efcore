@@ -97,8 +97,6 @@ public static class RelationalEventId
         NonQueryOperationFailed = CoreEventId.RelationalBaseId + 505,
         ExecuteDeleteFailed = CoreEventId.RelationalBaseId + 506,
         ExecuteUpdateFailed = CoreEventId.RelationalBaseId + 507,
-        ProviderValueConvertedInQueryWarning = CoreEventId.RelationalBaseId + 508,
-        ProviderValueComparedInQueryWarning = CoreEventId.RelationalBaseId + 509,
 
         // Model validation events
         ModelValidationKeyDefaultValueWarning = CoreEventId.RelationalBaseId + 600,
@@ -857,37 +855,6 @@ public static class RelationalEventId
     /// </remarks>
     public static readonly EventId QueryPossibleUnintendedUseOfEqualsWarning =
         MakeQueryId(Id.QueryPossibleUnintendedUseOfEqualsWarning);
-
-    /// <summary>
-    ///     A query converts the provider value of a value-converted value in the database so that it can be compared or ordered
-    ///     by its model value, which prevents the use of an index on the provider value.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
-    ///     </para>
-    ///     <para>
-    ///         This event uses the <see cref="ProviderValueConversionEventData" /> payload when used with a
-    ///         <see cref="DiagnosticSource" />.
-    ///     </para>
-    /// </remarks>
-    public static readonly EventId ProviderValueConvertedInQueryWarning = MakeQueryId(Id.ProviderValueConvertedInQueryWarning);
-
-    /// <summary>
-    ///     A query compares or orders a value-converted value by its provider value although that does not compare or sort like
-    ///     the model value, because the database provider cannot convert it in the database. The result can differ from
-    ///     comparing or ordering the model values.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
-    ///     </para>
-    ///     <para>
-    ///         This event uses the <see cref="ProviderValueConversionEventData" /> payload when used with a
-    ///         <see cref="DiagnosticSource" />.
-    ///     </para>
-    /// </remarks>
-    public static readonly EventId ProviderValueComparedInQueryWarning = MakeQueryId(Id.ProviderValueComparedInQueryWarning);
 
     /// <summary>
     ///     A query is loading multiple related collections without configuring a <see cref="QuerySplittingBehavior" />.

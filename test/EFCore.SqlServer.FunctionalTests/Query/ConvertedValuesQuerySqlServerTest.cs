@@ -405,7 +405,7 @@ GROUP BY [c].[Group]
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalAsStringWithoutPrecision).ThenBy(e => e.Id).Select(e => e.Id));
 
-        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
 
         AssertSql(
             """
@@ -1116,9 +1116,9 @@ END = [c].[Id] - 1
         AssertSql();
     }
 
-    public override async Task Converting_a_provider_value_logs_a_warning()
+    public override async Task Converting_a_provider_value_is_logged_as_information()
     {
-        await base.Converting_a_provider_value_logs_a_warning();
+        await base.Converting_a_provider_value_is_logged_as_information();
 
         AssertSql(
             """
@@ -1621,8 +1621,8 @@ ORDER BY [r].[Version] DESC
 
         Assert.DoesNotContain(
             Fixture.ListLoggerFactory.Log,
-            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
-                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+            l => l.Id == CoreEventId.ProviderValueConvertedInQuery
+                || l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
 
         AssertSql(
             """
@@ -2444,9 +2444,9 @@ OFFSET @p ROWS
 """);
     }
 
-    public override async Task Converting_a_provider_value_with_no_property_logs_a_warning()
+    public override async Task Converting_a_provider_value_with_no_property_is_logged()
     {
-        await base.Converting_a_provider_value_with_no_property_logs_a_warning();
+        await base.Converting_a_provider_value_with_no_property_is_logged();
 
         AssertSql(
             """
