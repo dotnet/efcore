@@ -1297,6 +1297,131 @@ WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" = @value
 """);
     }
 
+    public override async Task Where_enum_as_string_CompareTo_parameter()
+    {
+        await base.Where_enum_as_string_CompareTo_parameter();
+
+        AssertSql(
+            """
+@value='1'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END > @value
+""");
+    }
+
+    public override async Task Where_decimal_as_string_static_Compare_parameter()
+    {
+        await base.Where_decimal_as_string_static_Compare_parameter();
+
+        AssertSql(
+            """
+@value='9.5'
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" > @value
+""");
+    }
+
+    public override void MaxBy_and_MinBy_enum_as_string()
+    {
+        base.MaxBy_and_MinBy_enum_as_string();
+
+        AssertSql(
+            """
+SELECT "c"."Id", "c"."EnumAsString"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END DESC
+LIMIT 1
+""",
+            //
+            """
+SELECT "c"."Id", "c"."EnumAsString"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END
+LIMIT 1
+""");
+    }
+
+    public override async Task GroupBy_Join_ordered_by_enum_as_string()
+    {
+        await base.GroupBy_Join_ordered_by_enum_as_string();
+
+        AssertSql(
+            """
+SELECT COALESCE(group_concat(COALESCE("c"."PlainText", ''), ',' ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END), '')
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."Group"
+""");
+    }
+
+    public override void Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        base.Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override void Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning()
+    {
+        base.Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
+    {
+        await base.ExecuteUpdate_sets_enum_as_string_to_provider_values();
+
+        AssertSql(
+            """
+UPDATE "ConvertedValuesEntity" AS "c"
+SET "EnumAsString" = "c"."OtherEnumAsString"
+WHERE "c"."Id" = 1
+""",
+            //
+            """
+@p='Bravo' (Nullable = false) (Size = 5)
+
+UPDATE "ConvertedValuesEntity" AS "c"
+SET "EnumAsString" = @p
+WHERE "c"."Id" = 2
+""",
+            //
+            """
+SELECT "c"."EnumAsString"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."Id" <= 2
+ORDER BY "c"."Id"
+""");
+    }
+
     public override async Task Where_nullable_decimal_as_string_is_null()
     {
         await base.Where_nullable_decimal_as_string_is_null();
