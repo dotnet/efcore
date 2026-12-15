@@ -941,6 +941,20 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual async Task OrderBy_value_converted_like_the_default_by_a_plain_converter_logs_no_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // A compiled model has every converter as a plain ValueConverter<,>, also the one that the provider uses by default.
+        await context.Set<ConvertedValuesEntity>().OrderBy(e => e.AddressWithPlainConverter).Skip(1).Select(e => e.Id).ToListAsync();
+
+        Assert.DoesNotContain(
+            Fixture.ListLoggerFactory.Log,
+            l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning
+                || l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
     public virtual Task Where_decimal_as_string_with_precision_only_equal_to_parameter()
     {
         var value = 2.125m;
@@ -1232,6 +1246,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                             preservesOrder: false,
                             new ProviderValueMapFormat(
                                 [new KeyValuePair<object, object>("Low", 1), new KeyValuePair<object, object>("High", 2)])));
+                    b.Property(e => e.AddressWithPlainConverter).HasConversion(
+                        new ValueConverter<IPAddress, string>(
+                            v => v.ToString(),
+                            v => IPAddress.Parse(v),
+                            mappingHints: null,
+                            new ProviderValueSemantics(preservesEquality: true, preservesOrder: false)));
                     b.Property(e => e.DecimalAsStringPrecisionOnly).HasConversion<string>().HasPrecision(30);
                     b.Property(e => e.IntAsLong).HasConversion<long>();
                     b.Property(e => e.DoubleAsString).HasConversion<string>();
@@ -1364,6 +1384,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public DateTime DateTimeAsBinary { get; set; }
         public DateTime UnconvertedDateTime { get; set; }
         public IPAddress Address { get; set; }
+        public IPAddress AddressWithPlainConverter { get; set; }
         public ConvertedValuesDetails Details { get; set; }
         public ConvertedValuesDetails JsonDetails { get; set; }
     }
@@ -1474,6 +1495,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
                 UnconvertedDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
                 Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
+                AddressWithPlainConverter = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
                 Details = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
                 JsonDetails = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue }
             };
