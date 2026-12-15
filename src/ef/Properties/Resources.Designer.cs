@@ -582,12 +582,6 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("ProjectDirDescription");
 
         /// <summary>
-        ///     The target framework of the project. Defaults to the value of --framework.
-        /// </summary>
-        public static string ProjectFrameworkDescription
-            => GetString("ProjectFrameworkDescription");
-
-        /// <summary>
         ///     The provider to use. (E.g. Microsoft.EntityFrameworkCore.SqlServer)
         /// </summary>
         public static string ProviderDescription
@@ -644,6 +638,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string StartupAssemblyDescription
             => GetString("StartupAssemblyDescription");
+
+        /// <summary>
+        ///     The target framework of the startup project. Defaults to the value of --framework.
+        /// </summary>
+        public static string StartupFrameworkDescription
+            => GetString("StartupFrameworkDescription");
 
         /// <summary>
         ///     The path to the project file.

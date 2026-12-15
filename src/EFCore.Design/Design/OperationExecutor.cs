@@ -130,7 +130,8 @@ public class OperationExecutor : MarshalByRefObject
                 _rootNamespace,
                 _language,
                 _nullable,
-                _designArgs) { TargetFramework = _targetFramework };
+                _designArgs,
+                _targetFramework);
 
     /// <summary>
     ///     Exposes the underlying operations for testing.

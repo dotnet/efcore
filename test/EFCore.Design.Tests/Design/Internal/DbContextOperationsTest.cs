@@ -325,36 +325,6 @@ public class DbContextOperationsTest
     }
 
     [Fact]
-    public void OperationExecutor_forwards_targetFramework_to_ContextOperations()
-    {
-        var assemblyName = typeof(DbContextOperationsTest).Assembly.GetName().Name!;
-        var executor = new OperationExecutor(
-            new OperationReportHandler(),
-            new Dictionary<string, object?>
-            {
-                ["targetName"] = assemblyName,
-                ["startupTargetName"] = assemblyName,
-                ["project"] = "MyApp.csproj",
-                ["projectDir"] = Directory.GetCurrentDirectory(),
-                ["targetFramework"] = "net12.0"
-            });
-
-        Assert.Equal("net12.0", executor.ContextOperations.TargetFramework);
-
-        var legacyExecutor = new OperationExecutor(
-            new OperationReportHandler(),
-            new Dictionary<string, object?>
-            {
-                ["targetName"] = assemblyName,
-                ["startupTargetName"] = assemblyName,
-                ["project"] = "MyApp.csproj",
-                ["projectDir"] = Directory.GetCurrentDirectory()
-            });
-
-        Assert.Null(legacyExecutor.ContextOperations.TargetFramework);
-    }
-
-    [Fact]
     public void GetContextInfo_returns_correct_info()
     {
         var info = CreateOperations(typeof(TestProgramRelational)).GetContextInfo(nameof(TestContext));

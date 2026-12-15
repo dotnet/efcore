@@ -32,6 +32,7 @@ public class DbContextOperations
     private readonly string[] _args;
     private readonly AppServiceProviderFactory _appServicesFactory;
     private readonly DesignTimeServicesBuilder _servicesBuilder;
+    private readonly string? _targetFramework;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -48,7 +49,8 @@ public class DbContextOperations
         string? rootNamespace,
         string? language,
         bool nullable,
-        string[]? args)
+        string[]? args,
+        string? targetFramework = null)
         : this(
             reporter,
             assembly,
@@ -59,7 +61,8 @@ public class DbContextOperations
             language,
             nullable,
             args,
-            new AppServiceProviderFactory(startupAssembly, reporter))
+            new AppServiceProviderFactory(startupAssembly, reporter),
+            targetFramework)
     {
     }
 
@@ -79,7 +82,8 @@ public class DbContextOperations
         string? language,
         bool nullable,
         string[]? args,
-        AppServiceProviderFactory appServicesFactory)
+        AppServiceProviderFactory appServicesFactory,
+        string? targetFramework = null)
     {
         _reporter = reporter;
         _assembly = assembly;
@@ -92,9 +96,8 @@ public class DbContextOperations
         _args = args ?? [];
         _appServicesFactory = appServicesFactory;
         _servicesBuilder = new DesignTimeServicesBuilder(assembly, startupAssembly, reporter, _args);
+        _targetFramework = targetFramework;
     }
-
-    internal string? TargetFramework { get; set; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -347,7 +350,7 @@ public class DbContextOperations
             // Set _EFGenerationStage to a non-empty value so that the design-time build performed by
             // OpenProjectAsync below doesn't re-trigger the EF file generation targets. Otherwise the
             // generation targets would invoke this operation again, resulting in a fork bomb.
-            workspace = MSBuildWorkspace.Create(CreateMSBuildWorkspaceProperties(TargetFramework));
+            workspace = MSBuildWorkspace.Create(CreateMSBuildWorkspaceProperties(_targetFramework));
             workspace.LoadMetadataForReferencedProjects = true;
 #pragma warning disable CS0618 // Obsolete
             workspace.WorkspaceFailed += (_, e)

@@ -75,7 +75,7 @@ internal partial class MigrationsBundleCommand
         {
             Session = new Dictionary<string, object>
             {
-                ["TargetFramework"] = Framework!.Value()!,
+                ["TargetFramework"] = (StartupFramework!.HasValue() ? StartupFramework : Framework!).Value()!,
                 ["EFCoreVersion"] = version!,
                 ["Project"] = Project!.Value()!,
                 ["StartupProject"] = StartupProject!.Value()!

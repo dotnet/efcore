@@ -378,9 +378,6 @@
   <data name="ProjectDirDescription" xml:space="preserve">
     <value>The project directory. Defaults to the current working directory.</value>
   </data>
-  <data name="ProjectFrameworkDescription" xml:space="preserve">
-    <value>The target framework of the project. Defaults to the value of --framework.</value>
-  </data>
   <data name="ProviderDescription" xml:space="preserve">
     <value>The provider to use. (E.g. Microsoft.EntityFrameworkCore.SqlServer)</value>
   </data>
@@ -407,6 +404,9 @@
   </data>
   <data name="StartupAssemblyDescription" xml:space="preserve">
     <value>The startup assembly to use. Defaults to the target assembly.</value>
+  </data>
+  <data name="StartupFrameworkDescription" xml:space="preserve">
+    <value>The target framework of the startup project. Defaults to the value of --framework.</value>
   </data>
   <data name="StartupProjectDescription" xml:space="preserve">
     <value>The path to the project file.</value>
