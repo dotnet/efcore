@@ -3422,7 +3422,6 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         var nullChecks = new List<ColumnExpression>();
         if (!IsCorrelation(selectExpression.Predicate!)
             || keyComparisons.Count == 0
-            || keyComparisons[0].Inner.Column is not IColumn { Table: var dependentTable }
             // A null check is only a navigation-generated guard if it is on one of the compared principal key columns.
             // Any other one, e.g. c.City != null, is a user filter.
             || nullChecks.Any(n => !keyComparisons.Any(c => c.Outer.TableAlias == n.TableAlias && c.Outer.Name == n.Name)))
@@ -3430,10 +3429,69 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return false;
         }
 
-        // A unique foreign key matches at most one row, so there is nothing arbitrary about the row returned.
-        return dependentTable.ForeignKeyConstraints.Any(IsCompared)
-            && !dependentTable.UniqueConstraints.Any(c => c.Columns.All(IsComparedColumn))
-            && !dependentTable.Indexes.Any(i => i.IsUnique && i.Columns.All(IsComparedColumn));
+        if (keyComparisons[0].Inner.Column is IColumn { Table: var dependentTable })
+        {
+            var innerColumns = keyComparisons.Select(c => c.Inner.Column).ToList();
+
+            // A unique foreign key matches at most one row, so there is nothing arbitrary about the row returned.
+            return dependentTable.ForeignKeyConstraints.Any(fk => IsCompared(fk, innerColumns))
+                && !dependentTable.UniqueConstraints.Any(c => c.Columns.All(IsComparedColumn))
+                && !dependentTable.Indexes.Any(i => i.IsUnique && i.Columns.All(IsComparedColumn));
+        }
+
+        var tpcAlias = keyComparisons[0].Inner.TableAlias;
+        return keyComparisons.All(c => c.Inner.TableAlias == tpcAlias)
+            && selectExpression.Tables.Select(t => t.UnwrapJoin()).FirstOrDefault(t => t.Alias == tpcAlias)
+                is TpcTablesExpression tpcTablesExpression
+            && IsTpcForeignKeyCorrelation(tpcTablesExpression);
+
+        // The columns projected out of the UNION of a TPC hierarchy aren't mapped to a single table, so the correlation is checked
+        // against the column that each concrete table projects under the same name, and it must follow the same foreign key in all of
+        // them. A unique foreign key isn't checked, as rows from several tables can still match.
+        bool IsTpcForeignKeyCorrelation(TpcTablesExpression tpcTablesExpression)
+        {
+            // The discriminator values are narrowed instead of adding a predicate, e.g. for OfType, which is a user filter.
+            if (tpcTablesExpression.DiscriminatorValues.Count != tpcTablesExpression.SelectExpressions.Count)
+            {
+                return false;
+            }
+
+            HashSet<IForeignKey>? foreignKeys = null;
+            var innerColumns = new IColumn?[keyComparisons.Count];
+            foreach (var subquery in tpcTablesExpression.SelectExpressions)
+            {
+                for (var i = 0; i < keyComparisons.Count; i++)
+                {
+                    // A property not mapped in this table is projected as NULL.
+                    if (subquery.Projection.FirstOrDefault(p => p.Alias == keyComparisons[i].Inner.Name)?.Expression
+                        is not ColumnExpression { Column: IColumn column })
+                    {
+                        return false;
+                    }
+
+                    innerColumns[i] = column;
+                }
+
+                var tableForeignKeys = innerColumns[0]!.Table.ForeignKeyConstraints
+                    .Where(fk => IsCompared(fk, innerColumns))
+                    .SelectMany(fk => fk.MappedForeignKeys);
+                if (foreignKeys == null)
+                {
+                    foreignKeys = [.. tableForeignKeys];
+                }
+                else
+                {
+                    foreignKeys.IntersectWith(tableForeignKeys);
+                }
+
+                if (foreignKeys.Count == 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         bool IsCorrelation(SqlExpression predicate)
         {
@@ -3475,7 +3533,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         bool IsOuter(ColumnExpression column)
             => !tableAliases.Contains(column.TableAlias);
 
-        bool IsCompared(IForeignKeyConstraint foreignKey)
+        // innerColumns[i] is the table column for keyComparisons[i].Inner.
+        bool IsCompared(IForeignKeyConstraint foreignKey, IReadOnlyList<IColumnBase?> innerColumns)
         {
             if (foreignKey.Columns.Count != keyComparisons.Count)
             {
@@ -3487,7 +3546,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 var column = foreignKey.Columns[i];
                 var principalColumn = foreignKey.PrincipalColumns[i];
 
-                if (!keyComparisons.Any(c => c.Inner.Column == column && c.Outer.Column == principalColumn))
+                var compared = false;
+                for (var j = 0; j < keyComparisons.Count && !compared; j++)
+                {
+                    compared = innerColumns[j] == column && keyComparisons[j].Outer.Column == principalColumn;
+                }
+
+                if (!compared)
                 {
                     return false;
                 }
