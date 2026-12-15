@@ -382,6 +382,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (left, right);
         }
 
+        // Two values that are stored differently and that the provider cannot convert are compared as they are.
+        if (unconvertedLeft is null && unconvertedRight is null)
+        {
+            var converted = left.TypeMapping is { ProviderValueSemantics: not null, Converter: { } leftConverter }
+                && !IsDefaultConversion(leftConverter)
+                    ? left
+                    : right;
+
+            if (converted.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
+                && !IsDefaultConversion(converter))
+            {
+                _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
+                    converter, converted, FindConvertedProperty(converted));
+            }
+        }
+
         return (unconvertedLeft ?? left, unconvertedRight ?? right);
     }
 
@@ -482,8 +498,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var unconvertedFirst = TryConvertFromProviderValue(first);
         var unconvertedSecond = TryConvertFromProviderValue(second);
 
-        // Two sides that are stored alike stay alike: where only one of them can be converted, neither is.
-        if (HasSameProviderForm(first, second)
+        // Two sides that are stored as one type stay so: where only one of them can be converted, neither is.
+        if (HasSameProviderClrType(first, second)
             && (unconvertedFirst is null || unconvertedSecond is null))
         {
             unconvertedFirst = null;
@@ -511,7 +527,23 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         => expression is ColumnExpression { Column: { } column }
             && column.PropertyMappings.Any(m => m.Property.IsKey() || m.Property.IsForeignKey());
 
-    private static bool HasSameProviderForm(SqlExpression expression, SqlExpression other)
+    // Whether the two values are stored alike, so that comparing what is stored compares the values. Two values of one model
+    // type are stored alike where they have the same conversion, or none. Values of different model types that are stored as
+    // one type, such as an enum stored as a number and a number, are those that a cast in the query made comparable.
+    private bool HasSameProviderForm(SqlExpression expression, SqlExpression other)
+        => HasSameProviderClrType(expression, other)
+            && (expression.Type.UnwrapNullableType() != other.Type.UnwrapNullableType()
+                || (expression.TypeMapping?.Converter, other.TypeMapping?.Converter) switch
+                {
+                    (null, null) => true,
+                    ({ } converter, null) => IsDefaultConversion(converter),
+                    (null, { } converter) => IsDefaultConversion(converter),
+                    ({ } converter, { } otherConverter) => ReferenceEquals(converter, otherConverter)
+                        || ExpressionEqualityComparer.Instance.Equals(
+                            converter.ConvertToProviderExpression, otherConverter.ConvertToProviderExpression)
+                });
+
+    private static bool HasSameProviderClrType(SqlExpression expression, SqlExpression other)
         => ProviderFormClrType(expression) == ProviderFormClrType(other);
 
     // A number with no value converter, or with one that only casts it to another type of number. A converter that computes
