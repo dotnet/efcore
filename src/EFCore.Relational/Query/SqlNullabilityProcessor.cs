@@ -1423,7 +1423,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
     /// <param name="allowOptimizedExpansion">A bool value indicating if optimized expansion which considers null value as false value is allowed.</param>
     /// <param name="nullable">A bool value indicating whether the sql expression is nullable.</param>
     /// <returns>An optimized sql expression.</returns>
-    [Experimental(EFDiagnostics.ExperimentalApi)]
+    [Experimental(EFDiagnostics.ProviderExperimentalApi)]
     protected virtual SqlExpression VisitWindowFunction(
         WindowFunctionExpression windowFunctionExpression,
         bool allowOptimizedExpansion,

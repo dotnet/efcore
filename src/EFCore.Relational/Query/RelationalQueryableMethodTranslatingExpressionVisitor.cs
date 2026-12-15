@@ -1679,9 +1679,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return null;
             }
 
-#pragma warning disable EF9001 // Window function support is experimental
             translation = TranslateOrderingKey(translation);
-#pragma warning restore EF9001
             if (!orderings.Any(o => o.Expression.Equals(translation)))
             {
                 orderings.Add(new OrderingExpression(translation, ascending != analyzer.IsLast));
@@ -1788,9 +1786,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return null;
                 }
 
-#pragma warning disable EF9001 // Window function support is experimental
                 translation = TranslateOrderingKey(translation);
-#pragma warning restore EF9001
                 if (!orderings.Any(o => o.Expression.Equals(translation)))
                 {
                     orderings.Add(new OrderingExpression(translation, ascending));
@@ -1804,11 +1800,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         }
 
         var remappedElementSelectorBody = analyzer.ElementSelector?.Body;
-#pragma warning disable EF9001 // Window function support is experimental
         if (!selectExpression.TryApplyRowsPerGroup(
                 ref remappedElementSelectorBody, orderings, rowPredicate, CanTranslateAggregateAsWindowFunction, _sqlExpressionFactory,
                 _typeMappingSource))
-#pragma warning restore EF9001
         {
             return null;
         }
@@ -1833,9 +1827,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         => selectExpression.Orderings.All(
             o => selectExpression.GroupBy.Any(
                 t => t.Equals(o.Expression)
-#pragma warning disable EF9001 // Window function support is experimental
                     || (SqlTermFinder.Contains(o.Expression, t) && TranslateOrderingKey(t).Equals(o.Expression))));
-#pragma warning restore EF9001
 
     private sealed class SqlTermFinder(SqlExpression term) : ExpressionVisitor
     {
@@ -1936,7 +1928,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     /// </remarks>
     /// <param name="function">The translated aggregate function.</param>
     /// <returns><see langword="true" /> if the aggregate can be translated as a window function.</returns>
-    [Experimental(EFDiagnostics.ExperimentalApi)]
+    [Experimental(EFDiagnostics.ProviderExperimentalApi)]
     protected virtual bool CanTranslateAggregateAsWindowFunction(SqlFunctionExpression function)
         => true;
 
@@ -1950,7 +1942,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     /// </remarks>
     /// <param name="translation">The translated key.</param>
     /// <returns>The expression to order by.</returns>
-    [Experimental(EFDiagnostics.ExperimentalApi)]
+    [Experimental(EFDiagnostics.ProviderExperimentalApi)]
     protected virtual SqlExpression TranslateOrderingKey(SqlExpression translation)
         => translation;
 

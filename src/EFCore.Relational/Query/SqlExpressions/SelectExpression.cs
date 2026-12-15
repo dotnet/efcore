@@ -2061,14 +2061,20 @@ public sealed partial class SelectExpression : TableExpressionBase
         return sqlRemappingVisitor.Visit(projection);
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     // Keeps the rows of each group in place of the grouping, optionally only those whose ROW_NUMBER() OVER(PARTITION BY <grouping terms>
     // ORDER BY <orderings>) satisfies `rowPredicate`, which is how a Skip or a Take applies to each group. When the groups are ordered,
     // the rows of each group are kept together: groups tied on the existing orderings, such as those of a composite key ordered by one
     // of its members, are told apart by the remaining grouping terms, and `orderings` then order the rows within each group.
     // `projection` is an expression over the grouping terms (e.g. the key selector), remapped to the new columns. Returns false, leaving
     // the SelectExpression unchanged, when the provider can't evaluate a window aggregate this needs.
-    // Internal infrastructure: only called from RelationalQueryableMethodTranslatingExpressionVisitor.
-    internal bool TryApplyRowsPerGroup(
+    [EntityFrameworkInternal]
+    public bool TryApplyRowsPerGroup(
         ref Expression? projection,
         IReadOnlyList<OrderingExpression> orderings,
         Func<SqlExpression, SqlExpression>? rowPredicate,

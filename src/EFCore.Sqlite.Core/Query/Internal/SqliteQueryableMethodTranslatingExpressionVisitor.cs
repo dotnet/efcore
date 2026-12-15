@@ -266,9 +266,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             return null;
         }
 
-#pragma warning disable EF9001 // Window function support is experimental
+#pragma warning disable EF9002 // Provider-facing window function support is experimental
         ((SelectExpression)source.QueryExpression).ApplyOrdering(new OrderingExpression(TranslateOrderingKey(translation), ascending));
-#pragma warning restore EF9001
+#pragma warning restore EF9002
 
         return source;
     }
@@ -290,9 +290,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             return null;
         }
 
-#pragma warning disable EF9001 // Window function support is experimental
+#pragma warning disable EF9002 // Provider-facing window function support is experimental
         ((SelectExpression)source.QueryExpression).AppendOrdering(new OrderingExpression(TranslateOrderingKey(translation), ascending));
-#pragma warning restore EF9001
+#pragma warning restore EF9002
 
         return source;
     }
@@ -823,7 +823,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         return null;
     }
 
-#pragma warning disable EF9001 // Window function support is experimental
+#pragma warning disable EF9002 // Provider-facing window function support is experimental
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -834,9 +834,9 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
         // The decimal aggregates are user-defined (see SqliteRelationalConnection), and SQLite only accepts an OVER clause on a
         // user-defined aggregate registered as a window function.
         => function.Name is not ("ef_sum" or "ef_avg" or "ef_min" or "ef_max");
-#pragma warning restore EF9001
+#pragma warning restore EF9002
 
-#pragma warning disable EF9001 // Window function support is experimental
+#pragma warning disable EF9002 // Provider-facing window function support is experimental
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -864,7 +864,7 @@ public class SqliteQueryableMethodTranslatingExpressionVisitor : RelationalQuery
             ? _sqlExpressionFactory.EfTicks(translation)
             : translation;
     }
-#pragma warning restore EF9001
+#pragma warning restore EF9002
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

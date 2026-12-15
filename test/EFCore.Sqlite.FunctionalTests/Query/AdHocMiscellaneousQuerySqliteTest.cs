@@ -1180,6 +1180,57 @@ FROM (
         }
     }
 
+    // A TimeSpan is stored as TEXT, where ten days sort before nine, so the rows of each group are ordered by its ticks.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_SelectMany_OrderBy_TimeSpan_Take(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context28002_TimeSpan>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Items
+            .GroupBy(i => i.GroupId)
+            .SelectMany(g => g.OrderBy(i => i.Duration).Take(1))
+            .Select(i => i.Id);
+        var ids = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([2, 3], ids.Order());
+
+        AssertSql(
+            """
+SELECT "i0"."Id"
+FROM (
+    SELECT "i"."Id", ROW_NUMBER() OVER(PARTITION BY "i"."GroupId" ORDER BY ef_ticks("i"."Duration")) AS "row"
+    FROM "Items" AS "i"
+) AS "i0"
+WHERE "i0"."row" <= 1
+""");
+    }
+
+    protected class Context28002_TimeSpan(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items
+            => Set<Item>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Item>().Property(i => i.Id).ValueGeneratedNever();
+
+        public Task SeedAsync()
+        {
+            AddRange(
+                new Item { Id = 1, GroupId = 1, Duration = TimeSpan.FromDays(10) },
+                new Item { Id = 2, GroupId = 1, Duration = TimeSpan.FromDays(9) },
+                new Item { Id = 3, GroupId = 2, Duration = TimeSpan.FromDays(1) });
+            return SaveChangesAsync();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public int GroupId { get; set; }
+            public TimeSpan Duration { get; set; }
+        }
+    }
+
     #endregion
 
     #region 39241
