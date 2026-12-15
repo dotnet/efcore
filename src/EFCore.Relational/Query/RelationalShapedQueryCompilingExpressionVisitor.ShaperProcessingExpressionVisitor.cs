@@ -1885,6 +1885,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         includingEntityExpression,
                         shaperLambda,
                         fixup,
+                        GenerateNullFixupForJson(declaringClrType, structuralProperty),
                         // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                         // Note that for complex JSON types we also perform fixup, even for tracking queries.
                         Constant(!_isTracking || structuralType is IComplexType));
@@ -2908,6 +2909,29 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
 
             return Lambda(Block(typeof(void), expressions), entityParameter, relatedEntityParameter);
+        }
+
+        /// <summary>
+        ///     For an optional complex property mapped to a JSON column, a lambda that sets it to null on the instance that declares it;
+        ///     the property isn't assigned when that instance is created, so a JSON null would otherwise leave the value given to it by
+        ///     a constructor or a property initializer. For anything else a null constant, since nothing is assigned for a JSON null.
+        /// </summary>
+        private static Expression GenerateNullFixupForJson(Type declaringClrType, IPropertyBase structuralProperty)
+        {
+            if (structuralProperty is not IComplexProperty { IsNullable: true, IsCollection: false }
+                || structuralProperty.IsShadowProperty())
+            {
+                return Constant(null, typeof(Action<>).MakeGenericType(declaringClrType));
+            }
+
+            var entityParameter = Parameter(declaringClrType);
+            var setter = structuralProperty.GetMemberInfo(forMaterialization: true, forSet: true);
+
+            return Lambda(
+                Block(
+                    typeof(void),
+                    entityParameter.MakeMemberAccess(setter).Assign(Default(setter.GetMemberType()))),
+                entityParameter);
         }
 
         private static LambdaExpression GenerateReferenceFixupForJson(

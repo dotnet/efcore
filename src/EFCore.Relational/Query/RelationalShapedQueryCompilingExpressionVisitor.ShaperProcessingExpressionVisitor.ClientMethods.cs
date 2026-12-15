@@ -1219,10 +1219,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             TStructural structuralType,
             Func<QueryContext, object[]?, JsonReaderData, TRelatedStructural> innerShaper,
             Action<TStructural, TRelatedStructural> fixup,
+            Action<TStructural>? nullFixup,
             bool performFixup)
         {
             if (jsonReaderData == null)
             {
+                FixupNull(structuralType, nullFixup, performFixup);
+
                 return;
             }
 
@@ -1232,6 +1235,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             switch (tokenType)
             {
                 case JsonTokenType.Null:
+                    FixupNull(structuralType, nullFixup, performFixup);
+
                     return;
 
                 case not JsonTokenType.StartObject:
@@ -1244,6 +1249,20 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             if (performFixup)
             {
                 fixup(structuralType, included);
+            }
+
+            return;
+
+            // An optional complex property is set to null, overriding any value given to it when the instance was created.
+            // The instance is itself null when it's an optional complex type that isn't mapped to JSON.
+            static void FixupNull(TStructural structuralType, Action<TStructural>? nullFixup, bool performFixup)
+            {
+                if (performFixup
+                    && nullFixup is not null
+                    && structuralType is not null)
+                {
+                    nullFixup(structuralType);
+                }
             }
         }
 
