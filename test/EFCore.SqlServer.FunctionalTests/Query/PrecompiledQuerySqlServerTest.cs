@@ -1895,7 +1895,7 @@ FROM [Blogs] AS [b]
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
@@ -1939,7 +1939,7 @@ WHERE [b].[Id] = 9 AND [b].[Name] = N'NewValue'
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
