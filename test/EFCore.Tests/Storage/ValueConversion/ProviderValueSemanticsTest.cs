@@ -170,7 +170,7 @@ public class ProviderValueSemanticsTest
 
     [Theory]
     [MemberData(nameof(Converters))]
-    public void Value_table_matches_converter(ValueConverter converter, IEnumerable sampleValues)
+    public void Value_map_matches_converter(ValueConverter converter, IEnumerable sampleValues)
     {
         if (converter.ProviderValueSemantics!.Format is not ProviderValueMapFormat table)
         {
@@ -189,7 +189,7 @@ public class ProviderValueSemanticsTest
     }
 
     [Fact]
-    public void Value_table_says_how_other_values_are_read()
+    public void Value_map_says_how_other_values_are_read()
     {
         var enumTable = Assert.IsType<ProviderValueMapFormat>(new EnumToStringConverter<DayOfWeek>().ProviderValueSemantics!.Format);
         Assert.Same(ProviderValueFormat.InvariantText, enumTable.OtherValuesFormat);
@@ -261,7 +261,7 @@ public class ProviderValueSemanticsTest
     }
 
     [Fact]
-    public void Value_table_has_every_name_of_an_enum_value_with_two_names()
+    public void Value_map_has_every_name_of_an_enum_value_with_two_names()
     {
         var table = Assert.IsType<ProviderValueMapFormat>(new EnumToStringConverter<Aliased>().ProviderValueSemantics!.Format);
 
@@ -275,7 +275,7 @@ public class ProviderValueSemanticsTest
     }
 
     [Fact]
-    public void Value_table_cannot_have_one_provider_value_twice()
+    public void Value_map_cannot_have_one_provider_value_twice()
         => Assert.StartsWith(
             CoreStrings.ProviderValueMapDuplicateProviderValue("A"),
             Assert.Throws<ArgumentException>(
@@ -283,7 +283,7 @@ public class ProviderValueSemanticsTest
                     [new KeyValuePair<object, object>("A", 1), new KeyValuePair<object, object>("A", 2)])).Message);
 
     [Fact]
-    public void Value_table_cannot_read_other_values_in_two_ways()
+    public void Value_map_cannot_read_other_values_in_two_ways()
         => Assert.StartsWith(
             CoreStrings.ProviderValueMapOtherValuesAmbiguous,
             Assert.Throws<ArgumentException>(

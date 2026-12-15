@@ -4587,6 +4587,56 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
         }
 
         /// <summary>
+        ///     The query compares or orders '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from comparing or ordering the values themselves. See https://aka.ms/efcore-docs-value-converters for more information.
+        /// </summary>
+        public static EventDefinition<string, string, string> LogProviderValueComparedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string, string>(
+                        logger.Options,
+                        RelationalEventId.ProviderValueComparedInQueryWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.ProviderValueComparedInQueryWarning",
+                        level => LoggerMessage.Define<string, string, string>(
+                            level,
+                            RelationalEventId.ProviderValueComparedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueComparedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string, string>)definition;
+        }
+
+        /// <summary>
+        ///     The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its provider value. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
+        /// </summary>
+        public static EventDefinition<string, string> LogProviderValueConvertedInQuery(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        RelationalEventId.ProviderValueConvertedInQueryWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.ProviderValueConvertedInQueryWarning",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            RelationalEventId.ProviderValueConvertedInQueryWarning,
+                            _resourceManager.GetString("LogProviderValueConvertedInQuery")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
+        }
+
+        /// <summary>
         ///     Released transaction savepoint.
         /// </summary>
         public static EventDefinition LogReleasedTransactionSavepoint(IDiagnosticsLogger logger)
@@ -4784,56 +4834,6 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
             }
 
             return (EventDefinition<string, string, string>)definition;
-        }
-
-        /// <summary>
-        ///     The query compares or orders '{expression}' by the provider value that the value converter '{converter}' writes, because the database provider cannot convert it to a '{modelType}' value in the database. The result can differ from comparing or ordering the values themselves. See https://aka.ms/efcore-docs-value-converters for more information.
-        /// </summary>
-        public static EventDefinition<string, string, string> LogProviderValueComparedInQuery(IDiagnosticsLogger logger)
-        {
-            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery;
-            if (definition == null)
-            {
-                definition = NonCapturingLazyInitializer.EnsureInitialized(
-                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueComparedInQuery,
-                    logger,
-                    static logger => new EventDefinition<string, string, string>(
-                        logger.Options,
-                        RelationalEventId.ProviderValueComparedInQueryWarning,
-                        LogLevel.Warning,
-                        "RelationalEventId.ProviderValueComparedInQueryWarning",
-                        level => LoggerMessage.Define<string, string, string>(
-                            level,
-                            RelationalEventId.ProviderValueComparedInQueryWarning,
-                            _resourceManager.GetString("LogProviderValueComparedInQuery")!)));
-            }
-
-            return (EventDefinition<string, string, string>)definition;
-        }
-
-        /// <summary>
-        ///     The query converts '{expression}', which is converted by the value converter '{converter}', in the database so that it is compared or ordered by its value and not by its provider value. An index on the column cannot be used for this. If the query is slow, consider storing the value in a form that compares like the value.
-        /// </summary>
-        public static EventDefinition<string, string> LogProviderValueConvertedInQuery(IDiagnosticsLogger logger)
-        {
-            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery;
-            if (definition == null)
-            {
-                definition = NonCapturingLazyInitializer.EnsureInitialized(
-                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogProviderValueConvertedInQuery,
-                    logger,
-                    static logger => new EventDefinition<string, string>(
-                        logger.Options,
-                        RelationalEventId.ProviderValueConvertedInQueryWarning,
-                        LogLevel.Warning,
-                        "RelationalEventId.ProviderValueConvertedInQueryWarning",
-                        level => LoggerMessage.Define<string, string>(
-                            level,
-                            RelationalEventId.ProviderValueConvertedInQueryWarning,
-                            _resourceManager.GetString("LogProviderValueConvertedInQuery")!)));
-            }
-
-            return (EventDefinition<string, string>)definition;
         }
 
         /// <summary>

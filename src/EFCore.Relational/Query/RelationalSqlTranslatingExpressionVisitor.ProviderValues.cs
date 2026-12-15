@@ -128,7 +128,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     private static readonly MethodInfo FindValuesSatisfyingMethod
         = typeof(RelationalSqlTranslatingExpressionVisitor).GetMethod(nameof(FindValuesSatisfying))!;
 
-    private SqlExpression? MakeComparison(ExpressionType operatorType, SqlExpression left, SqlExpression right)
+    private SqlExpression? MakeBinary(ExpressionType operatorType, SqlExpression left, SqlExpression right)
     {
         var ordering = operatorType is ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan
             or ExpressionType.GreaterThanOrEqual;
@@ -346,14 +346,20 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         // Two numbers of different types are compared by value by the database, where each is stored as the number it is. Keys
         // and foreign keys are always compared for equality as they are stored, also where a foreign key is stored differently
         // from the key it references.
-        if (IsStoredAsItsNumber(left) && IsStoredAsItsNumber(right)
-            || !ordering && (IsKeyOrForeignKey(left) || IsKeyOrForeignKey(right)))
+        if ((IsStoredAsItsNumber(left) && IsStoredAsItsNumber(right))
+            || (!ordering && (IsKeyOrForeignKey(left) || IsKeyOrForeignKey(right))))
         {
             return (left, right);
         }
 
-        // Both provider values work for this comparison, but they differ. Where one side is an unconverted value, such as another
-        // column or the current time, convert it to the provider value of the other, which is then compared as it is.
+        return AlignDifferentProviderForms(left, right);
+    }
+
+    // Makes two values comparable whose provider values would each do for the comparison, but are stored differently.
+    private (SqlExpression Left, SqlExpression Right) AlignDifferentProviderForms(SqlExpression left, SqlExpression right)
+    {
+        // Where one side is an unconverted value, such as another column or the current time, convert it to the provider value of
+        // the other, which is then compared as it is.
         if (TryConvertToProviderValue(right, left) is { } providerRight)
         {
             return (left, providerRight);
@@ -373,14 +379,14 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
             _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
-                left.TypeMapping.Converter!, left, FindConvertedProperty(left));
+                left.TypeMapping!.Converter!, left, FindConvertedProperty(left));
             return (left, right);
         }
 
         if (unconvertedRight is null && IsUnconvertedValueOf(left, right))
         {
             _queryCompilationContext.Logger.ProviderValueComparedInQueryWarning(
-                right.TypeMapping.Converter!, right, FindConvertedProperty(right));
+                right.TypeMapping!.Converter!, right, FindConvertedProperty(right));
             return (left, right);
         }
 
@@ -416,7 +422,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         => expression.TypeMapping is null
             && other.TypeMapping is { ProviderValueSemantics: not null, Converter: { } converter }
             && !IsDefaultConversion(converter)
-            && expression is SqlFunctionExpression
+            && expression
+                is SqlFunctionExpression
                 or SqlBinaryExpression
                 or SqlUnaryExpression { OperatorType: ExpressionType.Negate or ExpressionType.Convert }
             && !PassesOperandThrough(expression)
