@@ -670,18 +670,15 @@ WHERE "c"."EnumAsString" IN ("c"."OtherEnumAsString", "c"."EnumWithUnnamedValues
 """);
     }
 
-    public override async Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column()
+    public override async Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column_compares_provider_values()
     {
-        await base.Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column();
+        await base.Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column_compares_provider_values();
 
         AssertSql(
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-WHERE "c"."DecimalWithoutFormat" IN (
-    SELECT "v"."Value" COLLATE "EF_DECIMAL"
-    FROM (SELECT "c"."OtherDecimalAsString" AS "Value" UNION ALL VALUES ('3')) AS "v"
-)
+WHERE "c"."DecimalWithoutFormat" IN ("c"."OtherDecimalAsString", '2.125')
 """);
     }
 
