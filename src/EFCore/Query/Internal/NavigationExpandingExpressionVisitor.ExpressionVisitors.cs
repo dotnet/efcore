@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Infrastructure.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.Query.Internal;
@@ -1386,7 +1387,8 @@ public partial class NavigationExpandingExpressionVisitor
                     : leftNavigationData!;
 
                 // A nullable collection can be null when its parent isn't, so a comparison of it to null is not changed.
-                if (nonNullNavigationData.Navigation is { IsCollection: true, IsNullable: false })
+                if (nonNullNavigationData.Navigation is { IsCollection: true } navigation
+                    && !navigation.IsNullableCollection())
                 {
                     logger.PossibleUnintendedCollectionNavigationNullComparisonWarning(nonNullNavigationData.Navigation);
 

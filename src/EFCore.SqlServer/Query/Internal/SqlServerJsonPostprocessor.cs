@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
@@ -401,7 +402,9 @@ public sealed class SqlServerJsonPostprocessor(
             return json switch
             {
                 JsonScalarExpression scalar => RequiresJsonCast(scalar.Json),
+#pragma warning disable EF1001 // Internal EF Core API usage.
                 ClrTypeChangeExpression clrTypeChange => RequiresJsonCast(clrTypeChange.Operand),
+#pragma warning restore EF1001
                 CollateExpression collate => RequiresJsonCast(collate.Operand),
                 ScalarSubqueryExpression subquery => RequiresJsonCast(subquery.Subquery.Projection[0].Expression),
                 CaseExpression caseExpression

@@ -53,7 +53,7 @@ LIMIT 2
 SELECT "p"."Id"
 FROM "Posts" AS "p"
 ORDER BY "p"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """,
             """
 @p1='2'
@@ -62,7 +62,7 @@ LIMIT @p1 OFFSET @p
 SELECT "p"."Id"
 FROM "Posts" AS "p"
 ORDER BY "p"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """,
             """
 @p1='1'
@@ -71,7 +71,7 @@ LIMIT @p1 OFFSET @p
 SELECT "p"."Id"
 FROM "Posts" AS "p"
 ORDER BY "p"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """,
             """
 @p1='1'
@@ -80,7 +80,7 @@ LIMIT @p1 OFFSET @p
 SELECT "p"."Id"
 FROM "Posts" AS "p"
 ORDER BY "p"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """);
     }
 
@@ -97,7 +97,7 @@ SELECT "p"."Id"
 FROM "Posts" AS "p"
 WHERE "p"."Id" > 10
 ORDER BY "p"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """);
     }
 

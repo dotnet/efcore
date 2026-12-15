@@ -251,7 +251,6 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         var referenceOwnership = referenceOwnedNavigation.ForeignKey;
         var ownedCollectionNavigation = principalDerived.GetDeclaredNavigations().Last();
         var collectionOwnership = ownedCollectionNavigation.ForeignKey;
-        Assert.Equal(jsonColumns, ownedCollectionNavigation.IsNullable);
         Assert.Equal(jsonColumns ? 1 : 0, ((IRuntimeEntityType)principalDerived).NullableCollectionCount);
         Assert.Equal(0, ((IRuntimeEntityType)principalBase).NullableCollectionCount);
         Assert.Equal(jsonColumns, ownedCollectionNavigation.GetOriginalValueIndex() >= 0);

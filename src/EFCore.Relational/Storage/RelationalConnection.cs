@@ -1044,6 +1044,9 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                 _openedInternally = false;
             }
         }
+
+        _openedCount = 0;
+        _openedInternally = false;
     }
 
     /// <summary>
@@ -1077,6 +1080,9 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                 _openedInternally = false;
             }
         }
+
+        _openedCount = 0;
+        _openedInternally = false;
     }
 
     /// <summary>

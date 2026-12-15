@@ -180,7 +180,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion)
+        string? langVersion,
+        bool fullyQualifyTypes)
         => InvokeOperation<IEnumerable<string>>(
             "OptimizeContext",
             new Dictionary<string, object?>
@@ -192,7 +193,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["scaffoldModel"] = scaffoldModel,
                 ["precompileQueries"] = precompileQueries,
                 ["nativeAot"] = nativeAot,
-                ["langVersion"] = langVersion
+                ["langVersion"] = langVersion,
+                ["fullyQualifyTypes"] = fullyQualifyTypes
             });
 
     public IDictionary ScaffoldContext(

@@ -183,14 +183,14 @@ public static class EntityTypeExtensions
                 shadowIndex: navigation.IsShadowProperty() ? shadowIndex++ : -1,
                 // Collections of notifying entities report their changes, so they don't need to be snapshotted. But the previous
                 // collection of a nullable collection is only known from the snapshot when it is replaced.
-                relationshipIndex: navigation.IsCollection && isNotifying && navigation is not INavigation { IsNullable: true }
+                relationshipIndex: navigation.IsCollection && isNotifying && !navigation.IsNullableCollection()
                     ? -1
                     : relationshipIndex++,
                 storeGenerationIndex: -1);
 
             navigation.PropertyIndexes = indexes;
 
-            if (navigation is INavigation { IsNullable: true })
+            if (navigation.IsNullableCollection())
             {
                 nullableCollectionCount++;
             }

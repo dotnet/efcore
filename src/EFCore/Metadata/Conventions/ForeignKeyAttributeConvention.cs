@@ -24,6 +24,7 @@ public class ForeignKeyAttributeConvention :
     IEntityTypeAddedConvention,
     IForeignKeyAddedConvention,
     INavigationAddedConvention,
+    INavigationFieldChangedConvention,
     ISkipNavigationForeignKeyChangedConvention,
     IPropertyAddedConvention,
     IComplexPropertyAddedConvention,
@@ -153,6 +154,27 @@ public class ForeignKeyAttributeConvention :
                 ? newRelationshipBuilder.Metadata.DependentToPrincipal!.Builder
                 : newRelationshipBuilder.Metadata.PrincipalToDependent!.Builder;
             context.StopProcessingIfChanged(newNavigationBuilder);
+        }
+    }
+
+    /// <inheritdoc />
+    public virtual void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        FieldInfo? newFieldInfo,
+        FieldInfo? oldFieldInfo,
+        IConventionContext<FieldInfo> context)
+    {
+        if (navigationBuilder.Metadata.PropertyInfo != null)
+        {
+            return;
+        }
+
+        var foreignKeyBuilder = navigationBuilder.Metadata.ForeignKey.Builder;
+        var newRelationshipBuilder = UpdateRelationshipBuilder(foreignKeyBuilder, context);
+        if (newRelationshipBuilder != null
+            && newRelationshipBuilder.Metadata != foreignKeyBuilder.Metadata)
+        {
+            context.StopProcessing();
         }
     }
 
@@ -448,27 +470,27 @@ public class ForeignKeyAttributeConvention :
     {
         var navigation = pointsToPrincipal
             ? relationshipBuilder.Metadata.DependentToPrincipal
-            : relationshipBuilder.Metadata.PrincipalToDependent!;
+            : relationshipBuilder.Metadata.PrincipalToDependent;
+        if (navigation == null)
+        {
+            return null;
+        }
 
-        var navigationFkAttribute = navigation != null
-            ? GetForeignKeyAttribute(navigation)
-            : null;
-
+        var navigationFkAttribute = GetForeignKeyAttribute(navigation);
         if (navigationFkAttribute == null)
         {
             return null;
         }
 
         var properties = navigationFkAttribute.Name.Split(',').Select(p => p.Trim()).ToList();
-        if (properties.Any(p => string.IsNullOrWhiteSpace(p) || p == navigation!.Name))
+        if (properties.Any(p => string.IsNullOrWhiteSpace(p) || p == navigation.Name))
         {
             throw new InvalidOperationException(
                 CoreStrings.InvalidPropertyListOnNavigation(
-                    navigation!.Name, navigation.DeclaringEntityType.DisplayName(), navigationFkAttribute.Name));
+                    navigation.Name, navigation.DeclaringEntityType.DisplayName(), navigationFkAttribute.Name));
         }
 
-        var navigationPropertyTargetType =
-            navigation!.DeclaringEntityType.GetRuntimeProperties()[navigation.Name].PropertyType;
+        var navigationPropertyTargetType = navigation.GetIdentifyingMemberInfo()!.GetMemberType();
 
         var otherNavigations = navigation.DeclaringEntityType.GetRuntimeProperties().Values
             .Where(p => p.PropertyType == navigationPropertyTargetType && p.GetSimpleMemberName() != navigation.Name)

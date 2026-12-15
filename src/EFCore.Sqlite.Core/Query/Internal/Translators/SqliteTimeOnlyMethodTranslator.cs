@@ -28,10 +28,71 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
         IReadOnlyList<SqlExpression> arguments,
         IDiagnosticsLogger<DbLoggerCategory.Query> logger)
     {
-        // Each operand can be used more than once; avoid duplicating subqueries or volatile expressions.
-        if (method.DeclaringType != typeof(TimeOnly)
-            || method.Name != nameof(TimeOnly.IsBetween)
-            || instance is not (ColumnExpression or SqlConstantExpression or SqlParameterExpression)
+        if (method.DeclaringType != typeof(TimeOnly))
+        {
+            return null;
+        }
+
+        // IsBetween infers a common mapping from all three operands before applying defaults.
+        if (instance is not null && method.Name == nameof(TimeOnly.IsBetween))
+        {
+            return IsBetween(instance, arguments);
+        }
+
+        // Unmapped parameters get their default mapping first, which may carry a converter.
+        if (instance is not null)
+        {
+            instance = sqlExpressionFactory.ApplyDefaultTypeMapping(instance);
+        }
+
+        return (instance, method.Name, arguments) switch
+        {
+            (not null, _, _) when !SqliteSqlExpressionFactory.IsStoredAs(instance, typeof(TimeOnly)) => null,
+
+            (not null, nameof(TimeOnly.AddHours), [var hours]) => AddTicks(instance, hours, TimeSpan.TicksPerHour),
+            (not null, nameof(TimeOnly.AddMinutes), [var minutes]) => AddTicks(instance, minutes, TimeSpan.TicksPerMinute),
+
+            // strftime() only keeps milliseconds, so the conversion is done in .NET to preserve the full precision.
+            (null, nameof(TimeOnly.FromDateTime), [var dateTime]) => FromDateTime(sqlExpressionFactory.ApplyDefaultTypeMapping(dateTime)),
+
+            _ => null
+        };
+
+        SqlExpression? FromDateTime(SqlExpression dateTime)
+            => SqliteSqlExpressionFactory.IsStoredAs(dateTime, typeof(DateTime))
+                ? sqlExpressionFactory.Function(
+                    "ef_time",
+                    [dateTime],
+                    nullable: true,
+                    argumentsPropagateNullability: Statics.TrueArrays[1],
+                    typeof(TimeOnly),
+                    // The function returns text, whatever the default TimeOnly mapping is.
+                    SqliteTimeOnlyTypeMapping.Default)
+                : null;
+
+        SqlExpression AddTicks(SqlExpression time, SqlExpression value, long ticksPerUnit)
+        {
+            // Matches .NET, which truncates the double to whole ticks and wraps around midnight.
+            var ticks = value is SqlConstantExpression { Value: double constant }
+                ? sqlExpressionFactory.Constant((long)(constant * ticksPerUnit))
+                : sqlExpressionFactory.Convert(
+                    sqlExpressionFactory.Multiply(value, sqlExpressionFactory.Constant((double)ticksPerUnit)),
+                    typeof(long));
+
+            return sqlExpressionFactory.Function(
+                "ef_time_add",
+                [time, sqlExpressionFactory.ApplyDefaultTypeMapping(ticks)],
+                nullable: true,
+                argumentsPropagateNullability: Statics.TrueArrays[2],
+                time.Type,
+                time.TypeMapping);
+        }
+    }
+
+    private SqlExpression? IsBetween(SqlExpression instance, IReadOnlyList<SqlExpression> arguments)
+    {
+        // Each operand can be used more than once. Avoid duplicating subqueries or volatile expressions.
+        if (instance is not (ColumnExpression or SqlConstantExpression or SqlParameterExpression)
             || arguments is not [ColumnExpression or SqlConstantExpression or SqlParameterExpression,
                 ColumnExpression or SqlConstantExpression or SqlParameterExpression])
         {

@@ -364,7 +364,7 @@ SELECT "o"."ProductID" AS "Key", COUNT(*) AS "Value"
 FROM "Order Details" AS "o"
 GROUP BY "o"."ProductID"
 ORDER BY COUNT(*) DESC, "o"."ProductID"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 

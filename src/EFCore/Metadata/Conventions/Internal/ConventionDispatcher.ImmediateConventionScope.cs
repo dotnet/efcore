@@ -1677,6 +1677,38 @@ public partial class ConventionDispatcher
             return !builder.Metadata.IsInModel ? null : _boolConventionContext.Result;
         }
 
+        public override FieldInfo? OnNavigationFieldChanged(
+            IConventionNavigationBuilder navigationBuilder,
+            FieldInfo? newFieldInfo,
+            FieldInfo? oldFieldInfo)
+        {
+            if (!navigationBuilder.Metadata.IsInModel
+                || !navigationBuilder.Metadata.DeclaringEntityType.IsInModel)
+            {
+                return null;
+            }
+#if DEBUG
+            var initialValue = navigationBuilder.Metadata.FieldInfo;
+#endif
+            _fieldInfoConventionContext.ResetState(newFieldInfo);
+            foreach (var navigationConvention in conventionSet.NavigationFieldChangedConventions)
+            {
+                navigationConvention.ProcessNavigationFieldChanged(
+                    navigationBuilder, newFieldInfo, oldFieldInfo, _fieldInfoConventionContext);
+                if (_fieldInfoConventionContext.ShouldStopProcessing())
+                {
+                    return _fieldInfoConventionContext.Result;
+                }
+#if DEBUG
+                Check.DebugAssert(
+                    initialValue == navigationBuilder.Metadata.FieldInfo,
+                    $"Convention {navigationConvention.GetType().Name} changed value without terminating");
+#endif
+            }
+
+            return _fieldInfoConventionContext.Result;
+        }
+
         public override FieldInfo? OnPropertyFieldChanged(
             IConventionPropertyBuilder propertyBuilder,
             FieldInfo? newFieldInfo,
