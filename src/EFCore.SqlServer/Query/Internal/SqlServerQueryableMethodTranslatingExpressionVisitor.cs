@@ -212,6 +212,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         SelectExpression select,
         TableExpression table)
     {
+        if (source.ShaperExpression is StructuralTypeShaperExpression { StructuralType: IEntityType entityType }
+            && entityType.FindDiscriminatorProperty() != null
+            && (entityType.BaseType != null || !entityType.GetIsDiscriminatorMappingComplete()))
+        {
+            return base.VisitMethodCall(methodCallExpression);
+        }
+
         var method = methodCallExpression.Method;
         var functionName = method.Name switch
         {
