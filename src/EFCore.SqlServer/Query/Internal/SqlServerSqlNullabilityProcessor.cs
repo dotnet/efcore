@@ -325,16 +325,14 @@ public class SqlServerSqlNullabilityProcessor(
     }
 
     private static RelationalTypeMapping WidenParameterElementTypeMapping(RelationalTypeMapping typeMapping)
-        => typeMapping is SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: var storeTypeNameBase }
-            ? storeTypeNameBase.Trim('[', ']').ToLowerInvariant() switch
-            {
-                "nvarchar" or "nchar" or "national char varying" or "national character varying" or "national character"
-                    => typeMapping.WithStoreTypeAndSize("nvarchar(max)", -1),
-                "varchar" or "char" or "character varying" or "char varying" or "character"
-                    => typeMapping.WithStoreTypeAndSize("varchar(max)", -1),
-                _ => typeMapping
-            }
-            : typeMapping;
+        => typeMapping switch
+        {
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: "nvarchar" or "nchar" }
+                => typeMapping.WithStoreTypeAndSize("nvarchar(max)", -1),
+            SqlServerStringTypeMapping { Size: null or > 0, StoreTypeNameBase: "varchar" or "char" }
+                => typeMapping.WithStoreTypeAndSize("varchar(max)", -1),
+            _ => typeMapping
+        };
 
     /// <inheritdoc />
     protected override int CalculateParameterBucketSize(int count, RelationalTypeMapping elementTypeMapping)

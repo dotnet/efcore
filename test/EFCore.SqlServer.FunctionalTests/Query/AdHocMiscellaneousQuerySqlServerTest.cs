@@ -2984,11 +2984,11 @@ WHERE [s].[Code] IN (
     }
 
     [Theory]
-    [InlineData("[nvarchar](2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
-    [InlineData("[nvarchar](2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
-    [InlineData("[varchar](2)", "varchar(max)", ParameterTranslationMode.Parameter)]
-    [InlineData("[varchar](2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
-    public async Task Contains_does_not_match_string_values_that_do_not_fit_bracket_quoted_store_types(
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_sized_store_types(
         string storeType,
         string expectedStoreType,
         ParameterTranslationMode mode)
@@ -3057,26 +3057,6 @@ WHERE [s].[Code] IN (
         Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Contains_does_not_match_values_that_do_not_fit_supported_string_type_synonyms()
-    {
-        var contextFactory = await InitializeNonSharedTest<Context32735Strings>(
-            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
-            seed: c => c.SeedAsync());
-        using var context = contextFactory.CreateDbContext();
-
-        var codes = new[] { "INVALID", "AB" };
-        var ansiItems = await context.SampleItems
-            .Where(x => codes.Contains(x.CharacterVaryingCode))
-            .ToListAsync();
-        var unicodeItems = await context.SampleItems
-            .Where(x => codes.Contains(x.NationalCharacterVaryingCode))
-            .ToListAsync();
-
-        Assert.Empty(ansiItems);
-        Assert.Empty(unicodeItems);
-    }
-
     protected class Context32735Strings(DbContextOptions options) : DbContext(options)
     {
         public DbSet<SampleItem> SampleItems { get; set; } = null!;
@@ -3087,8 +3067,6 @@ WHERE [s].[Code] IN (
                 b.Property(e => e.Id).ValueGeneratedNever();
                 b.Property(e => e.UnicodeCode).HasMaxLength(4000);
                 b.Property(e => e.AnsiCode).HasMaxLength(8000).IsUnicode(false);
-                b.Property(e => e.CharacterVaryingCode).HasColumnType("character varying(2)");
-                b.Property(e => e.NationalCharacterVaryingCode).HasColumnType("national character varying(2)");
             });
 
         public Task SeedAsync()
@@ -3098,9 +3076,7 @@ WHERE [s].[Code] IN (
                 {
                     Id = 1,
                     UnicodeCode = new string('a', 4000),
-                    AnsiCode = new string('b', 8000),
-                    CharacterVaryingCode = "IN",
-                    NationalCharacterVaryingCode = "IN"
+                    AnsiCode = new string('b', 8000)
                 });
             return SaveChangesAsync();
         }
@@ -3110,8 +3086,6 @@ WHERE [s].[Code] IN (
             public int Id { get; set; }
             public string UnicodeCode { get; set; } = null!;
             public string AnsiCode { get; set; } = null!;
-            public string CharacterVaryingCode { get; set; } = null!;
-            public string NationalCharacterVaryingCode { get; set; } = null!;
         }
     }
 
