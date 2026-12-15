@@ -2141,6 +2141,13 @@ WHERE [c0].[Group] = 2
 """);
     }
 
+    public override void Function_named_Compare_is_not_translated_as_a_comparison()
+    {
+        base.Function_named_Compare_is_not_translated_as_a_comparison();
+
+        AssertSql();
+    }
+
     public override async Task Converting_a_provider_value_with_no_property_logs_a_warning()
     {
         await base.Converting_a_provider_value_with_no_property_logs_a_warning();
