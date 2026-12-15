@@ -271,6 +271,43 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 .Select(e => e.Id));
     }
 
+    // Inline values that are not constants: the values are columns, so they carry their own type mappings.
+    [Fact]
+    public virtual Task Contains_enum_as_string_columns_in_inline_values_of_unconverted_enum()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => new[] { e.EnumAsString, e.OtherEnumAsString }.Contains(e.UnconvertedEnum))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_enum_as_string_in_inline_values_of_unconverted_enum_columns()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => new[] { e.UnconvertedEnum, ConvertedEnum.Alpha }.Contains(e.EnumAsString))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_enum_as_string_in_inline_values_of_enum_as_string_columns()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => new[] { e.OtherEnumAsString, e.EnumWithUnnamedValuesAsString }.Contains(e.EnumAsString))
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column()
+    {
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => new[] { e.OtherDecimalAsString, 3m }.Contains(e.DecimalWithoutFormat))
+                .Select(e => e.Id));
+    }
+
     [Fact]
     public virtual Task GroupBy_decimal_as_string()
     {

@@ -1256,10 +1256,16 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         // Where the item or the values are value-converted and their provider values cannot be compared for equality, compare the
         // values as the database would hold them with no value converter.
+        var unalignedProjection = projection;
         (translatedItem, projection) = _sqlTranslator.AlignProviderValues(translatedItem, projection, ordering: false);
 
         // Pattern-match Contains over ValuesExpression, translating to simplified 'item IN (1, 2, 3)' with constant elements.
-        if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter))
+        // Elements that are not constants or parameters have type mappings of their own and are not given the item's. Where the
+        // values were aligned with the item the elements would have to be too, which the subquery over the values does.
+        if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter)
+            && (ReferenceEquals(projection, unalignedProjection)
+                || values is null
+                || values.All(v => v is SqlConstantExpression or SqlParameterExpression)))
         {
             var inExpression = (values, valuesParameter) switch
             {

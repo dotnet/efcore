@@ -619,6 +619,72 @@ WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" IN (@values1, @values2)
 """);
     }
 
+    public override async Task Contains_enum_as_string_columns_in_inline_values_of_unconverted_enum()
+    {
+        await base.Contains_enum_as_string_columns_in_inline_values_of_unconverted_enum();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."UnconvertedEnum" IN (
+    SELECT CASE "v"."Value"
+        WHEN 'Zulu' THEN 0
+        WHEN 'Alpha' THEN 1
+        WHEN 'Mike' THEN 2
+        WHEN 'Bravo' THEN 10
+        ELSE CAST("v"."Value" AS INTEGER)
+    END
+    FROM (SELECT "c"."EnumAsString" AS "Value" UNION ALL VALUES ("c"."OtherEnumAsString")) AS "v"
+)
+""");
+    }
+
+    public override async Task Contains_enum_as_string_in_inline_values_of_unconverted_enum_columns()
+    {
+        await base.Contains_enum_as_string_in_inline_values_of_unconverted_enum_columns();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END IN ("c"."UnconvertedEnum", 1)
+""");
+    }
+
+    public override async Task Contains_enum_as_string_in_inline_values_of_enum_as_string_columns()
+    {
+        await base.Contains_enum_as_string_in_inline_values_of_enum_as_string_columns();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" IN ("c"."OtherEnumAsString", "c"."EnumWithUnnamedValuesAsString")
+""");
+    }
+
+    public override async Task Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column()
+    {
+        await base.Contains_decimal_without_format_in_inline_values_with_decimal_as_string_column();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DecimalWithoutFormat" IN (
+    SELECT "v"."Value" COLLATE "EF_DECIMAL"
+    FROM (SELECT "c"."OtherDecimalAsString" AS "Value" UNION ALL VALUES ('3')) AS "v"
+)
+""");
+    }
+
     public override async Task Contains_decimal_as_string_in_subquery()
     {
         await base.Contains_decimal_as_string_in_subquery();
