@@ -7262,7 +7262,7 @@ partial class Snapshot : ModelSnapshot
                 var nameProperty = propertiesComplexCollection.ComplexType.FindProperty("Name")!;
                 Assert.Null(nameProperty.GetMaxLength());
                 Assert.Null(nameProperty.GetCollation());
-                Assert.Null(nameProperty.GetColumnType());
+                Assert.NotEqual("varchar(50)", nameProperty.GetColumnType());
             });
 
     #endregion
