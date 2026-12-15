@@ -156,7 +156,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     [Fact]
     public virtual Task OrderBy_DateTimeOffset_as_string()
         => AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeOffsetAsString).Select(e => e.Id), assertOrder: true);
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeOffsetAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task GroupBy_DateTimeOffset_as_string_groups_equal_instants()
+        // Two of the rows have one instant at two offsets, which are equal values and different text.
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DateTimeOffsetAsString).Select(g => g.Count()));
 
     [Fact]
     public virtual Task Where_DateTimeOffset_as_string_greater_than_parameter()
@@ -1095,6 +1101,57 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual async Task OrderBy_bool_as_string_that_sorts_like_bool_only_by_case_is_converted()
+    {
+        // "Nein" is before "ja" only where upper case sorts before lower case, which is not so for most collations.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsNeinJa).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueConvertedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_double_as_string_with_NaN()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The transaction is not committed, so the row is not there for the other tests.
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                context.ChangeTracker.Clear();
+                await using var transaction = await context.Database.BeginTransactionAsync();
+
+                var entity = ConvertedValuesData.Create(
+                    7, 2, ConvertedEnum.Zulu, null, ConvertedEnum.Zulu, ConvertedEnum.Zulu, 1, 1m, true, 2000);
+                entity.DoubleAsString = double.NaN;
+                context.Add(entity);
+                await context.SaveChangesAsync();
+
+                Assert.Equal(
+                    IdsOrderedByDoubleAsStringWithNaN,
+                    await context.Set<ConvertedValuesEntity>().OrderBy(e => e.DoubleAsString).ThenBy(e => e.Id).Select(e => e.Id)
+                        .ToListAsync());
+            });
+    }
+
+    // NaN is before every other number, as it is for double.CompareTo. The row with -0.0 sorts as zero.
+    protected virtual int[] IdsOrderedByDoubleAsStringWithNaN
+        => [7, 4, 5, 1, 2, 6, 3];
+
+    [Fact]
+    public virtual void Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // Ticks are translated for a DateTime only. Whether the database can compare a number with a time depends on the
+        // database, so the query is only translated here.
+        context.Set<ConvertedValuesEntity>().Where(e => e.TimeSpanAsTicks == e.UnconvertedTimeSpan).Select(e => e.Id).ToQueryString();
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+    }
+
+    [Fact]
     public virtual Task OrderBy_double_as_string()
         => AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DoubleAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
@@ -1348,6 +1405,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.IntAsLong).HasConversion<long>();
                     b.Property(e => e.DoubleAsString).HasConversion<string>();
                     b.Property(e => e.BoolAsYN).HasConversion(new BoolToStringConverter("N", "Y"));
+                    b.Property(e => e.BoolAsNeinJa).HasConversion(new BoolToStringConverter("Nein", "ja"));
+                    b.Property(e => e.TimeSpanAsTicks).HasConversion<long>();
                     b.Property(e => e.NullableBoolAsInt).HasConversion<int>();
                     b.Property(e => e.PrefixedText).HasConversion(
                         v => "x:" + v,
@@ -1458,6 +1517,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public int IntAsLong { get; set; }
         public double DoubleAsString { get; set; }
         public bool BoolAsYN { get; set; }
+        public bool BoolAsNeinJa { get; set; }
+        public TimeSpan TimeSpanAsTicks { get; set; }
+        public TimeSpan UnconvertedTimeSpan { get; set; }
         public bool? NullableBoolAsInt { get; set; }
         public string PrefixedText { get; set; }
         public string OtherPrefixedText { get; set; }
@@ -1527,7 +1589,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 ? (IQueryable<TEntity>)Entities.AsQueryable()
                 : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
 
-        private static ConvertedValuesEntity Create(
+        public static ConvertedValuesEntity Create(
             int id,
             int group,
             ConvertedEnum enumValue,
@@ -1557,8 +1619,11 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 Level = id % 2 + 1,
                 DecimalAsStringPrecisionOnly = decimalValue,
                 IntAsLong = intValue,
-                DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => 0, _ => 100 },
+                DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => -0.0, _ => 100 },
                 BoolAsYN = boolValue,
+                BoolAsNeinJa = boolValue,
+                TimeSpanAsTicks = TimeSpan.FromMinutes(id),
+                UnconvertedTimeSpan = TimeSpan.FromMinutes(7 - id),
                 NullableBoolAsInt = id % 3 == 0 ? null : boolValue,
                 PrefixedText = "T" + id,
                 OtherPrefixedText = "T" + id % 2,
@@ -1581,7 +1646,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     3 => new DateTimeOffset(2020, 1, 1, 11, 0, 0, TimeSpan.FromHours(-3)),
                     4 => new DateTimeOffset(2020, 1, 1, 12, 30, 0, TimeSpan.Zero),
                     5 => new DateTimeOffset(2020, 1, 1, 10, 0, 0, TimeSpan.FromHours(-8)),
-                    _ => new DateTimeOffset(2020, 1, 1, 14, 0, 0, TimeSpan.FromHours(1))
+                    // The instant of the first row at another offset.
+                    _ => new DateTimeOffset(2020, 1, 1, 13, 0, 0, TimeSpan.FromHours(1))
                 },
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),

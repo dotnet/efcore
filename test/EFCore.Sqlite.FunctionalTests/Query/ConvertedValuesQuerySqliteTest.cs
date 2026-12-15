@@ -2027,6 +2027,111 @@ ORDER BY "c"."BoolAsYN", "c"."Id"
 """);
     }
 
+    public override async Task GroupBy_DateTimeOffset_as_string_groups_equal_instants()
+    {
+        // SQLite has no form of a DateTimeOffset that compares by the instant, so the text is grouped, as it was before
+        // converters described their provider values: the two rows with one instant are two groups.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DateTimeOffsetAsString).Select(g => g.Count()),
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Id).Select(g => g.Count()));
+
+        Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == RelationalEventId.ProviderValueComparedInQueryWarning);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "ConvertedValuesEntity" AS "c"
+GROUP BY "c"."DateTimeOffsetAsString"
+""");
+    }
+
+    // CAST('NaN' AS REAL) is 0.0 for SQLite, so the row sorts with the zero.
+    protected override int[] IdsOrderedByDoubleAsStringWithNaN
+        => [4, 5, 7, 1, 2, 6, 3];
+
+    public override async Task OrderBy_bool_as_string_that_sorts_like_bool_only_by_case_is_converted()
+    {
+        await base.OrderBy_bool_as_string_that_sorts_like_bool_only_by_case_is_converted();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."BoolAsNeinJa"
+    WHEN 'Nein' THEN 0
+    WHEN 'ja' THEN 1
+    ELSE 0
+END, "c"."Id"
+""");
+    }
+
+    public override async Task OrderBy_double_as_string_with_NaN()
+    {
+        await base.OrderBy_double_as_string_with_NaN();
+
+        AssertSql(
+            """
+@p0='{"Amount":"1","Status":"Zulu"}' (Nullable = false) (Size = 30)
+@p1='7'
+@p2='10.0.1.2' (Size = 8)
+@p3='10.0.1.2' (Size = 8)
+@p4='Beta' (Nullable = false) (Size = 4)
+@p5='875'
+@p6='ja' (Nullable = false) (Size = 2)
+@p7='Active' (Nullable = false) (Size = 6)
+@p8='Y' (Nullable = false) (Size = 1)
+@p9='630877431670000000'
+@p10='630877431678641969'
+@p11='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 25)
+@p12='1' (Nullable = false) (Size = 1)
+@p13='1' (Nullable = false) (Size = 1)
+@p14='1' (Nullable = false) (Size = 1)
+@p15='7.5' (Nullable = false) (Size = 3)
+@p16='1' (Nullable = false) (Size = 1)
+@p17='NaN' (Nullable = false) (Size = 3)
+@p18='Zulu' (Nullable = false) (Size = 4)
+@p19='Zulu' (Nullable = false) (Size = 4)
+@p20='Zulu' (Nullable = false) (Size = 4)
+@p21='Write, Read' (Nullable = false) (Size = 11)
+@p22='2'
+@p23='1'
+@p24='1' (Nullable = false) (Size = 1)
+@p25='High' (Nullable = false) (Size = 4)
+@p26='1' (Nullable = true)
+@p27='1' (Size = 1)
+@p28=NULL
+@p29='2' (Nullable = false) (Size = 1)
+@p30='Zulu' (Nullable = false) (Size = 4)
+@p31='x:T1' (Size = 4)
+@p32='T7' (Size = 2)
+@p33='x:T7' (Size = 4)
+@p34='One' (Nullable = false) (Size = 3)
+@p35='4200000000'
+@p36='2000-03-04T05:06:07.8641970' (DbType = DateTime)
+@p37='0'
+@p38='00:00:00'
+@p39='1' (Nullable = false) (Size = 1)
+@p40='1' (Size = 1)
+@p41='Zulu' (Size = 4)
+
+INSERT INTO "ConvertedValuesEntity" ("JsonDetails", "Id", "Address", "AddressWithPlainConverter", "AliasedEnumAsString", "AmountAsCents", "BoolAsNeinJa", "BoolAsString", "BoolAsYN", "DateTimeAsBinary", "DateTimeAsTicks", "DateTimeOffsetAsString", "DecimalAsString", "DecimalAsStringPrecisionOnly", "DecimalAsStringWithoutPrecision", "DecimalKeyAsString", "DecimalWithoutFormat", "DoubleAsString", "EnumAsNonUnicodeString", "EnumAsString", "EnumWithUnnamedValuesAsString", "FlagsEnumAsString", "Group", "IntAsLong", "IntAsString", "Level", "NullableBoolAsInt", "NullableDecimalAsString", "NullableEnumAsString", "OtherDecimalAsString", "OtherEnumAsString", "OtherPrefixedText", "PlainText", "PrefixedText", "SecondEnumAsString", "TimeSpanAsTicks", "UnconvertedDateTime", "UnconvertedEnum", "UnconvertedTimeSpan", "UndeclaredIntAsString", "Details_Amount", "Details_Status")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41);
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CAST("c"."DoubleAsString" AS REAL), "c"."Id"
+""");
+    }
+
+    public override void Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning()
+    {
+        base.Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning();
+
+        AssertSql();
+    }
+
     public override async Task OrderBy_double_as_string()
     {
         await base.OrderBy_double_as_string();
