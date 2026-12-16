@@ -932,6 +932,104 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual async Task OrderBy_address_as_bytes_orders_provider_values()
+    {
+        using var context = Fixture.CreateContext();
+
+        await context.Set<ConvertedValuesEntity>().OrderBy(e => e.AddressAsBytes).Select(e => e.Id).ToListAsync();
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_Guid_as_bytes_orders_provider_values()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The bytes of a Guid do not sort as the Guid does, and no provider converts them.
+        var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.GuidAsBytes).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal([6, 1, 2, 3, 4, 5], ids);
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
+
+    [Fact]
+    public virtual async Task Where_Guid_as_bytes_equal_to_parameter()
+    {
+        var value = new Guid(256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.GuidAsBytes == value).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_Guid_as_string_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.GuidAsString).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_DateOnly_as_string_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateOnlyAsString).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_DateTimeOffset_as_binary_orders_provider_values()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The binary form has the offset in its low bits and the local time above them, so it does not sort as the instant.
+        await context.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeOffsetAsBinary).Select(e => e.Id).ToListAsync();
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_bool_as_two_numbers_that_are_not_in_its_order()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsSevenAndThree).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+        AssertProviderValueEvents(converted: true, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_long_as_string()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.LongAsString).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: true, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_enum_as_long_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsLong).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_TimeOnly_as_ticks_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.TimeOnlyAsTicks).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
     public virtual Task Where_byte_enum_as_string_less_than_number_out_of_its_range()
         // 256 is not a value of the enum, and every value of it is less.
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => (int)e.ByteEnumAsString < 256).Select(e => e.Id));
@@ -1844,6 +1942,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.ByteEnumAsString).HasConversion<string>();
                     b.Property(e => e.UlongEnumAsString).HasConversion<string>();
                     b.Property(e => e.EnumWithNoNamesAsString).HasConversion<string>();
+                    b.Property(e => e.AddressAsBytes).HasConversion<byte[]>();
+                    b.Property(e => e.GuidAsBytes).HasConversion<byte[]>();
+                    b.Property(e => e.GuidAsString).HasConversion<string>();
+                    b.Property(e => e.DateOnlyAsString).HasConversion<string>();
+                    b.Property(e => e.DateTimeOffsetAsBinary).HasConversion<long>();
+                    b.Property(e => e.BoolAsSevenAndThree).HasConversion(new BoolToTwoValuesConverter<int>(7, 3));
+                    b.Property(e => e.LongAsString).HasConversion<string>();
+                    b.Property(e => e.EnumAsLong).HasConversion<long>();
+                    b.Property(e => e.TimeOnlyAsTicks).HasConversion<long>();
                     b.Property(e => e.UndeclaredIntAsString).HasConversion(
                         v => v.ToString(CultureInfo.InvariantCulture), v => int.Parse(v, CultureInfo.InvariantCulture));
                     b.Property(e => e.Level).HasConversion(
@@ -1989,6 +2096,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public ByteEnum ByteEnumAsString { get; set; }
         public UlongEnum UlongEnumAsString { get; set; }
         public EnumWithNoNames EnumWithNoNamesAsString { get; set; }
+        public IPAddress AddressAsBytes { get; set; }
+        public Guid GuidAsBytes { get; set; }
+        public Guid GuidAsString { get; set; }
+        public DateOnly DateOnlyAsString { get; set; }
+        public DateTimeOffset DateTimeOffsetAsBinary { get; set; }
+        public bool BoolAsSevenAndThree { get; set; }
+        public long LongAsString { get; set; }
+        public ConvertedEnum EnumAsLong { get; set; }
+        public TimeOnly TimeOnlyAsTicks { get; set; }
         public int UndeclaredIntAsString { get; set; }
         public int Level { get; set; }
         public decimal DecimalAsStringPrecisionOnly { get; set; }
@@ -2131,6 +2247,17 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 UlongEnumAsString = id % 3 == 0 ? UlongEnum.Zebra : id % 3 == 1 ? UlongEnum.Apple : UlongEnum.Mango,
                 // Numbers as text, of which 10 is before 2.
                 EnumWithNoNamesAsString = (EnumWithNoNames)(id == 6 ? 10 : id % 3),
+                AddressAsBytes = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
+                // The bytes of the last one are before those of the others, and the Guid is after them.
+                GuidAsBytes = new Guid(id == 6 ? 256 : id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                GuidAsString = new Guid(id == 6 ? 256 : id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                DateOnlyAsString = new DateOnly(2030 - id, 1 + id, 1),
+                DateTimeOffsetAsBinary = new DateTimeOffset(2020, 1, 1 + id % 3, 12, 0, 0, TimeSpan.FromHours(id)),
+                BoolAsSevenAndThree = id % 2 == 0,
+                // The last one is before the others as text.
+                LongAsString = id == 6 ? 10_000_000_000L : id * 3,
+                EnumAsLong = enumValue,
+                TimeOnlyAsTicks = new TimeOnly(12 - id, 30),
                 UndeclaredIntAsString = intValue,
                 Level = id % 2 + 1,
                 DecimalAsStringPrecisionOnly = decimalValue,
