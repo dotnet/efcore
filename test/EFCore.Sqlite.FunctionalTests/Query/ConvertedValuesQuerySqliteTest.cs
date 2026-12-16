@@ -1177,7 +1177,7 @@ FROM "ConvertedValuesEntity" AS "c"
 WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) AND EXISTS (
     SELECT 1
     FROM "ConvertedValuesEntity" AS "c0"
-    WHERE "c0"."Id" <> "c"."Id" AND "c0"."EnumAsString" = @value_lt1)
+    WHERE "c0"."Group" = "c"."Group" AND "c0"."EnumAsString" = @value_lt1)
 """);
     }
 
@@ -1189,11 +1189,12 @@ WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) AND EXISTS (
             """
 @value_gt1='Mike' (Size = 4)
 @value_gt2='Bravo' (Size = 5)
-@value_lt1='Zulu' (Size = 4)
+@value_le1='Zulu' (Size = 4)
+@value_le2='Alpha' (Size = 5)
 
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) OR "c"."OtherEnumAsString" = @value_lt1
+WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2) AND "c"."OtherEnumAsString" IN (@value_le1, @value_le2)
 """);
     }
 
@@ -1643,6 +1644,39 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Bravo' THEN 10
     ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id", "c2"."Id"
+""");
+    }
+
+    public override async Task Provider_value_events_carry_the_property_and_the_converter()
+    {
+        await base.Provider_value_events_carry_the_property_and_the_converter();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END DESC, "c"."Id"
+""",
+            //
+            """
+SELECT "c0"."Id"
+FROM (
+    SELECT DISTINCT "c"."Id", "c"."EnumAsString"
+    FROM "ConvertedValuesEntity" AS "c"
+) AS "c0"
+ORDER BY CASE "c0"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c0"."EnumAsString" AS INTEGER)
+END DESC, "c0"."Id"
 """);
     }
 
@@ -2607,9 +2641,9 @@ LIMIT -1 OFFSET @p
 """);
     }
 
-    public override async Task Converting_a_provider_value_with_no_property_is_logged()
+    public override async Task Converting_a_provider_value_that_comes_out_of_a_subquery_is_logged()
     {
-        await base.Converting_a_provider_value_with_no_property_is_logged();
+        await base.Converting_a_provider_value_that_comes_out_of_a_subquery_is_logged();
 
         AssertSql(
             """
@@ -2646,7 +2680,7 @@ ORDER BY CASE "c"."OtherEnumAsString"
     WHEN 'Mike' THEN 2
     WHEN 'Bravo' THEN 10
     ELSE CAST("c"."OtherEnumAsString" AS INTEGER)
-END
+END, "c"."Id"
 """);
     }
 
@@ -2684,6 +2718,14 @@ WHERE "c0"."Id" <= 5
 """);
     }
 
+    // The amount is compared as the number of cents that is stored, so the 30 cents of the first row are greater than 0.5.
+    protected override int[] IdsWithAmountAsCentsGreaterThanHalfOfId
+        => [1, 2, 3, 4, 5, 6];
+
+    // SQLite reads text that is no number as zero, which is the first value of the enum.
+    protected override int[] IdsOrderedByEnumAsStringWithTextThatIsNotAName
+        => [4, 6, 1, 2, 5, 3];
+
     protected override string OrdinalCollation
         => "BINARY";
 
@@ -2708,6 +2750,7 @@ ORDER BY "c"."EnumAsString" COLLATE "BINARY", "c"."Id"
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
 WHERE "c"."AmountAsCents" > ef_multiply(CAST("c"."Id" AS TEXT), '0.5')
+ORDER BY "c"."Id"
 """);
     }
 

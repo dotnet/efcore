@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -229,6 +230,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
+
+    // The transaction is not committed, so the other tests find the rows as they were seeded.
+    protected Task ExecuteInTransactionAsync(Func<ConvertedValuesContext, Task> operation)
+        => TestHelpers.ExecuteWithStrategyInTransactionAsync(Fixture.CreateContext, UseTransaction, operation);
+
+    protected virtual void UseTransaction(DatabaseFacade facade, IDbContextTransaction transaction)
+        => facade.UseTransaction(transaction.GetDbTransaction());
 
     // What the query logged about provider values: whether one was converted, and whether one was used as it is stored.
     protected void AssertProviderValueEvents(bool converted, bool usedAsStored)
@@ -596,7 +604,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         return AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>()
-                .Where(e => e.EnumAsString > value && ss.Set<ConvertedValuesEntity>().Any(o => o.Id != e.Id && o.EnumAsString < value))
+                .Where(
+                    e => e.EnumAsString > value
+                        && ss.Set<ConvertedValuesEntity>().Any(o => o.Group == e.Group && o.EnumAsString < value))
                 .Select(e => e.Id));
     }
 
@@ -606,7 +616,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         var value = ConvertedEnum.Alpha;
 
         return AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value || e.OtherEnumAsString < value).Select(e => e.Id));
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.OtherEnumAsString <= value).Select(e => e.Id));
     }
 
     [Fact]
@@ -898,14 +908,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     [Fact]
     public virtual async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
     {
-        using var context = Fixture.CreateContext();
-
-        // The transaction is not committed, so the rows stay as they were for the other tests.
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(
-            async () =>
+        await ExecuteInTransactionAsync(
+            async context =>
             {
-                await using var transaction = await context.Database.BeginTransactionAsync();
-
                 // A value that is set is stored, not compared: it stays the provider value.
                 await context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1)
                     .ExecuteUpdateAsync(s => s.SetProperty(e => e.EnumAsString, e => e.OtherEnumAsString));
@@ -1046,14 +1051,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     public virtual async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
     {
         var value = ConvertedEnum.Alpha;
-        using var context = Fixture.CreateContext();
-
-        // The transaction is not committed, so the rows are there for the other tests.
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(
-            async () =>
+        await ExecuteInTransactionAsync(
+            async context =>
             {
-                await using var transaction = await context.Database.BeginTransactionAsync();
-
                 // Mike and Bravo, which as text are not both after Alpha.
                 Assert.Equal(3, await context.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).ExecuteDeleteAsync());
                 Assert.Equal([1, 2, 5], await context.Set<ConvertedValuesEntity>().OrderBy(e => e.Id).Select(e => e.Id).ToListAsync());
@@ -1346,15 +1346,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     [Fact]
     public virtual async Task OrderBy_double_as_string_with_NaN()
     {
-        using var context = Fixture.CreateContext();
-
-        // The transaction is not committed, so the row is not there for the other tests.
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(
-            async () =>
+        await ExecuteInTransactionAsync(
+            async context =>
             {
-                context.ChangeTracker.Clear();
-                await using var transaction = await context.Database.BeginTransactionAsync();
-
                 var entity = ConvertedValuesData.Create(
                     7, 2, ConvertedEnum.Zulu, null, ConvertedEnum.Zulu, ConvertedEnum.Zulu, 1, 1m, true, 2000);
                 entity.DoubleAsString = double.NaN;
@@ -1371,15 +1365,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     [Fact]
     public virtual async Task Where_double_as_string_not_equal_to_constant_with_NaN()
     {
-        using var context = Fixture.CreateContext();
-
-        // The transaction is not committed, so the row is not there for the other tests.
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(
-            async () =>
+        await ExecuteInTransactionAsync(
+            async context =>
             {
-                context.ChangeTracker.Clear();
-                await using var transaction = await context.Database.BeginTransactionAsync();
-
                 var entity = ConvertedValuesData.Create(
                     7, 2, ConvertedEnum.Zulu, null, ConvertedEnum.Zulu, ConvertedEnum.Zulu, 1, 1m, true, 2000);
                 entity.DoubleAsString = double.NaN;
@@ -1495,9 +1483,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual async Task Converting_a_provider_value_with_no_property_is_logged()
+    public virtual async Task Converting_a_provider_value_that_comes_out_of_a_subquery_is_logged()
     {
-        // The value comes out of a subquery, where no property is behind it.
         await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).Distinct().OrderBy(e => e.EnumAsString)
                 .ThenBy(e => e.Id).Select(e => e.Id),
@@ -1507,29 +1494,80 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual async Task OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number()
+    public virtual async Task Provider_value_events_carry_the_property_and_the_converter()
     {
         using var context = Fixture.CreateContext();
+        var observer = new ProviderValueEventObserver();
+        using var subscription = ((DiagnosticListener)context.GetService<DiagnosticSource>()).Subscribe(observer);
 
-        // A name that the enum had once. The column is ordered by and not read, so the query has to run as it always did.
-        var helper = context.GetService<ISqlGenerationHelper>();
-        var entityType = context.Model.FindEntityType(typeof(ConvertedValuesEntity))!;
-        var update = "UPDATE " + helper.DelimitIdentifier(entityType.GetTableName()!, entityType.GetSchema())
-            + " SET " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.OtherEnumAsString)) + " = 'Retired'"
-            + " WHERE " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.Id)) + " = 6";
+        await context.Set<ConvertedValuesEntity>().OrderByDescending(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id)
+            .ToListAsync();
 
-        await context.Database.CreateExecutionStrategy().ExecuteAsync(
-            async () =>
+        Assert.NotEmpty(observer.Events);
+        Assert.All(
+            observer.Events, e =>
             {
-                await using var transaction = await context.Database.BeginTransactionAsync();
+                Assert.Equal(nameof(ConvertedValuesEntity.EnumAsString), e.Property?.Name);
+                Assert.IsType<EnumToStringConverter<ConvertedEnum>>(e.ValueConverter);
+                Assert.IsType<ColumnExpression>(e.Expression);
+            });
+
+        observer.Events.Clear();
+
+        // The property is found for a value that comes out of a subquery too.
+        await context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).Distinct()
+            .OrderByDescending(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id).ToListAsync();
+
+        Assert.NotEmpty(observer.Events);
+        Assert.All(observer.Events, e => Assert.Equal(nameof(ConvertedValuesEntity.EnumAsString), e.Property?.Name));
+    }
+
+    private sealed class ProviderValueEventObserver : IObserver<KeyValuePair<string, object>>
+    {
+        public List<ProviderValueConversionEventData> Events { get; } = [];
+
+        public void OnNext(KeyValuePair<string, object> value)
+        {
+            if (value.Value is ProviderValueConversionEventData eventData)
+            {
+                Events.Add(eventData);
+            }
+        }
+
+        public void OnCompleted()
+        {
+        }
+
+        public void OnError(Exception error)
+        {
+        }
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_enum_as_string_with_text_that_is_not_a_name_or_a_number()
+    {
+        await ExecuteInTransactionAsync(
+            async context =>
+            {
+                // A name that the enum had once. The column is ordered by and not read, so the query has to run as it always did.
+                var helper = context.GetService<ISqlGenerationHelper>();
+                var entityType = context.Model.FindEntityType(typeof(ConvertedValuesEntity))!;
+                var update = "UPDATE " + helper.DelimitIdentifier(entityType.GetTableName()!, entityType.GetSchema())
+                    + " SET " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.OtherEnumAsString)) + " = 'Retired'"
+                    + " WHERE " + helper.DelimitIdentifier(nameof(ConvertedValuesEntity.Id)) + " = 6";
+
                 await context.Database.ExecuteSqlRawAsync(update);
 
-                var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.OtherEnumAsString).Select(e => e.Id)
-                    .ToListAsync();
+                var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.OtherEnumAsString).ThenBy(e => e.Id)
+                    .Select(e => e.Id).ToListAsync();
 
-                Assert.Equal(6, ids.Count);
+                Assert.Equal(IdsOrderedByEnumAsStringWithTextThatIsNotAName, ids);
             });
     }
+
+    // The text that is no name is no value, and sorts first.
+    protected virtual int[] IdsOrderedByEnumAsStringWithTextThatIsNotAName
+        => [6, 4, 1, 2, 5, 3];
 
     [Fact]
     public virtual Task Where_nullable_bool_as_int_equal_to_computed_bool()
@@ -1580,10 +1618,16 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         // An amount that is stored as a number of cents is not the number that the database computes, and nothing says how
         // one becomes the other, so they are compared as they always were.
-        await context.Set<ConvertedValuesEntity>().Where(e => e.AmountAsCents > e.Id * 0.5m).Select(e => e.Id).ToListAsync();
+        var ids = await context.Set<ConvertedValuesEntity>().Where(e => e.AmountAsCents > e.Id * 0.5m).OrderBy(e => e.Id)
+            .Select(e => e.Id).ToListAsync();
 
-        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
+        Assert.Equal(IdsWithAmountAsCentsGreaterThanHalfOfId, ids);
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
+
+    // The first amount is 0.30, which is not greater than 0.5. Its 30 cents are, where the other side is not made cents too.
+    protected virtual int[] IdsWithAmountAsCentsGreaterThanHalfOfId
+        => [2, 3, 4, 5, 6];
 
     [Fact]
     public virtual async Task Where_text_stored_as_other_text_equal_to_text_column_logs_a_warning()
@@ -1947,7 +1991,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 PrefixedText = "T" + id,
                 OtherPrefixedText = "T" + id % 2,
                 PlainText = "T" + id,
-                AmountAsCents = id * 1.25m,
+                AmountAsCents = id == 1 ? 0.30m : id * 1.25m,
                 IntAsString = intValue,
                 DecimalAsString = decimalValue,
                 NullableDecimalAsString = id is 2 or 4 ? null : decimalValue,
@@ -1972,7 +2016,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 DateTimeAsTicks = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567),
                 DateTimeAsBinary = new DateTime(year, 3, 4, 5, 6, 7),
                 UnconvertedDateTime = new DateTime(year, 3, 4, 5, 6, 7).AddTicks(id * 1234567 + (id % 3 == 0 ? 0 : id % 3 == 1 ? 1 : -1)),
-                Address = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
+                // The last address is before the third as text, and after it as an address.
+                Address = IPAddress.Parse(id == 6 ? "10.0.0.10" : $"10.0.{id % 3}.{9 - id}"),
                 AddressWithPlainConverter = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
                 Details = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
                 JsonDetails = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue }
