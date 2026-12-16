@@ -134,4 +134,18 @@ public class NorthwindGroupByQueryInMemoryTest(NorthwindQueryInMemoryFixture<Noo
     [Theory(Skip = "Issue#31209")]
     public override Task GroupBy_Select_Entire_Entity_Join(bool async)
         => base.GroupBy_Select_Entire_Entity_Join(async);
+
+    // The in-memory provider can't translate a navigation on the result of a FirstOrDefault() subquery in a grouping's
+    // projection.
+    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+
+    public override Task GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_aggregate_through_navigation_in_FirstOrDefault_then_required_navigation_on_result(async));
+
+    public override Task GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(bool async)
+        => AssertUnableToTranslateEFProperty(
+            () => base.GroupBy_Select_filtered_FirstOrDefault_then_required_navigation_on_result(async));
 }

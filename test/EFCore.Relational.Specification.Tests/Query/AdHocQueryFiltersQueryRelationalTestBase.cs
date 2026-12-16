@@ -83,6 +83,49 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
             });
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task GroupBy_lifted_aggregate_with_subquery_over_required_navigation_with_query_filter(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context38965>(
+            onConfiguring: b => b.ConfigureWarnings(
+                w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning)),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        // 11.0 lifts through optional navigations to filtered principals, but not required ones (#38965).
+        // The required navigation in the subquery uses an inner join, so group 2's dependent is not counted.
+        var query = context.Dependents
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.OptionalPrincipal!.Value),
+                WithPrincipal = context.Dependents.Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, null, 0)],
+            results.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
+
+        var queryWithoutFilters = context.Dependents
+            .IgnoreQueryFilters()
+            .GroupBy(d => d.GroupId)
+            .Select(g => new
+            {
+                g.Key,
+                MaxValue = g.Max(d => (int?)d.OptionalPrincipal!.Value),
+                WithPrincipal = context.Dependents.IgnoreQueryFilters().Count(e => e.GroupId == g.Key && e.Principal.Value > 0)
+            });
+
+        var resultsWithoutFilters = async ? await queryWithoutFilters.ToListAsync() : queryWithoutFilters.ToList();
+
+        Assert.Equal(
+            [(1, (int?)10, 1), (2, (int?)20, 1)],
+            resultsWithoutFilters.OrderBy(r => r.Key).Select(r => (r.Key, r.MaxValue, r.WithPrincipal)));
+    }
+
     protected class Context38965(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Principal38965> Principals
@@ -100,24 +143,29 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
                 .WithMany()
                 .HasForeignKey(d => d.PrincipalId)
                 .IsRequired();
+
+            modelBuilder.Entity<Dependent38965>()
+                .HasOne(d => d.OptionalPrincipal)
+                .WithMany()
+                .HasForeignKey(d => d.OptionalPrincipalId);
         }
 
         public Task SeedAsync()
         {
+            var principal1 = new Principal38965 { Value = 10 };
+            var principal2 = new Principal38965 { Value = 20, Filtered = true };
             Dependents.AddRange(
                 new Dependent38965
                 {
                     GroupId = 1,
-                    Principal = new Principal38965 { Value = 10 }
+                    Principal = principal1,
+                    OptionalPrincipal = principal1
                 },
                 new Dependent38965
                 {
                     GroupId = 2,
-                    Principal = new Principal38965
-                    {
-                        Value = 20,
-                        Filtered = true
-                    }
+                    Principal = principal2,
+                    OptionalPrincipal = principal2
                 });
 
             return SaveChangesAsync();
@@ -137,6 +185,8 @@ public abstract class AdHocQueryFiltersQueryRelationalTestBase(NonSharedFixture 
         public int GroupId { get; set; }
         public int PrincipalId { get; set; }
         public Principal38965 Principal { get; set; } = null!;
+        public int? OptionalPrincipalId { get; set; }
+        public Principal38965? OptionalPrincipal { get; set; }
     }
 
     #endregion
