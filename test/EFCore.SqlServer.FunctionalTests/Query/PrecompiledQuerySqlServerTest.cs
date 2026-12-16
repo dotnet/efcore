@@ -764,6 +764,22 @@ HAVING 1 IN (COUNT(*), -1)
 """);
     }
 
+    public override async Task GroupBy_lifted_aggregate_over_navigation_with_subquery()
+    {
+        await base.GroupBy_lifted_aggregate_over_navigation_with_subquery();
+
+        AssertSql(
+            """
+SELECT [p].[Title] AS [Key], MAX([b].[Name]) AS [BlogName], (
+    SELECT COUNT(*)
+    FROM [Blogs] AS [b0]
+    WHERE [b0].[Name] = [p].[Title] OR ([b0].[Name] IS NULL AND [p].[Title] IS NULL)) AS [Blogs]
+FROM [Posts] AS [p]
+LEFT JOIN [Blogs] AS [b] ON [p].[BlogId] = [b].[Id]
+GROUP BY [p].[Title]
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators
