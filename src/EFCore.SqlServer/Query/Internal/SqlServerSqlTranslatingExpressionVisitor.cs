@@ -68,7 +68,8 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         RelationalTypeMapping convertedTypeMapping)
         // TRY_CONVERT reads the invariant text of a number or a DateTimeOffset as the same value. Text that it cannot read, which
         // the converter did not write, becomes a null where CAST would fail the query: 'NaN' and 'Infinity' for a floating-point
-        // number, or an enum name that is no longer one. Other types have not been checked.
+        // number, or an enum name that is no longer one. 'NaN' and 'Infinity' are values that the converter writes, so for a
+        // floating-point number the result can be null where the text is not. Other types have not been checked.
         => format == ProviderValueFormat.InvariantText
             && (modelClrType.IsEnum ? modelClrType.GetEnumUnderlyingType() : modelClrType) is var valueType
             && (valueType.IsNumeric() || valueType == typeof(DateTimeOffset))
@@ -77,7 +78,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                     "TRY_CONVERT",
                     [_sqlExpressionFactory.Fragment(unconvertedTypeMapping.StoreType), providerValue],
                     nullable: true,
-                    argumentsPropagateNullability: [false, true],
+                    argumentsPropagateNullability: [false, valueType != typeof(double) && valueType != typeof(float)],
                     modelClrType,
                     unconvertedTypeMapping)
                 : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedTypeMapping);

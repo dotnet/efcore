@@ -1697,6 +1697,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return null;
             }
 
+            translation = _sqlTranslator.ConvertToOrderable(translation);
+
             if (!orderings.Any(o => o.Expression.Equals(translation)))
             {
                 orderings.Add(new OrderingExpression(translation, ascending != analyzer.IsLast));
