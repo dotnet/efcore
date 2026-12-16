@@ -111,6 +111,17 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
             return null;
         }
 
+        if (nativeText && (start is ColumnExpression || end is ColumnExpression))
+        {
+            // Stored bounds can parse to the same time even when their text sorts differently.
+            return sqlExpressionFactory.Function(
+                "ef_time_is_between",
+                [instance, start, end],
+                nullable: true,
+                argumentsPropagateNullability: Statics.TrueArrays[3],
+                typeof(bool));
+        }
+
         var startKey = nativeText ? LowerBound(start) : start;
         var endKey = nativeText ? LowerBound(end) : end;
         var isAfterStart = sqlExpressionFactory.GreaterThanOrEqual(instance, startKey);
@@ -123,23 +134,22 @@ public class SqliteTimeOnlyMethodTranslator(SqliteSqlExpressionFactory sqlExpres
                 : sqlExpressionFactory.AndAlso(isAfterStart, isBeforeEnd);
         }
 
-        // A stored bound can omit seconds or trailing fractional digits.
-        var compareKeys = nativeText && (start is ColumnExpression || end is ColumnExpression);
         return sqlExpressionFactory.OrElse(
             sqlExpressionFactory.AndAlso(
-                compareKeys ? sqlExpressionFactory.GreaterThanOrEqual(end, startKey) : sqlExpressionFactory.LessThanOrEqual(start, end),
+                sqlExpressionFactory.LessThanOrEqual(start, end),
                 sqlExpressionFactory.AndAlso(isAfterStart, isBeforeEnd)),
             sqlExpressionFactory.AndAlso(
-                compareKeys ? sqlExpressionFactory.LessThan(end, startKey) : sqlExpressionFactory.GreaterThan(start, end),
+                sqlExpressionFactory.GreaterThan(start, end),
                 sqlExpressionFactory.OrElse(isAfterStart, isBeforeEnd)));
     }
 
-    private static bool IsNativeText(SqlExpression time)
+    internal static bool IsNativeText(SqlExpression time)
         => time.TypeMapping is SqliteTimeOnlyTypeMapping { Converter: null, DbType: System.Data.DbType.Time } mapping
             && mapping.StoreType.Equals(SqliteTypeMappingSource.TextTypeName, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTicks(SqlExpression time)
-        => time.TypeMapping is { Converter: TimeOnlyToTicksConverter, StoreType: SqliteTypeMappingSource.IntegerTypeName };
+        => time.TypeMapping is { Converter: TimeOnlyToTicksConverter } mapping
+            && mapping.StoreType.Equals(SqliteTypeMappingSource.IntegerTypeName, StringComparison.OrdinalIgnoreCase);
 
     private SqlExpression LowerBound(SqlExpression time)
     {

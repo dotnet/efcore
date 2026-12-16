@@ -239,7 +239,7 @@ FROM "NullableBasicTypesEntities" AS "n"
             """
 @time='00:00' (DbType = Time)
 
-SELECT "b"."Id", ('16:00:00' >= rtrim("b"."TimeOnly", '0.:') AND @time >= rtrim("b"."TimeOnly", '0.:') AND @time < rtrim('16:00:00', '0.:')) OR ('16:00:00' < rtrim("b"."TimeOnly", '0.:') AND (@time >= rtrim("b"."TimeOnly", '0.:') OR @time < rtrim('16:00:00', '0.:'))) AS "Start", ("b"."TimeOnly" >= rtrim('22:00:00', '0.:') AND @time >= rtrim('22:00:00', '0.:') AND @time < rtrim("b"."TimeOnly", '0.:')) OR ("b"."TimeOnly" < rtrim('22:00:00', '0.:') AND (@time >= rtrim('22:00:00', '0.:') OR @time < rtrim("b"."TimeOnly", '0.:'))) AS "End"
+SELECT "b"."Id", ef_time_is_between(@time, "b"."TimeOnly", '16:00:00') AS "Start", ef_time_is_between(@time, '22:00:00', "b"."TimeOnly") AS "End"
 FROM "BasicTypesEntities" AS "b"
 """);
     }

@@ -164,6 +164,13 @@ public class SqliteRelationalConnection : RelationalConnection, ISqliteRelationa
                 isDeterministic: true);
 
             sqliteConnection.CreateFunction(
+                name: "ef_time_is_between",
+                static (TimeOnly? time, TimeOnly? start, TimeOnly? end) => time.HasValue && start.HasValue && end.HasValue
+                    ? time.Value.IsBetween(start.Value, end.Value)
+                    : default(bool?),
+                isDeterministic: true);
+
+            sqliteConnection.CreateFunction(
                 name: "ef_time",
                 static (DateTime? dateTime) => dateTime.HasValue ? TimeOnly.FromDateTime(dateTime.Value) : default(TimeOnly?),
                 isDeterministic: true);

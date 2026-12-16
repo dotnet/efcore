@@ -3,7 +3,6 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
-using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
 
@@ -37,11 +36,11 @@ public class SqliteSqlNullabilityProcessor : SqlNullabilityProcessor
         if (sqlBinaryExpression is
             {
                 OperatorType: ExpressionType.GreaterThan or ExpressionType.LessThanOrEqual,
-                Left: SqlParameterExpression
-                { TypeMapping: SqliteTimeOnlyTypeMapping { Converter: null, StoreType: "TEXT", DbType: System.Data.DbType.Time } } left,
-                Right: SqlParameterExpression
-                { TypeMapping: SqliteTimeOnlyTypeMapping { Converter: null, StoreType: "TEXT", DbType: System.Data.DbType.Time } } right
+                Left: SqlParameterExpression left,
+                Right: SqlParameterExpression right
             }
+            && SqliteTimeOnlyMethodTranslator.IsNativeText(left)
+            && SqliteTimeOnlyMethodTranslator.IsNativeText(right)
             && !ParametersDecorator.IsNull(left.Name)
             && !ParametersDecorator.IsNull(right.Name))
         {
