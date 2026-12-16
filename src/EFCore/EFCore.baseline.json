@@ -20931,9 +20931,6 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy ExecutionStrategy { get; }"
         },
         {
-          "Member": "virtual System.Text.Json.JsonReaderOptions JsonReaderOptions { get; }"
-        },
-        {
           "Member": "virtual System.Collections.Generic.Dictionary<string, object?> Parameters { get; }"
         },
         {

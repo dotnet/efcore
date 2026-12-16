@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -39,18 +38,12 @@ public abstract class QueryContext
     {
         Dependencies = dependencies;
         Context = dependencies.CurrentContext.Context;
-        JsonReaderOptions = Context.GetService<ICoreSingletonOptions>().JsonReaderOptions;
     }
 
     /// <summary>
     ///     The current <see cref="DbContext" /> in using while executing the query.
     /// </summary>
     public virtual DbContext Context { get; }
-
-    /// <summary>
-    ///     The options used to read JSON values.
-    /// </summary>
-    public virtual JsonReaderOptions JsonReaderOptions { get; }
 
     /// <summary>
     ///     The query parameter used in the query.
