@@ -308,7 +308,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
+    public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
         // Makes two values that the database is to compare with each other comparable by their model values: a value-converted side
         // whose provider value does not compare like the model values becomes the value as the database would hold it with no value
@@ -505,7 +505,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public SqlExpression ConvertToOrderable(SqlExpression expression)
+    public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
         // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
         // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
         // value converter. Where the provider cannot convert the provider value it is returned as it is and
@@ -519,7 +519,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public SqlExpression ConvertToEquatable(SqlExpression expression)
+    public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
         // Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is value-
         // converted and equal model values can have different provider values, the result is the value as the database would hold it
         // with no value converter. Where the provider cannot convert the provider value it is returned as it is and
@@ -533,7 +533,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
+    public virtual (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
         SqlExpression first,
         SqlExpression second,
         bool distinct)
