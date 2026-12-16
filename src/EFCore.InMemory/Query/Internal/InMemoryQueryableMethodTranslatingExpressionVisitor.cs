@@ -930,6 +930,11 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
     /// </summary>
     protected override ShapedQueryExpression? TranslateSelectMany(ShapedQueryExpression source, LambdaExpression selector)
     {
+        if (source.ShaperExpression is GroupByShaperExpression)
+        {
+            return null;
+        }
+
         var innerParameter = Expression.Parameter(selector.ReturnType.GetSequenceType(), "i");
         var resultSelector = Expression.Lambda(
             innerParameter, Expression.Parameter(source.Type.GetSequenceType()), innerParameter);
@@ -1476,16 +1481,19 @@ public class InMemoryQueryableMethodTranslatingExpressionVisitor : QueryableMeth
                 var newExpression = (NewExpression)MatchShaperNullabilityForSetOperation(
                     memberInitExpression1.NewExpression, memberInitExpression2.NewExpression, makeNullable);
 
+                // The operands can initialize the members in different orders, so each member is paired with the other operand's
+                // assignment to the same member rather than the one in the same position.
                 var memberBindings = new MemberBinding[memberInitExpression1.Bindings.Count];
                 for (var i = 0; i < memberBindings.Length; i++)
                 {
                     var memberAssignment = memberInitExpression1.Bindings[i] as MemberAssignment;
                     Check.DebugAssert(memberAssignment != null, "Only member assignment bindings are supported");
 
-                    memberBindings[i] = memberAssignment.Update(
-                        MatchShaperNullabilityForSetOperation(
-                            memberAssignment.Expression, ((MemberAssignment)memberInitExpression2.Bindings[i]).Expression,
-                            makeNullable));
+                    memberBindings[i] = memberInitExpression2.Bindings.FirstOrDefault(b => b.Member.IsSameAs(memberAssignment.Member))
+                        is MemberAssignment memberAssignment2
+                            ? memberAssignment.Update(
+                                MatchShaperNullabilityForSetOperation(memberAssignment.Expression, memberAssignment2.Expression, makeNullable))
+                            : memberAssignment;
                 }
 
                 return memberInitExpression1.Update(newExpression, memberBindings);

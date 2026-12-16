@@ -764,6 +764,59 @@ HAVING 1 IN (COUNT(*), -1)
 """);
     }
 
+    public override async Task GroupBy_SelectMany_OrderBy_Take_Select_key()
+    {
+        await base.GroupBy_SelectMany_OrderBy_Take_Select_key();
+
+        AssertSql(
+            """
+@take='1'
+
+SELECT [s].[Name0] AS [Key], [s].[Title]
+FROM (
+    SELECT [p].[Title], ROW_NUMBER() OVER(PARTITION BY [b].[Name] ORDER BY [p].[Id]) AS [row], MIN([b].[Name]) OVER(PARTITION BY [b].[Name]) AS [Name0]
+    FROM [Posts] AS [p]
+    LEFT JOIN [Blogs] AS [b] ON [p].[BlogId] = [b].[Id]
+) AS [s]
+WHERE [s].[row] <= @take
+""");
+    }
+
+    public override async Task GroupBy_SelectMany_OrderBy_Skip_Take_Select()
+    {
+        await base.GroupBy_SelectMany_OrderBy_Skip_Take_Select();
+
+        AssertSql(
+            """
+@skip='1'
+@take='1'
+
+SELECT [s].[Title]
+FROM (
+    SELECT [p].[Title], ROW_NUMBER() OVER(PARTITION BY [b].[Id] ORDER BY [p].[Id]) AS [row]
+    FROM [Posts] AS [p]
+    LEFT JOIN [Blogs] AS [b] ON [p].[BlogId] = [b].[Id]
+) AS [s]
+WHERE [s].[row] > @skip AND ([s].[row] - @skip <= @take OR [s].[row] <= @take)
+""");
+    }
+
+    public override async Task LeftJoin_Include_Distinct_dto_unmatched()
+    {
+        await base.LeftJoin_Include_Distinct_dto_unmatched();
+
+        AssertSql(
+            """
+SELECT [b].[Name], [p0].[Id], [p0].[BlogId], [p0].[Title], [p0].[marker], [b0].[Id], [b0].[Name], [b0].[Json]
+FROM [Blogs] AS [b]
+LEFT JOIN (
+    SELECT DISTINCT [p].[Id], [p].[BlogId], [p].[Title], 1 AS [marker]
+    FROM [Posts] AS [p]
+) AS [p0] ON [b].[Id] * 3 - 3 = [p0].[Id]
+LEFT JOIN [Blogs] AS [b0] ON [p0].[BlogId] = [b0].[Id]
+""");
+    }
+
     #endregion Regular operators
 
     #region Terminating operators

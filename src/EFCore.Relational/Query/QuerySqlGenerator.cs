@@ -1441,7 +1441,7 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     ///     Generates SQL for a window function expression.
     /// </summary>
     /// <param name="windowFunctionExpression">The <see cref="WindowFunctionExpression" /> for which to generate SQL.</param>
-    [Experimental(EFDiagnostics.ExperimentalApi)]
+    [Experimental(EFDiagnostics.ProviderExperimentalApi)]
     protected virtual Expression VisitWindowFunction(WindowFunctionExpression windowFunctionExpression)
     {
         Visit(windowFunctionExpression.Function);

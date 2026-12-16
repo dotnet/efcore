@@ -46,6 +46,9 @@ public partial class NavigationExpandingExpressionVisitor
         public void MarkAsOptional()
             => IsOptional = true;
 
+        public void SetIsOptional(bool isOptional)
+            => IsOptional = isOptional;
+
         void IPrintableExpression.Print(ExpressionPrinter expressionPrinter)
         {
             expressionPrinter.Append($"{nameof(EntityReference)}: {EntityType.DisplayName()}");
@@ -381,6 +384,15 @@ public partial class NavigationExpandingExpressionVisitor
         ///     Either <see cref="NewExpression" /> or <see cref="EntityReference" />.
         /// </summary>
         public Expression Value { get; private set; } = value;
+
+        /// <summary>
+        ///     Whether the whole value can be null, as on the nullable side of an outer join or after DefaultIfEmpty, where an
+        ///     unmatched row has no value rather than one whose members are all null.
+        /// </summary>
+        public bool IsNullable { get; private set; }
+
+        public void MarkAsNullable()
+            => IsNullable = true;
 
         protected override Expression VisitChildren(ExpressionVisitor visitor)
         {
