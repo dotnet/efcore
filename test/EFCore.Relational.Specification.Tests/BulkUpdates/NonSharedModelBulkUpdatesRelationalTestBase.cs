@@ -834,6 +834,64 @@ public abstract class NonSharedModelBulkUpdatesRelationalTestBase(NonSharedFixtu
             });
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Update_complex_type_preserves_distinct_paths_with_underscores(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PoolableDbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<RegionCustomer>();
+                entity.Property(c => c.Id).ValueGeneratedNever();
+                var billing = entity.ComplexProperty(c => c.Billing);
+                billing.Property(d => d.Address_Region_State).HasColumnName("ReportedState");
+                billing.ComplexProperty(d => d.Address).ComplexProperty(a => a.Region)
+                    .Property(r => r.State).HasColumnName("ActualState");
+            },
+            seed: context =>
+            {
+                context.Add(new RegionCustomer
+                {
+                    Id = 1,
+                    Billing = new RegionDetails
+                    {
+                        Address_Region_State = "NSW",
+                        Address = new NestedComplexAddress { City = "Sydney", Region = new NestedComplexRegion { State = "NSW" } }
+                    }
+                });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = factory.CreateDbContext();
+        var customers = context.Set<RegionCustomer>();
+        var details = new RegionDetails
+        {
+            Address_Region_State = "VIC",
+            Address = new NestedComplexAddress { City = "Perth", Region = new NestedComplexRegion { State = "WA" } }
+        };
+        ClearLog();
+
+        Assert.Equal(
+            1, async
+                ? await customers.ExecuteUpdateAsync(s => s.SetProperty(c => c.Billing, details))
+                : customers.ExecuteUpdate(s => s.SetProperty(c => c.Billing, details)));
+
+        var customer = async ? await customers.AsNoTracking().SingleAsync() : customers.AsNoTracking().Single();
+        Assert.Equal("VIC", customer.Billing.Address_Region_State);
+        Assert.Equal("WA", customer.Billing.Address.Region.State);
+    }
+
+    protected class RegionCustomer
+    {
+        public int Id { get; set; }
+        public RegionDetails Billing { get; set; } = null!;
+    }
+
+    protected class RegionDetails
+    {
+        public string Address_Region_State { get; set; } = "";
+        public NestedComplexAddress Address { get; set; } = null!;
+    }
+
     protected class NestedComplexCustomer
     {
         public int Id { get; set; }

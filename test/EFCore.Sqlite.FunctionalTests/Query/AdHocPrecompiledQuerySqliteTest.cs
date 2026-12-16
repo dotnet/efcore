@@ -132,6 +132,65 @@ ORDER BY "c"."Id"
 """);
     }
 
+    public override async Task JSON_complex_properties_with_different_json_property_names_compared_to_same_captured_value(bool async)
+    {
+        await base.JSON_complex_properties_with_different_json_property_names_compared_to_same_captured_value(async);
+        AssertSql(
+            """
+@entity_equality_details='{"billingCity":"Kingstown"}' (Size = 27)
+@entity_equality_details1='{"shippingCity":"Kingstown"}' (Size = 28)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Billing" = @entity_equality_details AND "c"."Shipping" = @entity_equality_details1
+LIMIT 2
+""");
+    }
+
+    public override async Task JSON_complex_properties_with_different_json_property_names_set_to_same_captured_value(bool async)
+    {
+        await base.JSON_complex_properties_with_different_json_property_names_set_to_same_captured_value(async);
+        AssertSql(
+            """
+@details='{"billingCity":"Calliaqua"}' (Size = 27)
+@details0='{"shippingCity":"Calliaqua"}' (Size = 28)
+
+UPDATE "Customers" AS "c"
+SET "Billing" = @details,
+    "Shipping" = @details0
+WHERE "c"."Id" = 1
+""",
+            //
+            """
+SELECT "c"."Id", "c"."Billing", "c"."Shipping"
+FROM "Customers" AS "c"
+WHERE "c"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task ExecuteUpdate_table_split_complex_property_with_flattened_name_collision_to_captured_value(bool async)
+    {
+        await base.ExecuteUpdate_table_split_complex_property_with_flattened_name_collision_to_captured_value(async);
+        AssertSql(
+            """
+@complex_type_details_Address_Region_Name='Charlotte' (Size = 9)
+@complex_type_details_Address_City='Calliaqua' (Size = 9)
+@complex_type_details_Address_Region_Name1='Saint George' (Size = 12)
+
+UPDATE "Customers" AS "c"
+SET "ReportedRegion" = @complex_type_details_Address_Region_Name,
+    "Billing_Address_City" = @complex_type_details_Address_City,
+    "ActualRegion" = @complex_type_details_Address_Region_Name1
+""",
+            //
+            """
+SELECT "c"."Id", "c"."ReportedRegion", "c"."Billing_Address_City", "c"."ActualRegion"
+FROM "Customers" AS "c"
+LIMIT 2
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Model_default_JSON_formatter_is_preserved_in_precompiled_parameter(bool async)
     {
