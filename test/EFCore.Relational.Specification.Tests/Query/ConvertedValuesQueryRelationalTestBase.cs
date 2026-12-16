@@ -495,7 +495,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Where_enum_as_string_greater_than_parameter_without_a_name()
+    public virtual Task Where_enum_as_string_greater_than_computed_parameter()
     {
         var value = (ConvertedEnum)1;
 
@@ -800,6 +800,135 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.Equal([1, 2, 5, 3, 6, 4], results.Select(e => e.Id));
         Assert.Equal([2, 1, 3, 0, 0, 0], results.Select(e => e.Children.Count));
+    }
+
+    [Fact]
+    public virtual async Task OrderBy_ulong_enum_as_string()
+    {
+        using var context = Fixture.CreateContext();
+
+        var ids = await context.Set<ConvertedValuesEntity>().OrderBy(e => e.UlongEnumAsString).ThenBy(e => e.Id).Select(e => e.Id)
+            .ToListAsync();
+
+        Assert.Equal(IdsOrderedByUlongEnumAsString, ids);
+    }
+
+    protected virtual int[] IdsOrderedByUlongEnumAsString
+        => [3, 6, 1, 4, 2, 5];
+
+    [Fact]
+    public virtual async Task Where_ulong_enum_as_string_greater_than_parameter()
+    {
+        var value = UlongEnum.Zebra;
+
+        // The names of the greater values are compared, which needs no number to be read out of the text.
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.UlongEnumAsString > value).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_with_no_names_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumWithNoNamesAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_parameter_that_has_no_name()
+    {
+        var value = (ConvertedEnum)5;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_greater_than_constant_that_has_no_name()
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > (ConvertedEnum)5).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_aliased_enum_as_string_less_than_constant()
+        // Both names of the least value are looked for.
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.AliasedEnumAsString < AliasedEnum.Beta).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_enum_as_string_and_another_greater_than_one_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.OtherEnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Contains_nullable_decimal_as_string_in_parameter_values_with_null()
+    {
+        var values = new decimal?[] { 10m, null };
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => values.Contains(e.NullableDecimalAsString)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_equal_to_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString == e.DecimalAsString).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_nullable_decimal_as_string_not_equal_to_decimal_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableDecimalAsString != e.DecimalAsString).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_nullable_enum_as_string_less_than_or_equal_enum_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableEnumAsString <= e.EnumAsString).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Select_nullable_enum_as_string_greater_than_parameter()
+    {
+        ConvertedEnum? value = ConvertedEnum.Zulu;
+
+        // A null is not greater than anything.
+        return AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.Id, Greater = e.NullableEnumAsString > value }),
+            elementSorter: e => e.Id);
+    }
+
+    [Fact]
+    public virtual Task Select_decimal_as_string_equal_to_constant()
+        => AssertQuery(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => new { e.Id, Ten = e.DecimalAsString == 10m }),
+            elementSorter: e => e.Id);
+
+    [Fact]
+    public virtual Task GroupBy_enum_as_string_ordered_by_key()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.EnumAsString).OrderBy(g => g.Key).Select(g => g.Key),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Concat_decimal_as_string_then_OrderBy()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.DecimalAsString)
+                .Concat(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherDecimalAsString)).OrderBy(v => v),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Union_decimal_as_string_then_Where()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.DecimalAsString)
+                .Union(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherDecimalAsString)).Where(v => v > 9m));
+
+    [Fact]
+    public virtual async Task OrderBy_enum_as_string_ToString_orders_the_names()
+    {
+        // The way to keep the order of the names, which is that of the column.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString.ToString()).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
     }
 
     [Fact]
@@ -1713,6 +1842,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.FlagsEnumAsString).HasConversion<string>();
                     b.Property(e => e.SecondEnumAsString).HasConversion<string>();
                     b.Property(e => e.ByteEnumAsString).HasConversion<string>();
+                    b.Property(e => e.UlongEnumAsString).HasConversion<string>();
+                    b.Property(e => e.EnumWithNoNamesAsString).HasConversion<string>();
                     b.Property(e => e.UndeclaredIntAsString).HasConversion(
                         v => v.ToString(CultureInfo.InvariantCulture), v => int.Parse(v, CultureInfo.InvariantCulture));
                     b.Property(e => e.Level).HasConversion(
@@ -1826,6 +1957,16 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Zero = 0
     }
 
+    // The names are not in the order of the values, and the greatest value is not a long.
+    public enum UlongEnum : ulong
+    {
+        Zebra = 1,
+        Apple = 2,
+        Mango = ulong.MaxValue
+    }
+
+    public enum EnumWithNoNames;
+
     public enum ByteEnum : byte
     {
         Low = 1,
@@ -1846,6 +1987,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public FlagsEnum FlagsEnumAsString { get; set; }
         public SecondEnum SecondEnumAsString { get; set; }
         public ByteEnum ByteEnumAsString { get; set; }
+        public UlongEnum UlongEnumAsString { get; set; }
+        public EnumWithNoNames EnumWithNoNamesAsString { get; set; }
         public int UndeclaredIntAsString { get; set; }
         public int Level { get; set; }
         public decimal DecimalAsStringPrecisionOnly { get; set; }
@@ -1985,6 +2128,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 FlagsEnumAsString = (FlagsEnum)(id % 4),
                 SecondEnumAsString = (SecondEnum)(id % 3),
                 ByteEnumAsString = id % 2 == 0 ? ByteEnum.High : ByteEnum.Low,
+                UlongEnumAsString = id % 3 == 0 ? UlongEnum.Zebra : id % 3 == 1 ? UlongEnum.Apple : UlongEnum.Mango,
+                // Numbers as text, of which 10 is before 2.
+                EnumWithNoNamesAsString = (EnumWithNoNames)(id == 6 ? 10 : id % 3),
                 UndeclaredIntAsString = intValue,
                 Level = id % 2 + 1,
                 DecimalAsStringPrecisionOnly = decimalValue,
