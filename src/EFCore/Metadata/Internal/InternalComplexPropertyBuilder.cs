@@ -66,14 +66,11 @@ public class InternalComplexPropertyBuilder
         // Reset convention configuration
         propertyBuilder.IsRequired(null, ConfigurationSource.Convention);
 
+        var members = InternalTypeBaseBuilder.GetComplexPropertyMembers(complexProperty).ToList();
+        var properties = members.OfType<Property>().ToList();
         List<RelationshipSnapshot>? detachedRelationships = null;
-        foreach (var relationshipToBeDetached in complexType.ContainingEntityType.GetDeclaredForeignKeys().ToList())
+        foreach (var relationshipToBeDetached in properties.SelectMany(p => p.GetContainingForeignKeys()).Distinct().ToList())
         {
-            if (!relationshipToBeDetached.Properties.Any(p => p.DeclaringType == complexType))
-            {
-                continue;
-            }
-
             detachedRelationships ??= [];
 
             var detachedRelationship = InternalEntityTypeBuilder.DetachRelationship(relationshipToBeDetached, false);
@@ -85,13 +82,8 @@ public class InternalComplexPropertyBuilder
         }
 
         List<(InternalKeyBuilder, ConfigurationSource?)>? detachedKeys = null;
-        foreach (var keyToDetach in complexType.ContainingEntityType.GetDeclaredKeys().ToList())
+        foreach (var keyToDetach in properties.SelectMany(p => p.GetContainingKeys()).Distinct().ToList())
         {
-            if (!keyToDetach.Properties.Any(p => p.DeclaringType == complexType))
-            {
-                continue;
-            }
-
             foreach (var relationshipToBeDetached in keyToDetach.GetReferencingForeignKeys().ToList())
             {
                 if (!relationshipToBeDetached.IsInModel
@@ -126,13 +118,7 @@ public class InternalComplexPropertyBuilder
         }
 
         List<InternalIndexBuilder>? detachedIndexes = null;
-        var indexesToDetach = complexProperty.GetContainingIndexes()
-            .Concat(
-                complexType.ContainingEntityType.GetDeclaredIndexes()
-                    .Where(i => i.Properties.Any(p => p.DeclaringType == complexType)))
-            .Distinct()
-            .ToList();
-        foreach (var indexToBeDetached in indexesToDetach)
+        foreach (var indexToBeDetached in members.SelectMany(p => p.GetContainingIndexes()).Distinct().ToList())
         {
             detachedIndexes ??= [];
 

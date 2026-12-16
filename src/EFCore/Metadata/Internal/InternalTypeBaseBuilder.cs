@@ -1750,7 +1750,7 @@ public abstract class InternalTypeBaseBuilder :
     public virtual bool CanRemoveComplexProperty(ComplexProperty complexProperty, ConfigurationSource configurationSource)
         => configurationSource.Overrides(complexProperty.GetConfigurationSource());
 
-    private static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
+    internal static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
     {
         yield return complexProperty;
 

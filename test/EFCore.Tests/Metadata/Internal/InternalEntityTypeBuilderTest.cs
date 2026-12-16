@@ -2243,6 +2243,37 @@ public class InternalEntityTypeBuilderTest
         Assert.True(Assert.Single(foreignKey.Properties).IsShadowProperty());
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Replacing_complex_property_with_collection_preserves_nested_relationships(bool principal)
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        var dependent = modelBuilder.Entity<ComplexForeignKeyCollectionDependent>();
+        dependent.ComplexProperty(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+        if (principal)
+        {
+            modelBuilder.Entity("Reference").Property<int>("Id");
+        }
+
+        var relationship = principal
+            ? modelBuilder.Entity("Reference").HasOne(typeof(ComplexForeignKeyCollectionDependent))
+                .WithMany().HasForeignKey("ForeignId").HasPrincipalKey("Link.Inner.Value")
+            : dependent.HasOne<ComplexForeignKeyPrincipal>().WithMany().HasForeignKey("Link.Inner.Value");
+        relationship.OnDelete(DeleteBehavior.Restrict).HasAnnotation("Test:Snapshot", "relationship");
+
+        dependent.ComplexCollection(e => e.Link, b => b.ComplexProperty(e => e.Inner));
+
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var dependentType = model.FindEntityType(typeof(ComplexForeignKeyCollectionDependent))!;
+        Assert.True(dependentType.FindComplexProperty(nameof(ComplexForeignKeyCollectionDependent.Link))!.IsCollection);
+        var foreignKey = Assert.Single((principal ? model.FindEntityType("Reference")! : dependentType).GetForeignKeys());
+        Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
+        Assert.Equal("relationship", foreignKey["Test:Snapshot"]);
+        Assert.Equal(ConfigurationSource.Explicit, ((ForeignKey)foreignKey).GetConfigurationSource());
+        var principalType = principal ? dependentType : model.FindEntityType(typeof(ComplexForeignKeyPrincipal))!;
+        Assert.Same(principalType.FindPrimaryKey(), foreignKey.PrincipalKey);
+        Assert.Same(foreignKey.DeclaringEntityType, Assert.Single(foreignKey.Properties).DeclaringType);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -2964,6 +2995,17 @@ public class InternalEntityTypeBuilderTest
     private class ComplexCollectionForeignKeyLink
     {
         public List<ComplexForeignKeyValue> Items { get; set; } = [];
+    }
+
+    private class ComplexForeignKeyCollectionDependent
+    {
+        public int Id { get; set; }
+        public ComplexForeignKeyCollection Link { get; set; } = [];
+    }
+
+    private class ComplexForeignKeyCollection : List<ComplexForeignKeyLink>
+    {
+        public ComplexForeignKeyValue Inner { get; set; } = null!;
     }
 
     [Fact]
