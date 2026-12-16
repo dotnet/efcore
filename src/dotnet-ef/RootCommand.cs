@@ -437,7 +437,7 @@ internal class RootCommand : CommandBase
     internal static bool IsInDirectory(string directory, string path)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
-        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, path)));
+        var fullPath = Path.GetFullPath(Path.Combine(root, path));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         return string.Equals(fullPath, root, comparison)

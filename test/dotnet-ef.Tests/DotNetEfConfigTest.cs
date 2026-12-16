@@ -240,6 +240,7 @@ public class DotNetEfConfigTest
     [InlineData("Data/Migrations")]
     [InlineData("Data/Migrations/")]
     [InlineData(".")]
+    [InlineData("./")]
     [InlineData("../App/Migrations")]
     [InlineData("Data/../Migrations")]
     public void Resolve_output_dir_does_not_apply_to_remove_for_a_directory_in_the_project(string outputDir)
