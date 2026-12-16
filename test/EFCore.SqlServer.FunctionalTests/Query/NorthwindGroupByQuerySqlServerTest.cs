@@ -6924,7 +6924,10 @@ GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]))
 
         AssertSql(
             """
-SELECT [o].[CustomerID], [o].[OrderDate], ISNULL(SUM([o].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o].[CustomerID])) AS [Customers]
+SELECT [o].[CustomerID], [o].[OrderDate], ISNULL(SUM([o].[OrderID]), 0) AS [Sum], COUNT(DISTINCT ([o].[CustomerID])) + COUNT(DISTINCT (CASE
+    WHEN [o].[CustomerID] IS NULL THEN 1
+    ELSE CAST(NULL AS int)
+END)) AS [Customers]
 FROM [Orders] AS [o]
 WHERE [o].[OrderID] < 10300
 GROUP BY GROUPING SETS (([o].[CustomerID]), ([o].[OrderDate]), ())
