@@ -4881,6 +4881,112 @@ WHERE CAST([e].[Json] AS nvarchar(max)) = CAST(@entity_equality_complexType AS n
 """);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Uppercase_json_column_preserves_long_scalar(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<UppercaseJsonContext>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var query = context.Entities.Select(e => e.Document.Value);
+        var value = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(new string('x', 4001), value);
+        Assert.Contains(
+            "RETURNING nvarchar(max)",
+            Fixture.TestSqlLoggerFactory.SqlStatements.Single(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Uppercase_json_nested_collection_uses_text_for_Azure_SQL(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<UppercaseJsonContext>(seed: c => c.SeedAsync());
+        using var setupContext = contextFactory.CreateDbContext();
+        var options = new DbContextOptionsBuilder<UppercaseJsonContext>()
+            .UseAzureSql(setupContext.Database.GetConnectionString())
+            .UseLoggerFactory(Fixture.TestSqlLoggerFactory)
+            .Options;
+        using var context = new UppercaseJsonContext(options);
+
+        var query = context.Entities.SelectMany(e => e.Document.Items).Select(e => e.Details.Value);
+        var values = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(["nested"], values);
+        Assert.Contains(
+            "[Details] nvarchar(max) '$.Details' AS JSON",
+            Fixture.TestSqlLoggerFactory.SqlStatements.Single(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Uppercase_json_column_preserves_modify_syntax(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<UppercaseJsonContext>(seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var count = async
+            ? await context.Entities.ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, "updated"))
+            : context.Entities.ExecuteUpdate(s => s.SetProperty(e => e.Document.Value, "updated"));
+
+        Assert.Equal(1, count);
+        Assert.Contains(
+            "[Document].modify(",
+            Fixture.TestSqlLoggerFactory.SqlStatements.Single(),
+            StringComparison.OrdinalIgnoreCase);
+
+        var query = context.Entities.Select(e => e.Document.Value);
+        Assert.Equal("updated", async ? await query.SingleAsync() : query.Single());
+    }
+
+    protected class UppercaseJsonContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Entity> Entities { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Entity>().ComplexProperty(
+                e => e.Document, b =>
+                {
+                    b.ToJson().HasColumnType("JSON");
+                    b.ComplexCollection(e => e.Items, i => i.ComplexProperty(e => e.Details));
+                });
+
+        public Task SeedAsync()
+        {
+            Entities.Add(
+                new Entity
+                {
+                    Document = new Document
+                    {
+                        Value = new string('x', 4001),
+                        Items = [new Item { Details = new Details { Value = "nested" } }]
+                    }
+                });
+            return SaveChangesAsync();
+        }
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public Document Document { get; set; } = null!;
+        }
+
+        public class Document
+        {
+            public string Value { get; set; } = null!;
+            public List<Item> Items { get; set; } = [];
+        }
+
+        public class Item
+        {
+            public Details Details { get; set; } = null!;
+        }
+
+        public class Details
+        {
+            public string Value { get; set; } = null!;
+        }
+    }
+
     #region BadJsonProperties
 
     // When using the SQL Server JSON data type, insertion of the bad data fails thanks to SQL Server validation,

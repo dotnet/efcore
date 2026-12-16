@@ -334,7 +334,7 @@ public sealed class SqlServerJsonPostprocessor(
                 && jsonScalar.TypeMapping?.ElementTypeMapping is null
                 && _jsonColumnsToCast.Contains((columnExpression.TableAlias, columnExpression.Name)):
             {
-                var visited = (JsonScalarExpression)base.Visit(jsonScalar);
+                var visited = (JsonScalarExpression)base.VisitExtension(jsonScalar);
 
                 return visited.Update(sqlExpressionFactory.Convert(
                     columnExpression.ApplyTypeMapping(jsonTypeMapping.WithStoreTypeAndSize("nvarchar(max)", null)),
