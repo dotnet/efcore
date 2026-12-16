@@ -40,7 +40,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             ?? throw new UnreachableException();
 
         private static readonly ConstructorInfo JsonReaderDataConstructor
-            = typeof(JsonReaderData).GetConstructor([typeof(ReadOnlyMemory<byte>)]) ?? throw new UnreachableException();
+            = typeof(JsonReaderData).GetConstructor([typeof(ReadOnlyMemory<byte>), typeof(JsonReaderOptions)])
+                ?? throw new UnreachableException();
 
         private static readonly PropertyInfo JsonReaderDataBytesConsumedProperty
             = typeof(JsonReaderData).GetProperty(nameof(JsonReaderData.BytesConsumed)) ?? throw new UnreachableException();
@@ -338,7 +339,13 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     var shaperLambda = StructuralTypeJsonShaperLambda(structuralTypeShaperExpression);
 
                     var shaper = Block(
-                        [resultVariable], Assign(_jsonReaderDataParameter, New(JsonReaderDataConstructor, _dataParameter)), Assign(
+                        [resultVariable],
+                        Assign(
+                            _jsonReaderDataParameter,
+                            New(
+                                JsonReaderDataConstructor, _dataParameter,
+                                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.JsonReaderOptions)))),
+                        Assign(
                             resultVariable,
                             Invoke(
                                 shaperLambda,
@@ -359,7 +366,11 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                     var shaper = Block(
                         [resultVariable, valueJsonReaderManager],
-                        Assign(_jsonReaderDataParameter, New(JsonReaderDataConstructor, _dataParameter)),
+                        Assign(
+                            _jsonReaderDataParameter,
+                            New(
+                                JsonReaderDataConstructor, _dataParameter,
+                                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.JsonReaderOptions)))),
                         Assign(valueJsonReaderManager, NewJsonReaderManager()),
                         Call(valueJsonReaderManager, Utf8JsonReaderManagerMoveNextMethod), Assign(
                             resultVariable,

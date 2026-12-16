@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.TestModels.JsonQuery;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -12,6 +14,9 @@ public class JsonQuerySqlServerFixture : JsonQueryRelationalFixture
 
     protected override bool ShouldLogCategory(string logCategory)
         => logCategory == DbLoggerCategory.Query.Name;
+
+    public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+        => base.AddOptions(builder).UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
     protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
     {

@@ -153,9 +153,9 @@ public class SqliteUpdateSqlGenerator : UpdateAndSelectSqlGenerator
         {
             stringBuilder.Append("json_set(");
             updateSqlGeneratorHelper.DelimitIdentifier(stringBuilder, columnModification.ColumnName);
-            stringBuilder.Append(", '");
-            columnModification.JsonPath.AppendTo(stringBuilder);
-            stringBuilder.Append("', ");
+            stringBuilder.Append(", ")
+                .Append(updateSqlGeneratorHelper.GenerateJsonPath(columnModification.JsonPath))
+                .Append(", ");
 
             stringBuilder.Append("json(");
             base.AppendUpdateColumnValue(updateSqlGeneratorHelper, columnModification, stringBuilder, name, schema);

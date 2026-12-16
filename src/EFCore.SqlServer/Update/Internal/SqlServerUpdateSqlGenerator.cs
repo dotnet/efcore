@@ -141,9 +141,11 @@ public class SqlServerUpdateSqlGenerator : UpdateAndSelectSqlGenerator, ISqlServ
         updateSqlGeneratorHelper.DelimitIdentifier(stringBuilder, columnModification.ColumnName);
 
         // using strict so that we don't remove json elements when they are assigned NULL value
-        stringBuilder.Append(", 'strict ");
-        columnModification.JsonPath.AppendTo(stringBuilder);
-        stringBuilder.Append("', ");
+        var jsonPath = updateSqlGeneratorHelper.GenerateJsonPath(columnModification.JsonPath);
+        stringBuilder.Append(", ")
+            .Append(jsonPath.Insert(jsonPath.StartsWith("N'", StringComparison.Ordinal) ? 2 : 1, "strict "))
+            .Append(", ");
+
         if (columnModification.TypeMapping is SqlServerStructuralJsonTypeMapping)
         {
             stringBuilder.Append("JSON_QUERY(");

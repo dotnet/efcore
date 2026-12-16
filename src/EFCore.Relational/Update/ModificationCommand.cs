@@ -55,6 +55,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         _comparer = modificationCommandParameters.Comparer;
         _logger = modificationCommandParameters.Logger;
         EntityState = EntityState.Modified;
+        JsonWriterOptions = modificationCommandParameters.JsonWriterOptions;
     }
 
     /// <summary>
@@ -81,6 +82,11 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
     /// <inheritdoc />
     public virtual string? Schema { get; }
+
+    /// <summary>
+    ///     The options used to write JSON values.
+    /// </summary>
+    protected virtual JsonWriterOptions JsonWriterOptions { get; } = new CoreOptionsExtension().JsonWriterOptions;
 
     /// <inheritdoc />
     public virtual IReadOnlyList<IUpdateEntry> Entries
@@ -982,8 +988,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 }
                 else
                 {
-                    var stream = new MemoryStream();
-                    var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+                    using var stream = new MemoryStream();
+                    using var writer = new Utf8JsonWriter(stream, JsonWriterOptions);
                     if (finalUpdatePathElement is { Ordinal: not null, ElementEntry: { } elementEntry })
                     {
                         // The ordinal identifies the element in the stored JSON array, so write the entry that owns that
@@ -1067,7 +1073,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         var value = parameters.Value;
         var context = Entries[0].Context;
         using var document = JsonDocument.Parse(
-            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, context));
+            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, JsonWriterOptions, context));
         var element = document.RootElement;
         value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter, context);
         parameters = parameters with

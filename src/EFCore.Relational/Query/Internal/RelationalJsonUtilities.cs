@@ -78,8 +78,9 @@ public static class RelationalJsonUtilities
             return null;
         }
 
-        var stream = new MemoryStream();
-        var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = false });
+        using var stream = new MemoryStream();
+        var options = context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? new CoreOptionsExtension().JsonWriterOptions;
+        using var writer = new Utf8JsonWriter(stream, options);
 
         WriteJson(writer, complexType, value, collection);
 
@@ -166,5 +167,4 @@ public static class RelationalJsonUtilities
             writer.WriteEndObject();
         }
     }
-
 }
