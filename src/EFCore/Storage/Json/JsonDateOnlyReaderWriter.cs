@@ -23,11 +23,11 @@ public sealed class JsonDateOnlyReaderWriter : JsonValueReaderWriter<DateOnly>
     }
 
     /// <inheritdoc />
-    public override DateOnly FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override DateOnly FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => DateOnly.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, DateOnly value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, DateOnly value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString("o", CultureInfo.InvariantCulture));
 
     /// <inheritdoc />

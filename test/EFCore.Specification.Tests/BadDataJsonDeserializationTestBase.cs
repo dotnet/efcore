@@ -137,7 +137,7 @@ public abstract class BadDataJsonDeserializationTestBase
             Assert.Equal(JsonTokenType.StartObject, readerManager.MoveNext());
             Assert.Equal(JsonTokenType.PropertyName, readerManager.MoveNext());
             readerManager.MoveNext();
-            jsonReaderWriter.FromJson(ref readerManager, existingObject);
+            jsonReaderWriter.FromJson(ref readerManager, null, existingObject);
             Assert.Fail("Expected JSON deserialization to throw.");
         }
         catch (Exception e)

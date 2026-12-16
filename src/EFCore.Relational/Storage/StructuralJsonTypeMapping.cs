@@ -29,7 +29,7 @@ public abstract class StructuralJsonTypeMapping : RelationalTypeMapping
     protected StructuralJsonTypeMapping(string storeType, Type clrType, DbType? dbType)
         : base(
             new RelationalTypeMappingParameters(
-                json: true, new CoreTypeMappingParameters(clrType), storeType, dbType: dbType))
+                new CoreTypeMappingParameters(clrType), storeType, dbType: dbType, json: true))
     {
     }
 

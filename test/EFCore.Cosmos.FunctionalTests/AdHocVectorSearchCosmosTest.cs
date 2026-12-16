@@ -66,11 +66,11 @@ public class AdHocVectorSearchCosmosTest(NonSharedFixture fixture) : NonSharedMo
     {
         private static readonly JsonCollectionOfStructsReaderWriter<float[], float> ReaderWriter = new(JsonFloatReaderWriter.Instance);
 
-        public override float[] FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => ((float[])ReaderWriter.FromJsonTyped(ref manager, existingObject)).Select(v => v / 10).ToArray();
+        public override float[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => ((float[])ReaderWriter.FromJsonTyped(ref manager, context, existingObject)).Select(v => v / 10).ToArray();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, float[] value)
-            => ReaderWriter.ToJsonTyped(writer, value.Select(v => v * 10).ToArray());
+        public override void ToJsonTyped(Utf8JsonWriter writer, float[] value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value.Select(v => v * 10).ToArray(), context);
 
         public override Expression ConstructorExpression
             => Expression.New(typeof(ScaledVectorReaderWriter));

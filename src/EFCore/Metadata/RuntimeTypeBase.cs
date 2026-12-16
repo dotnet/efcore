@@ -982,7 +982,7 @@ public abstract class RuntimeTypeBase : RuntimeAnnotatableBase, IRuntimeTypeBase
             var converter = FindDiscriminatorProperty()?.TypeMapping.Converter;
             Interlocked.CompareExchange(
                 ref _discriminatorValue,
-                converter == null ? providerValue : converter.ConvertFromProvider(providerValue),
+                converter == null ? providerValue : converter.ConvertFromProvider(providerValue, null),
                 null);
 
             _discriminatorValueFromProviderValue = null;

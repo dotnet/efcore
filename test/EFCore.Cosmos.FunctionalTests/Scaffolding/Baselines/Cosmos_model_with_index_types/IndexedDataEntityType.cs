@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.Azure.Cosmos;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
@@ -231,11 +232,11 @@ public partial class IndexedDataEntityType
                 ReadOnlyMemory<float> (ReadOnlyMemory<float> v) => v),
             keyComparer: ValueComparer<ReadOnlyMemory<float>>.Default,
             providerValueComparer: ValueComparer<float[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v) => ReadOnlyMemoryConverter<float>.ToMemory(v)),
+            converter: new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v, DbContext context) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v, DbContext context) => ReadOnlyMemoryConverter<float>.ToMemory(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ReadOnlyMemory<float>, IEnumerable<float>>(
                 new JsonCollectionOfStructsReaderWriter<float[], float>(
                     JsonFloatReaderWriter.Instance),
-                new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v) => ReadOnlyMemoryConverter<float>.ToMemory(v))));
+                new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v, DbContext context) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v, DbContext context) => ReadOnlyMemoryConverter<float>.ToMemory(v))));
         embedding.SetSentinelFromProviderValue(new float[0]);
         embedding.AddAnnotation("Cosmos:VectorDimensions", 4);
         embedding.AddAnnotation("Cosmos:VectorDistanceFunction", DistanceFunction.Cosine);
