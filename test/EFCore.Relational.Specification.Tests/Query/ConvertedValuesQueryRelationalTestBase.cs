@@ -731,6 +731,62 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual async Task Where_enum_as_string_of_navigation_greater_than_parameter_joins_on_provider_values()
+    {
+        var value = ConvertedEnum.Zulu;
+
+        // The foreign key and the key that it references are joined as they are stored. The enum is compared by its values.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesChild>().Where(c => c.Parent.EnumAsString > value).Select(c => c.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task Include_collection_through_decimal_as_string_key()
+    {
+        using var context = Fixture.CreateContext();
+
+        var parents = await context.Set<ConvertedValuesEntity>().Include(e => e.Children).OrderBy(e => e.Id).ToListAsync();
+
+        Assert.Equal([2, 1, 0, 0, 3, 0], parents.Select(e => e.Children.Count));
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task Join_on_decimal_as_string_key_and_unconverted_column_compares_provider_values()
+    {
+        // A key is compared as it is stored, also with a value that is stored differently.
+        await AssertQueryScalar(
+            ss => from e in ss.Set<ConvertedValuesEntity>()
+                  join c in ss.Set<ConvertedValuesChild>() on e.DecimalKeyAsString equals c.UnconvertedParentKey
+                  select c.Id);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_with_collection_projection()
+        => OrderBy_enum_as_string_with_collection_projection(split: false);
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_with_collection_projection_split()
+        => OrderBy_enum_as_string_with_collection_projection(split: true);
+
+    private async Task OrderBy_enum_as_string_with_collection_projection(bool split)
+    {
+        using var context = Fixture.CreateContext();
+
+        var query = context.Set<ConvertedValuesEntity>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id)
+            .Select(e => new { e.Id, Children = e.Children.OrderBy(c => c.Id).Select(c => c.Id).ToList() });
+
+        var results = await (split ? query.AsSplitQuery() : query.AsSingleQuery()).ToListAsync();
+
+        Assert.Equal([1, 2, 5, 3, 6, 4], results.Select(e => e.Id));
+        Assert.Equal([2, 1, 3, 0, 0, 0], results.Select(e => e.Children.Count));
+    }
+
+    [Fact]
     public virtual Task Where_byte_enum_as_string_less_than_number_out_of_its_range()
         // 256 is not a value of the enum, and every value of it is less.
         => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => (int)e.ByteEnumAsString < 256).Select(e => e.Id));
@@ -1567,6 +1623,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         protected override void OnModelCreating(ModelBuilder modelBuilder, DbContext context)
         {
             modelBuilder.Entity<ConvertedValuesTagged>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<ConvertedValuesChild>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.ParentKey).HasConversion<string>().HasPrecision(10, 2);
+                    b.Property(e => e.UnconvertedParentKey).HasPrecision(10, 2);
+                });
             modelBuilder.HasDbFunction(typeof(ConvertedValuesTag).GetMethod(nameof(ConvertedValuesTag.Compare))!);
 
             modelBuilder.Entity<ConvertedValuesEntity>(
@@ -1585,6 +1648,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.OtherDecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DecimalKeyAsString).HasConversion<string>().HasPrecision(10, 2);
                     b.HasAlternateKey(e => e.DecimalKeyAsString);
+                    b.HasMany(e => e.Children).WithOne(c => c.Parent).HasForeignKey(c => c.ParentKey)
+                        .HasPrincipalKey(e => e.DecimalKeyAsString);
                     b.Property(e => e.DecimalWithoutFormat).HasConversion(
                         v => v.ToString(CultureInfo.InvariantCulture),
                         v => decimal.Parse(v, CultureInfo.InvariantCulture),
@@ -1760,6 +1825,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public IPAddress AddressWithPlainConverter { get; set; }
         public ConvertedValuesDetails Details { get; set; }
         public ConvertedValuesDetails JsonDetails { get; set; }
+        public List<ConvertedValuesChild> Children { get; } = [];
+    }
+
+    public class ConvertedValuesChild
+    {
+        public int Id { get; set; }
+        public decimal ParentKey { get; set; }
+        public decimal UnconvertedParentKey { get; set; }
+        public ConvertedValuesEntity Parent { get; set; }
     }
 
     public class ConvertedValuesTagged
@@ -1802,11 +1876,36 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             Create(6, 2, ConvertedEnum.Mike, null, ConvertedEnum.Mike, ConvertedEnum.Zulu, 7, 10.0m, true, 987)
         ];
 
+        public IReadOnlyList<ConvertedValuesChild> Children { get; }
+
+        public ConvertedValuesData()
+        {
+            // The parents are ones that no test deletes.
+            var children = new List<ConvertedValuesChild>();
+            foreach (var (id, parentId) in new[] { (1, 1), (2, 1), (3, 2), (4, 5), (5, 5), (6, 5) })
+            {
+                var parent = Entities[parentId - 1];
+                var child = new ConvertedValuesChild
+                {
+                    Id = id,
+                    ParentKey = parent.DecimalKeyAsString,
+                    UnconvertedParentKey = parent.DecimalKeyAsString,
+                    Parent = parent
+                };
+                parent.Children.Add(child);
+                children.Add(child);
+            }
+
+            Children = children;
+        }
+
         public IQueryable<TEntity> Set<TEntity>()
             where TEntity : class
             => typeof(TEntity) == typeof(ConvertedValuesEntity)
                 ? (IQueryable<TEntity>)Entities.AsQueryable()
-                : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
+                : typeof(TEntity) == typeof(ConvertedValuesChild)
+                    ? (IQueryable<TEntity>)Children.AsQueryable()
+                    : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
 
         public static ConvertedValuesEntity Create(
             int id,

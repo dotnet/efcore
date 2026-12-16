@@ -1554,6 +1554,98 @@ ORDER BY "c"."Id"
 """);
     }
 
+    public override async Task Where_enum_as_string_of_navigation_greater_than_parameter_joins_on_provider_values()
+    {
+        await base.Where_enum_as_string_of_navigation_greater_than_parameter_joins_on_provider_values();
+
+        AssertSql(
+            """
+@value_gt1='Alpha' (Size = 5)
+@value_gt2='Mike' (Size = 4)
+@value_gt3='Bravo' (Size = 5)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesChild" AS "c"
+INNER JOIN "ConvertedValuesEntity" AS "c0" ON "c"."ParentKey" = "c0"."DecimalKeyAsString"
+WHERE "c0"."EnumAsString" IN (@value_gt1, @value_gt2, @value_gt3)
+""");
+    }
+
+    public override async Task Include_collection_through_decimal_as_string_key()
+    {
+        await base.Include_collection_through_decimal_as_string_key();
+
+        AssertSql(
+            """
+SELECT "c"."Id", "c"."Address", "c"."AddressWithPlainConverter", "c"."AliasedEnumAsString", "c"."AmountAsCents", "c"."BoolAsNeinJa", "c"."BoolAsString", "c"."BoolAsYN", "c"."ByteEnumAsString", "c"."DateTimeAsBinary", "c"."DateTimeAsTicks", "c"."DateTimeOffsetAsString", "c"."DecimalAsString", "c"."DecimalAsStringPrecisionOnly", "c"."DecimalAsStringWithoutPrecision", "c"."DecimalKeyAsString", "c"."DecimalWithoutFormat", "c"."DoubleAsString", "c"."EnumAsNonUnicodeString", "c"."EnumAsString", "c"."EnumWithUnnamedValuesAsString", "c"."FlagsEnumAsString", "c"."Group", "c"."IntAsLong", "c"."IntAsString", "c"."Level", "c"."NullableBoolAsInt", "c"."NullableDecimalAsString", "c"."NullableEnumAsString", "c"."OtherDecimalAsString", "c"."OtherEnumAsString", "c"."OtherPrefixedText", "c"."PlainText", "c"."PrefixedText", "c"."SecondEnumAsString", "c"."TimeSpanAsTicks", "c"."UnconvertedDateTime", "c"."UnconvertedEnum", "c"."UnconvertedTimeSpan", "c"."UndeclaredIntAsString", "c"."Details_Amount", "c"."Details_Status", "c"."JsonDetails", "c0"."Id", "c0"."ParentKey", "c0"."UnconvertedParentKey"
+FROM "ConvertedValuesEntity" AS "c"
+LEFT JOIN "ConvertedValuesChild" AS "c0" ON "c"."DecimalKeyAsString" = "c0"."ParentKey"
+ORDER BY "c"."Id"
+""");
+    }
+
+    public override async Task Join_on_decimal_as_string_key_and_unconverted_column_compares_provider_values()
+    {
+        await base.Join_on_decimal_as_string_key_and_unconverted_column_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT "c0"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+INNER JOIN "ConvertedValuesChild" AS "c0" ON "c"."DecimalKeyAsString" = "c0"."UnconvertedParentKey"
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_collection_projection()
+    {
+        await base.OrderBy_enum_as_string_with_collection_projection();
+
+        AssertSql(
+            """
+SELECT "c"."Id", "c0"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+LEFT JOIN "ConvertedValuesChild" AS "c0" ON "c"."DecimalKeyAsString" = "c0"."ParentKey"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END, "c"."Id", "c0"."Id"
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_with_collection_projection_split()
+    {
+        await base.OrderBy_enum_as_string_with_collection_projection_split();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END, "c"."Id"
+""",
+            //
+            """
+SELECT "c2"."Id", "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+INNER JOIN "ConvertedValuesChild" AS "c2" ON "c"."DecimalKeyAsString" = "c2"."ParentKey"
+ORDER BY CASE "c"."EnumAsString"
+    WHEN 'Zulu' THEN 0
+    WHEN 'Alpha' THEN 1
+    WHEN 'Mike' THEN 2
+    WHEN 'Bravo' THEN 10
+    ELSE CAST("c"."EnumAsString" AS INTEGER)
+END, "c"."Id", "c2"."Id"
+""");
+    }
+
     public override void MaxBy_and_MinBy_enum_as_string()
     {
         base.MaxBy_and_MinBy_enum_as_string();
