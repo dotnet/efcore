@@ -1093,17 +1093,17 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         // CompareTo and Compare are translated into comparisons of their two operands.
         if (enumerableExpression is null
             && method.ReturnType == typeof(int)
-            && _model.FindDbFunction(method) is null
-            && (method.Name == nameof(IComparable.CompareTo)
-                && sqlObject is not null
-                && scalarArguments.Count == 1
-                && typeof(IComparable).IsAssignableFrom(method.DeclaringType)
-                || method.Name == nameof(string.Compare)
-                && method.IsStatic
-                && scalarArguments.Count == 2
-                && method.GetParameters() is [var firstParameter, var secondParameter]
-                && firstParameter.ParameterType == method.DeclaringType
-                && secondParameter.ParameterType == method.DeclaringType))
+            && ((method.Name == nameof(IComparable.CompareTo)
+                    && sqlObject is not null
+                    && scalarArguments.Count == 1
+                    && typeof(IComparable).IsAssignableFrom(method.DeclaringType))
+                || (method.Name == nameof(string.Compare)
+                    && method.IsStatic
+                    && scalarArguments.Count == 2
+                    && method.GetParameters() is [var firstParameter, var secondParameter]
+                    && firstParameter.ParameterType == method.DeclaringType
+                    && secondParameter.ParameterType == method.DeclaringType))
+            && _model.FindDbFunction(method) is null)
         {
             var (left, right) = AlignProviderValues(sqlObject ?? scalarArguments[0], scalarArguments[^1], ordering: true);
 

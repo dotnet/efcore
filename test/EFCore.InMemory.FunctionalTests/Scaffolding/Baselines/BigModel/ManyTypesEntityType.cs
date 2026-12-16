@@ -286,10 +286,10 @@ public partial class ManyTypesEntityType
         boolToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0]))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])), default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("A")))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((string)("B")))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false)))))))));
+                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
         boolToStringConverterProperty.SetSentinelFromProviderValue("A");
 
         var boolToTwoValuesConverterProperty = runtimeEntityType.AddProperty(
@@ -326,10 +326,10 @@ public partial class ManyTypesEntityType
         boolToTwoValuesConverterProperty.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<byte>.Default,
-            converter: new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, byte>(
                 JsonByteReaderWriter.Instance,
-                new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((byte)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((byte)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false)))))))));
+                new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1)));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
 
         var boolToZeroOneConverterProperty = runtimeEntityType.AddProperty(
@@ -367,10 +367,10 @@ public partial class ManyTypesEntityType
         boolToZeroOneConverterProperty.TypeMapping = InMemoryTypeMapping<short>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<short>.Default,
-            converter: new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false))))))),
+            converter: new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, short>(
                 JsonInt16ReaderWriter.Instance,
-                new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1, default(ConverterMappingHints), new ProviderValueSemantics(true, true, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((short)(0)))), ((object)(((bool)(false))))), new KeyValuePair<object, object>(((object)(((short)(1)))), ((object)(((bool)(true))))) }, default(ProviderValueFormat), ((object)(((bool)(false)))))))));
+                new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1)));
         boolToZeroOneConverterProperty.SetSentinelFromProviderValue((short)0);
 
         var bytes = runtimeEntityType.AddProperty(
@@ -539,10 +539,10 @@ public partial class ManyTypesEntityType
             comparer: ValueComparer<byte[]>.Default,
             keyComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<byte[], string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v))));
 
         var castingConverterProperty = runtimeEntityType.AddProperty(
             "CastingConverterProperty",
@@ -579,10 +579,10 @@ public partial class ManyTypesEntityType
         castingConverterProperty.TypeMapping = InMemoryTypeMapping<decimal>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<decimal>.Default,
-            converter: new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, decimal>(
                 JsonDecimalReaderWriter.Instance,
-                new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v))));
         castingConverterProperty.SetSentinelFromProviderValue(0m);
 
         var @char = runtimeEntityType.AddProperty(
@@ -750,10 +750,10 @@ public partial class ManyTypesEntityType
         charToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<char>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0])),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<char, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]))));
         charToStringConverterProperty.SetSentinelFromProviderValue("\0");
 
         var dateOnly = runtimeEntityType.AddProperty(
@@ -869,10 +869,10 @@ public partial class ManyTypesEntityType
         dateOnlyToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         dateOnlyToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01");
 
         var dateTime = runtimeEntityType.AddProperty(
@@ -988,10 +988,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
 
         var dateTimeOffsetToBytesConverterProperty = runtimeEntityType.AddProperty(
@@ -1029,10 +1029,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -1070,10 +1070,10 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
+                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeOffsetToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00+00:00");
 
         var dateTimeToBinaryConverterProperty = runtimeEntityType.AddProperty(
@@ -1111,10 +1111,10 @@ public partial class ManyTypesEntityType
         dateTimeToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
 
         var dateTimeToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -1152,10 +1152,10 @@ public partial class ManyTypesEntityType
         dateTimeToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00");
 
         var dateTimeToTicksConverterProperty = runtimeEntityType.AddProperty(
@@ -1306,10 +1306,10 @@ public partial class ManyTypesEntityType
         decimalNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat)))));
+                new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)))));
         decimalNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var decimalNumberToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -1347,10 +1347,10 @@ public partial class ManyTypesEntityType
         decimalNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
+            converter: new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
+                new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         decimalNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
 
         var @double = runtimeEntityType.AddProperty(
@@ -1466,10 +1466,10 @@ public partial class ManyTypesEntityType
         doubleNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)), default(ConverterMappingHints), new ProviderValueSemantics(false, false, default(ProviderValueFormat)))));
+                new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)))));
         doubleNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var doubleNumberToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -1507,10 +1507,10 @@ public partial class ManyTypesEntityType
         doubleNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText)),
+            converter: new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(false, false, ProviderValueFormat.InvariantText))));
+                new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         doubleNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
 
         var enum16 = runtimeEntityType.AddProperty(
@@ -2735,10 +2735,10 @@ public partial class ManyTypesEntityType
         enumToNumberConverterProperty.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                 JsonInt32ReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value))));
         enumToNumberConverterProperty.SetSentinelFromProviderValue(0);
 
         var enumToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -2776,10 +2776,10 @@ public partial class ManyTypesEntityType
         enumToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) }, ProviderValueFormat.InvariantText, default(object)))),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, new ProviderValueMapFormat(new KeyValuePair<object, object>[] { new KeyValuePair<object, object>(((object)(((string)("Default")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Default))))), new KeyValuePair<object, object>(((object)(((string)("One")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.One))))), new KeyValuePair<object, object>(((object)(((string)("Max")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Max))))), new KeyValuePair<object, object>(((object)(((string)("Min")))), ((object)(((CompiledModelTestBase.Enum32)(CompiledModelTestBase.Enum32.Min))))) }, ProviderValueFormat.InvariantText, default(object))))));
+                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v))));
         enumToStringConverterProperty.SetSentinelFromProviderValue("Default");
 
         var enumU16 = runtimeEntityType.AddProperty(
@@ -4160,10 +4160,10 @@ public partial class ManyTypesEntityType
         guidToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v))));
         guidToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 
         var guidToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -4201,10 +4201,10 @@ public partial class ManyTypesEntityType
         guidToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v))));
         guidToStringConverterProperty.SetSentinelFromProviderValue("00000000-0000-0000-0000-000000000000");
 
         var iPAddress = runtimeEntityType.AddProperty(
@@ -4386,10 +4386,10 @@ public partial class ManyTypesEntityType
         iPAddressToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v))));
 
         var iPAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToStringConverterProperty",
@@ -4426,10 +4426,10 @@ public partial class ManyTypesEntityType
         iPAddressToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v))));
 
         var int16 = runtimeEntityType.AddProperty(
             "Int16",
@@ -4999,10 +4999,10 @@ public partial class ManyTypesEntityType
         intNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)))));
         intNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0 });
 
         var intNumberToStringConverterProperty = runtimeEntityType.AddProperty(
@@ -5040,10 +5040,10 @@ public partial class ManyTypesEntityType
         intNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, false, ProviderValueFormat.InvariantText)),
+            converter: new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), default(ConverterMappingHints), new ProviderValueSemantics(true, false, ProviderValueFormat.InvariantText))));
+                new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         intNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
 
         var nullIntToNullStringConverterProperty = runtimeEntityType.AddProperty(
@@ -9695,10 +9695,10 @@ public partial class ManyTypesEntityType
         physicalAddressToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v))));
 
         var physicalAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToStringConverterProperty",
@@ -9735,10 +9735,10 @@ public partial class ManyTypesEntityType
         physicalAddressToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat))),
+            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v), default(ConverterMappingHints), new ProviderValueSemantics(true, false, default(ProviderValueFormat)))));
+                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v))));
 
         var @string = runtimeEntityType.AddProperty(
             "String",
@@ -10578,10 +10578,10 @@ public partial class ManyTypesEntityType
         timeOnlyToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat))),
+            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), default(ConverterMappingHints), new ProviderValueSemantics(true, true, default(ProviderValueFormat)))));
+                new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         timeOnlyToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
 
         var timeOnlyToTicksConverterProperty = runtimeEntityType.AddProperty(
@@ -10619,10 +10619,10 @@ public partial class ManyTypesEntityType
         timeOnlyToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
+            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks))));
+                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v))));
         timeOnlyToTicksConverterProperty.SetSentinelFromProviderValue(0L);
 
         var timeSpan = runtimeEntityType.AddProperty(
@@ -10779,10 +10779,10 @@ public partial class ManyTypesEntityType
         timeSpanToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks)),
+            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v), default(ConverterMappingHints), new ProviderValueSemantics(true, true, ProviderValueFormat.Ticks))));
+                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v))));
         timeSpanToTicksConverterProperty.SetSentinelFromProviderValue(0L);
 
         var uInt16 = runtimeEntityType.AddProperty(

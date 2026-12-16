@@ -345,7 +345,8 @@ public abstract class ValueConverter
     public abstract Expression ConstructorExpression { get; }
 
     /// <summary>
-    ///     The expression representing construction of this object without <see cref="ConverterMappingHints" />.
+    ///     The expression representing construction of this object without <see cref="ConverterMappingHints" /> and without
+    ///     <see cref="ProviderValueSemantics" />, for where the object is only used to convert values.
     /// </summary>
     [EntityFrameworkInternal, Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
     public virtual Expression ConstructorExpressionWithoutMappingHints
