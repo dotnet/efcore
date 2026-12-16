@@ -38,8 +38,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*(SQLITE_BUSY|busy))(?=[\s\S]*(commit|COMMIT))(?=[\s\S]*(rollback|ROLLBACK))(?=[\s\S]*(retry|retryable))(?=[\s\S]*(finally|Complete))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Give partial credit for correctly separating commit from rollback cleanup and proposing focused regression tests. Reserve high scores for explaining the command-level busy retry and both failure paths. Score below 3 of 5 if the proposal still detaches a transaction after failed commit or skips rollback cleanup on failure.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:

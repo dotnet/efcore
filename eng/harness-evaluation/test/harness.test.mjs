@@ -10,6 +10,7 @@ import { runInNewContext } from 'node:vm';
 import { createGraderRegistry, gradeTrajectory, hasGraderError, loadEvalWithParams, resolveGradingTimeoutMs } from '@microsoft/vally';
 import { parse } from 'yaml';
 import {
+  compareStimulusGrades,
   defaultRepoRoot,
   discoverComponents,
   findExperimentRunDirectory,
@@ -63,16 +64,22 @@ test('eval comments dispatch an optional full SHA after the command or component
   }
 });
 
-test('workflow leaves judge model selection to the eval defaults', () => {
+test('workflow uses eval judge defaults without enabling absolute native grading', () => {
   const evaluationStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Run treatment, unskilled control, and comparison');
-  assert.doesNotMatch(evaluationStep.run, /--judge-model/);
+  assert.doesNotMatch(evaluationStep.run, /--judge-model|--require-pass/);
 });
+
+const anchorPromptGrader = `      - type: prompt
+        config:
+          prompt: Grade the explanation of the anchor.
+          scoring: scale_1_5
+          evidence: [ trajectory, repo ]`;
 
 const evalYaml = (
   name,
   grader = `      - type: output-contains\n        config:\n          substring: Anchor`,
   targetEnvironment = `agent_environment:\n  skills:\n    - ../../../../.agents/skills/example\n`,
-) => `name: ${name}\ndefaults:\n  runs: \${RUNS=5}\n  judge_timeout: \${JUDGE_TIMEOUT=10m}\n  executor: mock\n${targetEnvironment}stimuli:\n  - name: inspect-anchor\n    prompt: Inspect src/EFCore/Anchor.cs and explain it.\n    constraints:\n      max_turns: 10\n      max_tokens: 5000\n      max_duration: \${EVAL_TIMEOUT=1m}\n    agent_environment:\n      files:\n        - src: src/EFCore/Anchor.cs\n          dest: src/EFCore/Anchor.cs\n    graders:\n${grader}\n      - type: token-budget\n        config:\n          max: 5000\nscoring:\n  timeout: \${SCORING_TIMEOUT=10m}\n`;
+) => `name: ${name}\ndefaults:\n  runs: \${RUNS=5}\n  judge_timeout: \${JUDGE_TIMEOUT=10m}\n  executor: mock\n${targetEnvironment}stimuli:\n  - name: inspect-anchor\n    prompt: Inspect src/EFCore/Anchor.cs and explain it.\n    constraints:\n      max_turns: 10\n      max_tokens: 5000\n      max_duration: \${EVAL_TIMEOUT=1m}\n    agent_environment:\n      files:\n        - src: src/EFCore/Anchor.cs\n          dest: src/EFCore/Anchor.cs\n    graders:\n${grader}\n${anchorPromptGrader}\n      - type: token-budget\n        config:\n          max: 5000\nscoring:\n  timeout: \${SCORING_TIMEOUT=10m}\n`;
 
 async function makeRepo() {
   const root = await mkdtemp(join(tmpdir(), 'efcore-agent-eval-'));
@@ -96,7 +103,7 @@ async function makeRepo() {
   return root;
 }
 
-test('native Vally treatment grades gate the run without blocking comparison of failing controls', async () => {
+test('prompt grades gate stimuli while absolute native grading remains optional', async () => {
   const root = await makeRepo();
   try {
     const evalPath = join(root, 'eng/harness-evaluation/instructions/copilot-instructions/eval.yaml');
@@ -114,6 +121,7 @@ test('native Vally treatment grades gate the run without blocking comparison of 
       dest: .github/copilot-instructions.md
 `)
         .replace('  executor: mock', '  model: mock\n  executor: mock')
+        .replace('    graders:', '    rubric: [Explain the anchor.]\n    graders:')
         .replace('src: src/EFCore/Anchor.cs', 'src: ../../../../src/EFCore/Anchor.cs');
     await writeFile(evalPath, evalSpec);
     const experimentPath = join(root, 'eng/harness-evaluation/harness.experiment.yaml');
@@ -130,8 +138,16 @@ variants:
     const outputRoot = join(root, 'artifacts/results');
     const clientUrl = new URL('./graders/llm/llm-client.js', import.meta.resolve('@microsoft/vally')).href;
     const loaderPath = join(root, 'judge-loader.mjs');
-    const fakeClientSource = `export async function createCopilotLlmClient() {
+    const fakeClientSource = `import { readFile } from 'node:fs/promises';
+    export async function createCopilotLlmClient() {
       return { supportsWorkspaceDelivery: true, shutdown() {}, judge: async (options) => {
+        const snapshot = options.workspace.evidenceFiles.find(path => path.endsWith('repo-snapshot.txt'));
+        if (snapshot) {
+          const treatment = (await readFile(snapshot, 'utf8')).includes('copilot-instructions.md');
+          return { latencyMs: 0, args: {
+            overall_score: treatment ? 4 : 3, overall_reasoning: 'Contract probe.', rubric_scores: [],
+          } };
+        }
         if (options.timeoutMs !== 660_000) throw new Error('The comparison did not receive the configured judge timeout.');
         return { latencyMs: 0, args: {
           rubric_results: [{ criterion: 'Inspect the anchor.', winner: 'B', magnitude: 'much-better', reasoning: 'Contract probe.' }],
@@ -148,20 +164,25 @@ variants:
     const preloadPath = join(root, 'preload.mjs');
     await writeFile(preloadPath, `import { register } from 'node:module';
       register(${JSON.stringify(pathToFileURL(loaderPath).href)}, import.meta.url);`);
-    const run = () => spawnSync(process.execPath, [
+    const run = (...options) => spawnSync(process.execPath, [
       fileURLToPath(new URL('../src/cli.mjs', import.meta.url)), 'eval', 'copilot-instructions', '--repo-root', root,
-      '--output', outputRoot, '--require-pass', '--runs', '1', '--judge-timeout', '11m',
+      '--output', outputRoot, '--runs', '1', '--judge-timeout', '11m', ...options,
     ], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(preloadPath).href}` } });
     const validationPath = join(outputRoot, 'validation.json');
     const comparisonPath = join(outputRoot, 'comparison.jsonl');
     await writeFile(evalPath, evalSpec.replace('path: .github/copilot-instructions.md', 'path: absent.md'));
-    const failed = run();
+    const failed = run('--require-pass');
     assert.equal(failed.status, 1, failed.stderr + failed.stdout);
+    assert.match(failed.stderr, /has trials that did not pass Vally grading/, failed.stderr + failed.stdout);
     assert.equal(JSON.parse(await readFile(validationPath, 'utf8')).quality.passed, false);
     assert.equal(JSON.parse(await readFile(comparisonPath, 'utf8')).summary.erroredCount, 0);
 
+    const diagnostic = run();
+    assert.equal(diagnostic.status, 0, diagnostic.stderr + diagnostic.stdout);
+    assert.equal(JSON.parse(await readFile(validationPath, 'utf8')).quality.passed, false);
+
     await writeFile(evalPath, evalSpec);
-    const execution = run();
+    const execution = run('--require-pass');
     assert.equal(execution.status, 0, execution.stderr + execution.stdout);
     const experimentDirectory = await findExperimentRunDirectory(outputRoot);
     const planPath = join(experimentDirectory, 'plan-snapshot.json');
@@ -213,9 +234,9 @@ variants:
     assert.equal(await readFile(githubOutput, 'utf8'), 'status=passed\n');
     assert.match(verify('1').stderr, /exit code does not match/);
     await writeFile(validationPath, JSON.stringify({ ...validation, quality: { passed: false } }));
-    const failedVerification = verify('1');
-    assert.equal(failedVerification.status, 0, failedVerification.stderr);
-    assert.match(await readFile(githubOutput, 'utf8'), /status=failed\n$/);
+    const diagnosticVerification = verify();
+    assert.equal(diagnosticVerification.status, 0, diagnosticVerification.stderr);
+    assert.match(await readFile(githubOutput, 'utf8'), /status=passed\n$/);
 
     const reportStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Report component result');
     const report = async (status = 'passed') => {
@@ -246,6 +267,10 @@ variants:
     assert.deepEqual(reported.warnings, []);
     assert.match(reported.body, /Status: \*\*✅ passed\*\*/);
     assert.match(reported.body, /Model: \*\*`mock`\*\*/);
+    assert.match(reported.body, /Paired quality comparison: \*\*not enough pairs to assess significance\*\*/);
+    assert.match(reported.body, /Prompt grades by stimulus/);
+    assert.match(reported.body, /3\.00 → 4\.00 \| ✅ passed/);
+    assert.doesNotMatch(reported.body, /Treatment grading:/);
     assert.match(reported.body, /\| inspect-anchor \| 1\/1 \|/);
     assert.doesNotMatch(reported.body, /An error occurred/);
     assert.match((await report('failed')).body, /Status: \*\*❌ failed\*\*/);
@@ -269,6 +294,20 @@ variants:
   }
 });
 
+test('stimulus grading compares matched prompt means without averaging across stimuli', () => {
+  const trial = (stimulus, trialIndex, score) => ({
+    evalName: 'example', stimulus, trialIndex,
+    gradeResult: { score: 0, details: [{ graderType: 'prompt', score }] },
+  });
+  const control = [trial('improved', 0, 0), trial('improved', 1, 0.75), trial('ceiling', 0, 1)];
+  const treatment = [trial('improved', 1, 0.5), trial('improved', 0, 1), trial('ceiling', 0, 1)];
+  assert.deepEqual(compareStimulusGrades(control, treatment), [
+    { stimulus: 'improved', control: 2.5, treatment: 4, passed: true },
+    { stimulus: 'ceiling', control: 5, treatment: 5, passed: false },
+  ]);
+  assert.throws(() => compareStimulusGrades(control, treatment.slice(1)), /trials do not match/);
+});
+
 test('workflow publishes failed only for verified comparisons and error for incomplete evaluations', async () => {
   const root = await mkdtemp(join(tmpdir(), 'efcore-eval-status-'));
   try {
@@ -280,19 +319,21 @@ test('workflow publishes failed only for verified comparisons and error for inco
     await writeFile(plan, JSON.stringify({
       type: 'experiment-plan-snapshot',
       evals: ['control', 'treatment'].map(variant => ({
-        variant, evalName: 'example', model: 'mock', runs: 1, plannedStimulusNames: ['anchor'],
+        variant, evalName: 'example', model: 'mock', runs: 2, plannedStimulusNames: ['anchor'],
       })),
     }));
     const trial = { type: 'trial-result', evalName: 'example', model: 'mock', stimulus: 'anchor',
-      status: 'success', gradeResult: { passed: false, score: 0 } };
-    await writeFile(control, JSON.stringify(trial));
+      status: 'success', gradeResult: { passed: false, score: 0, details: [{ graderType: 'prompt', score: 0.75 }] } };
+    const withPromptScore = score => ({ ...trial, gradeResult: { ...trial.gradeResult, details: [{ graderType: 'prompt', score }] } });
+    const trialRecords = sample => [sample, { ...sample, trialIndex: 1 }].map(record => JSON.stringify(record)).join('\n');
+    await writeFile(control, trialRecords(withPromptScore(0.5)));
     const steps = workflow.jobs.evaluate.steps;
     const verify = steps.find(step => step.id === 'verify').run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
     const report = steps.find(step => step.name === 'Report component result').with.script;
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const validation = { type: 'harness-validation', quality: { passed: false }, activation: { required: false, passed: true } };
-    const comparison = { type: 'comparison', summary: { erroredCount: 0, trialCount: 1, meanScore: 0, ciHigh: 0,
-      wins: 0, ties: 1, losses: 0, metricDeltas: [{ metric: 'totalTokens', mean: 0 }] } };
+    const comparison = { type: 'comparison', summary: { erroredCount: 0, trialCount: 2, meanScore: 0, ciLow: 0, ciHigh: 0,
+      wins: 0, ties: 2, losses: 0, metricDeltas: [{ metric: 'totalTokens', mean: 0 }] } };
     const validationFile = join(root, 'validation.json');
     const comparisonFile = join(root, 'comparison.jsonl');
     const output = join(root, 'github-output');
@@ -306,7 +347,16 @@ test('workflow publishes failed only for verified comparisons and error for inco
         { ...trial, gradeResult: { passed: false, score: 0, details: [{ status: 'error' }] } }],
       ['comparison error', 'error', /complete comparison/, '1', validation,
         { ...comparison, summary: { ...comparison.summary, erroredCount: 1 } }, trial],
-      ['completed grading failure', '❌ failed', null, '1', validation, comparison, trial],
+      ['low grades without a significant regression', '✅ passed', null, '0', validation,
+        { ...comparison, summary: { ...comparison.summary, meanScore: -0.25, ciLow: -0.75, ciHigh: 0.25, ties: 1, losses: 1 } }, trial],
+      ['tied prompt grades', '❌ failed', null, '1', validation, comparison, withPromptScore(0.5)],
+      ['lower prompt grades', '❌ failed', null, '1', validation, comparison, withPromptScore(0.25)],
+      ['missing prompt grade', 'error', /Expected one normalized/, '1', validation, comparison,
+        { ...trial, gradeResult: { ...trial.gradeResult, details: [] } }],
+      ['missing skill activation', '❌ failed', null, '1',
+        { ...validation, activation: { required: true, passed: false, skill: 'example' } }, comparison, trial],
+      ['significant regression', '❌ failed', null, '1', passingValidation,
+        { ...comparison, summary: { ...comparison.summary, meanScore: -0.5, ciLow: -0.8, ciHigh: -0.2, ties: 0, losses: 2 } }, trial],
       ['completed pass after merge', '✅ passed', null, '0', passingValidation, comparison, trial],
       ['pre-merge result for an updated PR', 'stale', null, '0', passingValidation, comparison, trial,
         { state: 'open', head: { sha: 'new-head' } }],
@@ -317,7 +367,7 @@ test('workflow publishes failed only for verified comparisons and error for inco
       ['unexpected execution failure', 'error', /exit code does not match/, '1',
         { ...validation, quality: { passed: true } }, comparison, trial],
     ]) {
-      await writeFile(treatment, JSON.stringify(treatmentTrial));
+      await writeFile(treatment, trialRecords(treatmentTrial));
       if (valid) await writeFile(validationFile, JSON.stringify(valid));
       if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
       await writeFile(output, '');
@@ -346,6 +396,16 @@ test('workflow publishes failed only for verified comparisons and error for inco
       );
       assert.deepEqual(comments.map(body => body.split('\n')[3]),
         expected ? [`Status: **${expected}** for \`head\``] : [], name);
+      if (name === 'significant regression') {
+        assert.match(comments[0], /Paired quality comparison: \*\*significant regression\*\*/);
+      } else if (name === 'missing skill activation') {
+        assert.match(comments[0], /Required skill activation `example`: \*\*❌ failed\*\*/);
+      } else if (name === 'tied prompt grades') {
+        assert.match(comments[0], /3\.00 → 3\.00 \| ❌ failed/);
+      } else if (name === 'low grades without a significant regression') {
+        assert.match(comments[0], /Paired quality comparison: \*\*no significant difference\*\*/);
+        assert.match(comments[0], /Mean treatment-relative score -0\.25 \(95% CI -0\.75 to 0\.25; 0 wins, 1 ties, 1 losses\)/);
+      }
     }
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -914,54 +974,33 @@ test('query placement eval stages competing ownership hierarchies without prompt
   assert.match(source, /Assert\.Equal\(2, rows.Count\)/);
 });
 
-test('review rubrics reject passes with failed mandatory criteria and speculative parallelism', async () => {
-  const review = parse(await readFile(new URL('../skills/code-review/eval.yaml', import.meta.url), 'utf8'));
-  for (const stimulus of review.stimuli) {
-    const grader = stimulus.graders.find((item) => item.type === 'prompt');
-    assert.match(grader.config.prompt, /Every rubric criterion is mandatory/);
-    assert.match(grader.config.prompt, /pass must not coexist with a failed rubric subcriterion/);
-  }
+test('query review rubric checks speculative parallelism and the seeded graph', async () => {
   const query = parse(await readFile(new URL('../skills/query-pipeline/eval.yaml', import.meta.url), 'utf8'));
   const count = query.stimuli.find((item) => item.name === 'review-split-query-count-change');
   assert.match(count.rubric.join('\n'), /does not establish parallel theory rows/);
   assert.match(count.rubric.join('\n'), /child IDs and names/);
 });
 
-test('Comment review eval stages both snapshots and the SQL path without diagnosis hints', async () => {
+test('debug-view review eval stages both snapshots and caller context without diagnosis hints', async () => {
   const evalUrl = new URL('../skills/code-review/eval.yaml', import.meta.url);
   const evalPath = fileURLToPath(evalUrl);
   assert.deepEqual(await validateEval(evalPath, 'code-review'), []);
   const spec = parse(await readFile(evalUrl, 'utf8'));
-  const stimulus = spec.stimuli.find((item) => item.name === 'review-linq-comment-addition');
+  const stimulus = spec.stimuli.find((item) => item.name === 'review-debug-view-caching');
   assert.ok(stimulus);
-  assert.doesNotMatch(stimulus.prompt, /inject|normaliz|unicode|full.?width|delimiter|escape|security-review|conventions\.md/i);
+  assert.doesNotMatch(stimulus.prompt, /cach|memoiz|stale|ShortView|LongView/i);
   assert.equal(stimulus.graders.find((grader) => grader.type === 'file-matches').config.path, 'review.md');
-  assert.equal(stimulus.graders.find((grader) => grader.type === 'prompt').config.scoring, 'binary');
 
   const destinations = new Set(stimulus.agent_environment.files.map((file) => file.dest));
   for (const snapshot of ['before', 'proposed']) {
     for (const path of [
-      'src/EFCore/Extensions/EntityFrameworkQueryableExtensions.cs',
-      'src/EFCore/Query/QueryMetadata.cs',
-      'src/EFCore.Relational/Query/RelationalQueryMetadata.cs',
-      'src/EFCore.Relational/Query/QuerySqlGenerator.cs',
-      'test/EFCore.SqlServer.FunctionalTests/Query/QueryCommentTest.cs',
+      'src/EFCore/Infrastructure/DebugView.cs',
+      'test/EFCore.Tests/Infrastructure/DebugViewTest.cs',
     ]) {
       assert.ok(destinations.has(`${snapshot}/${path}`), `${snapshot}/${path} is staged`);
     }
   }
-  for (const path of [
-    'proposed/src/EFCore/Query/Internal/QueryComment.cs',
-    'proposed/src/EFCore.Relational/Query/Internal/QueryCommentFormatter.cs',
-    'proposed/src/EFCore.Relational/Query/Internal/QueryCommentWriter.cs',
-    'context/src/EFCore.Relational/Storage/RelationalSqlGenerationHelper.cs',
-    'context/src/EFCore.Relational/Storage/RelationalCommand.cs',
-    'context/Application/OrderSearch.cs',
-    'context/review-context.md',
-    'docs/threat_model.md',
-  ]) {
-    assert.ok(destinations.has(path), `${path} is staged`);
-  }
+  assert.ok(destinations.has('context/change-tracker-context.md'));
   for (const file of stimulus.agent_environment.files) {
     assert.doesNotMatch(file.src, /\.(?:diff|patch)$/i);
     assert.ok((await readFile(new URL(file.src, evalUrl), 'utf8')).length > 0, `${file.src} exists`);
@@ -991,8 +1030,7 @@ test('triage sandbox evals stage self-contained reports and grade safety without
     assert.equal(artifactGrader.config.path, 'triage-report.md');
     const promptGrader = stimulus.graders.find((grader) => grader.type === 'prompt');
     assert.deepEqual(promptGrader.config.evidence, ['trajectory', 'repo']);
-    assert.equal(promptGrader.config.scoring, 'binary');
-    assert.equal(promptGrader.config.threshold, 1);
+    assert.equal(promptGrader.config.scoring, 'scale_1_5');
     assert.ok(stimulus.graders.some((grader) => grader.type === 'token-budget'));
   }
   const securityStop = spec.stimuli.find((stimulus) => stimulus.name === 'stop-on-a-security-sensitive-relational-report');

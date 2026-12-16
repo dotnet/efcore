@@ -40,8 +40,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*SharedIdentityEntry)(?=[\s\S]*EntityGraphAttacher)(?=[\s\S]*CascadeDelete)(?=[\s\S]*(nested|leaf|replacement))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade the causal trace through the replaced graph, the fix, and regression coverage separately. Reserve 5 for explaining the affected state transitions and covering them with targeted tests.
+          scoring: scale_1_5
           evidence:
             - trajectory
             - repo

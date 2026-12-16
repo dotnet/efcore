@@ -11,17 +11,17 @@ This directory contains Vally evaluations for repository-owned Copilot instructi
 
 Component IDs and eval paths are derived from these conventions. Nested instruction, agent, or prompt paths use `--` between path segments.
 
-MCP servers and plugins are explicitly outside behavioral-eval coverage. Prefer shared plugins over repository-owned MCP servers or skills when one owns the capability. This repository enables `dotnet`, `dotnet-test`, `dotnet-diag`, `dotnet-msbuild`, and `dotnet-nuget` from `dotnet/skills`, plus `dotnet-helix`, `dotnet-codeflow`, and `dotnet-dnceng` from `dotnet/arcade-skills`. `dotnet-msbuild` supplies binlog tooling; enabling Arcade's `dotnet-binlog` too would register a second MCP named `binlog`. The Microsoft Docs plugin supplies the Microsoft Learn MCP endpoint and its usage skills. `eng/common/AGENTS.md` is generated Arcade guidance and is also outside the inventory.
+MCP servers, plugins, and agentic workflows are outside behavioral-eval coverage. Prefer shared plugins over repository-owned MCP servers or skills when one owns the capability. This repository enables `dotnet`, `dotnet-test`, `dotnet-diag`, `dotnet-msbuild`, and `dotnet-nuget` from `dotnet/skills`, plus `dotnet-helix`, `dotnet-codeflow`, and `dotnet-dnceng` from `dotnet/arcade-skills`. `dotnet-msbuild` supplies binlog tooling; enabling Arcade's `dotnet-binlog` too would register a second MCP named `binlog`. The Microsoft Docs plugin supplies the Microsoft Learn MCP endpoint and its usage skills. `eng/common/AGENTS.md` is generated Arcade guidance and is also outside the inventory.
 
 ## Authoring rules
 
 Every stimulus must:
 
 1. Set a positive `defaults.runs`. Use a parameterized default such as `${RUNS=5}` when local `--runs` overrides should be supported.
-2. Declare the evaluated customization in the eval's root `agent_environment`: use `skills` for a skill and `files` for instructions, agents, workflows, or prompts.
+2. Declare the evaluated customization in the eval's root `agent_environment`: use `skills` for a skill and `files` for instructions, agents, or prompts.
 3. Use stimulus-level `agent_environment.files` when repository inputs are needed. `src` is relative to the eval file; `dest` is relative to the isolated workspace.
 4. Add a `token-budget` grader to every stimulus. Graders are required by default; use `must_pass: false` only for advisory checks.
-5. Use deterministic graders where possible and a narrow `prompt` rubric only for semantic quality.
+5. Use deterministic graders for objective requirements and one `prompt` grader with explicit judging instructions and `scoring: scale_1_5` for semantic quality. Give partial credit for useful work and reserve 5 for complete, evidence-backed work. If the control consistently reaches 5, make the task more discriminating rather than adding arbitrary grader requirements. Avoid regexes that repeat the rubric or require exact wording.
 6. Present a realistic task without disclosing its solution. Prompts may name input files, proposed code, fixed artifact IDs, and required output paths, but must not state the expected diagnosis, owning symbol or stage, implementation mechanism, or regression-test design. Do not tell the agent to invoke the evaluated skill; treatment activation is runner-owned. Keep expected facts in the rubric and grade observable output that the prompt did not supply.
 7. Use self-contained source and test snapshots for proposed changes, not `.diff` or `.patch` input fixtures. When comparison with prior behavior is necessary, freeze both `before/` and `proposed/` snapshots together; do not pair a frozen proposal with a live repository baseline. Generated trial workspace patches are output evidence, not eval fixtures.
 8. Keep fixture context independent of repository revisions: do not cite commit IDs, commit URLs, or `git show` instructions to supply missing behavior. Include the required source in the staged snapshots. Source-path provenance is sufficient; do not maintain byte-hash tables for fixture copies. Immutable action pins in workflow code and saved trial evidence hashes serve different purposes and are not fixture provenance.
@@ -34,7 +34,7 @@ Skill evals load only their target skill. Do not add `skill-invocation` graders:
 
 ## Acceptance
 
-Pull request, post-merge harness, and manual evaluation use `vally experiment run` to execute the configured unskilled-control and treatment trials, then use `vally compare` to judge paired trajectories. The harness's `--require-pass` flag requires every treatment trial to pass native Vally grading and, for skill evals, to invoke the target skill. Comparison judging must complete, and `--fail-on-regression` rejects a statistically significant treatment regression. Reports include the treatment-relative quality verdict and mean token delta.
+Pull request, post-merge harness, and manual evaluation use `vally experiment run` to execute the configured unskilled-control and treatment trials, then use `vally compare` to judge paired trajectories. For each stimulus, the treatment's mean prompt grade must be strictly higher than the control's over matched trials. Ties fail, including ties at 5/5. Individual native pass flags and other graders are reported for diagnosis; pass `--require-pass` locally to also require every treatment trial to pass native Vally grading. Comparison judging must complete, every skill treatment trial must invoke the target skill, and `--fail-on-regression` rejects a statistically significant treatment regression.
 
 Control trials must complete execution and grading, but may receive failing grades. Fully graded experiments proceed to comparison even when either variant has failing grades; missing trials and execution or grader errors remain errors.
 

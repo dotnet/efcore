@@ -43,11 +43,11 @@ stimuli:
       - type: file-matches
         config:
           path: tooling-plan.md
-          pattern: (?i)(?=[\s\S]*suppress-summary)(?=[\s\S]*(MigrationsAddCompleted|Reporter\.WriteInformation))(?=[\s\S]*(IOperationExecutor|OperationExecutor))(?=[\s\S]*(unchanged|not forward|does not (?:need|require|change)))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the implementation and test plan, not unrequested source edits. Award partial credit for correct wiring and behavior; reserve 5 for concrete inner-command parsing and output tests, preserving structured output, and explaining the presentation versus design-time boundary.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:

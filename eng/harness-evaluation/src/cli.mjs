@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { loadEvalWithParams } from '@microsoft/vally';
 import { prepareComparison } from './comparison.mjs';
 import {
+  compareStimulusGrades,
   defaultRepoRoot,
   findExperimentRunDirectory,
   readCompletedVariant,
@@ -150,24 +151,29 @@ async function evaluate(args) {
   const treatmentResults = join(experimentDirectory, 'treatment', 'results.jsonl');
   const experimentPlan = join(experimentDirectory, 'plan-snapshot.json');
   const treatmentTrials = await readCompletedVariant(treatmentResults, experimentPlan, 'treatment');
-  if (!treatmentTrials
-    || !await readCompletedVariant(join(experimentDirectory, 'control', 'results.jsonl'), experimentPlan, 'control')) {
+  const controlTrials = await readCompletedVariant(join(experimentDirectory, 'control', 'results.jsonl'), experimentPlan, 'control');
+  if (!treatmentTrials || !controlTrials) {
     throw new Error('Vally trials are incomplete or contain execution or grader errors.');
   }
   const qualityPass = treatmentTrials.every(trial => trial.gradeResult.passed);
+  const stimuli = compareStimulusGrades(controlTrials, treatmentTrials);
   const activationPass = component.kind !== 'skill'
     || await variantInvokedSkill(treatmentResults, component.id);
   await writeFile(join(outputRoot, 'validation.json'), `${JSON.stringify({
     type: 'harness-validation',
     component: component.id,
     quality: { passed: qualityPass },
+    stimuli,
     activation: {
       required: component.kind === 'skill',
       skill: component.kind === 'skill' ? component.id : null,
       passed: activationPass,
     },
   }, null, 2)}\n`);
-  const treatmentPass = !requirePass || (qualityPass && activationPass);
+  const treatmentPass = activationPass && stimuli.every(stimulus => stimulus.passed) && (!requirePass || qualityPass);
+  for (const { stimulus, control, treatment, passed } of stimuli) {
+    if (!passed) console.error(`${stimulus}: treatment ${treatment.toFixed(2)}/5 did not beat control ${control.toFixed(2)}/5.`);
+  }
   if (component.kind === 'skill' && !activationPass) {
     console.error(`Treatment '${componentId}' did not invoke the target skill in every trial.`);
   }

@@ -20,3 +20,4 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 
 - `CosmosTestEnvironment.InitializeAsync()` uses `Test__Cosmos__DefaultConnection` if set, otherwise probes `https://localhost:8081` before starting a Linux emulator testcontainer.
 - Skip tests requiring unsupported features on the Linux emulator with ` [ConditionalFact(typeof(CosmosTestEnvironment), nameof(CosmosTestEnvironment.IsNotLinuxEmulator))]`.
+- The Linux emulator times out instead of rejecting oversized documents and transactional batches. Gate only those tests with `IsNotLinuxEmulator`, leaving ordinary batch coverage enabled. Assert the `DbUpdateException`'s inner `CosmosException.StatusCode` is `HttpStatusCode.RequestEntityTooLarge`; a generic exception or timeout does not establish size-limit rejection. Verify atomicity through a fresh context, not the failed context's tracked state.

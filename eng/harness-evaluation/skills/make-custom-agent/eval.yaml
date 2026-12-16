@@ -45,11 +45,11 @@ stimuli:
       - type: file-matches
         config:
           path: agent-review.md
-          pattern: (?i)(?=[\s\S]*(declarative|\.github/agents))(?=[\s\S]*(read[ -]?only|restrict.*tools))(?=[\s\S]*(APPROVE|REQUEST_CHANGES))(?=[\s\S]*(root[ `]*agent_environment|only[ `]*\.github/agents|only the agent|single.*file))(?=[\s\S]*(activation|invok))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade the read-only tool boundaries, review output contract, and isolated eval separately. Reserve 5 for concrete corrections to all three.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:

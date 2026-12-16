@@ -24,6 +24,8 @@ Produce concise, stable task guidance that adds knowledge an agent cannot reliab
 6. Create `eng/harness-evaluation/skills/<name>/eval.yaml` and follow `eng/harness-evaluation/README.md`.
 7. Lint the customization and inspect both control and treatment artifacts before accepting it.
 
+For repairs, trace each behavioral claim through its callers before retaining it. Replace unconditional summaries with the actual gating conditions. Review the skill and eval as a pair: a prompt that describes every defect or expected correction measures instruction-following rather than the skill's value.
+
 ## Paired Evaluation
 
 - The eval root `agent_environment.skills` contains only the target skill. Stimulus inputs belong under each stimulus's `agent_environment.files`.
@@ -31,6 +33,8 @@ Produce concise, stable task guidance that adds knowledge an agent cannot reliab
 - Prompts may identify fixtures, proposed code, fixed IDs, and output paths, but must not reveal the expected diagnosis, owning mechanism, or regression-test design.
 - Stage self-contained source snapshots rather than diffs or commit references; fixture context must not require fetching a repository revision.
 - Use deterministic graders for observable artifacts, a narrow semantic rubric for behavior, and a `token-budget` grader. Define bounded turns, tokens, and duration.
+- Check graders against counterexamples: an incorrect answer can contain every expected keyword, while a correct answer can use different terminology. Keep these grader probes separate from agent inputs and do not replace behavioral criteria with literal helper names.
+- Calibrate correctness separately from completeness. A short probe of one behavioral claim must not fail because it omits unrelated requirements from the full task. State which criteria each probe exercises and distinguish partial coverage from an incorrect conclusion.
 - The task must exercise guidance distinctive to the skill. A control that consistently matches treatment means the skill or eval is not useful enough.
 
 ## Validation

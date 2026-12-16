@@ -188,6 +188,12 @@ export async function validateEval(evalPath, componentId) {
     if (!(stimulus.graders ?? []).some((grader) => grader?.type === 'token-budget')) {
       errors.push(`${label}: token-budget grader must be defined`);
     }
+    const prompts = (stimulus.graders ?? []).filter(grader => grader?.type === 'prompt');
+    const config = prompts[0]?.config;
+    if (prompts.length !== 1 || typeof config?.prompt !== 'string' || !config.prompt.trim()
+      || config.scoring !== 'scale_1_5') {
+      errors.push(`${label}: define exactly one prompt grader with explicit instructions and scale_1_5 scoring`);
+    }
   }
 
   return errors;
@@ -361,6 +367,34 @@ export async function readCompletedVariant(resultsFile, planFile, variant) {
 
 export async function variantCompleted(resultsFile, planFile, variant = 'treatment') {
   return (await readCompletedVariant(resultsFile, planFile, variant)) !== null;
+}
+
+export function compareStimulusGrades(controlTrials, treatmentTrials) {
+  const key = trial => JSON.stringify([trial.evalName, trial.model, trial.stimulus, trial.trialIndex ?? 0]);
+  const controls = new Map(controlTrials.map(trial => [key(trial), trial]));
+  const promptScore = trial => {
+    const grades = trial.gradeResult.details?.filter(grade => grade.graderType === 'prompt');
+    const score = grades?.[0]?.score;
+    if (grades?.length !== 1 || !Number.isFinite(score) || !Number.isInteger(4 * score) || score < 0 || score > 1) {
+      throw new Error(`Expected one normalized 1–5 prompt grade for ${key(trial)}.`);
+    }
+    return 1 + 4 * score;
+  };
+  const results = new Map();
+  for (const trial of treatmentTrials) {
+    const control = controls.get(key(trial));
+    if (!control) throw new Error(`Missing matching control trial for ${key(trial)}.`);
+    controls.delete(key(trial));
+    const totals = results.get(trial.stimulus) ?? { control: 0, treatment: 0, pairs: 0 };
+    totals.control += promptScore(control);
+    totals.treatment += promptScore(trial);
+    totals.pairs++;
+    results.set(trial.stimulus, totals);
+  }
+  if (controls.size || !results.size) throw new Error('Vally control and treatment trials do not match.');
+  return [...results].map(([stimulus, { control, treatment, pairs }]) => ({
+    stimulus, control: control / pairs, treatment: treatment / pairs, passed: treatment > control,
+  }));
 }
 
 export async function variantInvokedSkill(resultsFile, requiredSkill) {

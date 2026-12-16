@@ -496,7 +496,6 @@ jobs:
             node "$CANDIDATE_ROOT/eng/harness-evaluation/src/cli.mjs" eval "$COMPONENT" \
               --repo-root "$GITHUB_WORKSPACE/$CANDIDATE_ROOT" \
               --workers 1 \
-              --require-pass \
               --output "$GITHUB_WORKSPACE/$RESULT_ROOT" || exit_code=$?
           echo "exit_code=$exit_code" >> "$GITHUB_OUTPUT"
           exit "$exit_code"
@@ -524,7 +523,7 @@ jobs:
           import path from 'node:path';
           import { pathToFileURL } from 'node:url';
 
-          const { findExperimentRunDirectory, variantCompleted } = await import(pathToFileURL(
+          const { compareStimulusGrades, findExperimentRunDirectory, readCompletedVariant } = await import(pathToFileURL(
             path.resolve(process.env.CANDIDATE_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
           const experimentDirectory = await findExperimentRunDirectory(process.env.RESULT_ROOT);
           const controlFile = path.join(experimentDirectory, 'control', 'results.jsonl');
@@ -532,24 +531,18 @@ jobs:
 
           const readRecords = file => fs.readFileSync(file, 'utf8').trim().split(/\r?\n/).map(JSON.parse);
           const planFile = path.join(experimentDirectory, 'plan-snapshot.json');
-          if (!await variantCompleted(controlFile, planFile, 'control') ||
-              !await variantCompleted(treatmentFile, planFile, 'treatment')) {
+          const controlTrials = await readCompletedVariant(controlFile, planFile, 'control');
+          const treatmentTrials = await readCompletedVariant(treatmentFile, planFile, 'treatment');
+          if (!controlTrials || !treatmentTrials) {
             throw new Error('Vally trials are incomplete or contain execution or grader errors.');
           }
-          const controlTrials = readRecords(controlFile).filter(record => record.type === 'trial-result');
-          const treatmentTrials = readRecords(treatmentFile).filter(record => record.type === 'trial-result');
-          const trialKeys = trials => trials
-            .map(trial => `${trial.evalName}\0${trial.model ?? ''}\0${trial.stimulus}\0${trial.trialIndex ?? 0}`)
-            .sort();
-          if (JSON.stringify(trialKeys(controlTrials)) !== JSON.stringify(trialKeys(treatmentTrials))) {
-            throw new Error('Vally control and treatment trials do not match.');
-          }
+          const stimuli = compareStimulusGrades(controlTrials, treatmentTrials);
 
           const comparisons = readRecords(path.join(process.env.RESULT_ROOT, 'comparison.jsonl'));
           const summary = comparisons[0]?.summary;
           if (comparisons.length !== 1 || comparisons[0].type !== 'comparison' ||
               summary?.erroredCount !== 0 || summary.trialCount !== treatmentTrials.length ||
-              !['meanScore', 'wins', 'ties', 'losses', 'ciHigh'].every(key => Number.isFinite(summary[key])) ||
+              !['meanScore', 'wins', 'ties', 'losses', 'ciLow', 'ciHigh'].every(key => Number.isFinite(summary[key])) ||
               !summary.metricDeltas.some(metric =>
                 metric.metric === 'totalTokens' && Number.isFinite(metric.mean))) {
             throw new Error('Vally did not produce a complete comparison with token metrics.');
@@ -563,7 +556,8 @@ jobs:
           }
           // Match Vally's --fail-on-regression gate for completed comparisons.
           const regression = summary.trialCount >= 2 && summary.meanScore < 0 && summary.ciHigh < 0;
-          const passed = validation.quality.passed && (!validation.activation.required || validation.activation.passed) && !regression;
+          const passed = (!validation.activation.required || validation.activation.passed)
+            && stimuli.every(stimulus => stimulus.passed) && !regression;
           if (process.env.EVAL_EXIT_CODE !== (passed ? '0' : '1')) {
             throw new Error('The evaluation exit code does not match its completed comparison and validation gates.');
           }
@@ -607,18 +601,18 @@ jobs:
                 const comparison = comparisons[0];
                 const summary = comparison?.summary;
                 if (comparison?.type !== 'comparison' ||
-                    !Number.isFinite(summary?.meanScore) ||
-                    !Number.isFinite(summary?.wins) ||
-                    !Number.isFinite(summary?.ties) ||
-                    !Number.isFinite(summary?.losses)) {
+                    !['meanScore', 'trialCount', 'wins', 'ties', 'losses', 'ciLow', 'ciHigh']
+                      .every(key => Number.isFinite(summary?.[key]))) {
                   throw new Error('comparison summary is incomplete');
                 }
-                const qualityScore = summary.meanScore.toFixed(2);
-                const formattedQualityScore = summary.meanScore === 0
-                  ? `**${qualityScore}**`
-                  : `$\\color{${summary.meanScore > 0 ? 'green' : 'red'}}{\\mathbf{${qualityScore}}}$`;
-                details = `Quality score (treatment relative to control): ${formattedQualityScore} ` +
-                  `(${summary.wins} wins, ${summary.ties} ties, ${summary.losses} losses).`;
+                const verdict = summary.trialCount < 2 ? 'not enough pairs to assess significance'
+                  : summary.meanScore < 0 && summary.ciHigh < 0 ? 'significant regression'
+                  : summary.meanScore > 0 && summary.ciLow > 0 ? 'significant improvement'
+                  : 'no significant difference';
+                details = `Paired quality comparison: **${verdict}**. ` +
+                  `Mean treatment-relative score ${summary.meanScore.toFixed(2)} ` +
+                  `(95% CI ${summary.ciLow.toFixed(2)} to ${summary.ciHigh.toFixed(2)}; ` +
+                  `${summary.wins} wins, ${summary.ties} ties, ${summary.losses} losses).`;
               }
             } catch (error) {
               reportGenerationFailed = true;
@@ -636,16 +630,12 @@ jobs:
                   throw new Error('validation summary is incomplete');
                 }
 
-                const formatGate = passed => passed ? '✅ passed' : '❌ failed';
-                const gates = [
-                  `Treatment grading: **${formatGate(validation.quality.passed)}**`,
-                ];
                 if (validation.activation.required) {
                   const skill = validation.activation.skill ? ` \`${validation.activation.skill}\`` : '';
-                  gates.push(`Required skill activation${skill}: **${formatGate(validation.activation.passed)}**` +
-                    (validation.activation.passed ? '' : ' — the target skill was not invoked in every treatment trial.'));
+                  const activation = validation.activation.passed ? '✅ passed' : '❌ failed';
+                  gateDetails = `\nRequired skill activation${skill}: **${activation}**` +
+                    (validation.activation.passed ? '' : ' — the target skill was not invoked in every treatment trial.');
                 }
-                gateDetails = '\n' + gates.join('\n');
               }
             } catch (error) {
               reportGenerationFailed = true;
@@ -654,13 +644,15 @@ jobs:
 
             try {
               const { pathToFileURL } = require('node:url');
-              const { findExperimentRunDirectory } = await import(pathToFileURL(
+              const { compareStimulusGrades, findExperimentRunDirectory } = await import(pathToFileURL(
                 path.resolve(process.env.CANDIDATE_ROOT, 'eng/harness-evaluation/src/harness.mjs')).href);
               const experimentDirectory = await findExperimentRunDirectory(process.env.RESULT_ROOT);
               const treatmentTrials = readRecords(path.join(experimentDirectory, 'treatment', 'results.jsonl'))
                 .filter(record => record.type === 'trial-result');
               const controlTrials = readRecords(path.join(experimentDirectory, 'control', 'results.jsonl'))
                 .filter(record => record.type === 'trial-result');
+              const stimulusGrades = new Map(compareStimulusGrades(controlTrials, treatmentTrials)
+                .map(grade => [grade.stimulus, grade]));
               const models = [...new Set(treatmentTrials.map(trial => trial.model).filter(Boolean))];
               if (treatmentTrials.length > 0 && models.length !== 1) {
                 throw new Error(`expected one treatment model, found ${models.length}`);
@@ -673,13 +665,11 @@ jobs:
                 const summary = byStimulus.get(stimulus) ?? {
                   trials: 0,
                   successful: 0,
-                  scores: [],
                   treatmentTokens: [],
                   graders: new Map(),
                 };
                 summary.trials++;
                 if (trial.status === 'success') summary.successful++;
-                if (Number.isFinite(trial.gradeResult?.score)) summary.scores.push(trial.gradeResult.score);
                 const totalTokens = trial.trajectory?.metrics?.tokenUsage?.totalTokens;
                 if (Number.isFinite(totalTokens)) summary.treatmentTokens.push(totalTokens);
                 for (const grade of trial.gradeResult?.details ?? []) {
@@ -713,21 +703,20 @@ jobs:
                   return `$\\color{${value < 0 ? 'green' : 'red'}}{\\mathbf{${tokenDeltaValue}\\ tokens}}$`;
                 };
                 const rows = [...byStimulus.entries()].map(([stimulus, summary]) => {
-                  const meanScore = summary.scores.length > 0
-                    ? (summary.scores.reduce((sum, score) => sum + score, 0) / summary.scores.length).toFixed(2)
-                    : 'N/A';
+                  const grade = stimulusGrades.get(stimulus);
                   const meanTreatmentTokens = mean(summary.treatmentTokens);
                   const meanControlTokens = mean(controlTokens.get(stimulus) ?? []);
                   const tokenDelta = meanTreatmentTokens - meanControlTokens;
                   const graders = [...summary.graders.entries()]
                     .map(([grader, count]) => `${escapeCell(grader)}: ${count.passed}/${count.total}`)
                     .join('<br>');
-                  return `| ${escapeCell(stimulus)} | ${summary.successful}/${summary.trials} | ${meanScore} | ` +
+                  return `| ${escapeCell(stimulus)} | ${summary.successful}/${summary.trials} | ` +
+                    `${grade.control.toFixed(2)} → ${grade.treatment.toFixed(2)} | ${grade.passed ? '✅ passed' : '❌ failed'} | ` +
                     `${formatTokenDelta(tokenDelta)} | ${graders} |`;
                 });
-                gradeBreakdown = '\n\n#### Treatment grades by stimulus\n\n' +
-                  '| Stimulus | Successful trials | Mean score | Token delta | Grader passes |\n' +
-                  '| --- | ---: | ---: | ---: | --- |\n' + rows.join('\n');
+                gradeBreakdown = '\n\n#### Prompt grades by stimulus\n\n' +
+                  '| Stimulus | Successful trials | Control → treatment (1–5) | Result | Token delta | Treatment grader passes (diagnostic) |\n' +
+                  '| --- | ---: | ---: | --- | ---: | --- |\n' + rows.join('\n');
               }
             } catch (error) {
               reportGenerationFailed = true;

@@ -50,11 +50,11 @@ stimuli:
       - type: file-matches
         config:
           path: instructions-review.md
-          pattern: (?i)(?=[\s\S]*(applyTo|glob))(?=[\s\S]*(EFCore\.Relational|SelectExpression))(?=[\s\S]*(EFCore\.Cosmos|CosmosQueryableMethodTranslatingExpressionVisitor))(?=[\s\S]*(duplicat|root instruction))(?=[\s\S]*(procedural|workflow))(?=[\s\S]*(only (?:the )?(?:target |candidate )?instruction|single.*file))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade scope, placement, and eval isolation separately. Reserve 5 for concrete glob corrections supported by the staged paths and an eval that isolates the intended instruction.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:

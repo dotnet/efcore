@@ -1,6 +1,6 @@
 ---
 name: make-instructions
-description: 'Create and evaluate VS Code file-based instructions (.instructions.md files). Use when asked to create, scaffold, or add file-based instructions for Copilot. Generates scoped instructions and a paired Vally harness eval.'
+description: 'Create, review, or repair VS Code file-based instructions (.instructions.md files) and their paired evaluations. Use for instruction scope, applyTo globs, discovery descriptions, duplicated guidance, or evaluation isolation.'
 ---
 
 # Create File-Based Instructions
@@ -27,6 +27,8 @@ Build understanding of the area the instructions should cover. Identify:
 Read the repository-wide instruction files that apply to the same paths and make an explicit exclusion list. Do not repeat those rules in the new file, even when they are relevant examples for the scoped area; include only guidance that becomes more specific or materially different at the narrower scope.
 
 If the scope is unclear or overlaps with existing instructions, ask the user for clarification.
+
+For a review-only request, supply concrete replacement frontmatter and path globs, not just advice to narrow them. Include a bounded eval sketch with observable artifact checks and a semantic rubric; keep corrections in the requested review rather than editing the proposal.
 
 ### Step 2: Choose the file location
 
