@@ -428,6 +428,160 @@ Assert.Collection(
         }
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task JSON_complex_properties_with_different_json_property_names_compared_and_set_to_same_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<JsonPropertyNamesContext>(seed: JsonPropertyNamesContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.JsonPropertyNamesContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.JsonPropertyNamesContext.Details { City = "Kingstown" };
+var id = {{(async ? "await " : "")}}context.Customers.Where(c => c.Billing == details && c.Shipping == details)
+    .Select(c => c.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+var count = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2).{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    s => s.SetProperty(c => c.Billing, details).SetProperty(c => c.Shipping, details));
+Assert.Equal(1, count);
+var customer = {{(async ? "await " : "")}}context.Customers.Where(c => c.Id == 2).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal("Kingstown", customer.Billing.City);
+Assert.Equal("Kingstown", customer.Shipping.City);
+""",
+            typeof(JsonPropertyNamesContext),
+            factory.GetOptions());
+    }
+
+    public class JsonPropertyNamesContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Customer>(b =>
+            {
+                b.Property(c => c.Id).ValueGeneratedNever();
+                b.ComplexProperty(
+                    c => c.Billing, d =>
+                    {
+                        d.ToJson();
+                        d.Property(x => x.City).HasJsonPropertyName("billingCity");
+                    });
+                b.ComplexProperty(
+                    c => c.Shipping, d =>
+                    {
+                        d.ToJson();
+                        d.Property(x => x.City).HasJsonPropertyName("shippingCity");
+                    });
+            });
+
+        public static Task SeedAsync(JsonPropertyNamesContext context)
+        {
+            context.AddRange(
+                new Customer { Id = 1, Billing = new Details { City = "Kingstown" }, Shipping = new Details { City = "Kingstown" } },
+                new Customer { Id = 2, Billing = new Details { City = "Kingstown" }, Shipping = new Details { City = "Calliaqua" } });
+            return context.SaveChangesAsync();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public Details Billing { get; set; } = null!;
+            public Details Shipping { get; set; } = null!;
+        }
+
+        public class Details
+        {
+            public string City { get; set; } = "";
+        }
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task ExecuteUpdate_table_split_complex_property_with_flattened_name_collision_to_captured_value(bool async)
+    {
+        var factory = await InitializeNonSharedTest<FlattenedNameCollisionContext>(seed: FlattenedNameCollisionContext.SeedAsync);
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.FlattenedNameCollisionContext(dbContextOptions);
+var details = new AdHocPrecompiledQueryRelationalTestBase.FlattenedNameCollisionContext.Details
+{
+    Address_Region_Name = "Charlotte",
+    Address = new AdHocPrecompiledQueryRelationalTestBase.FlattenedNameCollisionContext.Address
+    {
+        City = "Calliaqua",
+        Region = new AdHocPrecompiledQueryRelationalTestBase.FlattenedNameCollisionContext.Region { Name = "Saint George" }
+    }
+};
+var count = {{(async ? "await " : "")}}context.Customers.{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    s => s.SetProperty(c => c.Billing, details));
+Assert.Equal(1, count);
+var customer = {{(async ? "await " : "")}}context.Customers.{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal("Charlotte", customer.Billing.Address_Region_Name);
+Assert.Equal("Calliaqua", customer.Billing.Address.City);
+Assert.Equal("Saint George", customer.Billing.Address.Region.Name);
+""",
+            typeof(FlattenedNameCollisionContext),
+            factory.GetOptions());
+    }
+
+    public class FlattenedNameCollisionContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Customer> Customers => Set<Customer>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Customer>(b =>
+            {
+                b.Property(c => c.Id).ValueGeneratedNever();
+                b.ComplexProperty(
+                    c => c.Billing, d =>
+                    {
+                        // Billing.Address_Region_Name and Billing.Address.Region.Name would otherwise both map to Billing_Address_Region_Name
+                        d.Property(x => x.Address_Region_Name).HasColumnName("ReportedRegion");
+                        d.ComplexProperty(x => x.Address).ComplexProperty(a => a.Region)
+                            .Property(r => r.Name).HasColumnName("ActualRegion");
+                    });
+            });
+
+        public static Task SeedAsync(FlattenedNameCollisionContext context)
+        {
+            context.Add(
+                new Customer
+                {
+                    Id = 1,
+                    Billing = new Details
+                    {
+                        Address_Region_Name = "Grenadines",
+                        Address = new Address { City = "Kingstown", Region = new Region { Name = "Grenadines" } }
+                    }
+                });
+            return context.SaveChangesAsync();
+        }
+
+        public class Customer
+        {
+            public int Id { get; set; }
+            public Details Billing { get; set; } = null!;
+        }
+
+        public class Details
+        {
+            public string Address_Region_Name { get; set; } = "";
+            public Address Address { get; set; } = null!;
+        }
+
+        public class Address
+        {
+            public string City { get; set; } = "";
+            public Region Region { get; set; } = null!;
+        }
+
+        public class Region
+        {
+            public string Name { get; set; } = "";
+        }
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(false, false, true)]

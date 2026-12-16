@@ -478,6 +478,30 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Update_complex_type_preserves_distinct_paths_with_underscores(bool async)
+    {
+        await base.Update_complex_type_preserves_distinct_paths_with_underscores(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_Region_State='VIC' (Size = 4000)
+@complex_type_p_Address_City='Perth' (Size = 4000)
+@complex_type_p_Address_Region_State1='WA' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[ReportedState] = @complex_type_p_Address_Region_State,
+    [r].[Billing_Address_City] = @complex_type_p_Address_City,
+    [r].[ActualState] = @complex_type_p_Address_Region_State1
+FROM [RegionCustomer] AS [r]
+""",
+            //
+            """
+SELECT TOP(2) [r].[Id], [r].[ReportedState], [r].[Billing_Address_City], [r].[ActualState]
+FROM [RegionCustomer] AS [r]
+""");
+    }
+
     public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
     {
         await base.Update_complex_type_with_nested_complex_types_to_parameter(async);

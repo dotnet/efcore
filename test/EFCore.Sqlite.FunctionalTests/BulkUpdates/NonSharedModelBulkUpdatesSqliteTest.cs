@@ -450,6 +450,29 @@ SET "ComplexThing_Prop1" = @p
 """);
     }
 
+    public override async Task Update_complex_type_preserves_distinct_paths_with_underscores(bool async)
+    {
+        await base.Update_complex_type_preserves_distinct_paths_with_underscores(async);
+
+        AssertSql(
+            """
+@complex_type_p_Address_Region_State='VIC' (Size = 3)
+@complex_type_p_Address_City='Perth' (Size = 5)
+@complex_type_p_Address_Region_State1='WA' (Size = 2)
+
+UPDATE "RegionCustomer" AS "r"
+SET "ReportedState" = @complex_type_p_Address_Region_State,
+    "Billing_Address_City" = @complex_type_p_Address_City,
+    "ActualState" = @complex_type_p_Address_Region_State1
+""",
+            //
+            """
+SELECT "r"."Id", "r"."ReportedState", "r"."Billing_Address_City", "r"."ActualState"
+FROM "RegionCustomer" AS "r"
+LIMIT 2
+""");
+    }
+
     public override async Task Update_complex_type_with_nested_complex_types_to_parameter(bool async)
     {
         await base.Update_complex_type_with_nested_complex_types_to_parameter(async);
