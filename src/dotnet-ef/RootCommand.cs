@@ -67,9 +67,6 @@ internal class RootCommand : CommandBase
         var framework = _framework!.Value() ?? config?.Framework;
         var configuration = _configuration!.Value() ?? config?.Configuration;
         var runtime = _runtime!.Value() ?? config?.Runtime;
-        var context = ResolveContext(_args!, config?.Context);
-        var outputDir = ResolveOutputDir(_args!, config?.OutputDir);
-        var remainingArguments = CreateRemainingArguments(_args!, context, outputDir);
 
         if (config?.Verbose == true && !ContainsOption(_args!, "-v", "--verbose"))
         {
@@ -84,11 +81,6 @@ internal class RootCommand : CommandBase
         if (config?.PrefixOutput == true && !ContainsOption(_args!, "--prefix-output"))
         {
             Reporter.PrefixOutput = true;
-        }
-
-        if (outputDir != null)
-        {
-            Reporter.WriteInformation(Resources.UsingMigrationsOutputDir(outputDir, config!.Path));
         }
 
         var (projectFile, startupProjectFile) = ResolveProjects(
@@ -114,6 +106,8 @@ internal class RootCommand : CommandBase
             framework,
             configuration,
             runtime);
+
+        var remainingArguments = CreateRemainingArguments(_args!, config, project.ProjectDir!, Reporter.WriteInformation);
 
         if (!_noBuild!.HasValue())
         {
@@ -425,34 +419,52 @@ internal class RootCommand : CommandBase
                 ? configValue
                 : null;
 
-    // The configured output directory is the default --output-dir for the commands that add a migration, and for the
-    // command that removes one, which needs it to find the files again. The --output-dir of the dbcontext commands is a
-    // different directory, so it isn't applied to them.
-    internal static string? ResolveOutputDir(IList<string> args, string? configValue)
+    // The configured output directory is the default --output-dir for the commands that add a migration. The command that
+    // removes one only needs it to find files outside the project directory: it searches the project directory anyway, and
+    // its --output-dir requires EF Core 12. The --output-dir of the dbcontext commands is a different directory, so it isn't
+    // applied to them.
+    internal static string? ResolveOutputDir(IList<string> args, string? configValue, string projectDir)
         => configValue != null
             && args.Count >= 2
             && (IsCommand(args, "migrations", "add")
-                || IsCommand(args, "migrations", "remove")
+                || (IsCommand(args, "migrations", "remove") && !IsInDirectory(projectDir, configValue))
                 || (IsCommand(args, "database", "update") && ContainsOption(args, "--add")))
             && !ContainsOption(args, "-o", "--output-dir")
                 ? configValue
                 : null;
 
+    // Resolves the path the same way as ef.dll resolves --output-dir: against the project directory.
+    internal static bool IsInDirectory(string directory, string path)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, path)));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        return string.Equals(fullPath, root, comparison)
+            || fullPath.StartsWith(
+                Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar,
+                comparison);
+    }
+
     internal static List<string> CreateRemainingArguments(
         IList<string> args,
-        string? context,
-        string? outputDir)
+        DotNetEfConfig? config,
+        string projectDir,
+        Action<string> writeInformation)
     {
         var remainingArguments = new List<string>(args);
 
+        var context = ResolveContext(args, config?.Context);
         if (context != null)
         {
             remainingArguments.Add("--context");
             remainingArguments.Add(context);
         }
 
+        var outputDir = ResolveOutputDir(args, config?.OutputDir, projectDir);
         if (outputDir != null)
         {
+            writeInformation(Resources.UsingMigrationsOutputDir(outputDir, config!.Path));
             remainingArguments.Add("--output-dir");
             remainingArguments.Add(outputDir);
         }
