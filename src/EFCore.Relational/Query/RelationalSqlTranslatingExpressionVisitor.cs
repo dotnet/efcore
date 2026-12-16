@@ -2053,6 +2053,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     || (function is { Arguments: { } arguments, ArgumentsPropagateNullability: { } propagate }
                         && arguments.Where((argument, i) => propagate[i] && MayBeNull(argument)).Any()),
                 SqlUnaryExpression { OperatorType: ExpressionType.Convert or ExpressionType.Negate } unary => MayBeNull(unary.Operand),
+                CollateExpression collate => MayBeNull(collate.Operand),
+                ClrTypeChangeExpression clrTypeChange => MayBeNull(clrTypeChange.Operand),
                 SqlUnaryExpression { OperatorType: ExpressionType.Equal or ExpressionType.NotEqual } => false,
                 SqlBinaryExpression
                     {
