@@ -69,7 +69,10 @@ imports:
       release-notes-directory: entity-framework/core/what-is-new/ef-core-{version}
       helpers-ref: "788171a952e00c2680e9b063637744b85ffdddca"
 
-engine: copilot
+engine:
+  id: copilot
+  env:
+    COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_CLI_TOKEN }}
 ---
 
 ## EF Core guidance
