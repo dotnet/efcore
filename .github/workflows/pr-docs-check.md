@@ -57,6 +57,7 @@ imports:
       docs-head-repository-name: EntityFramework.Docs.Automation
       docs-content-root: entity-framework
       docs-branch-prefix: docs/efcore-pr-
+      create-as-drafts: true
       marker-id: efcore-pr-docs-check
       docs-app-client-id: ${{ secrets.EFCORE_DOCS_BOT_CLIENT_ID }}
       docs-app-private-key: ${{ secrets.EFCORE_DOCS_BOT_PRIVATE_KEY }}
