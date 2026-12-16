@@ -42,35 +42,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <param name="fixedLength">A value indicating whether the type is constrained to fixed-length data.</param>
         /// <param name="precision">The precision of data the property is configured to store, or null if no size is configured.</param>
         /// <param name="scale">The scale of data the property is configured to store, or null if no size is configured.</param>
-        public RelationalTypeMappingParameters(
-            CoreTypeMappingParameters coreParameters,
-            string storeType,
-            StoreTypePostfix storeTypePostfix = StoreTypePostfix.None,
-            DbType? dbType = null,
-            bool unicode = false,
-            int? size = null,
-            bool fixedLength = false,
-            int? precision = null,
-            int? scale = null)
-            : this(false, coreParameters, storeType, storeTypePostfix, dbType, unicode, size, fixedLength, precision, scale)
-        {
-        }
-
-        /// <summary>
-        ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object.
-        /// </summary>
         /// <param name="json">Whether values are bound using their JSON representation.</param>
-        /// <param name="coreParameters">Parameters for the <see cref="CoreTypeMapping" /> base class.</param>
-        /// <param name="storeType">The name of the database type.</param>
-        /// <param name="storeTypePostfix">Indicates which values should be appended to the store type name.</param>
-        /// <param name="dbType">The <see cref="System.Data.DbType" /> to be used.</param>
-        /// <param name="unicode">A value indicating whether the type should handle Unicode data or not.</param>
-        /// <param name="size">The size of data the property is configured to store, or null if no size is configured.</param>
-        /// <param name="fixedLength">A value indicating whether the type should handle fixed-length data or not.</param>
-        /// <param name="precision">The precision of data the property is configured to store, or null if no size is configured.</param>
-        /// <param name="scale">The scale of data the property is configured to store, or null if no size is configured.</param>
         public RelationalTypeMappingParameters(
-            bool json,
             CoreTypeMappingParameters coreParameters,
             string storeType,
             StoreTypePostfix storeTypePostfix = StoreTypePostfix.None,
@@ -79,7 +52,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             int? size = null,
             bool fixedLength = false,
             int? precision = null,
-            int? scale = null)
+            int? scale = null,
+            bool json = false)
         {
             var converterHints = coreParameters.Converter?.MappingHints;
 
@@ -92,7 +66,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             Precision = precision ?? converterHints?.Precision;
             Scale = scale ?? converterHints?.Scale;
             FixedLength = fixedLength;
-            Json = json;
+            IsJson = json;
         }
 
         /// <summary>
@@ -143,7 +117,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <summary>
         ///     Whether values are bound using their JSON representation.
         /// </summary>
-        public bool Json { get; }
+        public bool IsJson { get; }
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -153,7 +127,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <returns>The new parameter object.</returns>
         public RelationalTypeMappingParameters WithCoreParameters(in CoreTypeMappingParameters coreParameters)
             => new(
-                Json,
                 coreParameters,
                 StoreType,
                 StoreTypePostfix,
@@ -162,7 +135,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -175,7 +149,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             in RelationalTypeMappingInfo mappingInfo,
             StoreTypePostfix? storeTypePostfix = null)
             => new(
-                mappingInfo.IsJson ?? Json,
                 CoreParameters,
                 mappingInfo.StoreTypeName ?? StoreType,
                 storeTypePostfix ?? StoreTypePostfix,
@@ -184,7 +157,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 mappingInfo.Size ?? Size,
                 mappingInfo.IsFixedLength ?? FixedLength,
                 mappingInfo.Precision ?? Precision,
-                mappingInfo.Scale ?? Scale);
+                mappingInfo.Scale ?? Scale,
+                mappingInfo.IsJson ?? IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -199,7 +173,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             int? size,
             StoreTypePostfix? storeTypePostfix = null)
             => new(
-                Json,
                 CoreParameters,
                 storeType,
                 storeTypePostfix ?? StoreTypePostfix,
@@ -208,7 +181,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision and scale
@@ -220,7 +194,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             int? precision,
             int? scale)
             => new(
-                Json,
                 CoreParameters,
                 StoreType,
                 StoreTypePostfix,
@@ -229,7 +202,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                scale);
+                scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given precision.
@@ -238,7 +212,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <returns>The new parameter object.</returns>
         public RelationalTypeMappingParameters WithPrecision(int? precision)
             => new(
-                Json,
                 CoreParameters,
                 StoreType,
                 StoreTypePostfix,
@@ -247,7 +220,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 precision,
-                Scale);
+                Scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given scale.
@@ -256,7 +230,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
         /// <returns>The new parameter object.</returns>
         public RelationalTypeMappingParameters WithScale(int? scale)
             => new(
-                Json,
                 CoreParameters,
                 StoreType,
                 StoreTypePostfix,
@@ -265,7 +238,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                scale);
+                scale,
+                IsJson);
 
         /// <summary>
         ///     Creates a new <see cref="RelationalTypeMappingParameters" /> parameter object with the given
@@ -284,7 +258,6 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
             CoreTypeMapping? elementMapping,
             JsonValueReaderWriter? jsonValueReaderWriter)
             => new(
-                Json,
                 CoreParameters.WithComposedConverter(converter, comparer, keyComparer, elementMapping, jsonValueReaderWriter),
                 StoreType,
                 StoreTypePostfix,
@@ -293,7 +266,8 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
                 Size,
                 FixedLength,
                 Precision,
-                Scale);
+                Scale,
+                IsJson);
     }
 
     private static readonly MethodInfo GetFieldValueMethod
@@ -441,7 +415,7 @@ public abstract class RelationalTypeMapping : CoreTypeMapping
     ///     Gets a value indicating whether values are bound using their JSON representation.
     /// </summary>
     public virtual bool IsJson
-        => Parameters.Json;
+        => Parameters.IsJson;
 
     private bool UsesJsonSerialization
         => IsJson && JsonValueReaderWriter is not null && (Converter?.ProviderClrType ?? ClrType) != typeof(byte[]);

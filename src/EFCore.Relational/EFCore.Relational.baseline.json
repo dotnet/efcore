@@ -16939,10 +16939,7 @@
       "Type": "readonly struct Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping.RelationalTypeMappingParameters",
       "Methods": [
         {
-          "Member": "RelationalTypeMappingParameters(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
-        },
-        {
-          "Member": "RelationalTypeMappingParameters(bool json, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
+          "Member": "RelationalTypeMappingParameters(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null, bool json = false);"
         },
         {
           "Member": "RelationalTypeMappingParameters();"
@@ -16980,7 +16977,7 @@
           "Member": "bool FixedLength { get; }"
         },
         {
-          "Member": "bool Json { get; }"
+          "Member": "bool IsJson { get; }"
         },
         {
           "Member": "int? Precision { get; }"
