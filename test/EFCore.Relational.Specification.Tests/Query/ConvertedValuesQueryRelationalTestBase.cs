@@ -202,7 +202,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Assert.Equal(LogLevel.Warning, level);
         Assert.Equal(
             CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
-                .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
+                .GenerateMessage("ConvertedValuesEntity.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
 
@@ -420,7 +420,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.Equal(
             CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
-                .GenerateMessage("c.DecimalWithoutFormat", "ValueConverter<decimal, string>", "decimal"),
+                .GenerateMessage("ConvertedValuesEntity.DecimalWithoutFormat", "ValueConverter<decimal, string>", "decimal"),
             message);
     }
 
@@ -559,7 +559,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.Equal(
             CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
-                .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
+                .GenerateMessage("ConvertedValuesEntity.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
 
@@ -765,7 +765,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.Equal(
             CoreResources.LogProviderValueUsedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
-                .GenerateMessage("c.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
+                .GenerateMessage("ConvertedValuesEntity.DateTimeAsBinary", nameof(DateTimeToBinaryConverter), nameof(DateTime)),
             message);
     }
 
@@ -1028,7 +1028,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Assert.Equal(LogLevel.Information, level);
         Assert.Equal(
             CoreResources.LogProviderValueConvertedInQuery(new TestLogger<TestRelationalLoggingDefinitions>())
-                .GenerateMessage("c.EnumAsString", "EnumToStringConverter<ConvertedEnum>"),
+                .GenerateMessage("ConvertedValuesEntity.EnumAsString", "EnumToStringConverter<ConvertedEnum>"),
             message);
     }
 

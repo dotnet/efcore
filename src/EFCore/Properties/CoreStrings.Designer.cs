@@ -3135,6 +3135,22 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("ProviderValueMapOtherValuesAmbiguous");
 
         /// <summary>
+        ///     The model value '{modelValue}' that the map of provider values gives for the provider values that are not in it is not a '{modelType}', which is the type that the value converter converts.
+        /// </summary>
+        public static string ProviderValueMapWrongOtherValuesType(object? modelValue, object? modelType)
+            => string.Format(
+                GetString("ProviderValueMapWrongOtherValuesType", nameof(modelValue), nameof(modelType)),
+                modelValue, modelType);
+
+        /// <summary>
+        ///     The map of provider values has the provider value '{providerValue}' for the model value '{modelValue}', which are not a '{providerType}' and a '{modelType}'. The values in the map must be of the types that the value converter converts.
+        /// </summary>
+        public static string ProviderValueMapWrongType(object? providerValue, object? modelValue, object? providerType, object? modelType)
+            => string.Format(
+                GetString("ProviderValueMapWrongType", nameof(providerValue), nameof(modelValue), nameof(providerType), nameof(modelType)),
+                providerValue, modelValue, providerType, modelType);
+
+        /// <summary>
         ///     The materialization condition passed for entity shaper of entity type '{entityType}' is not of the correct shape. A materialization condition must be a 'LambdaExpression' of 'Func&lt;ValueBuffer, IEntityType&gt;'.
         /// </summary>
         public static string QueryEntityMaterializationConditionWrongShape(object? entityType)

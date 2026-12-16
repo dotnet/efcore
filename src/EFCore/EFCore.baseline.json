@@ -4547,6 +4547,12 @@
           "Member": "static string ProviderValueMapDuplicateProviderValue(object? providerValue);"
         },
         {
+          "Member": "static string ProviderValueMapWrongOtherValuesType(object? modelValue, object? modelType);"
+        },
+        {
+          "Member": "static string ProviderValueMapWrongType(object? providerValue, object? modelValue, object? providerType, object? modelType);"
+        },
+        {
           "Member": "static string QueryEntityMaterializationConditionWrongShape(object? entityType);"
         },
         {

@@ -290,6 +290,61 @@ public class ProviderValueSemanticsTest
                 () => new ProviderValueMapFormat(
                     [new KeyValuePair<object, object>("A", 1)], ProviderValueFormat.InvariantText, otherValuesModelValue: 0)).Message);
 
+    [Fact]
+    public void Value_map_must_have_values_of_the_types_that_the_converter_converts()
+    {
+        Assert.StartsWith(
+            CoreStrings.ProviderValueMapWrongType("Low", 1L, "string", "int"),
+            Assert.Throws<ArgumentException>(
+                () => new ValueConverter<int, string>(
+                    v => v == 1 ? "Low" : "High",
+                    v => v == "Low" ? 1 : 2,
+                    mappingHints: null,
+                    new ProviderValueSemantics(
+                        preservesEquality: true,
+                        preservesOrder: false,
+                        new ProviderValueMapFormat([new KeyValuePair<object, object>("Low", 1L)])))).Message);
+
+        Assert.StartsWith(
+            CoreStrings.ProviderValueMapWrongType(1, 1, "string", "int"),
+            Assert.Throws<ArgumentException>(
+                () => new ValueConverter<int, string>(
+                    v => v == 1 ? "Low" : "High",
+                    v => v == "Low" ? 1 : 2,
+                    mappingHints: null,
+                    new ProviderValueSemantics(
+                        preservesEquality: true,
+                        preservesOrder: false,
+                        new ProviderValueMapFormat([new KeyValuePair<object, object>(1, 1)])))).Message);
+    }
+
+    [Fact]
+    public void Value_map_must_give_other_values_a_model_value_of_the_type_that_the_converter_converts()
+        => Assert.StartsWith(
+            CoreStrings.ProviderValueMapWrongOtherValuesType("Other", "int"),
+            Assert.Throws<ArgumentException>(
+                () => new ValueConverter<int, string>(
+                    v => v == 1 ? "Low" : "High",
+                    v => v == "Low" ? 1 : 2,
+                    mappingHints: null,
+                    new ProviderValueSemantics(
+                        preservesEquality: true,
+                        preservesOrder: false,
+                        new ProviderValueMapFormat(
+                            [new KeyValuePair<object, object>("Low", 1)], otherValuesModelValue: "Other")))).Message);
+
+    [Fact]
+    public void Value_map_of_a_nullable_model_type_has_values_of_the_underlying_type()
+        => Assert.NotNull(
+            new ValueConverter<int?, string>(
+                v => v == 1 ? "Low" : "High",
+                v => v == "Low" ? 1 : 2,
+                mappingHints: null,
+                new ProviderValueSemantics(
+                    preservesEquality: true,
+                    preservesOrder: false,
+                    new ProviderValueMapFormat([new KeyValuePair<object, object>("Low", 1)]))).ProviderValueSemantics);
+
     private enum Aliased
     {
         First = 1,

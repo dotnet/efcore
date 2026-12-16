@@ -887,7 +887,7 @@ public static class CoreLoggerExtensions
 
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName());
+            definition.Log(diagnostics, DescribeConvertedValue(expression, property), valueConverter.GetType().ShortDisplayName());
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -907,7 +907,7 @@ public static class CoreLoggerExtensions
     {
         var d = (EventDefinition<string, string>)definition;
         var p = (ProviderValueConversionEventData)payload;
-        return d.GenerateMessage(p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName());
+        return d.GenerateMessage(DescribeConvertedValue(p.Expression, p.Property), p.ValueConverter.GetType().ShortDisplayName());
     }
 
     /// <summary>
@@ -928,7 +928,10 @@ public static class CoreLoggerExtensions
         if (diagnostics.ShouldLog(definition))
         {
             definition.Log(
-                diagnostics, expression.Print(), valueConverter.GetType().ShortDisplayName(), valueConverter.ModelClrType.ShortDisplayName());
+                diagnostics,
+                DescribeConvertedValue(expression, property),
+                valueConverter.GetType().ShortDisplayName(),
+                valueConverter.ModelClrType.ShortDisplayName());
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -949,8 +952,16 @@ public static class CoreLoggerExtensions
         var d = (EventDefinition<string, string, string>)definition;
         var p = (ProviderValueConversionEventData)payload;
         return d.GenerateMessage(
-            p.Expression.Print(), p.ValueConverter.GetType().ShortDisplayName(), p.ValueConverter.ModelClrType.ShortDisplayName());
+            DescribeConvertedValue(p.Expression, p.Property),
+            p.ValueConverter.GetType().ShortDisplayName(),
+            p.ValueConverter.ModelClrType.ShortDisplayName());
     }
+
+    // The property is what the model configures the value converter for, so it is named where the value comes from one.
+    private static string DescribeConvertedValue(Expression expression, IProperty? property)
+        => property is null
+            ? expression.Print()
+            : $"{property.DeclaringType.DisplayName()}.{property.Name}";
 
     /// <summary>
     ///     Logs for the <see cref="CoreEventId.PossibleUnintendedCollectionNavigationNullComparisonWarning" /> event.
