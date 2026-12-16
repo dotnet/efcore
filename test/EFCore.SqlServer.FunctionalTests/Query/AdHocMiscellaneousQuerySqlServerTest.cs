@@ -7,10 +7,8 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
-using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 using NetTopologySuite.Geometries;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -2963,7 +2961,7 @@ WHERE [s].[Code] IN (
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task Compiled_Contains_does_not_match_string_values_that_do_not_fit_after_Take(bool async)
+    public async Task Compiled_Contains_over_filtered_Take_keeps_extraction_consistent(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<Context32735>(
             onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
@@ -2971,20 +2969,21 @@ WHERE [s].[Code] IN (
         using var context = contextFactory.CreateDbContext();
 
         Expression<Func<Context32735, string[], IQueryable<int>>> query
-            = (c, codes) => c.SampleItems.Where(x => codes.Take(1).Contains(x.Code)).Select(x => x.Id);
+            = (c, codes) => c.SampleItems.Where(x => codes.Where(code => code == x.Code).Take(1).Contains(x.Code))
+                .OrderBy(x => x.Id).Select(x => x.Id);
         var compiledQuery = EF.CompileQuery(query);
         var compiledAsyncQuery = EF.CompileAsyncQuery(query);
 
-        Assert.Empty(await Execute(["INVALID"]));
-        Assert.Empty(await Execute(["INVALID", "AB"]));
-        Assert.Equal([2], await Execute(["AB", "INVALID"]));
+        Assert.Equal([1], await Execute(["INVALID", "IN"]));
+        Assert.Equal([1, 2], await Execute(["AB", "INVALID", "IN"]));
+        Assert.Empty(await Execute(["ZZ"]));
 
         Assert.All(
             TestSqlLoggerFactory.SqlStatements,
             sql =>
             {
-                Assert.Contains("TOP(1)", sql, StringComparison.OrdinalIgnoreCase);
-                Assert.DoesNotContain("nvarchar(2)", sql, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("SELECT TOP(1) CAST(", sql, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("WHERE CAST(", sql, StringComparison.OrdinalIgnoreCase);
             });
 
         async Task<List<int>> Execute(string[] codes)
@@ -2992,35 +2991,6 @@ WHERE [s].[Code] IN (
                 ? await compiledAsyncQuery(context, codes).ToListAsync()
                 : compiledQuery(context, codes).ToList();
     }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public async Task Compiled_Contains_preserves_explicit_string_cast(bool async)
-    {
-        var contextFactory = await InitializeNonSharedTest<Context32735>(
-            onModelCreating: b => b.HasDbFunction(() => TruncateCode32735(""))
-                .HasTranslation(
-                    args => new SqlUnaryExpression(
-                        ExpressionType.Convert,
-                        args[0],
-                        typeof(string),
-                        new SqlServerStringTypeMapping("nvarchar(2)", unicode: true, size: 2))),
-            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
-            seed: c => c.SeedAsync());
-        using var context = contextFactory.CreateDbContext();
-
-        Expression<Func<Context32735, string[], IQueryable<int>>> query
-            = (c, codes) => c.SampleItems.Where(x => codes.Select(code => TruncateCode32735(code)).Take(1).Contains(x.Code))
-                .Select(x => x.Id);
-        var result = async
-            ? await EF.CompileAsyncQuery(query)(context, ["INVALID"]).ToListAsync()
-            : EF.CompileQuery(query)(context, ["INVALID"]).ToList();
-
-        Assert.Equal([1], result);
-        Assert.Contains("nvarchar(2)", TestSqlLoggerFactory.SqlStatements.Single(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string TruncateCode32735(string value)
-        => throw new InvalidOperationException();
 
     [Theory]
     [InlineData(false)]

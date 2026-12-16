@@ -277,10 +277,11 @@ public class SqlServerSqlNullabilityProcessor(
             }
         }
 
+        // Leave ordered sources without WITH unchanged so extraction casts remain consistent across the query.
         if (inExpression.Subquery is
             {
                 Tables: [var table],
-                Projection: [{ Expression: var projection }]
+                Projection: [{ Expression: ColumnExpression column }]
             } subquery)
         {
             // The parameter-limit fallback must run before widening its OPENJSON column.
@@ -290,8 +291,7 @@ public class SqlServerSqlNullabilityProcessor(
                 table = VisitAndConvert(table, nameof(VisitIn));
             }
 
-            if (projection is ColumnExpression column
-                && table is SqlServerOpenJsonExpression { Json: SqlParameterExpression, ColumnInfos: [var columnInfo] } openJsonExpression
+            if (table is SqlServerOpenJsonExpression { Json: SqlParameterExpression, ColumnInfos: [var columnInfo] } openJsonExpression
                 && column.TableAlias == openJsonExpression.Alias
                 && column.Name == columnInfo.Name)
             {
@@ -305,32 +305,7 @@ public class SqlServerSqlNullabilityProcessor(
                         [columnInfo with { TypeMapping = widenedTypeMapping }]);
                 }
             }
-            else if (table is SqlServerOpenJsonExpression
-            {
-                Json: SqlParameterExpression { TypeMapping.ElementTypeMapping: RelationalTypeMapping elementTypeMapping },
-                ColumnInfos: null
-            } orderedOpenJson
-                && projection is SqlUnaryExpression
-                {
-                    OperatorType: ExpressionType.Convert,
-                    Operand: ColumnExpression { Name: "value" } valueColumn
-                } conversion
-                && valueColumn.TableAlias == orderedOpenJson.Alias
-                && conversion.Type == valueColumn.Type
-                && conversion.TypeMapping == elementTypeMapping)
-            {
-                // Removing WITH introduces a conversion using the parameter element mapping.
-                // Leave conversions to other mappings explicitly requested by the query intact.
-                var widenedTypeMapping = WidenParameterElementTypeMapping(elementTypeMapping);
-                if (widenedTypeMapping != elementTypeMapping)
-                {
-                    projection = new SqlUnaryExpression(
-                        conversion.OperatorType, conversion.Operand, conversion.Type, widenedTypeMapping);
-                }
-            }
-
-            if (table != subquery.Tables[0]
-                || projection != subquery.Projection[0].Expression)
+            if (table != subquery.Tables[0])
             {
                 inExpression = inExpression.Update(
                     inExpression.Item,
@@ -339,7 +314,7 @@ public class SqlServerSqlNullabilityProcessor(
                         subquery.Predicate,
                         subquery.GroupBy,
                         subquery.Having,
-                        [subquery.Projection[0].Update(projection)],
+                        subquery.Projection,
                         subquery.Orderings,
                         subquery.Offset,
                         subquery.Limit));
