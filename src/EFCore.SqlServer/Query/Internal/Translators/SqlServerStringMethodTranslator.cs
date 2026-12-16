@@ -144,7 +144,7 @@ public class SqlServerStringMethodTranslator(
         SqlExpression oldValue,
         SqlExpression newValue)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, oldValue, newValue);
+        var stringTypeMapping = InferStringTypeMapping(instance, oldValue, newValue);
 
         instance = sqlExpressionFactory.ApplyTypeMapping(instance, stringTypeMapping);
         oldValue = ApplyStringTypeMapping(oldValue, stringTypeMapping);
@@ -204,7 +204,7 @@ public class SqlServerStringMethodTranslator(
         SqlExpression searchExpression,
         SqlExpression? startIndex)
     {
-        var stringTypeMapping = ExpressionExtensions.InferTypeMapping(instance, searchExpression)
+        var stringTypeMapping = InferStringTypeMapping(instance, searchExpression)
             ?? sqlExpressionFactory.ApplyDefaultTypeMapping(instance)!.TypeMapping!;
         searchExpression = ApplyStringTypeMapping(searchExpression, stringTypeMapping);
 
@@ -273,6 +273,13 @@ public class SqlServerStringMethodTranslator(
 
         return sqlExpressionFactory.Subtract(charIndexExpression, offsetExpression);
     }
+
+    // A char argument's type mapping (e.g. that of a char column) can't be applied to the string instance, so use the instance's
+    // default string type mapping instead.
+    private RelationalTypeMapping? InferStringTypeMapping(SqlExpression instance, params SqlExpression[] arguments)
+        => arguments.Any(a => a.Type == typeof(char))
+            ? sqlExpressionFactory.ApplyDefaultTypeMapping(instance).TypeMapping
+            : ExpressionExtensions.InferTypeMapping([instance, .. arguments]);
 
     // SQL Server has no char type, so char arguments are translated with the string type mapping instead of CharTypeMapping
     private SqlExpression ApplyStringTypeMapping(SqlExpression expression, RelationalTypeMapping? stringTypeMapping)

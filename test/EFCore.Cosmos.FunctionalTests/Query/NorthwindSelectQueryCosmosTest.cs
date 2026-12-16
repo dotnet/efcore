@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
@@ -1208,6 +1209,39 @@ WHERE STARTSWITH(c["id"], "A")
         AssertSql();
     }
 
+    public override Task Take_with_negative_count_returns_empty(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                if (!a)
+                {
+                    await base.Take_with_negative_count_returns_empty(a);
+                    return;
+                }
+
+                var exception = await Assert.ThrowsAsync<CosmosException>(() => base.Take_with_negative_count_returns_empty(a));
+                Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+
+                AssertSql(
+                    """
+@p='1'
+@p1='-1'
+
+SELECT VALUE c["id"]
+FROM root c
+ORDER BY c["id"]
+OFFSET @p LIMIT @p1
+""");
+            });
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => base.Take_with_negative_constant_count_returns_empty(async));
+        Assert.Equal(CoreStrings.EFConstantNotSupported, exception.Message);
+
+        AssertSql();
+    }
+
     public override async Task FirstOrDefault_over_empty_collection_of_value_type_returns_correct_results(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
@@ -2072,9 +2106,9 @@ FROM root c
 """);
             });
 
-    public override Task Select_over_10_nested_ternary_condition(bool async)
+    public override Task Select_over_10_nested_ternary_condition(bool isAsync)
         => Fixture.NoSyncTest(
-            async, async a =>
+            isAsync, async a =>
             {
                 await base.Select_over_10_nested_ternary_condition(a);
                 AssertSql(

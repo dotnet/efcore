@@ -5,6 +5,26 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 public class ForeignKeyTest
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Single_property_foreign_key_preserves_configuration_source(bool fromDataAnnotation)
+    {
+        var model = (IConventionModel)CreateModel();
+        var principal = model.AddEntityType("Principal")!;
+        var key = principal.SetPrimaryKey(principal.AddProperty("Id", typeof(int))!)!;
+        var dependent = model.AddEntityType("Dependent")!;
+        var property = dependent.AddProperty("PrincipalId", typeof(int))!;
+
+        var foreignKey = dependent.AddForeignKey(property, key, principal, fromDataAnnotation)!;
+
+        var expected = fromDataAnnotation ? ConfigurationSource.DataAnnotation : ConfigurationSource.Convention;
+        Assert.Equal(expected, foreignKey.GetConfigurationSource());
+        Assert.Equal(expected, foreignKey.GetPropertiesConfigurationSource());
+        Assert.Equal(expected, foreignKey.GetPrincipalKeyConfigurationSource());
+        Assert.Equal(expected, foreignKey.GetPrincipalEndConfigurationSource());
+    }
+
     [Fact]
     public void Throws_when_model_is_readonly()
     {

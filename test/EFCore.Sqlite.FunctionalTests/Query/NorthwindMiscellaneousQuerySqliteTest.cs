@@ -44,7 +44,7 @@ FROM (
     SELECT "c"."CustomerID", "c"."Address", "c"."City", "c"."CompanyName", "c"."ContactName", "c"."ContactTitle", "c"."Country", "c"."Fax", "c"."Phone", "c"."PostalCode", "c"."Region"
     FROM "Customers" AS "c"
     ORDER BY "c"."ContactName"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 ORDER BY "c0"."ContactName"
 LIMIT -1 OFFSET @p1
@@ -156,6 +156,18 @@ WHERE "o"."OrderDate" IS NOT NULL
 """);
     }
 
+    public override async Task Select_expression_datetime_add_microsecond(bool async)
+    {
+        await base.Select_expression_datetime_add_microsecond(async);
+
+        AssertSql(
+            """
+SELECT "o"."OrderDate"
+FROM "Orders" AS "o"
+WHERE "o"."OrderDate" IS NOT NULL
+""");
+    }
+
     public override async Task Select_expression_datetime_add_ticks(bool async)
     {
         // modifying the original scenario - Sqlite gives inaccurate results for values of granularity less than 1 second
@@ -224,6 +236,19 @@ ORDER BY "o"."OrderID"
 """);
     }
 
+    public override async Task Add_microseconds_on_constant_value(bool async)
+    {
+        await base.Add_microseconds_on_constant_value(async);
+
+        AssertSql(
+            """
+SELECT CAST('1900-01-01 00:00:00' AS TEXT), CAST("o"."OrderID" % 25 AS REAL)
+FROM "Orders" AS "o"
+WHERE "o"."OrderID" < 10500
+ORDER BY "o"."OrderID"
+""");
+    }
+
     public override async Task Select_distinct_long_count(bool async)
     {
         await base.Select_distinct_long_count(async);
@@ -269,7 +294,7 @@ FROM (
     SELECT 1
     FROM "Customers" AS "c"
     ORDER BY "c"."Country"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
@@ -303,7 +328,7 @@ SELECT COUNT(*)
 FROM (
     SELECT 1
     FROM "Customers" AS "c"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
@@ -320,9 +345,9 @@ FROM (
             (await Assert.ThrowsAsync<InvalidOperationException>(()
                 => base.SelectMany_correlated_with_Select_value_type_and_DefaultIfEmpty_in_selector(async))).Message);
 
-    public override async Task Concat_string_int(bool async)
+    public override async Task Concat_string_int(bool isAsync)
     {
-        await base.Concat_string_int(async);
+        await base.Concat_string_int(isAsync);
 
         AssertSql(
             """
@@ -331,9 +356,9 @@ FROM "Orders" AS "o"
 """);
     }
 
-    public override async Task Concat_int_string(bool async)
+    public override async Task Concat_int_string(bool isAsync)
     {
-        await base.Concat_int_string(async);
+        await base.Concat_int_string(isAsync);
 
         AssertSql(
             """
@@ -342,9 +367,9 @@ FROM "Orders" AS "o"
 """);
     }
 
-    public override async Task Concat_parameter_string_int(bool async)
+    public override async Task Concat_parameter_string_int(bool isAsync)
     {
-        await base.Concat_parameter_string_int(async);
+        await base.Concat_parameter_string_int(isAsync);
 
         AssertSql(
             """
@@ -355,9 +380,9 @@ FROM "Orders" AS "o"
 """);
     }
 
-    public override async Task Concat_constant_string_int(bool async)
+    public override async Task Concat_constant_string_int(bool isAsync)
     {
-        await base.Concat_constant_string_int(async);
+        await base.Concat_constant_string_int(isAsync);
 
         AssertSql(
             """

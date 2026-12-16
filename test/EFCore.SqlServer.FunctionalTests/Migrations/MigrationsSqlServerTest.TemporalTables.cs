@@ -156,7 +156,7 @@ ALTER TABLE [Customer] ADD PERIOD FOR SYSTEM_TIME ([PeriodStart], [PeriodEnd])
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))')
 """);
     }
 
@@ -1064,7 +1064,7 @@ ALTER TABLE [RenamedCustomers] ADD CONSTRAINT [PK_RenamedCustomers] PRIMARY KEY 
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -1164,7 +1164,7 @@ ALTER TABLE [RenamedCustomers] ADD CONSTRAINT [PK_RenamedCustomers] PRIMARY KEY 
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -1953,7 +1953,7 @@ ALTER TABLE [HistoryTable] DROP COLUMN [Number];
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -2915,7 +2915,7 @@ ALTER TABLE [Customer] ALTER COLUMN [PeriodEnd] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))')
 """);
     }
 
@@ -2983,7 +2983,7 @@ ALTER TABLE [Customer] ALTER COLUMN [PeriodEnd] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))')
 """);
     }
 
@@ -3047,7 +3047,7 @@ ALTER TABLE [Customer] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))')
 """);
     }
 
@@ -3114,7 +3114,7 @@ ALTER TABLE [Customer] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -3185,7 +3185,7 @@ ALTER TABLE [Customer] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomerHistory]))')
 """);
     }
 
@@ -3258,7 +3258,7 @@ ALTER TABLE [Customer] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -3554,7 +3554,7 @@ ALTER TABLE [HistoryTable] ADD DEFAULT CAST(0 AS bit) FOR [IsVip];
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -3651,7 +3651,77 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
+""");
+    }
+
+    [Fact]
+    public virtual async Task Convert_temporal_table_column_to_sparse_with_quotes_in_table_names()
+    {
+        await Test(
+            builder => builder.Entity(
+                "Customer", e =>
+                {
+                    e.Property<int>("Id").ValueGeneratedOnAdd();
+                    e.Property<DateTime>("Start").ValueGeneratedOnAddOrUpdate();
+                    e.Property<DateTime>("End").ValueGeneratedOnAddOrUpdate();
+                    e.HasKey("Id");
+
+                    e.ToTable(
+                        "Customer's",
+                        tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("Customer's History");
+                            ttb.HasPeriodStart("Start");
+                            ttb.HasPeriodEnd("End");
+                        }));
+                }),
+            builder => builder.Entity("Customer").Property<int?>("MyColumn"),
+            builder => builder.Entity("Customer").Property<int?>("MyColumn").IsSparse(),
+            model =>
+            {
+                var table = Assert.Single(model.Tables);
+                Assert.Equal("Customer's", table.Name);
+                Assert.NotNull(table[SqlServerAnnotationNames.IsTemporal]);
+                Assert.Equal("Customer's History", table[SqlServerAnnotationNames.TemporalHistoryTableName]);
+
+                Assert.Collection(
+                    table.Columns,
+                    c => Assert.Equal("Id", c.Name),
+                    c => Assert.Equal("MyColumn", c.Name));
+            });
+
+        AssertSql(
+            """
+ALTER TABLE [Customer's] SET (SYSTEM_VERSIONING = OFF)
+""",
+            //
+            """
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'Customer''s History' AND data_compression <> 0)
+EXEC(N'ALTER TABLE [Customer''s History] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
+""",
+            //
+            """
+DECLARE @var2 nvarchar(max);
+SELECT @var2 = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[Customer''s]') AND [c].[name] = N'MyColumn';
+IF @var2 IS NOT NULL EXEC(N'ALTER TABLE [Customer''s] DROP CONSTRAINT ' + @var2 + ';');
+ALTER TABLE [Customer's] ALTER COLUMN [MyColumn] int SPARSE NULL;
+""",
+            //
+            """
+DECLARE @var3 nvarchar(max);
+SELECT @var3 = QUOTENAME(OBJECT_NAME([c].[default_object_id]))
+FROM [sys].[columns] [c]
+WHERE [c].[object_id] = OBJECT_ID(N'[Customer''s History]') AND [c].[name] = N'MyColumn';
+IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [Customer''s History] DROP CONSTRAINT ' + @var3 + ';');
+ALTER TABLE [Customer's History] ALTER COLUMN [MyColumn] int SPARSE NULL;
+""",
+            //
+            """
+DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
+EXEC(N'ALTER TABLE [Customer''s] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[Customer''s History]))')
 """);
     }
 
@@ -3706,7 +3776,7 @@ EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + 
 
         AssertSql(
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND data_compression <> 0)
 EXEC(N'ALTER TABLE [HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -3741,7 +3811,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -3856,7 +3926,7 @@ ALTER TABLE [HistoryTable] ADD [IdPlusFive] int NULL;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -3915,7 +3985,7 @@ ALTER TABLE [HistoryTable] ADD [Five] int NOT NULL DEFAULT 0;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -3983,7 +4053,7 @@ ALTER TABLE [HistoryTable] DROP COLUMN [IdPlusFive];
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -4153,7 +4223,7 @@ ALTER TABLE [HistoryTable] DROP COLUMN [Number];
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -4252,7 +4322,7 @@ ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = OFF)
 """,
             //
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND data_compression <> 0)
 EXEC(N'ALTER TABLE [HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -4266,7 +4336,7 @@ ALTER TABLE [HistoryTable] ADD [MyColumn] int SPARSE NULL;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -4320,7 +4390,7 @@ ALTER TABLE [mySchema].[Customers] SET (SYSTEM_VERSIONING = OFF)
 """,
             //
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND [t].[schema_id] = schema_id('myHistorySchema') AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND [t].[schema_id] = schema_id(N'myHistorySchema') AND data_compression <> 0)
 EXEC(N'ALTER TABLE [myHistorySchema].[HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -4389,7 +4459,7 @@ ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = OFF)
 """,
             //
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND data_compression <> 0)
 EXEC(N'ALTER TABLE [HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -4413,7 +4483,7 @@ ALTER TABLE [HistoryTable] ALTER COLUMN [MyColumn] int SPARSE NULL;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -4547,7 +4617,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -4698,7 +4768,7 @@ ALTER TABLE [Customer] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -5392,7 +5462,7 @@ EXEC sp_rename N'[HistoryTable].[Dob]', N'DateOfBirth', 'COLUMN';
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -5500,7 +5570,7 @@ ALTER TABLE [ModifiedCustomers] ADD CONSTRAINT [PK_ModifiedCustomers] PRIMARY KE
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [ModifiedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [ModifiedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -5600,7 +5670,7 @@ EXEC sp_rename N'[HistoryTable]', N'ModifiedHistoryTable', 'OBJECT';
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[ModifiedHistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[ModifiedHistoryTable]))')
 """);
     }
 
@@ -5688,7 +5758,7 @@ ALTER TABLE [HistoryTable] ADD [DateOfBirth] datetime2 NOT NULL DEFAULT '0001-01
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -5785,7 +5855,7 @@ EXEC sp_addextendedproperty 'MS_Description', @description5, 'SCHEMA', @defaultS
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -5961,7 +6031,7 @@ EXEC sp_addextendedproperty 'MS_Description', @description5, 'SCHEMA', @defaultS
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 
@@ -6268,7 +6338,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -6351,7 +6421,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -6431,7 +6501,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -6776,7 +6846,7 @@ ALTER TABLE [NewCustomers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -6871,7 +6941,7 @@ ALTER TABLE [NewCustomers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -6963,7 +7033,7 @@ ALTER TABLE [NewCustomers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -7144,7 +7214,7 @@ ALTER TABLE [NewCustomers] ADD CONSTRAINT [PK_NewCustomers] PRIMARY KEY ([Id]);
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[NewHistoryTable]))')
+EXEC(N'ALTER TABLE [NewCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[NewHistoryTable]))')
 """);
     }
 
@@ -7334,7 +7404,7 @@ ALTER TABLE [Customers] ALTER COLUMN [End] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[HistoryTable]))')
 """);
     }
 
@@ -7533,7 +7603,7 @@ ALTER TABLE [Customers] ALTER COLUMN [PeriodEnd] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -7670,7 +7740,7 @@ ALTER TABLE [Customers] ALTER COLUMN [PeriodEnd] ADD HIDDEN
             //
             """
 DECLARE @historyTableSchema nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + '.[CustomersHistory]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema + N'.[CustomersHistory]))')
 """);
     }
 
@@ -7846,7 +7916,7 @@ ALTER TABLE [RenamedCustomers] ADD CONSTRAINT [PK_RenamedCustomers] PRIMARY KEY 
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[RenamedCustomersHistory]))')
+EXEC(N'ALTER TABLE [RenamedCustomers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[RenamedCustomersHistory]))')
 """);
     }
 
@@ -9350,7 +9420,7 @@ ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = OFF)
 """,
             //
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND [t].[schema_id] = schema_id('historySchema') AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND [t].[schema_id] = schema_id(N'historySchema') AND data_compression <> 0)
 EXEC(N'ALTER TABLE [historySchema].[HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -9552,7 +9622,7 @@ ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = OFF)
 """,
             //
             """
-IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = 'HistoryTable' AND [t].[schema_id] = schema_id('historySchema') AND data_compression <> 0)
+IF EXISTS (SELECT 1 FROM [sys].[tables] [t] INNER JOIN [sys].[partitions] [p] ON [t].[object_id] = [p].[object_id] WHERE [t].[name] = N'HistoryTable' AND [t].[schema_id] = schema_id(N'historySchema') AND data_compression <> 0)
 EXEC(N'ALTER TABLE [historySchema].[HistoryTable] REBUILD PARTITION = ALL WITH (DATA_COMPRESSION = NONE);');
 """,
             //
@@ -10109,7 +10179,7 @@ ALTER TABLE [CustomerHistory] ALTER COLUMN [Name] nvarchar(100) NULL;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[CustomerHistory]))')
 """);
     }
 
@@ -10278,7 +10348,7 @@ IF @var3 IS NOT NULL EXEC(N'ALTER TABLE [CustomerHistory] DROP CONSTRAINT ' + @v
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[CustomerHistory]))')
+EXEC(N'ALTER TABLE [Customer] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[CustomerHistory]))')
 """);
     }
 
@@ -10357,7 +10427,7 @@ ALTER TABLE [HistoryTable] ADD [Number] int NOT NULL DEFAULT 0;
             //
             """
 DECLARE @historyTableSchema1 nvarchar(max) = QUOTENAME(SCHEMA_NAME())
-EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + '.[HistoryTable]))')
+EXEC(N'ALTER TABLE [Customers] SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + @historyTableSchema1 + N'.[HistoryTable]))')
 """);
     }
 }

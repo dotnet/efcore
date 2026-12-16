@@ -636,6 +636,30 @@ FROM [Blogs] AS [b]
 """);
     }
 
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_parameter();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name], [b].[Json]
+FROM [Blogs] AS [b]
+""");
+    }
+
+    public override async Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+    {
+        await base.Select_anonymous_object_with_member_name_inferred_from_captured_variable();
+
+        AssertSql(
+            """
+@id='8'
+
+SELECT @id AS [id], [b].[Name]
+FROM [Blogs] AS [b]
+""");
+    }
+
     public override async Task Include_single()
     {
         await base.Include_single();
@@ -737,6 +761,22 @@ SELECT [b].[Name]
 FROM [Blogs] AS [b]
 GROUP BY [b].[Name]
 HAVING 1 IN (COUNT(*), -1)
+""");
+    }
+
+    public override async Task GroupBy_lifted_aggregate_over_navigation_with_subquery()
+    {
+        await base.GroupBy_lifted_aggregate_over_navigation_with_subquery();
+
+        AssertSql(
+            """
+SELECT [p].[Title] AS [Key], MAX([b].[Name]) AS [BlogName], (
+    SELECT COUNT(*)
+    FROM [Blogs] AS [b0]
+    WHERE [b0].[Name] = [p].[Title] OR ([b0].[Name] IS NULL AND [p].[Title] IS NULL)) AS [Blogs]
+FROM [Posts] AS [p]
+LEFT JOIN [Blogs] AS [b] ON [p].[BlogId] = [b].[Id]
+GROUP BY [p].[Title]
 """);
     }
 

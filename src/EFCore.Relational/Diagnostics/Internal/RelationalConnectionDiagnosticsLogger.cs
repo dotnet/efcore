@@ -784,7 +784,7 @@ public class RelationalConnectionDiagnosticsLogger
             ? RelationalResources.LogConnectionErrorAsDebug(this)
             : RelationalResources.LogConnectionError(this);
 
-        LogConnectionError(connection, definition);
+        LogConnectionError(connection, exception, definition);
 
         if (NeedsEventData<IDbConnectionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -821,7 +821,7 @@ public class RelationalConnectionDiagnosticsLogger
             ? RelationalResources.LogConnectionErrorAsDebug(this)
             : RelationalResources.LogConnectionError(this);
 
-        LogConnectionError(connection, definition);
+        LogConnectionError(connection, exception, definition);
 
         if (NeedsEventData<IDbConnectionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -857,7 +857,7 @@ public class RelationalConnectionDiagnosticsLogger
     {
         var eventData = new ConnectionErrorEventData(
             definition,
-            ConnectionError,
+            Options.IsExceptionLoggingEnabled ? ConnectionErrorWithException : ConnectionError,
             connection.DbConnection,
             connection.Context,
             connection.ConnectionId,
@@ -878,15 +878,23 @@ public class RelationalConnectionDiagnosticsLogger
                 p.Connection.Database,
                 p.Connection.DataSource);
         }
+
+        static string ConnectionErrorWithException(EventDefinitionBase definition, EventData payload)
+            => ConnectionError(definition, payload) + Environment.NewLine + ((ConnectionErrorEventData)payload).Exception;
     }
 
     private void LogConnectionError(
         IRelationalConnection connection,
+        Exception exception,
         EventDefinition<string, string> definition)
     {
         if (ShouldLog(definition))
         {
-            definition.Log(this, connection.DbConnection.Database, connection.DbConnection.DataSource);
+            definition.Log(
+                this,
+                connection.DbConnection.Database,
+                connection.DbConnection.DataSource,
+                Options.IsExceptionLoggingEnabled ? exception : null);
         }
     }
 

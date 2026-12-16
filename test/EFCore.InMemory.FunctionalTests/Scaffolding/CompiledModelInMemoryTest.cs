@@ -386,10 +386,10 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
         {
             public override Type Type { get; } = typeof(int);
 
-            public override bool Equals(object? left, object? right)
+            public override bool Equals(object? x, object? y)
                 => throw new NotImplementedException();
 
-            public override int GetHashCode(object? instance)
+            public override int GetHashCode(object? obj)
                 => throw new NotImplementedException();
 
             public override object Snapshot(object? instance)
@@ -453,6 +453,23 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
                 },
                 options: new CompiledModelCodeGenerationOptions { ModelNamespace = "Scaffolding", ForNativeAot = true },
                 addDesignTimeServices: services => services.AddSingleton<ICSharpHelper, FullyQualifiedCSharpHelper>());
+
+        [Fact]
+        public virtual async Task Globally_qualified_type_names()
+        {
+            using var _ = CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true });
+
+            await Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<TypeNameCollisions.Object>();
+                    modelBuilder.Entity<TypeNameCollisions.Version>();
+                    modelBuilder.Entity<TypeNameCollisions.Guid>();
+                    modelBuilder.Entity<TypeNameCollisions.RuntimeEntityType>();
+                },
+                model => Assert.Equal(4, model.GetEntityTypes().Count()),
+                options: new CompiledModelCodeGenerationOptions { ForNativeAot = true });
+        }
 
         [Fact]
         public virtual Task RelationshipCycles()
@@ -543,5 +560,32 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
             build.References.Add(BuildReference.ByName("Microsoft.EntityFrameworkCore.InMemory"));
             return build;
         }
+    }
+}
+
+namespace Microsoft.EntityFrameworkCore.Scaffolding.TypeNameCollisions
+{
+    public class Object
+    {
+        public System.Guid Id { get; set; }
+        public System.DateTime Created { get; set; }
+        public Version? Version { get; set; }
+    }
+
+    public class Version
+    {
+        public int Id { get; set; }
+        public System.TimeSpan Duration { get; set; }
+    }
+
+    public class Guid
+    {
+        public int Id { get; set; }
+        public System.Guid Value { get; set; }
+    }
+
+    public class RuntimeEntityType
+    {
+        public int Id { get; set; }
     }
 }

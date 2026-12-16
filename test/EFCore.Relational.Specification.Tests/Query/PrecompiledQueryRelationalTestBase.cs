@@ -393,6 +393,18 @@ async Task AssertPage()
         => Test("""_ = await context.Blogs.Select(b => new { Foo = b.Name + "Foo" }).ToListAsync();""");
 
     [Fact]
+    public virtual Task Select_anonymous_object_with_member_name_inferred_from_parameter()
+        => Test("_ = await context.Blogs.Select(b => new { b, b.Name }).ToListAsync();");
+
+    [Fact]
+    public virtual Task Select_anonymous_object_with_member_name_inferred_from_captured_variable()
+        => Test(
+            """
+var id = 8;
+_ = await context.Blogs.Select(b => new { id, b.Name }).ToListAsync();
+""");
+
+    [Fact]
     public virtual Task Include_single()
         => Test("var blogs = await context.Blogs.Include(b => b.Posts).Where(b => b.Id > 8).ToListAsync();");
 
@@ -429,6 +441,17 @@ var blogs = await context.Blogs.GroupBy(b => b.Name)
         => Test(
             """
 var blogs = await context.Blogs.GroupBy(b => b.Name).Where(g => new List<int> { g.Count(), -1 }.Contains(1)).Select(g => g.Key).ToListAsync();
+""");
+
+    // An aggregate over a reference navigation is lifted into the grouped query, and the rest of the projection, here a
+    // subquery correlated on the key, still goes through navigation expansion (#39690).
+    [Fact]
+    public virtual Task GroupBy_lifted_aggregate_over_navigation_with_subquery()
+        => Test(
+            """
+var posts = await context.Posts.GroupBy(p => p.Title)
+    .Select(g => new { g.Key, BlogName = g.Max(p => p.Blog!.Name), Blogs = context.Blogs.Count(b => b.Name == g.Key) })
+    .ToListAsync();
 """);
 
     #endregion Regular operators

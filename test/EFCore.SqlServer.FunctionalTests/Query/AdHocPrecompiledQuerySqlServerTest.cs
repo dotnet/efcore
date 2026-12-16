@@ -8,6 +8,47 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqlServerTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
+        AssertSql(
+            """
+@dates='["2026-01-01T00:00:00.1230000Z"]' (Nullable = false) (Size = 4000)
+
+SELECT TOP(2) [i].[Id]
+FROM [Items] AS [i]
+WHERE [i].[NativeTimestamp] IN (
+    SELECT [d].[value]
+    FROM OPENJSON(@dates) WITH ([value] datetime2 '$') AS [d]
+)
+""");
+    }
+
+    public override async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        await base.Captured_JSON_setters_use_model_reader(async);
+        AssertSql(
+            """
+@number='43' (Nullable = true)
+@convertedNumber='70' (Nullable = true)
+@text='a'b' (Size = 4000)
+@timestamp='2026-01-01T00:00:00.123Z' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [i]
+SET [i].[Data] = JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(JSON_MODIFY([i].[Data], '$.Number', @number), '$.ConvertedNumber', @convertedNumber), '$.Text', @text), '$.Timestamp', @timestamp)
+FROM [Items] AS [i]
+""",
+            //
+            """
+@timestamp='2026-01-01T00:00:00.1230000Z'
+
+SELECT TOP(2) [i].[Id], [i].[NativeTimestamp], [i].[Data]
+FROM [Items] AS [i]
+WHERE CAST(JSON_VALUE([i].[Data], '$.Timestamp') AS datetime2) = @timestamp
+""");
+    }
+
     protected override bool AlwaysPrintGeneratedSources
         => false;
 
@@ -29,6 +70,89 @@ FROM [Tasks] AS [t]
 WHERE [t].[Type] = @taskType AND [t].[CreatedAt] >= @since
 GROUP BY [t].[State]
 ORDER BY [t].[State]
+""");
+    }
+
+    [Fact]
+    public virtual async Task Concat_of_groupings_as_grouping_sets()
+    {
+        var contextFactory = await InitializeNonSharedTest<WindowFunctionContext>();
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionContext(dbContextOptions);
+context.Employees.AddRange(
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 100 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 200 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Sales", Salary = 50 });
+await context.SaveChangesAsync();
+
+// With more nullable parameters than SQL is pregenerated for, the SQL tree itself is quoted into the generated code.
+string? excluded1 = "Finance", excluded2 = "Legal", excluded3 = "Marketing", excluded4 = "Support";
+var totals = await context.Employees
+    .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+    .GroupBy(e => new { DepartmentName = (string?)e.DepartmentName })
+    .Concat(
+        context.Employees
+            .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+            .GroupBy(e => new { DepartmentName = (string?)null }))
+    .Select(g => new { g.Key.DepartmentName, Total = g.Sum(e => e.Salary) })
+    .ToListAsync();
+
+Assert.Collection(
+    totals.OrderBy(t => t.Total),
+    sales =>
+    {
+        Assert.Equal("Sales", sales.DepartmentName);
+        Assert.Equal(50, sales.Total);
+    },
+    engineering =>
+    {
+        Assert.Equal("Engineering", engineering.DepartmentName);
+        Assert.Equal(300, engineering.Total);
+    },
+    all =>
+    {
+        Assert.Null(all.DepartmentName);
+        Assert.Equal(350, all.Total);
+    });
+""",
+            typeof(WindowFunctionContext),
+            options,
+            interceptorCodeAsserter: code => Assert.Contains("new GroupingSetsExpression(", code));
+
+        AssertSql(
+            """
+@p0='Engineering' (Nullable = false) (Size = 4000)
+@p1='100'
+@p2='Engineering' (Nullable = false) (Size = 4000)
+@p3='200'
+@p4='Sales' (Nullable = false) (Size = 4000)
+@p5='50'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+MERGE [Employees] USING (
+VALUES (@p0, @p1, 0),
+(@p2, @p3, 1),
+(@p4, @p5, 2)) AS i ([DepartmentName], [Salary], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([DepartmentName], [Salary])
+VALUES (i.[DepartmentName], i.[Salary])
+OUTPUT INSERTED.[Id], i._Position;
+""",
+            //
+            """
+@excluded1='Finance' (Size = 4000)
+@excluded2='Legal' (Size = 4000)
+@excluded3='Marketing' (Size = 4000)
+@excluded4='Support' (Size = 4000)
+
+SELECT [e].[DepartmentName], ISNULL(SUM([e].[Salary]), 0) AS [Total]
+FROM [Employees] AS [e]
+WHERE [e].[DepartmentName] <> @excluded1 AND [e].[DepartmentName] <> @excluded2 AND [e].[DepartmentName] <> @excluded3 AND [e].[DepartmentName] <> @excluded4
+GROUP BY GROUPING SETS (([e].[DepartmentName]), ())
 """);
     }
 

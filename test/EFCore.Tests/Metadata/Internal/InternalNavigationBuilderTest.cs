@@ -155,6 +155,64 @@ public class InternalNavigationBuilderTest
     }
 
     [Fact]
+    public void Can_only_override_lower_or_equal_source_IsRequired_on_collection_navigation()
+    {
+        var builder = CreateInternalNavigationBuilder();
+
+        // Only owned collections can be configured by conventions or data annotations
+        builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata.PrincipalToDependent!.Builder;
+
+        var metadata = builder.Metadata.ForeignKey;
+
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Null(metadata.GetIsRequiredDependentConfigurationSource());
+
+        Assert.True(builder.CanSetIsRequired(false, ConfigurationSource.DataAnnotation));
+        Assert.NotNull(builder.IsRequired(false, ConfigurationSource.DataAnnotation));
+
+        Assert.False(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
+
+        Assert.True(builder.CanSetIsRequired(false, ConfigurationSource.Convention));
+        Assert.False(builder.CanSetIsRequired(true, ConfigurationSource.Convention));
+        Assert.NotNull(builder.IsRequired(false, ConfigurationSource.Convention));
+        Assert.Null(builder.IsRequired(true, ConfigurationSource.Convention));
+
+        Assert.False(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
+
+        Assert.True(builder.CanSetIsRequired(true, ConfigurationSource.DataAnnotation));
+        Assert.NotNull(builder.IsRequired(true, ConfigurationSource.DataAnnotation));
+
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
+
+        Assert.True(builder.CanSetIsRequired(null, ConfigurationSource.DataAnnotation));
+        Assert.NotNull(builder.IsRequired(null, ConfigurationSource.DataAnnotation));
+
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Null(metadata.GetIsRequiredDependentConfigurationSource());
+    }
+
+    [Fact]
+    public void Can_set_owned_collection_requiredness_explicitly_on_mutable_foreign_key()
+    {
+        var builder = CreateInternalNavigationBuilder();
+        builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata.PrincipalToDependent!.Builder;
+        IMutableForeignKey metadata = builder.Metadata.ForeignKey;
+
+        Assert.True(metadata.IsRequiredDependent);
+
+        metadata.IsRequiredDependent = false;
+        Assert.False(metadata.IsRequiredDependent);
+
+        ((IConventionForeignKey)metadata).SetIsRequiredDependent(null);
+        Assert.True(metadata.IsRequiredDependent);
+    }
+
+    [Fact]
     public void Can_only_override_lower_or_equal_source_LazyLoadingEnabled()
     {
         var builder = CreateInternalNavigationBuilder();
@@ -191,13 +249,19 @@ public class InternalNavigationBuilderTest
     }
 
     [Fact]
-    public void Configuring_IsRequired_on_to_dependent_nonUnique_throws()
+    public void Configuring_IsRequired_on_to_dependent_nonUnique_configures_whether_the_collection_can_be_null()
     {
         var builder = CreateInternalNavigationBuilder();
+        builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata.PrincipalToDependent!.Builder;
 
-        Assert.Equal(
-            CoreStrings.NonUniqueRequiredDependentNavigation(nameof(Order), nameof(Order.Details)),
-            Assert.Throws<InvalidOperationException>(() => builder.IsRequired(true, ConfigurationSource.Explicit)).Message);
+        Assert.Same(builder, builder.IsRequired(false, ConfigurationSource.Explicit));
+        Assert.False(builder.Metadata.ForeignKey.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.Explicit, builder.Metadata.ForeignKey.GetIsRequiredDependentConfigurationSource());
+
+        Assert.Same(builder, builder.IsRequired(true, ConfigurationSource.Explicit));
+        Assert.True(builder.Metadata.ForeignKey.IsRequiredDependent);
+        Assert.False(builder.Metadata.ForeignKey.IsUnique);
     }
 
     [Fact]

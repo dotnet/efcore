@@ -22,7 +22,7 @@ Register-TabExpansion Add-Migration @{
     The name of the migration.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Defaults to "Migrations".
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Defaults to "Migrations".
 
 .PARAMETER Context
     The DbContext to use.
@@ -411,6 +411,7 @@ function Get-Migration
 #
 
 Register-TabExpansion Remove-Migration @{
+    OutputDir = { <# Disabled. Otherwise, paths would be relative to the solution directory. #> }
     Context = { param($x) GetContextTypes $x.Project $x.StartupProject }
     Project = { GetProjects }
     StartupProject = { GetProjects }
@@ -431,6 +432,9 @@ Register-TabExpansion Remove-Migration @{
 
 .PARAMETER Connection
     The connection string to the database. Defaults to the one specified in AddDbContext or OnConfiguring.
+
+.PARAMETER OutputDir
+    An additional directory to look for the migration files in, if they are not under the project directory. Paths are relative to the project directory.
 
 .PARAMETER Context
     The DbContext to use.
@@ -456,6 +460,7 @@ function Remove-Migration
         [switch] $Force,
         [switch] $Offline,
         [string] $Connection,
+        [string] $OutputDir,
         [string] $Context,
         [string] $Project,
         [string] $StartupProject,
@@ -479,6 +484,11 @@ function Remove-Migration
     if ($Connection)
     {
         $params += '--connection', $Connection
+    }
+
+    if ($OutputDir)
+    {
+        $params += '--output-dir', $OutputDir
     }
 
     $params += GetParams $Context
@@ -531,6 +541,9 @@ Register-TabExpansion Optimize-DbContext @{
 .PARAMETER NativeAot
     Generate additional code in the compiled model required for NativeAOT compilation and precompiled queries (experimental).
 
+.PARAMETER FullyQualifyTypes
+    Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
+
 .PARAMETER Project
     The project to use.
 
@@ -552,6 +565,7 @@ function Optimize-DbContext
         [string] $Context,
         [switch] $PrecompileQueries,
         [switch] $NativeAot,
+        [switch] $FullyQualifyTypes,
         [string] $Project,
         [string] $StartupProject,
         [string] $Args)
@@ -584,6 +598,11 @@ function Optimize-DbContext
     if ($NativeAot)
     {
         $params += '--nativeaot'
+    }
+
+    if ($FullyQualifyTypes)
+    {
+        $params += '--fully-qualify-types'
     }
 
     EF $dteProject $dteStartupProject $params $Args
@@ -977,7 +996,7 @@ Register-TabExpansion Update-Database @{
     Create a new migration with the given name and apply it immediately.
 
 .PARAMETER OutputDir
-    The directory to put files in. Paths are relative to the project directory. Requires -Add.
+    The directory to put files in, including the model snapshot. Paths are relative to the project directory. Requires -Add.
 
 .PARAMETER Namespace
     The namespace to use for the migration. Matches the directory by default. Requires -Add.

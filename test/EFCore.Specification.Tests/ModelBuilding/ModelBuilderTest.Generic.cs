@@ -663,7 +663,7 @@ public abstract partial class ModelBuilderTest
             string propertyName,
             Action<TestComplexPropertyBuilder<TProperty>> buildAction)
         {
-            buildAction(Wrap(PropertyBuilder.ComplexProperty<TProperty>(propertyName)));
+            PropertyBuilder.ComplexProperty<TProperty>(propertyName, b => buildAction(Wrap(b)));
 
             return this;
         }
@@ -673,7 +673,7 @@ public abstract partial class ModelBuilderTest
             Action<TestComplexPropertyBuilder<TProperty>> buildAction)
             where TProperty : default
         {
-            buildAction(Wrap(PropertyBuilder.ComplexProperty(propertyExpression)));
+            PropertyBuilder.ComplexProperty(propertyExpression, b => buildAction(Wrap(b)));
 
             return this;
         }
@@ -684,7 +684,7 @@ public abstract partial class ModelBuilderTest
             Action<TestComplexPropertyBuilder<TProperty>> buildAction)
             where TProperty : default
         {
-            buildAction(Wrap(PropertyBuilder.ComplexProperty(propertyExpression, complexTypeName)));
+            PropertyBuilder.ComplexProperty(propertyExpression, complexTypeName, b => buildAction(Wrap(b)));
 
             return this;
         }
@@ -712,7 +712,7 @@ public abstract partial class ModelBuilderTest
             string propertyName,
             Action<TestComplexCollectionBuilder<TElement>> buildAction)
         {
-            buildAction(Wrap(PropertyBuilder.ComplexCollection<TProperty, TElement>(propertyName)));
+            PropertyBuilder.ComplexCollection<TProperty, TElement>(propertyName, b => buildAction(Wrap(b)));
             return this;
         }
 
@@ -721,7 +721,7 @@ public abstract partial class ModelBuilderTest
             string complexTypeName,
             Action<TestComplexCollectionBuilder<TElement>> buildAction)
         {
-            buildAction(Wrap(PropertyBuilder.ComplexCollection<TProperty, TElement>(propertyName, complexTypeName)));
+            PropertyBuilder.ComplexCollection<TProperty, TElement>(propertyName, complexTypeName, b => buildAction(Wrap(b)));
             return this;
         }
 
@@ -730,7 +730,7 @@ public abstract partial class ModelBuilderTest
             Action<TestComplexCollectionBuilder<TElement>> buildAction)
             where TElement : default
         {
-            buildAction(Wrap(PropertyBuilder.ComplexCollection(propertyExpression)));
+            PropertyBuilder.ComplexCollection(propertyExpression, b => buildAction(Wrap(b)));
             return this;
         }
 
@@ -740,7 +740,7 @@ public abstract partial class ModelBuilderTest
             Action<TestComplexCollectionBuilder<TElement>> buildAction)
             where TElement : default
         {
-            buildAction(Wrap(PropertyBuilder.ComplexCollection(propertyExpression, complexTypeName)));
+            PropertyBuilder.ComplexCollection(propertyExpression, complexTypeName, b => buildAction(Wrap(b)));
             return this;
         }
 
@@ -818,6 +818,12 @@ public abstract partial class ModelBuilderTest
     protected class GenericTestPropertyBuilder<TProperty>(PropertyBuilder<TProperty> propertyBuilder)
         : TestPropertyBuilder<TProperty>, IInfrastructure<PropertyBuilder<TProperty>>
     {
+        public override TestPropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter<TReaderWriter>());
+
+        public override TestPropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType)
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter(readerWriterType));
+
         protected PropertyBuilder<TProperty> PropertyBuilder { get; } = propertyBuilder;
 
         public override IMutableProperty Metadata
@@ -1037,6 +1043,12 @@ public abstract partial class ModelBuilderTest
         TestComplexTypePropertyBuilder<TProperty>,
         IInfrastructure<ComplexTypePropertyBuilder<TProperty>>
     {
+        public override TestComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter<TReaderWriter>());
+
+        public override TestComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType)
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter(readerWriterType));
+
         protected ComplexTypePropertyBuilder<TProperty> PropertyBuilder { get; } = propertyBuilder;
 
         public override IMutableProperty Metadata
@@ -1184,6 +1196,12 @@ public abstract partial class ModelBuilderTest
         TestComplexCollectionTypePropertyBuilder<TProperty>,
         IInfrastructure<ComplexCollectionTypePropertyBuilder<TProperty>>
     {
+        public override TestComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter<TReaderWriter>());
+
+        public override TestComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType)
+            => Wrap(PropertyBuilder.HasJsonValueReaderWriter(readerWriterType));
+
         protected ComplexCollectionTypePropertyBuilder<TProperty> PropertyBuilder { get; } = propertyBuilder;
 
         public override IMutableProperty Metadata

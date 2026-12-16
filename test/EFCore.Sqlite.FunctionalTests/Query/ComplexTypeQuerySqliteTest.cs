@@ -812,7 +812,7 @@ FROM (
         FROM "Customer" AS "c"
         CROSS JOIN "Customer" AS "c0"
         ORDER BY "c"."Id", "c0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -834,7 +834,7 @@ FROM (
         FROM "Customer" AS "c"
         CROSS JOIN "Customer" AS "c0"
         ORDER BY "c"."Id", "c0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -886,7 +886,7 @@ FROM (
         FROM "ValuedCustomer" AS "v"
         CROSS JOIN "ValuedCustomer" AS "v0"
         ORDER BY "v"."Id", "v0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -908,7 +908,7 @@ FROM (
         FROM "ValuedCustomer" AS "v"
         CROSS JOIN "ValuedCustomer" AS "v0"
         ORDER BY "v"."Id", "v0"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -933,7 +933,7 @@ FROM (
     CROSS JOIN "Customer" AS "c2"
 ) AS "u"
 ORDER BY "u"."Id", "u"."Id0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -960,11 +960,11 @@ FROM (
             CROSS JOIN "Customer" AS "c2"
         ) AS "u"
         ORDER BY "u"."Id", "u"."Id0"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "u0"
 ) AS "u1"
 ORDER BY "u1"."Id", "u1"."Id0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -987,7 +987,7 @@ FROM (
     CROSS JOIN "Customer" AS "c2"
 ) AS "u"
 ORDER BY "u"."BillingAddress_ZipCode", "u"."BillingAddress_ZipCode0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -1014,11 +1014,11 @@ FROM (
             CROSS JOIN "Customer" AS "c2"
         ) AS "u"
         ORDER BY "u"."BillingAddress_ZipCode", "u"."BillingAddress_ZipCode0"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "u0"
 ) AS "u1"
 ORDER BY "u1"."BillingAddress_ZipCode", "u1"."BillingAddress_ZipCode0"
-LIMIT @p
+LIMIT max(@p, 0)
 """);
     }
 
@@ -1117,7 +1117,7 @@ FROM (
         FROM "CustomerGroup" AS "c"
         LEFT JOIN "Customer" AS "c0" ON "c"."OptionalCustomerId" = "c0"."Id"
         ORDER BY "c0"."ShippingAddress_ZipCode"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "s"
 ) AS "s0"
 """);
@@ -1139,7 +1139,7 @@ FROM (
         SELECT "c"."Id", "c"."Name", "c"."BillingAddress_AddressLine1", "c"."BillingAddress_AddressLine2", "c"."BillingAddress_Tags", "c"."BillingAddress_ZipCode", "c"."BillingAddress_Country_Code", "c"."BillingAddress_Country_FullName", "c"."OptionalAddress_AddressLine1", "c"."OptionalAddress_AddressLine2", "c"."OptionalAddress_Tags", "c"."OptionalAddress_ZipCode", "c"."OptionalAddress_Country_Code", "c"."OptionalAddress_Country_FullName", "c"."ShippingAddress_AddressLine1", "c"."ShippingAddress_AddressLine2", "c"."ShippingAddress_Tags", "c"."ShippingAddress_ZipCode", "c"."ShippingAddress_Country_Code", "c"."ShippingAddress_Country_FullName"
         FROM "Customer" AS "c"
         ORDER BY "c"."Id"
-        LIMIT @p
+        LIMIT max(@p, 0)
     ) AS "c0"
 ) AS "c3"
 LEFT JOIN (
@@ -1148,7 +1148,7 @@ LEFT JOIN (
         SELECT "c1"."Id", "c1"."Name", "c1"."BillingAddress_AddressLine1", "c1"."BillingAddress_AddressLine2", "c1"."BillingAddress_Tags", "c1"."BillingAddress_ZipCode", "c1"."BillingAddress_Country_Code", "c1"."BillingAddress_Country_FullName", "c1"."OptionalAddress_AddressLine1", "c1"."OptionalAddress_AddressLine2", "c1"."OptionalAddress_Tags", "c1"."OptionalAddress_ZipCode", "c1"."OptionalAddress_Country_Code", "c1"."OptionalAddress_Country_FullName", "c1"."ShippingAddress_AddressLine1", "c1"."ShippingAddress_AddressLine2", "c1"."ShippingAddress_Tags", "c1"."ShippingAddress_ZipCode", "c1"."ShippingAddress_Country_Code", "c1"."ShippingAddress_Country_FullName"
         FROM "Customer" AS "c1"
         ORDER BY "c1"."Id" DESC
-        LIMIT @p1
+        LIMIT max(@p1, 0)
     ) AS "c2"
 ) AS "c4" ON "c3"."Id" = "c4"."Id"
 """);
