@@ -78,6 +78,63 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(["PeriodId", "RequiredId"], index.Properties.Select(p => p.Name));
     }
 
+    // Without the SQL Server filter, the unique index would allow only one row with a null PeriodId.
+    [Theory, InlineData(false), InlineData(true)]
+    public void SQL_Server_filter_is_restored_after_another_convention_filter_is_removed_from_the_foreign_key_index(bool delayed)
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne()
+            .HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+        var index = (IConventionIndex)Assert.Single(
+            modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+
+        using (delayed ? ((Model)modelBuilder.Model).DelayConventions() : null)
+        {
+            index.Builder.HasFilter("[RequiredId] > 0");
+        }
+
+        var finalIndex = Assert.Single(
+            modelBuilder.FinalizeModel().FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.True(finalIndex.IsUnique);
+        Assert.Equal("[PeriodId] IS NOT NULL", finalIndex.GetFilter());
+    }
+
+    // The index on PeriodId alone is only needed while the other filter is on the composite index.
+    [Fact]
+    public void Restored_SQL_Server_filter_leaves_no_extra_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexPeriod>().Property<int>("Year");
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne()
+            .HasForeignKey<FilteredIndexInvoice>("PeriodId", "RequiredId")
+            .HasPrincipalKey<FilteredIndexPeriod>("Id", "Year");
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne<FilteredIndexPeriod>().WithMany().HasForeignKey(i => i.PeriodId);
+
+        var index = (IConventionIndex)Assert.Single(
+            modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+
+        index.Builder.HasFilter("[RequiredId] > 0");
+
+        var finalIndex = Assert.Single(
+            modelBuilder.FinalizeModel().FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.Equal(["PeriodId", "RequiredId"], finalIndex.Properties.Select(p => p.Name));
+        Assert.Equal("[PeriodId] IS NOT NULL", finalIndex.GetFilter());
+    }
+
+    [Fact]
+    public void Explicit_null_filter_is_not_replaced_by_the_SQL_Server_filter_on_the_foreign_key_index()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne()
+            .HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId).HasFilter(null);
+
+        var index = Assert.Single(
+            modelBuilder.FinalizeModel().FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
+        Assert.True(index.IsUnique);
+        Assert.Null(index.GetFilter());
+    }
+
     [Fact]
     public void Explicit_filter_with_the_same_value_as_the_SQL_Server_convention_filter_covers_foreign_key_index()
     {

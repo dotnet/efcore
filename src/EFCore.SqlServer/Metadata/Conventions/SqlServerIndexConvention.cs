@@ -155,9 +155,17 @@ public class SqlServerIndexConvention :
         IConventionAnnotation? oldAnnotation,
         IConventionContext<IConventionAnnotation> context)
     {
-        if (name == SqlServerAnnotationNames.Clustered)
+        // A removed filter is generated again. A filter that was explicitly set to null still has an annotation.
+        if (name == SqlServerAnnotationNames.Clustered
+            || (name == RelationalAnnotationNames.Filter && annotation == null))
         {
             SetIndexFilter(indexBuilder);
+
+            if (name == RelationalAnnotationNames.Filter
+                && indexBuilder.Metadata.IsInModel)
+            {
+                context.StopProcessingIfChanged(indexBuilder.Metadata.FindAnnotation(name));
+            }
         }
     }
 

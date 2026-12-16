@@ -92,7 +92,8 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, II
         if (index != null
             && IsPartial(index, properties))
         {
-            index.Builder.HasFilter(null);
+            // Remove the annotation instead of setting a null filter, so that a provider can add its own filter again
+            index.Builder.HasNoAnnotation(RelationalAnnotationNames.Filter);
         }
 
         return index;
