@@ -1847,7 +1847,7 @@ GROUP BY [c0].[Key]
 
         AssertSql(
             """
-SELECT COUNT(DISTINCT (TRY_CONVERT(decimal(30,5), [c].[DecimalAsString])))
+SELECT COUNT(DISTINCT (TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]))) + COUNT(DISTINCT (CAST(NULL AS int)))
 FROM [ConvertedValuesEntity] AS [c]
 GROUP BY [c].[BoolAsString]
 """);
