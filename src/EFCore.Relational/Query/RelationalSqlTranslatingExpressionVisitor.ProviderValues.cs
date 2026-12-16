@@ -173,10 +173,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var modelClrType = converter.ModelClrType.UnwrapNullableType();
         var providerClrType = converter.ProviderClrType.UnwrapNullableType();
 
-        // A map that a model declares can hold anything. One whose values cannot be ordered, or that are not of the types that the
-        // converter converts, is not used here.
+        // A map whose model values cannot be ordered is not used here.
         if (!typeof(IComparable).IsAssignableFrom(modelClrType)
-            || map.Entries.Any(e => !providerClrType.IsInstanceOfType(e.Key) || !modelClrType.IsInstanceOfType(e.Value))
             || FindProviderTypeMapping(typeMapping) is not { } providerTypeMapping)
         {
             return null;

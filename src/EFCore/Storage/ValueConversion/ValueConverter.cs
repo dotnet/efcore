@@ -107,6 +107,31 @@ public abstract class ValueConverter
         ConvertsNulls = convertsNulls;
         MappingHints = mappingHints;
 
+        if (providerValueSemantics?.Format is ProviderValueMapFormat map)
+        {
+            var modelClrType = convertToProviderExpression.Parameters[0].Type.UnwrapNullableType();
+            var providerClrType = convertToProviderExpression.ReturnType.UnwrapNullableType();
+            foreach (var (providerValue, modelValue) in map.Entries)
+            {
+                if (!providerClrType.IsInstanceOfType(providerValue)
+                    || !modelClrType.IsInstanceOfType(modelValue))
+                {
+                    throw new ArgumentException(
+                        CoreStrings.ProviderValueMapWrongType(
+                            providerValue, modelValue, providerClrType.ShortDisplayName(), modelClrType.ShortDisplayName()),
+                        nameof(providerValueSemantics));
+                }
+            }
+
+            if (map.OtherValuesModelValue is { } otherValuesModelValue
+                && !modelClrType.IsInstanceOfType(otherValuesModelValue))
+            {
+                throw new ArgumentException(
+                    CoreStrings.ProviderValueMapWrongOtherValuesType(otherValuesModelValue, modelClrType.ShortDisplayName()),
+                    nameof(providerValueSemantics));
+            }
+        }
+
         ProviderValueSemantics = providerValueSemantics;
     }
 

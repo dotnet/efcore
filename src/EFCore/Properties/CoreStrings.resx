@@ -1694,6 +1694,12 @@
   <data name="ProviderValueMapOtherValuesAmbiguous" xml:space="preserve">
     <value>Provider values that are not in the map can have a format or stand for one model value, but not both.</value>
   </data>
+  <data name="ProviderValueMapWrongOtherValuesType" xml:space="preserve">
+    <value>The model value '{modelValue}' that the map of provider values gives for the provider values that are not in it is not a '{modelType}', which is the type that the value converter converts.</value>
+  </data>
+  <data name="ProviderValueMapWrongType" xml:space="preserve">
+    <value>The map of provider values has the provider value '{providerValue}' for the model value '{modelValue}', which are not a '{providerType}' and a '{modelType}'. The values in the map must be of the types that the value converter converts.</value>
+  </data>
   <data name="QueryEntityMaterializationConditionWrongShape" xml:space="preserve">
     <value>The materialization condition passed for entity shaper of entity type '{entityType}' is not of the correct shape. A materialization condition must be a 'LambdaExpression' of 'Func&lt;ValueBuffer, IEntityType&gt;'.</value>
   </data>
