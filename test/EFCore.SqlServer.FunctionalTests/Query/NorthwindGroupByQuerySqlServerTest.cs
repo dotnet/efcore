@@ -4277,7 +4277,7 @@ GROUP BY [c].[Country]
 
         AssertSql(
             """
-SELECT [c].[Country] AS [Key], COUNT(DISTINCT (COALESCE([c].[Region], N'unknown'))) AS [Coalesced], COUNT_BIG(DISTINCT (CASE
+SELECT [c].[Country] AS [Key], COUNT(DISTINCT (ISNULL([c].[Region], N'unknown'))) AS [Coalesced], COUNT_BIG(DISTINCT (CASE
     WHEN [c].[Region] IS NULL THEN N'none'
     ELSE N'some'
 END)) AS [Conditional], COUNT(DISTINCT (CASE
