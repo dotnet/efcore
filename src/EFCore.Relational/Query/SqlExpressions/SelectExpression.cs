@@ -2568,8 +2568,13 @@ public sealed partial class SelectExpression : TableExpressionBase
             if (innerColumn1.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping1
                 && innerColumn2.TypeMapping?.ElementTypeMapping is RelationalTypeMapping elementTypeMapping2)
             {
-                var incompatibleMapping = elementTypeMapping1 as IncompatibleElementTypeMapping
-                    ?? elementTypeMapping2 as IncompatibleElementTypeMapping;
+                var incompatibleMapping = elementTypeMapping1 as IncompatibleElementTypeMapping;
+                if (incompatibleMapping is null && elementTypeMapping2 is IncompatibleElementTypeMapping incompatibleMapping2)
+                {
+                    // The result is read using the mapping of the first collection, so the marker has to replace that one
+                    incompatibleMapping = new IncompatibleElementTypeMapping(
+                        elementTypeMapping1, incompatibleMapping2.StoreType, incompatibleMapping2.OtherStoreType);
+                }
 
                 if (incompatibleMapping is null)
                 {
@@ -2599,7 +2604,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                     if (!compatible)
                     {
                         incompatibleMapping = new IncompatibleElementTypeMapping(
-                            elementTypeMapping1.ClrType, elementTypeMapping1.StoreType, elementTypeMapping2.StoreType);
+                            elementTypeMapping1, elementTypeMapping1.StoreType, elementTypeMapping2.StoreType);
                     }
                 }
 

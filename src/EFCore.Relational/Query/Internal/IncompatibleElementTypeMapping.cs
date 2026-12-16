@@ -14,7 +14,8 @@ namespace Microsoft.EntityFrameworkCore.Query.Internal;
 /// <remarks>
 ///     The element type mapping of a primitive collection column produced by a set operation over collections whose elements are stored
 ///     differently. Querying over the collection in the database throws, since no single element type mapping applies to it. It is
-///     still read using the type mapping of the first collection, as before. This isn't a usable type mapping, so its members throw.
+///     still read using the type mapping of the first collection, as before, which was created with <see cref="ReplacedMapping" />.
+///     This isn't a usable type mapping, so its members throw.
 /// </remarks>
 public sealed class IncompatibleElementTypeMapping : RelationalTypeMapping
 {
@@ -24,9 +25,20 @@ public sealed class IncompatibleElementTypeMapping : RelationalTypeMapping
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public IncompatibleElementTypeMapping(Type clrType, string storeType, string otherStoreType)
-        : base(storeType, clrType)
-        => OtherStoreType = otherStoreType;
+    public IncompatibleElementTypeMapping(RelationalTypeMapping replacedMapping, string storeType, string otherStoreType)
+        : base(storeType, replacedMapping.ClrType)
+    {
+        ReplacedMapping = replacedMapping;
+        OtherStoreType = otherStoreType;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public RelationalTypeMapping ReplacedMapping { get; }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
