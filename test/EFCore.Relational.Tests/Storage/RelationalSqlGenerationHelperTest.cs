@@ -37,6 +37,23 @@ public class RelationalSqlGenerationHelperTest
     public void BatchSeparator_returns_separator()
         => Assert.Equal(Environment.NewLine, CreateSqlGenerationHelper().BatchTerminator);
 
+    [Theory]
+    [InlineData("\u540D\u79F0", "\"\u540D\u79F0\"")]
+    [InlineData("a'b", "\"a'b\"")]
+    [InlineData("a\"b", "\"a\\\"b\"")]
+    [InlineData("a\\b", "\"a\\\\b\"")]
+    public void DelimitJsonPathElement_escapes_property_names(string name, string expected)
+        => Assert.Equal(expected, CreateSqlGenerationHelper().DelimitJsonPathElement(name));
+
+    [Fact]
+    public void GenerateJsonPath_delimits_property_names_and_escapes_SQL_literals()
+        => Assert.Equal(
+            """'$.a[2]."a''b"."名"'""",
+            CreateSqlGenerationHelper().GenerateJsonPath(
+                new StructuredJsonPath(
+                    [new("a"), StructuredJsonPathSegment.Array, new("a'b"), new("名")],
+                    [2])));
+
     private ISqlGenerationHelper CreateSqlGenerationHelper()
         => new RelationalSqlGenerationHelper(new RelationalSqlGenerationHelperDependencies());
 }

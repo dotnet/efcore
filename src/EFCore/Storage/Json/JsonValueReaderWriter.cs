@@ -4,7 +4,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -26,6 +28,11 @@ public abstract class JsonValueReaderWriter
 {
     private static readonly ConditionalWeakTable<Type, JsonValueReaderWriter?> Instances = new();
     private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
+    internal static JsonWriterOptions DefaultWriterOptions { get; } = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
@@ -140,13 +147,24 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, DbContext? context = null, object? existingObject = null)
+        => FromJsonString(json, existingObject, context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default, context);
+
+    /// <summary>
+    ///     Reads the value from JSON in a string using the given reader options.
+    /// </summary>
+    /// <param name="json">The JSON to parse.</param>
+    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <param name="options">The JSON reader options.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <returns>The read value.</returns>
+    public object FromJsonString(string json, object? existingObject, JsonReaderOptions options, DbContext? context = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             throw new InvalidOperationException(CoreStrings.EmptyJsonString);
         }
 
-        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
+        var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json), options), null);
         readerManager.MoveNext();
         return FromJson(ref readerManager, context, existingObject);
     }
@@ -163,11 +181,24 @@ public abstract class JsonValueReaderWriter
     /// <summary>
     ///     Writes the value to a JSON string using the current context, when available.
     /// </summary>
+    /// <remarks>
+    ///     Uses relaxed JSON escaping by default. JSON produced with relaxed escaping should not be embedded directly in HTML.
+    /// </remarks>
     /// <param name="value">The value to write.</param>
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value, DbContext? context = null)
-        => Encoding.UTF8.GetString(ToJsonBytes(value, context: context).Span);
+        => ToJsonString(value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions, context);
+
+    /// <summary>
+    ///     Writes the value to a JSON string using the given writer options.
+    /// </summary>
+    /// <param name="value">The value to write.</param>
+    /// <param name="options">The JSON writer options.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <returns>The JSON representation of the given value.</returns>
+    public string ToJsonString(object? value, JsonWriterOptions options, DbContext? context = null)
+        => Encoding.UTF8.GetString(ToJsonBytes(value, options, context).Span);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -205,11 +236,23 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of a JSON object with the specified property and value.</returns>
     public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context = null)
+        => ToJsonObjectString(
+            propertyName, value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions, context);
+
+    /// <summary>
+    ///     Writes a JSON object with the specified property and value using the given writer options.
+    /// </summary>
+    /// <param name="propertyName">The property name.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="options">The JSON writer options.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <returns>The JSON representation of the object.</returns>
+    public virtual string ToJsonObjectString(string propertyName, object? value, JsonWriterOptions options, DbContext? context = null)
     {
         Check.NotNull(propertyName);
 
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var writer = new Utf8JsonWriter(stream, options);
 
         writer.WriteStartObject();
         writer.WritePropertyName(propertyName);

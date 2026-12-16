@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -81,6 +82,41 @@ public class DbContextOptionsBuilder : IDbContextOptionsBuilderInfrastructure
     /// <returns>The same builder instance so that multiple calls can be chained.</returns>
     public virtual DbContextOptionsBuilder UseModel(IModel model)
         => WithOption(e => e.WithModel(Check.NotNull(model)));
+
+    /// <summary>
+    ///     Configures the options used to read JSON values for this context.
+    /// </summary>
+    /// <remarks>
+    ///     These options apply to all JSON values read by EF Core, rather than to an individual property.
+    ///     When using <see cref="UseInternalServiceProvider" />, configure the same options for all contexts sharing that provider.
+    /// </remarks>
+    /// <param name="options">The JSON reader options.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public virtual DbContextOptionsBuilder UseJsonReaderOptions(JsonReaderOptions options)
+        => WithOption(e => e.WithJsonReaderOptions(options));
+
+    /// <summary>
+    ///     Configures the options used to write JSON values for this context.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The default encoder is <see cref="System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping" />.
+    ///         Set <see cref="JsonWriterOptions.Encoder" /> to <see cref="System.Text.Encodings.Web.JavaScriptEncoder.Default" />
+    ///         to escape Unicode and HTML-sensitive characters. JSON using relaxed escaping should not be embedded directly in HTML.
+    ///     </para>
+    ///     <para>
+    ///         These options apply to client-side serialization, not JSON produced by database functions.
+    ///         When using <see cref="UseInternalServiceProvider" />, configure the same options for all contexts sharing that provider.
+    ///     </para>
+    ///     <para>
+    ///         SQL Server JSON paths encode property names using this encoder. If stored property names use different escaping,
+    ///         configure the encoder that was used to write them.
+    ///     </para>
+    /// </remarks>
+    /// <param name="options">The JSON writer options.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public virtual DbContextOptionsBuilder UseJsonWriterOptions(JsonWriterOptions options)
+        => WithOption(e => e.WithJsonWriterOptions(options));
 
     /// <summary>
     ///     Sets the <see cref="ILoggerFactory" /> that will be used to create <see cref="ILogger" /> instances

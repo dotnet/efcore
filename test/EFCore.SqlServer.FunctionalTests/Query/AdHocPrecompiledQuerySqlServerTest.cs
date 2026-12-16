@@ -52,6 +52,22 @@ WHERE CAST(JSON_VALUE([i].[Data], '$.Timestamp') AS datetime2) = @timestamp
     protected override bool AlwaysPrintGeneratedSources
         => false;
 
+    public override async Task Json_options_are_used_by_precompiled_queries()
+    {
+        await base.Json_options_are_used_by_precompiled_queries();
+
+        AssertSql(
+            """
+SELECT TOP(2) [e].[Id], [e].[Values], [e].[Value]
+FROM [Entities] AS [e]
+""",
+            //
+            """
+SELECT TOP(2) [e].[Values]
+FROM [Entities] AS [e]
+""");
+    }
+
     public override async Task Implicit_conversions_in_binary_and_conditional_expressions()
     {
         await base.Implicit_conversions_in_binary_and_conditional_expressions();
