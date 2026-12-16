@@ -468,6 +468,129 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         Assert.Same(dependent, Assert.Single(principals[1].Dependents));
     }
 
+    [Fact]
+    public virtual async Task Foreign_key_on_json_complex_property_supports_navigation_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<NestedComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<NestedComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<NestedComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link, c =>
+                    {
+                        c.ToJson();
+                        c.ComplexProperty(x => x.Inner);
+                    });
+                    e.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Inner.Value").IsConstrained(false);
+                });
+            },
+            // JSON index storage requirements are provider-specific and unrelated to navigation queries.
+            configureConventions: c => c.Conventions.Remove<ForeignKeyIndexConvention>());
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.AddRange(
+                new NestedComplexForeignKeyContext.Principal { Id = 1 },
+                new NestedComplexForeignKeyContext.Dependent
+                {
+                    Id = 2,
+                    Link = new NestedComplexForeignKeyContext.OuterKey
+                    {
+                        Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 1 }
+                    }
+                },
+                new NestedComplexForeignKeyContext.Dependent
+                {
+                    Id = 3,
+                    Link = new NestedComplexForeignKeyContext.OuterKey
+                    {
+                        Inner = new NestedComplexForeignKeyContext.InnerKey { Value = 999 }
+                    }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        TestSqlLoggerFactory.Clear();
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependents = await context.Set<NestedComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).OrderBy(d => d.Id).ToListAsync();
+            Assert.Collection(
+                dependents,
+                dependent => Assert.Equal(1, dependent.Principal!.Id),
+                dependent => Assert.Null(dependent.Principal));
+        }
+    }
+
+    [Fact]
+    public virtual async Task Optional_foreign_key_on_optional_complex_property_supports_navigation_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<OptionalComplexForeignKeyContext>(
+            onModelCreating: b =>
+            {
+                b.Entity<OptionalComplexForeignKeyContext.Principal>().Property(p => p.Id).ValueGeneratedNever();
+                b.Entity<OptionalComplexForeignKeyContext.Dependent>(e =>
+                {
+                    e.Property(d => d.Id).ValueGeneratedNever();
+                    e.ComplexProperty(d => d.Link).IsRequired(false);
+                    e.HasOne(d => d.Principal).WithMany().HasForeignKey("Link.PrincipalId");
+                });
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.AddRange(
+                new OptionalComplexForeignKeyContext.Principal { Id = 1 },
+                new OptionalComplexForeignKeyContext.Dependent { Id = 1 },
+                new OptionalComplexForeignKeyContext.Dependent
+                {
+                    Id = 2,
+                    Link = new OptionalComplexForeignKeyContext.OptionalLink { PrincipalId = 1, Marker = "linked" }
+                },
+                new OptionalComplexForeignKeyContext.Dependent
+                {
+                    Id = 3,
+                    Link = new OptionalComplexForeignKeyContext.OptionalLink { Marker = "unlinked" }
+                });
+            await context.SaveChangesAsync();
+        }
+
+        TestSqlLoggerFactory.Clear();
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependents = await context.Set<OptionalComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).OrderBy(d => d.Id).ToListAsync();
+            Assert.Null(dependents[0].Link);
+            Assert.Null(dependents[0].Principal);
+            Assert.Equal(1, dependents[1].Principal!.Id);
+            Assert.Equal("linked", dependents[1].Link!.Marker);
+            Assert.Null(dependents[2].Principal);
+            Assert.Equal("unlinked", dependents[2].Link!.Marker);
+
+            var principal = dependents[1].Principal;
+            dependents[0].Link = new OptionalComplexForeignKeyContext.OptionalLink { PrincipalId = 1, Marker = "new link" };
+            dependents[1].Link = null;
+            context.ChangeTracker.DetectChanges();
+            Assert.Same(principal, dependents[0].Principal);
+            Assert.Null(dependents[1].Principal);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var dependents = await context.Set<OptionalComplexForeignKeyContext.Dependent>()
+                .Include(d => d.Principal).OrderBy(d => d.Id).ToListAsync();
+            Assert.Equal(1, dependents[0].Principal!.Id);
+            Assert.Equal("new link", dependents[0].Link!.Marker);
+            Assert.Null(dependents[1].Link);
+            Assert.Null(dependents[1].Principal);
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -834,6 +957,27 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         public class InnerKey
         {
             public int Value { get; set; }
+        }
+    }
+
+    protected class OptionalComplexForeignKeyContext(DbContextOptions options) : DbContext(options)
+    {
+        public class Principal
+        {
+            public int Id { get; set; }
+        }
+
+        public class Dependent
+        {
+            public int Id { get; set; }
+            public OptionalLink? Link { get; set; }
+            public Principal? Principal { get; set; }
+        }
+
+        public class OptionalLink
+        {
+            public int? PrincipalId { get; set; }
+            public string Marker { get; set; } = null!;
         }
     }
 
