@@ -1122,7 +1122,12 @@ END = "c"."Id" - 1
     {
         base.Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsBinary" = "c"."UnconvertedDateTime"
+""");
     }
 
     public override async Task Converting_a_provider_value_is_logged_as_information()
@@ -1532,7 +1537,12 @@ WHERE "c"."IntAsString" = "c"."UndeclaredIntAsString"
     {
         base.Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."DateTimeAsTicks" = "c"."DateTimeAsBinary"
+""");
     }
 
     public override async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
@@ -1734,14 +1744,26 @@ GROUP BY "c"."Group"
     {
         base.Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."UnconvertedDateTime" = "c"."DateTimeAsBinary"
+""");
     }
 
     public override void Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning()
     {
         base.Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."DateTimeAsBinary"
+FROM "ConvertedValuesEntity" AS "c"
+UNION ALL
+SELECT "c0"."UnconvertedDateTime" AS "DateTimeAsBinary"
+FROM "ConvertedValuesEntity" AS "c0"
+""");
     }
 
     public override async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
@@ -2482,7 +2504,12 @@ ORDER BY CAST("c"."DoubleAsString" AS REAL), "c"."Id"
     {
         base.Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."TimeSpanAsTicks" = "c"."UnconvertedTimeSpan"
+""");
     }
 
     public override async Task OrderBy_double_as_string()
@@ -2623,7 +2650,12 @@ WHERE "c0"."Group" = 2
     {
         base.Function_named_Compare_is_not_translated_as_a_comparison();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT "c"."Id", "c"."OtherTag", "c"."Tag"
+FROM "ConvertedValuesTagged" AS "c"
+WHERE "Compare"("c"."Tag", "c"."OtherTag") > 0
+""");
     }
 
     public override async Task OrderBy_value_converted_like_the_default_by_a_plain_converter_logs_no_warning()
