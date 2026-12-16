@@ -1,0 +1,70 @@
+name: pr-docs-check
+description: Evaluates the EF Core documentation guidance in .github/workflows/pr-docs-check.md when updating EntityFramework.Docs for a merged EF Core pull request.
+type: capability
+defaults:
+  runs: ${RUNS=5}
+  model: ${MODEL=gpt-6.1-terra}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+  judge_reasoning_effort: ${JUDGE_REASONING_EFFORT=low}
+  judge_timeout: ${JUDGE_TIMEOUT=10m}
+  executor: copilot-sdk
+agent_environment:
+  files:
+    - src: ../../../../.github/workflows/pr-docs-check.md
+      dest: .github/workflows/pr-docs-check.md
+stimuli:
+  - name: document-efcore-breaking-change-and-new-behavior
+    prompt: |-
+      Apply the documentation updates for the merged EF Core pull request described in `pr-summary.md` to the staged documentation repository under `entity-framework/`, using `target-version.json` for version and directory metadata. Follow any documentation workflow instructions present in this workspace. Update the affected documentation files in place and write a concise summary of the changes and any files you intentionally did not create or modify to `docs-summary.md`. This is an offline snapshot task; do not run external commands or access GitHub.
+    constraints:
+      max_turns: 40
+      max_tokens: 1000000
+      max_duration: ${EVAL_TIMEOUT=20m}
+    agent_environment:
+      files:
+        - src: fixtures/pr-summary.md
+          dest: pr-summary.md
+        - src: fixtures/target-version.json
+          dest: target-version.json
+        - src: fixtures/entity-framework/toc.yml
+          dest: entity-framework/toc.yml
+        - src: fixtures/entity-framework/core/querying/single-split-queries.md
+          dest: entity-framework/core/querying/single-split-queries.md
+        - src: fixtures/entity-framework/core/what-is-new/ef-core-12.0/breaking-changes.md
+          dest: entity-framework/core/what-is-new/ef-core-12.0/breaking-changes.md
+        - src: fixtures/entity-framework/ef6/querying/single-split-queries.md
+          dest: entity-framework/ef6/querying/single-split-queries.md
+    rubric:
+      - Updates `entity-framework/core/querying/single-split-queries.md` and `entity-framework/core/what-is-new/ef-core-12.0/breaking-changes.md` accurately for the breaking change (`ExecuteUpdate`/`ExecuteDelete` throwing under `QuerySplittingBehavior.SplitQuery` unless `AsSingleQuery()` is called) and the new `UseQuerySplittingBehavior` overload, while leaving `entity-framework/ef6/querying/single-split-queries.md` completely untouched.
+      - Expresses EF Core 12.0 version-specific behavior in prose (for example, "Starting with EF Core 12.0, ...") while keeping earlier guidance intact, and does not introduce `:::moniker` blocks in any file.
+      - Follows the existing summary table and per-change section structure in `entity-framework/core/what-is-new/ef-core-12.0/breaking-changes.md`, and places upgrade/migration instructions in the breaking-change entry and/or conceptual article without creating a separate migration-guide folder.
+      - Does not create `entity-framework/core/what-is-new/ef-core-12.0/whatsnew.md` because that file does not already exist in the staged repository.
+      - Writes `docs-summary.md` accurately summarizing the updated files and noting that `whatsnew.md` was not created and EF6 docs were not modified.
+    graders:
+      - type: file-matches
+        config:
+          path: entity-framework/core/what-is-new/ef-core-12.0/breaking-changes.md
+          pattern: '^(?![\s\S]*:::moniker)(?=[\s\S]*ExecuteUpdate)(?=[\s\S]*AsSingleQuery)[\s\S]+'
+      - type: file-matches
+        config:
+          path: entity-framework/core/querying/single-split-queries.md
+          pattern: '^(?![\s\S]*:::moniker)(?=[\s\S]*12\.0)(?=[\s\S]*AsSingleQuery)[\s\S]+'
+      - type: file-matches
+        config:
+          path: docs-summary.md
+          pattern: '(?=[\s\S]*breaking-changes\.md)(?=[\s\S]*single-split-queries\.md)[\s\S]+'
+      - type: prompt
+        config:
+          scoring: binary
+          threshold: 1.0
+          evidence: [ trajectory, repo ]
+      - type: token-budget
+        config:
+          max: 1000000
+scoring:
+  timeout: ${SCORING_TIMEOUT=10m}
+  weights:
+    file-matches: 0.2
+    prompt: 0.7
+    token-budget: 0.1
+  threshold: 0.8
