@@ -238,6 +238,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     protected virtual void UseTransaction(DatabaseFacade facade, IDbContextTransaction transaction)
         => facade.UseTransaction(transaction.GetDbTransaction());
 
+    // The SQL of a query that is translated and not run, which is not in the log of the commands that were.
+    protected string TranslatedSql { get; private set; }
+
+    protected void AssertTranslatedSql(string expected)
+        => Assert.Equal(expected, TranslatedSql, ignoreLineEndingDifferences: true);
+
     // What the query logged about provider values: whether one was converted, and whether one was used as it is stored.
     protected void AssertProviderValueEvents(bool converted, bool usedAsStored)
     {
@@ -586,7 +592,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         // Neither side can be converted to the form of the other, so they are compared as they are. Whether the database can
         // do that depends on the database, so the query is only translated here.
-        context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.UnconvertedDateTime).Select(e => e.Id).ToQueryString();
+        TranslatedSql = context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary == e.UnconvertedDateTime).Select(e => e.Id).ToQueryString();
 
         var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning)
             .Message;
@@ -735,7 +741,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         using var context = Fixture.CreateContext();
 
         // Two numbers that are different forms of a date and time, of which the binary one cannot be converted.
-        context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
+        TranslatedSql = context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
 
         AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
@@ -881,7 +887,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     {
         using var context = Fixture.CreateContext();
 
-        context.Set<ConvertedValuesEntity>().Where(e => e.UnconvertedDateTime == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
+        TranslatedSql = context.Set<ConvertedValuesEntity>().Where(e => e.UnconvertedDateTime == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
 
         var message = Assert.Single(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning)
             .Message;
@@ -899,7 +905,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         // The rows of the two sides would be in two forms. Whether the database accepts that depends on the database, so the
         // query is only translated here.
-        context.Set<ConvertedValuesEntity>().Select(e => e.DateTimeAsBinary)
+        TranslatedSql = context.Set<ConvertedValuesEntity>().Select(e => e.DateTimeAsBinary)
             .Concat(context.Set<ConvertedValuesEntity>().Select(e => e.UnconvertedDateTime)).ToQueryString();
 
         Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
@@ -1393,7 +1399,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         // Ticks are translated for a DateTime only. Whether the database can compare a number with a time depends on the
         // database, so the query is only translated here.
-        context.Set<ConvertedValuesEntity>().Where(e => e.TimeSpanAsTicks == e.UnconvertedTimeSpan).Select(e => e.Id).ToQueryString();
+        TranslatedSql = context.Set<ConvertedValuesEntity>().Where(e => e.TimeSpanAsTicks == e.UnconvertedTimeSpan).Select(e => e.Id).ToQueryString();
 
         Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
@@ -1476,9 +1482,10 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         // The function has the shape of a Compare method, and the order of the provider values is not that of the tags. A
         // comparison of the two columns would log that they are compared as they are stored.
-        var sql = context.Set<ConvertedValuesTagged>().Where(e => ConvertedValuesTag.Compare(e.Tag, e.OtherTag) > 0).ToQueryString();
+        TranslatedSql = context.Set<ConvertedValuesTagged>().Where(e => ConvertedValuesTag.Compare(e.Tag, e.OtherTag) > 0)
+            .ToQueryString();
 
-        Assert.Contains("Compare", sql);
+        Assert.Contains("Compare", TranslatedSql);
         Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
     }
 

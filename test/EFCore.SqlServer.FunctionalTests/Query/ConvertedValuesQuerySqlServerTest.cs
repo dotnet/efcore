@@ -1113,7 +1113,12 @@ END = [c].[Id] - 1
     {
         base.Where_DateTime_as_binary_equal_to_unconverted_column_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsBinary] = [c].[UnconvertedDateTime]
+""");
     }
 
     public override async Task Converting_a_provider_value_is_logged_as_information()
@@ -1540,7 +1545,12 @@ WHERE [c].[IntAsString] = [c].[UndeclaredIntAsString]
     {
         base.Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[DateTimeAsTicks] = [c].[DateTimeAsBinary]
+""");
     }
 
     public override async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
@@ -1742,14 +1752,26 @@ GROUP BY [c].[Group]
     {
         base.Where_unconverted_column_equal_to_DateTime_as_binary_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[UnconvertedDateTime] = [c].[DateTimeAsBinary]
+""");
     }
 
     public override void Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning()
     {
         base.Concat_DateTime_as_binary_and_unconverted_DateTime_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[DateTimeAsBinary]
+FROM [ConvertedValuesEntity] AS [c]
+UNION ALL
+SELECT [c0].[UnconvertedDateTime] AS [DateTimeAsBinary]
+FROM [ConvertedValuesEntity] AS [c0]
+""");
     }
 
     public override async Task ExecuteUpdate_sets_enum_as_string_to_provider_values()
@@ -1929,7 +1951,11 @@ WHERE [c0].[Group] = 2
 
         Assert.True(first > version);
         Assert.Equal(2, await entities.CountAsync(e => e.Version > version));
-        Assert.Equal(await entities.MaxAsync(e => e.Version), await entities.OrderByDescending(e => e.Version).Select(e => e.Version).FirstAsync());
+        Assert.Equal(
+            await entities.MaxAsync(e => e.Version), await entities.OrderByDescending(e => e.Version).Select(e => e.Version).FirstAsync());
+
+        // The bytes of a row version sort as the number, which the type mapping says where the converter does not.
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
 
         AssertSql(
             """
@@ -1972,6 +1998,13 @@ ORDER BY [r].[Version] DESC
             Assert.NotNull(typeMapping.Converter);
             Assert.True(typeMapping.ProviderValueSemantics!.PreservesOrder);
         }
+
+        // A long with the store type of a row version is a signed number, whose bytes do not sort as it does by themselves.
+        var longMapping = context.GetService<IRelationalTypeMappingSource>().FindMapping(typeof(long), "rowversion")!;
+
+        Assert.IsType<NumberToBytesConverter<long>>(longMapping.Converter);
+        Assert.False(longMapping.Converter.ProviderValueSemantics!.PreservesOrder);
+        Assert.True(longMapping.ProviderValueSemantics!.PreservesOrder);
 
         // A ulong, because a long that is a row version with no conversion configured is mapped to bigint.
         var entities = context.Set<DefaultRowVersionEntity>();
@@ -2648,7 +2681,12 @@ ORDER BY TRY_CONVERT(float, [c].[DoubleAsString]), [c].[Id]
     {
         base.Where_TimeSpan_as_ticks_equal_to_unconverted_column_logs_a_warning();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[TimeSpanAsTicks] = [c].[UnconvertedTimeSpan]
+""");
     }
 
     public override async Task OrderBy_double_as_string()
@@ -2789,7 +2827,12 @@ WHERE [c0].[Group] = 2
     {
         base.Function_named_Compare_is_not_translated_as_a_comparison();
 
-        AssertSql();
+        AssertTranslatedSql(
+            """
+SELECT [c].[Id], [c].[OtherTag], [c].[Tag]
+FROM [ConvertedValuesTagged] AS [c]
+WHERE [dbo].[Compare]([c].[Tag], [c].[OtherTag]) > 0
+""");
     }
 
     public override async Task OrderBy_value_converted_like_the_default_by_a_plain_converter_logs_no_warning()
