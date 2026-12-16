@@ -1,6 +1,6 @@
 ---
 name: "PR Documentation Check"
-run-name: "PR Documentation Check #${{ github.event.inputs.pr_number }}"
+run-name: "PR Documentation Check #${{ inputs.pr_number }}"
 
 description: >
   Analyzes a merged EF Core pull request, dispatched by the pr-docs-check orchestrator or manually,
@@ -48,7 +48,7 @@ concurrency:
 
 imports:
   # The import @ref and helpers-ref must stay pinned to the same dotnet/arcade-skills commit.
-  - uses: dotnet/arcade-skills/workflows/pr-docs-check/pr-docs-check.md@07309cbb230776b0e820a1179bb184782290f371
+  - uses: dotnet/arcade-skills/workflows/pr-docs-check/pr-docs-check.md@788171a952e00c2680e9b063637744b85ffdddca
     with:
       source-repository: dotnet/efcore
       product-name: Entity Framework Core
@@ -58,13 +58,15 @@ imports:
       docs-content-root: entity-framework
       docs-branch-prefix: docs/efcore-pr-
       marker-id: efcore-pr-docs-check
-      docs-app-client-id-secret: EFCORE_DOCS_BOT_CLIENT_ID
-      docs-app-private-key-secret: EFCORE_DOCS_BOT_PRIVATE_KEY
+      docs-app-client-id: ${{ secrets.EFCORE_DOCS_BOT_CLIENT_ID }}
+      docs-app-private-key: ${{ secrets.EFCORE_DOCS_BOT_PRIVATE_KEY }}
+      docs-fork-app-client-id: ${{ secrets.EFCORE_DOCS_BOT_CLIENT_ID }}
+      docs-fork-app-private-key: ${{ secrets.EFCORE_DOCS_BOT_PRIVATE_KEY }}
       # Bump once per yearly main-branch rollover.
       main-version: "12.0"
       breaking-changes-directory: entity-framework/core/what-is-new/ef-core-{version}
       release-notes-directory: entity-framework/core/what-is-new/ef-core-{version}
-      helpers-ref: "07309cbb230776b0e820a1179bb184782290f371"
+      helpers-ref: "788171a952e00c2680e9b063637744b85ffdddca"
 
 engine: copilot
 ---
