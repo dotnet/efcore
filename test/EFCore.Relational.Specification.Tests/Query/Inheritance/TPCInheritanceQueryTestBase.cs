@@ -58,6 +58,8 @@ public abstract class TPCInheritanceQueryTestBase<TFixture> : InheritanceQueryTe
             });
 
         using var context = contextFactory.CreateDbContext();
+        Fixture.TestSqlLoggerFactory.Clear();
+
         var items = async
             ? await context.Set<RetryingTpcItem>().ToListAsync()
             : context.Set<RetryingTpcItem>().ToList();

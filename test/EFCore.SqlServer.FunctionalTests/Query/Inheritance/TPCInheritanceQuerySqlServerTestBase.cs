@@ -142,6 +142,20 @@ ORDER BY [u].[Species]
 """);
     }
 
+    public override async Task Can_query_all_types_with_buffering_execution_strategy(bool async)
+    {
+        await base.Can_query_all_types_with_buffering_execution_strategy(async);
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[PageCount], NULL AS [DurationSeconds], N'RetryingTpcBook' AS [Discriminator]
+FROM [Books] AS [b]
+UNION ALL
+SELECT [r].[Id], NULL AS [PageCount], [r].[DurationSeconds], N'RetryingTpcRecording' AS [Discriminator]
+FROM [Recordings] AS [r]
+""");
+    }
+
     public override async Task Can_query_all_types_when_shared_column(bool async)
     {
         await base.Can_query_all_types_when_shared_column(async);
