@@ -54,7 +54,10 @@ public class NumberToBytesConverter<TNumber> : ValueConverter<TNumber, byte[]>
     ///     facets for the converted data.
     /// </param>
     public NumberToBytesConverter(ConverterMappingHints? mappingHints)
-        : base(ToBytes(), ToNumber(), DefaultHints.With(mappingHints),
+        : base(
+            ToBytes(),
+            ToNumber(),
+            DefaultHints.With(mappingHints),
             ProviderValueSemanticsFactory.ForNumberAsBytes(typeof(TNumber)))
     {
     }

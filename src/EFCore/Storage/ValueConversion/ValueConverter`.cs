@@ -427,7 +427,8 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
             typeof(bool)
         ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithProviderValueSemantics = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    private static readonly ConstructorInfo ConstructorInfoWithProviderValueSemantics
+        = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
         typeof(Expression<Func<TModel, TProvider>>),
         typeof(Expression<Func<TProvider, TModel>>),
@@ -437,25 +438,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
 
     private Expression ConstructorExpressionCore(bool includeMappingHints)
     {
-        // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
-        if (ProviderValueSemantics is { } providerValueSemantics
-            && !ConvertsNulls)
-        {
-            return Expression.New(
-                _constructorInfoWithProviderValueSemantics,
-                ConvertToProviderExpression,
-                ConvertFromProviderExpression,
-                includeMappingHints && MappingHints != null
-                    ? Expression.New(
-                        MappingHintsCtor,
-                        Expression.Constant(MappingHints.Size, typeof(int?)),
-                        Expression.Constant(MappingHints.Precision, typeof(int?)),
-                        Expression.Constant(MappingHints.Scale, typeof(int?)),
-                        Expression.Constant(MappingHints.IsUnicode, typeof(bool?)))
-                    : Expression.Default(typeof(ConverterMappingHints)),
-                providerValueSemantics.ConstructorExpression);
-        }
-
+        // The copy without mapping hints is only used to convert values, so it carries nothing that describes them.
         if (!includeMappingHints)
         {
             return ConvertsNulls
@@ -478,6 +461,18 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
                 Expression.Constant(MappingHints.Scale, typeof(int?)),
                 Expression.Constant(MappingHints.IsUnicode, typeof(bool?)))
             : Expression.Default(typeof(ConverterMappingHints));
+
+        // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
+        if (ProviderValueSemantics is { } providerValueSemantics
+            && !ConvertsNulls)
+        {
+            return Expression.New(
+                ConstructorInfoWithProviderValueSemantics,
+                ConvertToProviderExpression,
+                ConvertFromProviderExpression,
+                mappingHintsExpression,
+                providerValueSemantics.ConstructorExpression);
+        }
 
         return ConvertsNulls
             ? Expression.New(

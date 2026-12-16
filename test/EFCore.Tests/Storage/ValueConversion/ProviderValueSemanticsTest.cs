@@ -207,22 +207,24 @@ public class ProviderValueSemanticsTest
     public void Constructor_expression_keeps_semantics(ValueConverter converter, IEnumerable sampleValues)
     {
         var expected = converter.ProviderValueSemantics!;
-        foreach (var expression in new[] { converter.ConstructorExpression, converter.ConstructorExpressionWithoutMappingHints })
-        {
-            var actual = Expression.Lambda<Func<ValueConverter>>(expression).Compile()().ProviderValueSemantics;
+        var actual = Expression.Lambda<Func<ValueConverter>>(converter.ConstructorExpression).Compile()().ProviderValueSemantics;
 
-            Assert.NotNull(actual);
-            Assert.Equal(expected.PreservesEquality, actual.PreservesEquality);
-            Assert.Equal(expected.PreservesOrder, actual.PreservesOrder);
-            Assert.Equal(expected.Format?.GetType(), actual.Format?.GetType());
-            Assert.Equal((expected.Format as ProviderValueMapFormat)?.Entries, (actual.Format as ProviderValueMapFormat)?.Entries);
-            Assert.Same(
-                (expected.Format as ProviderValueMapFormat)?.OtherValuesFormat,
-                (actual.Format as ProviderValueMapFormat)?.OtherValuesFormat);
-            Assert.Equal(
-                (expected.Format as ProviderValueMapFormat)?.OtherValuesModelValue,
-                (actual.Format as ProviderValueMapFormat)?.OtherValuesModelValue);
-        }
+        Assert.NotNull(actual);
+        Assert.Equal(expected.PreservesEquality, actual.PreservesEquality);
+        Assert.Equal(expected.PreservesOrder, actual.PreservesOrder);
+        Assert.Equal(expected.Format?.GetType(), actual.Format?.GetType());
+        Assert.Equal((expected.Format as ProviderValueMapFormat)?.Entries, (actual.Format as ProviderValueMapFormat)?.Entries);
+        Assert.Same(
+            (expected.Format as ProviderValueMapFormat)?.OtherValuesFormat,
+            (actual.Format as ProviderValueMapFormat)?.OtherValuesFormat);
+        Assert.Equal(
+            (expected.Format as ProviderValueMapFormat)?.OtherValuesModelValue,
+            (actual.Format as ProviderValueMapFormat)?.OtherValuesModelValue);
+
+        // The copy that a compiled model makes for reading and writing JSON only converts values, so it describes nothing.
+        Assert.Null(
+            Expression.Lambda<Func<ValueConverter>>(converter.ConstructorExpressionWithoutMappingHints).Compile()()
+                .ProviderValueSemantics);
 
         Assert.NotEmpty(sampleValues);
     }
@@ -247,7 +249,7 @@ public class ProviderValueSemanticsTest
     }
 
     [Fact]
-    public void Flags_enum_as_string_has_no_value_table()
+    public void Flags_enum_as_string_has_no_value_map()
         => Assert.Null(new EnumToStringConverter<Toppings>().ProviderValueSemantics!.Format);
 
     [Fact]

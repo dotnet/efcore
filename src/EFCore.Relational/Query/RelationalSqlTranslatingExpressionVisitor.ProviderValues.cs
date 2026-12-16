@@ -153,7 +153,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 ExpressionType.LessThan => ExpressionType.GreaterThan,
                 ExpressionType.LessThanOrEqual => ExpressionType.GreaterThanOrEqual,
                 ExpressionType.GreaterThan => ExpressionType.LessThan,
-                _ => ExpressionType.LessThanOrEqual
+                ExpressionType.GreaterThanOrEqual => ExpressionType.LessThanOrEqual,
+                _ => throw new UnreachableException()
             };
     }
 
@@ -227,7 +228,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 ExpressionType.LessThan => "_lt",
                 ExpressionType.LessThanOrEqual => "_le",
                 ExpressionType.GreaterThan => "_gt",
-                _ => "_ge"
+                ExpressionType.GreaterThanOrEqual => "_ge",
+                _ => throw new UnreachableException()
             };
 
         var lists = ((RelationalQueryCompilationContext)_queryCompilationContext).ProviderValueLists;
@@ -295,13 +297,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             ExpressionType.LessThan => comparison < 0,
             ExpressionType.LessThanOrEqual => comparison <= 0,
             ExpressionType.GreaterThan => comparison > 0,
-            _ => comparison >= 0
+            ExpressionType.GreaterThanOrEqual => comparison >= 0,
+            _ => throw new UnreachableException()
         };
 
-    // Makes two values that the database is to compare with each other comparable by their model values: a value-converted side
-    // whose provider value does not compare like the model values becomes the value as the database would hold it with no value
-    // converter. Where the provider cannot convert a provider value they are compared as they are and
-    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -309,8 +308,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public virtual (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
+    public (SqlExpression Left, SqlExpression Right) AlignProviderValues(SqlExpression left, SqlExpression right, bool ordering)
     {
+        // Makes two values that the database is to compare with each other comparable by their model values: a value-converted side
+        // whose provider value does not compare like the model values becomes the value as the database would hold it with no value
+        // converter. Where the provider cannot convert a provider value they are compared as they are and
+        // ProviderValueUsedInQueryWarning is logged.
+
         // A test for null needs no model value.
         if (left is SqlConstantExpression { Value: null }
             || right is SqlConstantExpression { Value: null })
@@ -325,8 +329,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         var aligned = AlignMappedProviderValues(unconvertedLeft, unconvertedRight, ordering);
 
-        // Where nothing was converted the two sides are compared as they always were, which includes the type mapping that
-        // a computed value gets by inference.
+        // Where nothing was converted the two sides are returned as they came, so that a computed value still gets its type
+        // mapping by inference.
         return ReferenceEquals(aligned.Left, unconvertedLeft) && ReferenceEquals(aligned.Right, unconvertedRight)
             ? (left, right)
             : aligned;
@@ -383,7 +387,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var unconvertedRight = TranslateFromProviderValue(right);
 
         // A value in a form that the provider cannot convert, next to one of the same type with no conversion, is compared as
-        // it is, which is what the database made of it before it knew anything about the conversion.
+        // it is, which the database can do for two values of one type.
         if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
             _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
@@ -402,8 +406,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     }
 
     // Converts each value-converted side to the value as the database would hold it with no value converter. Where one of them
-    // cannot be converted, neither is: one converted side next to one as it is stored would be a comparison that the database
-    // never made before, and one that it may refuse.
+    // cannot be converted, neither is: one converted side next to one as it is stored would be a comparison of two forms,
+    // which the database may refuse.
     private (SqlExpression Left, SqlExpression Right) ConvertBothFromProviderValues(
         SqlExpression left,
         SqlExpression right,
@@ -494,10 +498,6 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 ? TranslateToProviderValue(value, format, convertedTypeMapping)
                 : null;
 
-    // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
-    // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
-    // value converter. Where the provider cannot convert the provider value it is returned as it is and
-    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -505,13 +505,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public virtual SqlExpression ConvertToOrderable(SqlExpression expression)
+    public SqlExpression ConvertToOrderable(SqlExpression expression)
+        // Makes a value that the database is to sort, or to take the minimum or maximum of, sort like the model values: where it is
+        // value-converted and its provider value sorts differently, the result is the value as the database would hold it with no
+        // value converter. Where the provider cannot convert the provider value it is returned as it is and
+        // ProviderValueUsedInQueryWarning is logged.
         => ProviderValueCompares(expression, ordering: true) ? expression : ConvertFromProviderValue(expression);
 
-    // Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is value-
-    // converted and equal model values can have different provider values, the result is the value as the database would hold it
-    // with no value converter. Where the provider cannot convert the provider value it is returned as it is and
-    // ProviderValueUsedInQueryWarning is logged.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -519,10 +519,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public virtual SqlExpression ConvertToEquatable(SqlExpression expression)
+    public SqlExpression ConvertToEquatable(SqlExpression expression)
+        // Makes a value that the database is to group by or remove duplicates of equal where the model values are: where it is value-
+        // converted and equal model values can have different provider values, the result is the value as the database would hold it
+        // with no value converter. Where the provider cannot convert the provider value it is returned as it is and
+        // ProviderValueUsedInQueryWarning is logged.
         => ProviderValueCompares(expression, ordering: false) ? expression : ConvertFromProviderValue(expression);
 
-    // Makes the values that two sides of a set operation supply for one column the same kind of value.
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -530,11 +533,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    public virtual (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
+    public (SqlExpression First, SqlExpression Second) AlignSetOperationValues(
         SqlExpression first,
         SqlExpression second,
         bool distinct)
     {
+        // Makes the values that two sides of a set operation supply for one column the same kind of value.
         if (first.TypeMapping is null
             || second.TypeMapping is null)
         {
@@ -679,8 +683,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 && semantics.Format is null
                 && defaultSemantics.Format is null);
 
-    // A provider value that does not compare like the model values and that the provider cannot convert is compared as it is,
-    // as it was before converters said anything about their provider values. The result can be wrong, hence the warning.
+    // A provider value that does not compare like the model values and that the provider cannot convert is compared as it is.
+    // The result can be wrong, hence the warning.
     private SqlExpression ConvertFromProviderValue(SqlExpression expression)
     {
         if (TryConvertFromProviderValue(expression) is { } unconverted)
