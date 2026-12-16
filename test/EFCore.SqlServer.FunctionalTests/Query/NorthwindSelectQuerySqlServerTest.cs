@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.SqlClient;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class NorthwindSelectQuerySqlServerTest : NorthwindSelectQueryRelationalTestBase<
@@ -1424,6 +1426,36 @@ INNER JOIN (
     LEFT JOIN [Order Details] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
     WHERE 0 = 1
 ) AS [s] ON [c].[CustomerID] = [s].[CustomerID]
+""");
+    }
+
+    public override async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.Take_with_negative_count_returns_empty(async));
+        Assert.Equal(10744, exception.Number);
+
+        AssertSql(
+            """
+@p='1'
+@p1='-1'
+
+SELECT [c].[CustomerID]
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.Take_with_negative_constant_count_returns_empty(async));
+        Assert.Equal(127, exception.Number);
+
+        AssertSql(
+            """
+SELECT TOP(-1) [c].[CustomerID]
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
 """);
     }
 

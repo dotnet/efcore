@@ -25,6 +25,29 @@ RETURNING 1;
 """);
     }
 
+    public override async Task Prepend_and_evict_json_complex_collection_element_after_detect_changes()
+    {
+        await base.Prepend_and_evict_json_complex_collection_element_after_detect_changes().ConfigureAwait(false);
+
+        AssertSql(
+            """
+@p0='[{"Name":"new","PhoneNumbers":[]},{"Name":"t0","PhoneNumbers":[]},{"Name":"t1","PhoneNumbers":[]},{"Name":"t2","PhoneNumbers":[]}]' (Nullable = false) (Size = 130)
+@p1='1'
+
+UPDATE "Companies" SET "Contacts" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            """
+@p0='{"Mid":{"Items":[{"Title":"new","Inner":[],"Others":[]},{"Title":"t0","Inner":[],"Others":[]},{"Title":"t1","Inner":[],"Others":[]},{"Title":"t2","Inner":[],"Others":[]}]}}' (Nullable = false) (Size = 172)
+@p1='1'
+
+UPDATE "Widgets" SET "Deep" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""");
+    }
+
     public override async Task Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(bool async)
     {
         await base.Save_complex_collection_mapped_to_json_with_null_element_and_nested_collection(async);
@@ -435,7 +458,7 @@ RETURNING 1;
 
         AssertSql(
             """
-@p0='{"Items":[{"ArrayCodes":[],"Codes":[],"CustomCodes":[9],"InterfaceCodes":[],"Label":"C1-updated","OptionalCodes":null,"ReadOnlyCodes":[],"TextCodes":[]}]}' (Nullable = false) (Size = 154)
+@p0='{"Items":[{"ArrayCodes":[],"Codes":[],"CustomCodes":[],"InterfaceCodes":[],"Label":"C1-updated","OptionalCodes":null,"ReadOnlyCodes":[],"TextCodes":[]}]}' (Nullable = false) (Size = 153)
 @p1='1'
 
 UPDATE "CodeWidgets" SET "Data" = @p0

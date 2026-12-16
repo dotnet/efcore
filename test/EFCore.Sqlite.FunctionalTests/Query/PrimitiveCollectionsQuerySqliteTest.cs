@@ -658,6 +658,30 @@ WHERE "p"."Int" NOT IN (@ints1, @ints2)
 """);
     }
 
+    public override async Task Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int()
+    {
+        await base.Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int();
+
+        AssertSql(
+            """
+@ints1='10'
+@ints2='999'
+
+SELECT "p"."Id", "p"."Bool", "p"."Bools", "p"."DateTime", "p"."DateTimes", "p"."Enum", "p"."Enums", "p"."Int", "p"."Ints", "p"."NullableInt", "p"."NullableInts", "p"."NullableString", "p"."NullableStrings", "p"."NullableWrappedId", "p"."NullableWrappedIdWithNullableComparer", "p"."String", "p"."Strings", "p"."WrappedId"
+FROM "PrimitiveCollectionsEntity" AS "p"
+WHERE "p"."Int" IN (@ints1, @ints2)
+""",
+            //
+            """
+@ints1='10'
+@ints2='999'
+
+SELECT "p"."Id", "p"."Bool", "p"."Bools", "p"."DateTime", "p"."DateTimes", "p"."Enum", "p"."Enums", "p"."Int", "p"."Ints", "p"."NullableInt", "p"."NullableInts", "p"."NullableString", "p"."NullableStrings", "p"."NullableWrappedId", "p"."NullableWrappedIdWithNullableComparer", "p"."String", "p"."Strings", "p"."WrappedId"
+FROM "PrimitiveCollectionsEntity" AS "p"
+WHERE "p"."Int" NOT IN (@ints1, @ints2)
+""");
+    }
+
     public override async Task Parameter_collection_of_ints_Contains_nullable_int()
     {
         await base.Parameter_collection_of_ints_Contains_nullable_int();
@@ -1484,7 +1508,7 @@ LIMIT 2
 
         AssertSql(
             """
-@id='12345678-1234-1234-1234-123456789abc'
+@id='12345678-1234-1234-1234-123456789ABC' (Nullable = false) (Size = 36)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1504,7 +1528,7 @@ WHERE "c"."GuidValue" IN (
 """,
             //
             """
-@date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
+@date='2026-01-02 12:30:00' (Nullable = false) (Size = 19)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1533,7 +1557,7 @@ WHERE "c"."Time" IN (
 """,
             //
             """
-@id='12345678-1234-1234-1234-123456789abc'
+@id='12345678-1234-1234-1234-123456789ABC' (Nullable = false) (Size = 36)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"
@@ -1544,7 +1568,7 @@ WHERE @id IN (
 """,
             //
             """
-@date='2026-01-02T12:30:00.0000000' (DbType = DateTime)
+@date='2026-01-02 12:30:00' (Nullable = false) (Size = 19)
 
 SELECT "c"."Id"
 FROM "ContainsOwner" AS "c"

@@ -14,7 +14,8 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// </remarks>
 public class RelationalNavigationJsonPropertyNameAttributeConvention :
     NavigationAttributeConventionBase<JsonPropertyNameAttribute>,
-    INavigationAddedConvention
+    INavigationAddedConvention,
+    INavigationFieldChangedConvention
 {
     /// <summary>
     ///     Creates a new instance of <see cref="RelationalNavigationJsonPropertyNameAttributeConvention" />.
@@ -37,6 +38,18 @@ public class RelationalNavigationJsonPropertyNameAttributeConvention :
         IConventionNavigationBuilder navigationBuilder,
         JsonPropertyNameAttribute attribute,
         IConventionContext<IConventionNavigationBuilder> context)
+        => ProcessNavigation(navigationBuilder, attribute);
+
+    /// <inheritdoc />
+    public override void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        JsonPropertyNameAttribute attribute,
+        IConventionContext<FieldInfo> context)
+        => ProcessNavigation(navigationBuilder, attribute);
+
+    private static void ProcessNavigation(
+        IConventionNavigationBuilder navigationBuilder,
+        JsonPropertyNameAttribute attribute)
     {
         if (!string.IsNullOrWhiteSpace(attribute.Name))
         {

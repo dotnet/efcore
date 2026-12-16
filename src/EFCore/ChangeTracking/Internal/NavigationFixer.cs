@@ -658,7 +658,8 @@ public class NavigationFixer : INavigationFixer
         var delayingFixup = BeginDelayedFixup();
         try
         {
-            if (oldState == EntityState.Detached)
+            if (oldState == EntityState.Detached
+                && (!fromQuery || !IsAmbiguous(entry)))
             {
                 InitialFixup(entry, null, fromQuery);
             }

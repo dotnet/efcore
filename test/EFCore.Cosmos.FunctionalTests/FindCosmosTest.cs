@@ -41,6 +41,9 @@ public abstract class FindCosmosTest : FindTestBase<FindCosmosTest.FindCosmosFix
     public override void Returns_null_for_string_key_not_in_store()
         => CosmosTestHelpers.Instance.NoSyncTest(base.Returns_null_for_string_key_not_in_store);
 
+    public override void Find_string_key_from_store_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+        => CosmosTestHelpers.Instance.NoSyncTest(() => base.Find_string_key_from_store_with_no_tracking_behavior(queryTrackingBehavior));
+
     public override void Find_composite_key_from_store()
         => CosmosTestHelpers.Instance.NoSyncTest(base.Find_composite_key_from_store);
 
@@ -85,6 +88,13 @@ public abstract class FindCosmosTest : FindTestBase<FindCosmosTest.FindCosmosFix
     public override void Find_string_key_tracked()
     {
         base.Find_string_key_tracked();
+
+        AssertSql();
+    }
+
+    public override void Find_string_key_tracked_with_no_tracking_behavior(QueryTrackingBehavior queryTrackingBehavior)
+    {
+        base.Find_string_key_tracked_with_no_tracking_behavior(queryTrackingBehavior);
 
         AssertSql();
     }
@@ -255,6 +265,27 @@ public abstract class FindCosmosTest : FindTestBase<FindCosmosTest.FindCosmosFix
         await base.Returns_null_for_string_key_not_in_store_async(cancellationType);
 
         AssertSql("ReadItem(None, Fox)");
+    }
+
+    public override async Task Find_string_key_tracked_with_no_tracking_behavior_async(
+        CancellationType cancellationType,
+        QueryTrackingBehavior queryTrackingBehavior)
+    {
+        await base.Find_string_key_tracked_with_no_tracking_behavior_async(cancellationType, queryTrackingBehavior);
+
+        AssertSql();
+    }
+
+    public override async Task Find_string_key_from_store_with_no_tracking_behavior_async(
+        CancellationType cancellationType,
+        QueryTrackingBehavior queryTrackingBehavior)
+    {
+        await base.Find_string_key_from_store_with_no_tracking_behavior_async(cancellationType, queryTrackingBehavior);
+
+        AssertSql(
+            "ReadItem(None, Cat)",
+            //
+            "ReadItem(None, Cat)");
     }
 
     public override async Task Find_composite_key_tracked_async(CancellationType cancellationType)

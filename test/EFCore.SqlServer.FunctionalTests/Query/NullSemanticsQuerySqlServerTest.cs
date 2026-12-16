@@ -5204,6 +5204,30 @@ END
 """);
     }
 
+    public override async Task Is_null_on_binary_with_is_not_null_operand(bool async)
+    {
+        await base.Is_null_on_binary_with_is_not_null_operand(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e].[BoolA], [e].[BoolB], [e].[BoolC], [e].[IntA], [e].[IntB], [e].[IntC], [e].[NullableBoolA], [e].[NullableBoolB], [e].[NullableBoolC], [e].[NullableIntA], [e].[NullableIntB], [e].[NullableIntC], [e].[NullableStringA], [e].[NullableStringB], [e].[NullableStringC], [e].[StringA], [e].[StringB], [e].[StringC]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableBoolB] IS NULL
+""");
+    }
+
+    public override async Task Is_not_null_on_binary_with_is_null_operand(bool async)
+    {
+        await base.Is_not_null_on_binary_with_is_null_operand(async);
+
+        AssertSql(
+            """
+SELECT [e].[Id], [e].[BoolA], [e].[BoolB], [e].[BoolC], [e].[IntA], [e].[IntB], [e].[IntC], [e].[NullableBoolA], [e].[NullableBoolB], [e].[NullableBoolC], [e].[NullableIntA], [e].[NullableIntB], [e].[NullableIntC], [e].[NullableStringA], [e].[NullableStringB], [e].[NullableStringC], [e].[StringA], [e].[StringB], [e].[StringC]
+FROM [Entities1] AS [e]
+WHERE [e].[NullableBoolB] IS NOT NULL
+""");
+    }
+
     public override async Task Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(bool async)
     {
         await base.Is_null_on_column_followed_by_OrElse_optimizes_nullability_simple(async);

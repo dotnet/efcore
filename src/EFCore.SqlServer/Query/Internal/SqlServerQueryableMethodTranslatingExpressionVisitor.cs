@@ -62,6 +62,23 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     }
 
     /// <inheritdoc />
+    protected override bool SupportsGroupingSets
+        => true;
+
+    /// <inheritdoc />
+    protected override bool EmptyGroupingSetReturnsRowForEmptySource
+        => false;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression CreateGroupingId(IReadOnlyList<SqlExpression> columns)
+        => _sqlExpressionFactory.Function("GROUPING_ID", columns, nullable: false, columns.Select(_ => false), typeof(int));
+
+    /// <inheritdoc />
     protected override bool SupportsExtremalKeyLookup
         => true;
 
@@ -1022,6 +1039,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             return true;
         }
 #pragma warning restore EF9002
+
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        if (!HaveCompatibleJsonRepresentations(target.TypeMapping!, value))
+        {
+            return false;
+        }
+#pragma warning restore EF1001
 
         // geometry/geography are "user-defined types" and therefore not supported by JSON_OBJECT(), which we
         // use below for serializing arbitrary relational expressions to JSON. Special-case them and serialize

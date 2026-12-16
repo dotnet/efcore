@@ -152,12 +152,40 @@ public class NavigationAttributeConventionTest
         RunRequiredNavigationAttributeConvention(relationshipBuilder, navigation);
 
         Assert.False(relationshipBuilder.Metadata.IsRequired);
+        Assert.False(navigation!.ForeignKey.IsRequiredDependent);
+        Assert.Empty(ListLoggerFactory.Log);
+
+        var model = principalEntityTypeBuilder.Metadata.Model.FinalizeModel();
+        Assert.Same(model, new RequiredNavigationAttributeConvention(CreateDependencies()).ProcessModelFinalized(model));
 
         var logEntry = ListLoggerFactory.Log.Single();
         Assert.Equal(LogLevel.Debug, logEntry.Level);
         Assert.Equal(
             CoreResources.LogRequiredAttributeOnCollection(new TestLogger<TestLoggingDefinitions>()).GenerateMessage(
                 nameof(Principal), nameof(Principal.Dependents)), logEntry.Message);
+    }
+
+    [Theory]
+    [InlineData(ConfigurationSource.Convention, true, ConfigurationSource.DataAnnotation)]
+    [InlineData(ConfigurationSource.Explicit, false, ConfigurationSource.Explicit)]
+    public void RequiredAttribute_configures_collection_requiredness_when_relationship_becomes_ownership(
+        ConfigurationSource optionalSource,
+        bool expectedRequired,
+        ConfigurationSource expectedSource)
+    {
+        var principal = CreateInternalEntityTypeBuilder<Principal>(addRequiredNavigationConvention: true);
+        var dependent = principal.ModelBuilder.Entity(typeof(Dependent), ConfigurationSource.Convention)!;
+        var relationship = principal.HasRelationship(
+            dependent.Metadata,
+            nameof(Principal.Dependents),
+            nameof(Dependent.Principal),
+            ConfigurationSource.Convention)!;
+        Assert.NotNull(relationship.IsRequiredDependent(false, optionalSource));
+
+        var ownership = relationship.IsOwnership(true, ConfigurationSource.Explicit)!.Metadata;
+
+        Assert.Equal(expectedRequired, ownership.IsRequiredDependent);
+        Assert.Equal(expectedSource, ownership.GetIsRequiredDependentConfigurationSource());
     }
 
     [Fact]
@@ -196,6 +224,25 @@ public class NavigationAttributeConventionTest
         Assert.True(
             model.FindEntityType(typeof(BlogDetails))!.GetForeignKeys().Single(fk => fk.PrincipalEntityType?.ClrType == typeof(Blog))
                 .IsRequired);
+    }
+
+    [Fact]
+    public void RequiredAttribute_on_navigation_field_is_applied_when_backing_field_changes()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var relationship = modelBuilder.Entity<RequiredFieldDependent>()
+            .HasOne<FieldPrincipal>("_principal")
+            .WithMany();
+        var foreignKey = (ForeignKey)relationship.Metadata;
+        var navigation = (Navigation)foreignKey.DependentToPrincipal!;
+
+        foreignKey.Builder.IsRequired(false, ConfigurationSource.Convention);
+        foreignKey.DeclaringEntityType.Model.ConventionDispatcher.OnNavigationFieldChanged(
+            navigation.Builder,
+            navigation.FieldInfo,
+            oldFieldInfo: null);
+
+        Assert.True(relationship.Metadata.IsRequired);
     }
 
     [Fact]
@@ -613,6 +660,28 @@ public class NavigationAttributeConventionTest
         Assert.Equal("_principalFieldAnotherFk", relationshipBuilder.Metadata.Properties.First().Name);
     }
 
+    [Fact]
+    public void ForeignKeyAttribute_on_navigation_field_is_applied_when_backing_field_changes()
+    {
+        var modelBuilder = CreateModelBuilder();
+        var relationship = modelBuilder.Entity<ForeignKeyFieldDependent>()
+            .HasOne<FieldPrincipal>("_principal")
+            .WithMany();
+        var foreignKey = (ForeignKey)relationship.Metadata;
+        var navigation = (Navigation)foreignKey.DependentToPrincipal!;
+
+        foreignKey.Builder.HasForeignKey(
+            [nameof(ForeignKeyFieldDependent.AlternateId)], ConfigurationSource.Convention);
+        foreignKey.DeclaringEntityType.Model.ConventionDispatcher.OnNavigationFieldChanged(
+            navigation.Builder,
+            navigation.FieldInfo,
+            oldFieldInfo: null);
+
+        Assert.Equal(
+            nameof(ForeignKeyFieldDependent.PrincipalId),
+            Assert.Single(relationship.Metadata.Properties).Name);
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public void ForeignKeyAttribute_sets_foreign_key_properties_after_inverting_when_applied_on_property_on_principal_side(
         bool useNavigation)
@@ -917,7 +986,7 @@ public class NavigationAttributeConventionTest
         IConventionNavigationBuilder navigationBuilder = relationshipBuilder.Metadata.DependentToPrincipal!.Builder;
         RunNavigationBackingFieldAttributeConvention(relationshipBuilder, navigationBuilder);
 
-        Assert.Equal("_backingFieldFromAttribute", navigationBuilder.Metadata.GetFieldName());
+        Assert.Equal("_backingFieldFromAttribute", ((IConventionNavigation)navigationBuilder.Metadata).GetFieldName());
     }
 
     [Fact]
@@ -1019,13 +1088,18 @@ public class NavigationAttributeConventionTest
     public ListLoggerFactory ListLoggerFactory { get; }
         = new(l => l == DbLoggerCategory.Model.Name);
 
-    private InternalEntityTypeBuilder CreateInternalEntityTypeBuilder<T>()
+    private InternalEntityTypeBuilder CreateInternalEntityTypeBuilder<T>(bool addRequiredNavigationConvention = false)
     {
         var dependencies = CreateDependencies();
         var conventionSet = new ConventionSet();
         conventionSet.EntityTypeAddedConventions.Add(new PropertyDiscoveryConvention(dependencies));
 
         conventionSet.EntityTypeAddedConventions.Add(new KeyDiscoveryConvention(dependencies));
+
+        if (addRequiredNavigationConvention)
+        {
+            conventionSet.Add(new RequiredNavigationAttributeConvention(dependencies));
+        }
 
         var modelBuilder = new InternalModelBuilder(new Model(conventionSet));
 
@@ -1302,5 +1376,34 @@ public class NavigationAttributeConventionTest
 
         [BackingField(nameof(_backingFieldFromAttribute))]
         public PrincipalForNavWithBackingField PrincipalForNavWithBackingField { get; set; } = null!;
+    }
+
+    private class RequiredFieldDependent
+    {
+        public int Id { get; set; }
+
+#pragma warning disable CS0169, CS0649 // Field is not used or assigned to outside of EF
+        [Required]
+        private FieldPrincipal? _principal;
+#pragma warning restore CS0169, CS0649 // Field is not used or assigned to outside of EF
+    }
+
+    private class ForeignKeyFieldDependent
+    {
+        public int Id { get; set; }
+
+        public int PrincipalId { get; set; }
+
+        public int AlternateId { get; set; }
+
+#pragma warning disable CS0169, CS0649 // Field is not used or assigned to outside of EF
+        [ForeignKey(nameof(PrincipalId))]
+        private FieldPrincipal? _principal;
+#pragma warning restore CS0169, CS0649 // Field is not used or assigned to outside of EF
+    }
+
+    private class FieldPrincipal
+    {
+        public int Id { get; set; }
     }
 }

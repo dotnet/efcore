@@ -56,11 +56,9 @@ internal class RootCommand : CommandBase
 
     protected override int Execute(string[] args)
     {
-        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
-        if (_help!.HasValue()
-            || ShouldHelp(commands, _args!))
+        if (!ValidateCommand(_command!.Name, _command.FullName, _args!, _help!.HasValue()))
         {
-            return ShowHelp(_help.HasValue(), commands);
+            return 0;
         }
 
         var config = DotNetEfConfigLoader.Load(Directory.GetCurrentDirectory());
@@ -265,6 +263,7 @@ internal class RootCommand : CommandBase
 
         // Only `migrations bundle` understands these (it launches a child ef.dll for DbContext discovery);
         // every other ef.dll command rejects unrecognized options.
+        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
         if (IsMigrationsBundle(commands))
         {
             processArguments.AddRange(GetBundleHostArgs(depsFile, runtimeConfig, startupProject.RuntimeFrameworkVersion, additionalProbingPaths));
@@ -489,29 +488,43 @@ internal class RootCommand : CommandBase
         return dashIndex > 0 && dashIndex < targetFramework.Length - 1;
     }
 
-    private static bool ShouldHelp(IReadOnlyList<string> commands, IList<string> args)
-        => args.Count == 0
-            || commands.Count == 0
-            || (args.Count == 1
-                && commands.Count == 1
-                && (commands[0] == "database"
-                    || commands[0] == "dbcontext"
-                    || commands[0] == "migrations"));
-
-    private int ShowHelp(bool help, IEnumerable<string> commands)
+    internal static bool ValidateCommand(
+        string? name,
+        string? fullName,
+        IList<string> remainingArgs,
+        bool help)
     {
-        var app = new CommandLineApplication { Name = _command!.Name };
+        var app = new CommandLineApplication { Name = name };
 
         new EFCommand().Configure(app);
 
-        app.FullName = _command.FullName;
+        app.FullName = fullName;
 
-        var args = new List<string>(commands);
-        if (help)
+        var stack = new Stack<CommandLineApplication>();
+        stack.Push(app);
+        while (stack.Count > 0)
         {
-            args.Add("--help");
+            var current = stack.Pop();
+            if (current.Commands.Count == 0)
+            {
+                current.OnExecute(_ => 0);
+            }
+            else
+            {
+                foreach (var subcommand in current.Commands)
+                {
+                    stack.Push(subcommand);
+                }
+            }
         }
 
-        return app.Execute(args.ToArray());
+        // Help only needs the command path; anything after it isn't validated, so `--help` still wins over bad options.
+        var args = help
+            ? [.. remainingArgs.TakeWhile(a => !a.StartsWith("-", StringComparison.Ordinal)), "--help"]
+            : remainingArgs.ToArray();
+
+        app.Execute(args);
+
+        return !app.IsShowingInformation;
     }
 }

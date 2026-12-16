@@ -157,6 +157,7 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
             FullJoinExpression e => VisitFullJoin(e),
             RowNumberExpression e => VisitRowNumber(e),
             DenseRankExpression e => VisitDenseRank(e),
+            GroupingSetsExpression e => VisitGroupingSets(e),
             RowValueExpression e => VisitRowValue(e),
             ScalarSubqueryExpression e => VisitScalarSubquery(e),
             SelectExpression e => VisitSelect(e),
@@ -1470,6 +1471,32 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         }
 
         _relationalCommandBuilder.Append(")");
+    }
+
+    /// <summary>
+    ///     Generates SQL for a grouping sets expression.
+    /// </summary>
+    /// <param name="groupingSetsExpression">The <see cref="GroupingSetsExpression" /> for which to generate SQL.</param>
+    protected virtual Expression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression)
+    {
+        Sql.Append("GROUPING SETS (");
+
+        var sets = groupingSetsExpression.Sets;
+        for (var i = 0; i < sets.Count; i++)
+        {
+            if (i > 0)
+            {
+                Sql.Append(", ");
+            }
+
+            Sql.Append("(");
+            GenerateList(sets[i], e => Visit(e));
+            Sql.Append(")");
+        }
+
+        Sql.Append(")");
+
+        return groupingSetsExpression;
     }
 
     /// <summary>
