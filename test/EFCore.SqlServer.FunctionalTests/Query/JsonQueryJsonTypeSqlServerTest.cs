@@ -4897,16 +4897,12 @@ WHERE CAST([e].[Json] AS nvarchar(max)) = CAST(@entity_equality_complexType AS n
             StringComparison.OrdinalIgnoreCase);
     }
 
-    [Theory, MemberData(nameof(IsAsyncData))]
+    [ConditionalTheory(typeof(SqlServerTestEnvironment), nameof(SqlServerTestEnvironment.IsAzureSql)),
+     MemberData(nameof(IsAsyncData))]
     public async Task Uppercase_json_nested_collection_uses_text_for_Azure_SQL(bool async)
     {
         var contextFactory = await InitializeNonSharedTest<UppercaseJsonContext>(seed: c => c.SeedAsync());
-        using var setupContext = contextFactory.CreateDbContext();
-        var options = new DbContextOptionsBuilder<UppercaseJsonContext>()
-            .UseAzureSql(setupContext.Database.GetConnectionString())
-            .UseLoggerFactory(Fixture.TestSqlLoggerFactory)
-            .Options;
-        using var context = new UppercaseJsonContext(options);
+        using var context = contextFactory.CreateDbContext();
 
         var query = context.Entities.SelectMany(e => e.Document.Items).Select(e => e.Details.Value);
         var values = async ? await query.ToListAsync() : query.ToList();
