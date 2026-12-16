@@ -75,7 +75,7 @@ LEFT JOIN (
     SELECT "r0"."Id", "r0"."RequiredAssociate" AS "c1"
     FROM "RootEntity" AS "r0"
     ORDER BY "r0"."Id"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "r1" ON "r"."Id" + 1 = "r1"."Id"
 WHERE "r1"."c1" ->> 'Int' <> 8 OR "r1"."c1" ->> 'Int' IS NULL
 """);

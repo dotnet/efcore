@@ -44,7 +44,7 @@ FROM (
     SELECT "c"."CustomerID", "c"."Address", "c"."City", "c"."CompanyName", "c"."ContactName", "c"."ContactTitle", "c"."Country", "c"."Fax", "c"."Phone", "c"."PostalCode", "c"."Region"
     FROM "Customers" AS "c"
     ORDER BY "c"."ContactName"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 ORDER BY "c0"."ContactName"
 LIMIT -1 OFFSET @p1
@@ -294,7 +294,7 @@ FROM (
     SELECT 1
     FROM "Customers" AS "c"
     ORDER BY "c"."Country"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
@@ -328,7 +328,7 @@ SELECT COUNT(*)
 FROM (
     SELECT 1
     FROM "Customers" AS "c"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
