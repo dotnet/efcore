@@ -22,6 +22,8 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 public abstract class ReaderColumn
 {
     private static readonly ConcurrentDictionary<Type, ConstructorInfo> Constructors = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> BufferedFactories = new();
+    private LambdaExpression? _getFieldValueExpression;
 
     /// <summary>
     ///     Creates a new instance of the <see cref="ReaderColumn" /> class.
@@ -38,7 +40,7 @@ public abstract class ReaderColumn
         IsNullable = nullable;
         Name = name;
         Property = property;
-        GetFieldValueExpression = getFieldValueExpression;
+        _getFieldValueExpression = getFieldValueExpression;
     }
 
     /// <summary>
@@ -65,7 +67,28 @@ public abstract class ReaderColumn
     ///     A lambda expression to get field value for the column from the reader.
     /// </summary>
     [Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
-    public virtual LambdaExpression GetFieldValueExpression { get; }
+    public virtual LambdaExpression GetFieldValueExpression
+        => _getFieldValueExpression ??= CreateGetFieldValueExpression();
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual bool HasSharedGetter
+        => false;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    protected virtual LambdaExpression CreateGetFieldValueExpression()
+        => throw new InvalidOperationException();
 
     /// <summary>
     ///     Creates an instance of <see cref="ReaderColumn{T}" />.
@@ -94,7 +117,33 @@ public abstract class ReaderColumn
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
+    public static ReaderColumn CreateBuffered(
+        Type type,
+        bool nullable,
+        string? columnName,
+        IPropertyBase? property,
+        LambdaExpression readFunc)
+        => (ReaderColumn)GetBufferedFactory(type).Invoke(null, [nullable, columnName, property, readFunc, null])!;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static MethodInfo GetBufferedFactory(Type type)
+        => BufferedFactories.GetOrAdd(
+            type, static t => typeof(ReaderColumn<>).MakeGenericType(t).GetMethod(nameof(ReaderColumn<>.CreateBuffered))!);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
     public static ConstructorInfo GetConstructor(Type type)
         => Constructors.GetOrAdd(
-            type, t => typeof(ReaderColumn<>).MakeGenericType(t).GetConstructors().First(ci => ci.GetParameters().Length == 4));
+            type, static t => typeof(ReaderColumn<>).MakeGenericType(t).GetConstructors().First(ci => ci.GetParameters().Length == 4));
 }
