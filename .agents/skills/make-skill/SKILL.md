@@ -24,12 +24,12 @@ Produce concise, stable task guidance that adds knowledge an agent cannot reliab
 6. Create `eng/harness-evaluation/skills/<name>/eval.yaml` and follow `eng/harness-evaluation/README.md`.
 7. Lint the customization and inspect both control and treatment artifacts before accepting it.
 
-For repairs, trace each behavioral claim through its callers before retaining it. Replace unconditional summaries with the actual gating conditions. Review the skill and eval as a pair: a prompt that describes every defect or expected correction measures instruction-following rather than the skill's value.
-
 ## Paired Evaluation
 
+- Repair the skill and eval together: verify behavior and gating conditions against callers, and keep prompts solution-neutral.
 - The eval root `agent_environment.skills` contains only the target skill. Stimulus inputs belong under each stimulus's `agent_environment.files`.
 - The runner removes the root skill for control and separately verifies treatment activation. Do not add a `skill-invocation` grader and do not tell the agent to invoke the skill in the shared prompt.
+- Keep harness-only setup and eval-specific deliverable requirements in shared stimulus prompts, not in the skill's normal workflow.
 - Prompts may identify fixtures, proposed code, fixed IDs, and output paths, but must not reveal the expected diagnosis, owning mechanism, or regression-test design.
 - Stage self-contained source snapshots rather than diffs or commit references; fixture context must not require fetching a repository revision.
 - Use deterministic graders for observable artifacts, a narrow semantic rubric for behavior, and a `token-budget` grader. Define bounded turns, tokens, and duration.

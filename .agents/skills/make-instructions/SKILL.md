@@ -28,8 +28,6 @@ Read the repository-wide instruction files that apply to the same paths and make
 
 If the scope is unclear or overlaps with existing instructions, ask the user for clarification.
 
-For a review-only request, supply concrete replacement frontmatter and path globs, not just advice to narrow them. Include a bounded eval sketch with observable artifact checks and a semantic rubric; keep corrections in the requested review rather than editing the proposal.
-
 ### Step 2: Choose the file location
 
 Instructions files go in `.github/instructions/` by default. Pick a descriptive filename:

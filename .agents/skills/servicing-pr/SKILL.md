@@ -44,9 +44,7 @@ Brief risk assessment ranked from "extremely low" to "high". Note amount of code
 
 ## Quirk (AppContext Switch)
 
-A quirk lets users opt out of a behavior change that applications may legitimately rely on. Base that decision on the old and new observable behavior, not merely incomplete history or ordinary patch uncertainty. A report of reliance on behavior that the fix preserves is not evidence for a switch. Skip quirks for straightforward correctness repairs and where a runtime switch cannot apply, such as tools or analyzers.
-
-Validate a backport on its actual target branch with the regression for the affected behavior. A green check on an adjacent release or a different test does not establish that the backport is complete. Separate checks already performed from those still required.
+A quirk lets users opt out of a behavior change that applications may legitimately rely on. Skip a runtime quirk only when analysis and focused coverage establish that the fix has no unintended consequences or affects only the reported failing case. A small diff or straightforward correctness repair alone is insufficient. Runtime switches do not apply to tools or analyzers.
 
 ### Adding a Quirk
 
@@ -64,5 +62,6 @@ private static readonly bool UseOldBehavior37585 =
 
 ## Validation
 
+- Run relevant regression tests on the target branch; distinguish completed checks from pending validation
 - PR description follows the template completely (all sections filled)
 - Quirk added where appropriate with issue number matching the PR description

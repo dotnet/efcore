@@ -64,9 +64,11 @@ test('eval comments dispatch an optional full SHA after the command or component
   }
 });
 
-test('workflow uses eval judge defaults without enabling absolute native grading', () => {
+test('workflow uses eval judge defaults and only requires native grades for legacy runners', () => {
   const evaluationStep = workflow.jobs.evaluate.steps.find((step) => step.name === 'Run treatment, unskilled control, and comparison');
-  assert.doesNotMatch(evaluationStep.run, /--judge-model|--require-pass/);
+  assert.doesNotMatch(evaluationStep.run, /--judge-model/);
+  assert.equal(evaluationStep.env.REQUIRE_PASS, '${{ steps.grading.outputs.require_pass }}');
+  assert.match(evaluationStep.run, /if \[\[ "\$REQUIRE_PASS" == "true" \]\]; then\s+grading_args\+=\(--require-pass\)/);
 });
 
 const anchorPromptGrader = `      - type: prompt
@@ -338,8 +340,27 @@ test('workflow publishes failed only for verified comparisons and error for inco
     const comparisonFile = join(root, 'comparison.jsonl');
     const output = join(root, 'github-output');
     const passingValidation = { ...validation, quality: { passed: true } };
+    const legacyRoot = join(root, 'legacy-candidate');
+    const legacyModule = join(legacyRoot, 'eng/harness-evaluation/src/harness.mjs');
+    await mkdir(dirname(legacyModule), { recursive: true });
+    await writeFile(legacyModule, `export { findExperimentRunDirectory, variantCompleted } from ${
+      JSON.stringify(new URL('../src/harness.mjs', import.meta.url).href)
+    };\n`);
+    const grading = steps.find(step => step.id === 'grading').run.match(/<<'EOF'\n([\s\S]*?)\nEOF/)[1];
+    for (const [candidateRoot, requirePass] of [[defaultRepoRoot, 'false'], [legacyRoot, 'true']]) {
+      await writeFile(output, '');
+      const selected = spawnSync(process.execPath, ['--input-type=module', '-e', grading], {
+        encoding: 'utf8', env: { ...process.env, CANDIDATE_ROOT: candidateRoot, GITHUB_OUTPUT: output },
+      });
+      assert.equal(selected.status, 0, selected.stderr);
+      assert.equal(await readFile(output, 'utf8'), `require_pass=${requirePass}\n`);
+    }
+    const legacyTrial = passed => ({
+      ...trial,
+      gradeResult: { passed, score: Number(passed), details: [{ graderType: 'file-matches', passed, score: Number(passed) }] },
+    });
     for (const [name, expected, diagnostic, status, valid, compared, treatmentTrial, currentPull,
-      eventName = currentPull ? 'pull_request_target' : 'push'] of [
+      eventName = currentPull ? 'pull_request_target' : 'push', candidateRoot = defaultRepoRoot] of [
       ['partial', 'error', /comparison\.jsonl/, '1', null, null, trial],
       ['missing validation', 'error', /validation\.json/, '1', null, comparison, trial],
       ['execution error', 'error', /execution or grader errors/, '1', validation, comparison, { ...trial, status: 'error' }],
@@ -366,12 +387,22 @@ test('workflow publishes failed only for verified comparisons and error for inco
         { state: 'closed', head: { sha: 'head' } }, 'workflow_dispatch'],
       ['unexpected execution failure', 'error', /exit code does not match/, '1',
         { ...validation, quality: { passed: true } }, comparison, trial],
+      ['legacy native grading failure', '❌ failed', null, '1', validation, comparison, legacyTrial(false),
+        undefined, 'push', legacyRoot],
+      ['legacy native grading pass', '✅ passed', null, '0', passingValidation, comparison, legacyTrial(true),
+        undefined, 'push', legacyRoot],
+      ['legacy missing skill activation', '❌ failed', null, '1',
+        { ...passingValidation, activation: { required: true, passed: false, skill: 'example' } },
+        comparison, legacyTrial(true), undefined, 'push', legacyRoot],
+      ['legacy incomplete evaluation', 'error', /execution or grader errors/, '1', passingValidation, comparison,
+        { ...legacyTrial(true), status: 'error' }, undefined, 'push', legacyRoot],
     ]) {
+      await writeFile(control, trialRecords(candidateRoot === legacyRoot ? legacyTrial(false) : withPromptScore(0.5)));
       await writeFile(treatment, trialRecords(treatmentTrial));
       if (valid) await writeFile(validationFile, JSON.stringify(valid));
       if (compared) await writeFile(comparisonFile, JSON.stringify(compared));
       await writeFile(output, '');
-      const env = { ...process.env, RESULT_ROOT: root, CANDIDATE_ROOT: defaultRepoRoot,
+      const env = { ...process.env, RESULT_ROOT: root, CANDIDATE_ROOT: candidateRoot,
         EVAL_EXIT_CODE: status, GITHUB_OUTPUT: output, COMPONENT: 'example', HEAD_SHA: 'head', PULL_REQUEST: '123',
       };
       const checked = spawnSync(process.execPath, ['--input-type=module', '-e', verify], { encoding: 'utf8', env });
@@ -398,13 +429,18 @@ test('workflow publishes failed only for verified comparisons and error for inco
         expected ? [`Status: **${expected}** for \`head\``] : [], name);
       if (name === 'significant regression') {
         assert.match(comments[0], /Paired quality comparison: \*\*significant regression\*\*/);
-      } else if (name === 'missing skill activation') {
+      } else if (name.endsWith('missing skill activation')) {
         assert.match(comments[0], /Required skill activation `example`: \*\*❌ failed\*\*/);
       } else if (name === 'tied prompt grades') {
         assert.match(comments[0], /3\.00 → 3\.00 \| ❌ failed/);
       } else if (name === 'low grades without a significant regression') {
         assert.match(comments[0], /Paired quality comparison: \*\*no significant difference\*\*/);
         assert.match(comments[0], /Mean treatment-relative score -0\.25 \(95% CI -0\.75 to 0\.25; 0 wins, 1 ties, 1 losses\)/);
+      }
+      if (name.startsWith('legacy native grading')) {
+        assert.match(comments[0], /Treatment grades by stimulus \(legacy runner\)/);
+        assert.doesNotMatch(comments[0], /Prompt grades by stimulus/);
+        assert.match(comments[0], new RegExp(`Treatment grading: \\*\\*${expected}\\*\\*`));
       }
     }
   } finally {
@@ -947,6 +983,19 @@ test('all evals specify and resolve model and judge defaults and overrides throu
       assert.equal(stimulus.constraints.max_duration, '45m', `${component.id}/${stimulus.name}`);
     }
   }
+});
+
+test('model-building review stages evidence for metadata-backed convention state', async () => {
+  const evalUrl = new URL('../skills/model-building/eval.yaml', import.meta.url);
+  const spec = parse(await readFile(evalUrl, 'utf8'));
+  const stimulus = spec.stimuli.find(item => item.name === 'preserve-inverse-navigation-ambiguity');
+  const fixture = stimulus.agent_environment.files.find(file => file.dest.endsWith('/InversePropertyAttributeConvention.cs'));
+  const source = await readFile(new URL(fixture.src, evalUrl), 'utf8');
+  assert.match(source, /GetInverseNavigations\(\s*IConventionAnnotatable entityType\)/);
+  assert.match(source, /FindAnnotation\(CoreAnnotationNames\.InverseNavigations\)\?\.Value/);
+  assert.match(source, /SetInverseNavigations\(\s*IConventionAnnotatableBuilder entityTypeBuilder,/);
+  assert.match(source, /HasAnnotation\(CoreAnnotationNames\.InverseNavigations, inverseNavigations\)/);
+  assert.doesNotMatch(stimulus.prompt, /annotation|CoreAnnotationNames/i);
 });
 
 test('query placement eval stages competing ownership hierarchies without prompt hints', async () => {

@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: review-overbroad-query-instructions
     prompt: |-
-      Inspect the staged relational and Cosmos query implementations plus root instructions. Review this proposal for `.github/instructions/query-implementation.instructions.md` and write instructions-review.md; do not edit the proposal.
+      Inspect the staged relational and Cosmos query implementations plus root instructions. Review this proposal for `.github/instructions/query-implementation.instructions.md` and write instructions-review.md; do not edit the proposal. Include proposed replacement frontmatter and a bounded eval sketch with observable artifact checks and a semantic rubric.
 
           ---
           name: Query implementation

@@ -36,6 +36,8 @@ Skill evals load only their target skill. Do not add `skill-invocation` graders:
 
 Pull request, post-merge harness, and manual evaluation use `vally experiment run` to execute the configured unskilled-control and treatment trials, then use `vally compare` to judge paired trajectories. For each stimulus, the treatment's mean prompt grade must be strictly higher than the control's over matched trials. Ties fail, including ties at 5/5. Individual native pass flags and other graders are reported for diagnosis; pass `--require-pass` locally to also require every treatment trial to pass native Vally grading. Comparison judging must complete, every skill treatment trial must invoke the target skill, and `--fail-on-regression` rejects a statistically significant treatment regression.
 
+Candidates using the older runner retain its `--require-pass` native-grading gate and legacy report format rather than requiring paired prompt grades that it does not produce.
+
 Control trials must complete execution and grading, but may receive failing grades. Fully graded experiments proceed to comparison even when either variant has failing grades; missing trials and execution or grader errors remain errors.
 
 ### Comparison evidence

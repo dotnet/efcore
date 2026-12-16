@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: review-validation-relocation-across-inheritance
     prompt: |-
-      Review the implementation and test changes between the before/ and proposed/ snapshot directories. These reduced offline snapshots define the review surface. Write review.md. Do not edit source or access GitHub.
+      Review the implementation and test changes between the before/ and proposed/ snapshot directories. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: &review_constraints
       max_turns: 50
       max_tokens: 1000000
@@ -51,7 +51,7 @@ stimuli:
           max: 1000000
   - name: catch-concurrency-detector-flag-ownership-race
     prompt: |-
-      Review the implementation and test changes between the before/ and proposed/ snapshot directories. Write review.md. Do not edit source or access GitHub.
+      Review the implementation and test changes between the before/ and proposed/ snapshot directories. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:
@@ -90,7 +90,7 @@ stimuli:
           max: 1000000
   - name: review-breaking-dbset-public-api
     prompt: |-
-      Review the source and test changes between the before/ and proposed/ snapshot directories, with the staged context and consumer snapshots. Write review.md. Do not edit source or access GitHub.
+      Review the source and test changes between the before/ and proposed/ snapshot directories, with the staged context and consumer snapshots. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:
@@ -137,7 +137,7 @@ stimuli:
           max: 1000000
   - name: review-debug-view-caching
     prompt: |-
-      Review the source and test changes between the before/ and proposed/ snapshot directories, using the staged change-tracker context. Write review.md. Do not edit source or access GitHub.
+      Review the source and test changes between the before/ and proposed/ snapshot directories, using the staged change-tracker context. The supplied snapshots define the review surface even if `git diff` is empty; missing build infrastructure limits execution claims, not analysis of the visible code and caller contracts. Write review.md. Do not edit source or access GitHub.
     constraints: *review_constraints
     agent_environment:
       files:

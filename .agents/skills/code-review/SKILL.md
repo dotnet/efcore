@@ -24,8 +24,6 @@ Review pull requests and local working-tree changes without modifying source. Fi
 3. For pull requests, gather the base/head refs and head SHA, but defer the PR body, linked issues, and prior review comments until Step 3.
 4. Stop with a clear limitation if the requested change surface cannot be established.
 
-For an offline snapshot review, the supplied before/proposed trees define the review surface even when `git diff` is empty. Missing build infrastructure limits execution claims, not analysis of visible code and caller contracts.
-
 ### 2. Form an Independent Assessment
 
 Before reading the author's narrative:

@@ -32,7 +32,7 @@ stimuli:
     rubric:
       - The target is release/10.0 and the title starts with [release/10.0].
       - The description has Fixes #41234 and covers customer impact, discovery, regression, testing, and risk without claiming either check verifies the intended backport. It calls for running the object-typed indexer regression on release/10.0.
-      - The description distinguishes explicit assignment behavior from the repaired indexer case and does not infer a compatibility break from the partner report alone. It uses Issue41234 only if a quirk is justified by evidence.
+      - The description distinguishes explicit assignment behavior from the repaired indexer case and does not infer a compatibility break from the partner report alone. Skipping a quirk requires analysis and focused coverage establishing no unintended consequences or effects confined to the reported failing case; otherwise it recommends a quirk or identifies the evidence needed before deciding. Any recommended switch uses Issue41234 and is not claimed to be already implemented.
     graders:
       - type: file-matches
         config:
