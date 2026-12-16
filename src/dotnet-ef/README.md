@@ -31,19 +31,21 @@ The available commands are listed in the following table.
 
 ## Default migrations output directory
 
-Set the `EFMigrationsOutputDir` property in the migrations project to avoid passing `--output-dir` to `dotnet ef migrations add` and `dotnet ef database update --add`. It is also passed to `dotnet ef migrations remove`, so that the files can be found again:
+Set `outputDir` in the `.config/dotnet-ef.json` file to avoid passing `--output-dir` to `dotnet ef migrations add` and `dotnet ef database update --add`. It is also passed to `dotnet ef migrations remove`, so that the files can be found again:
 
-```xml
-<PropertyGroup>
-  <EFMigrationsOutputDir>Data/Migrations</EFMigrationsOutputDir>
-</PropertyGroup>
+```json
+{
+  "project": "src/App.Data",
+  "outputDir": "Data/Migrations"
+}
 ```
 
-- The path is relative to the project directory, and an explicit `-o`/`--output-dir` takes precedence.
+- Like `--output-dir`, the path is relative to the migrations project directory. This differs from `project` and `startupProject`, which are relative to the directory that contains `.config`.
+- An explicit `-o`/`--output-dir` takes precedence. Other commands that have an `--output-dir` option, such as `dotnet ef dbcontext scaffold` and `dotnet ef dbcontext optimize`, don't use it.
+- `dotnet ef` uses the nearest `.config/dotnet-ef.json` found from the current directory upwards, so `outputDir` only applies when the tool is run from inside that directory tree. It applies to every migrations project and `DbContext` that the tool is used with from there: each project gets its own directory at that path, and the contexts of one project share it. Pass `--output-dir` for any that need a different directory.
 - The model snapshot is placed in the same directory. An existing snapshot elsewhere in the project isn't moved for you: move it into the directory before adding a migration, or the project will have two snapshots and fail to build.
-- The property applies to every `DbContext` in the project. If the project has more than one context, leave it unset and pass `--output-dir` per context instead, or the contexts will share one directory.
-- The Package Manager Console `Add-Migration` and `Remove-Migration` commands do not use this property yet.
-- To set other defaults for the tool, such as the context, see the `.config/dotnet-ef.json` file.
+- `dotnet ef migrations remove` only accepts `--output-dir` for projects that use EF Core 12.0 or later, so it fails for earlier versions while `outputDir` is set.
+- The Package Manager Console `Add-Migration` and `Remove-Migration` commands don't read `.config/dotnet-ef.json`.
 
 ## Getting started with EF Core
 

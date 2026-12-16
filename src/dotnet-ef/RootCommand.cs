@@ -68,7 +68,8 @@ internal class RootCommand : CommandBase
         var configuration = _configuration!.Value() ?? config?.Configuration;
         var runtime = _runtime!.Value() ?? config?.Runtime;
         var context = ResolveContext(_args!, config?.Context);
-        var remainingArguments = CreateRemainingArguments(_args!, context);
+        var outputDir = ResolveOutputDir(_args!, config?.OutputDir);
+        var remainingArguments = CreateRemainingArguments(_args!, context, outputDir);
 
         if (config?.Verbose == true && !ContainsOption(_args!, "-v", "--verbose"))
         {
@@ -83,6 +84,11 @@ internal class RootCommand : CommandBase
         if (config?.PrefixOutput == true && !ContainsOption(_args!, "--prefix-output"))
         {
             Reporter.PrefixOutput = true;
+        }
+
+        if (outputDir != null)
+        {
+            Reporter.WriteInformation(Resources.UsingMigrationsOutputDir(outputDir, config!.Path));
         }
 
         var (projectFile, startupProjectFile) = ResolveProjects(
@@ -108,14 +114,6 @@ internal class RootCommand : CommandBase
             framework,
             configuration,
             runtime);
-
-        var migrationsOutputDir = ResolveMigrationsOutputDir(_args!, project.EFMigrationsOutputDir);
-        if (migrationsOutputDir != null)
-        {
-            Reporter.WriteInformation(Resources.UsingMigrationsOutputDir(migrationsOutputDir));
-            remainingArguments.Add("--output-dir");
-            remainingArguments.Add(migrationsOutputDir);
-        }
 
         if (!_noBuild!.HasValue())
         {
@@ -427,21 +425,23 @@ internal class RootCommand : CommandBase
                 ? configValue
                 : null;
 
-    // The EFMigrationsOutputDir project property is the default --output-dir for commands that add a migration, and for
-    // the command that removes one, which needs it to find the files again.
-    internal static string? ResolveMigrationsOutputDir(IList<string> args, string? propertyValue)
-        => !string.IsNullOrWhiteSpace(propertyValue)
+    // The configured output directory is the default --output-dir for the commands that add a migration, and for the
+    // command that removes one, which needs it to find the files again. The --output-dir of the dbcontext commands is a
+    // different directory, so it isn't applied to them.
+    internal static string? ResolveOutputDir(IList<string> args, string? configValue)
+        => configValue != null
             && args.Count >= 2
             && (IsCommand(args, "migrations", "add")
                 || IsCommand(args, "migrations", "remove")
                 || (IsCommand(args, "database", "update") && ContainsOption(args, "--add")))
             && !ContainsOption(args, "-o", "--output-dir")
-                ? propertyValue
+                ? configValue
                 : null;
 
     internal static List<string> CreateRemainingArguments(
         IList<string> args,
-        string? context)
+        string? context,
+        string? outputDir)
     {
         var remainingArguments = new List<string>(args);
 
@@ -449,6 +449,12 @@ internal class RootCommand : CommandBase
         {
             remainingArguments.Add("--context");
             remainingArguments.Add(context);
+        }
+
+        if (outputDir != null)
+        {
+            remainingArguments.Add("--output-dir");
+            remainingArguments.Add(outputDir);
         }
 
         return remainingArguments;

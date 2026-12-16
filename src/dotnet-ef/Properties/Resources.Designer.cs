@@ -672,12 +672,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 file);
 
         /// <summary>
-        ///     Using migrations output directory '{outputDir}' from the EFMigrationsOutputDir project property.
+        ///     Using migrations output directory '{outputDir}' from '{configFile}'.
         /// </summary>
-        public static string UsingMigrationsOutputDir(object? outputDir)
+        public static string UsingMigrationsOutputDir(object? outputDir, object? configFile)
             => string.Format(
-                GetString("UsingMigrationsOutputDir", nameof(outputDir)),
-                outputDir);
+                GetString("UsingMigrationsOutputDir", nameof(outputDir), nameof(configFile)),
+                outputDir, configFile);
 
         /// <summary>
         ///     Using project '{project}'.

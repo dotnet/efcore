@@ -23,6 +23,7 @@ public class DotNetEfConfigTest
               "project": "src/App.Infrastructure",
               "startupProject": "src/App.Api",
               "context": "AppDbContext",
+              "outputDir": "Data/Migrations",
               "framework": "net9.0",
               "configuration": "Debug",
               "runtime": "win-x64",
@@ -39,6 +40,7 @@ public class DotNetEfConfigTest
         Assert.Equal(Path.Combine(directory.Path, "src", "App.Infrastructure"), config.Project);
         Assert.Equal(Path.Combine(directory.Path, "src", "App.Api"), config.StartupProject);
         Assert.Equal("AppDbContext", config.Context);
+        Assert.Equal("Data/Migrations", config.OutputDir);
         Assert.Equal("net9.0", config.Framework);
         Assert.Equal("Debug", config.Configuration);
         Assert.Equal("win-x64", config.Runtime);
@@ -100,6 +102,21 @@ public class DotNetEfConfigTest
         Assert.Equal(Path.Combine(repositoryDirectory, "src", "App.Api"), config.StartupProject);
     }
 
+    [Theory]
+    [InlineData("Data/Migrations")]
+    [InlineData("../Shared/Migrations")]
+    public void Load_does_not_resolve_output_dir_against_config_directory(string outputDir)
+    {
+        using var directory = new TestDirectory();
+        var currentDirectory = Directory.CreateDirectory(Path.Combine(directory.Path, "tools")).FullName;
+        directory.CreateConfig($$"""{ "outputDir": "{{outputDir}}" }""");
+
+        var config = DotNetEfConfigLoader.Load(currentDirectory);
+
+        Assert.NotNull(config);
+        Assert.Equal(outputDir, config!.OutputDir);
+    }
+
     [Fact]
     public void Load_preserves_absolute_paths()
     {
@@ -137,6 +154,10 @@ public class DotNetEfConfigTest
     [InlineData("""{ "provider": "SqlServer" }""", "Remove the unsupported")]
     [InlineData("""{ "runtime": 1 }""", "must be a non-empty JSON string")]
     [InlineData("""{ "runtime": "" }""", "must be a non-empty JSON string")]
+    [InlineData("""{ "outputDir": 1 }""", "must be a non-empty JSON string")]
+    [InlineData("""{ "outputDir": "" }""", "must be a non-empty JSON string")]
+    [InlineData("""{ "outputDir": "   " }""", "must be a non-empty JSON string")]
+    [InlineData("""{ "OutputDir": "Data/Migrations" }""", "Remove the unsupported 'OutputDir' property")]
     [InlineData("""{ "verbose": "true" }""", "must be a boolean")]
     [InlineData("""{ "noColor": "false" }""", "must be a boolean")]
     [InlineData("""{ "prefixOutput": 1 }""", "must be a boolean")]
@@ -201,6 +222,41 @@ public class DotNetEfConfigTest
     }
 
     [Theory]
+    [InlineData("migrations", "add", "InitialCreate")]
+    [InlineData("migrations", "remove")]
+    [InlineData("database", "update", "--add", "InitialCreate")]
+    [InlineData("Migrations", "Add", "InitialCreate")]
+    [InlineData("MIGRATIONS", "REMOVE")]
+    [InlineData("Database", "Update", "--add", "InitialCreate")]
+    public void Resolve_output_dir_uses_config_for_commands_that_add_or_remove_a_migration(params string[] args)
+        => Assert.Equal("Data/Migrations", RootCommand.ResolveOutputDir(args, "Data/Migrations"));
+
+    [Theory]
+    [InlineData("migrations", "add", "InitialCreate", "-o", "Other")]
+    [InlineData("migrations", "add", "InitialCreate", "--output-dir", "Other")]
+    [InlineData("migrations", "add", "InitialCreate", "--output-dir=Other")]
+    [InlineData("migrations", "add", "InitialCreate", "-o:Other")]
+    [InlineData("migrations", "remove", "-o", "Other")]
+    [InlineData("database", "update", "--add", "InitialCreate", "--output-dir", "Other")]
+    public void Resolve_output_dir_does_not_apply_when_output_dir_is_explicit(params string[] args)
+        => Assert.Null(RootCommand.ResolveOutputDir(args, "Data/Migrations"));
+
+    [Theory]
+    [InlineData("database", "update")]
+    [InlineData("database", "update", "InitialCreate")]
+    [InlineData("migrations", "script")]
+    [InlineData("migrations", "bundle")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider")]
+    [InlineData("dbcontext", "optimize")]
+    [InlineData("migrations")]
+    public void Resolve_output_dir_does_not_apply_to_other_commands(params string[] args)
+        => Assert.Null(RootCommand.ResolveOutputDir(args, "Data/Migrations"));
+
+    [Fact]
+    public void Resolve_output_dir_returns_null_when_config_value_is_absent()
+        => Assert.Null(RootCommand.ResolveOutputDir(["migrations", "add", "InitialCreate"], null));
+
+    [Theory]
     [InlineData("dbcontext", "optimize", "MyContext")]
     [InlineData("dbcontext", "optimize", "--precompile-queries")]
     [InlineData("dbcontext", "optimize", "--context:MyContext")]
@@ -216,7 +272,7 @@ public class DotNetEfConfigTest
     [Fact]
     public void Config_injected_context_does_not_cause_skip_optimization()
     {
-        var args = RootCommand.CreateRemainingArguments(["dbcontext", "optimize"], "MyContext");
+        var args = RootCommand.CreateRemainingArguments(["dbcontext", "optimize"], "MyContext", null);
 
         Assert.False(RootCommand.ShouldSkipOptimization(["dbcontext", "optimize"]));
         Assert.Equal(["dbcontext", "optimize", "--context", "MyContext"], args);
@@ -234,7 +290,8 @@ public class DotNetEfConfigTest
     {
         var args = RootCommand.CreateRemainingArguments(
             ["migrations", "add", "InitialCreate"],
-            "AppDbContext");
+            "AppDbContext",
+            "Data/Migrations");
 
         Assert.Equal(
         [
@@ -242,7 +299,9 @@ public class DotNetEfConfigTest
             "add",
             "InitialCreate",
             "--context",
-            "AppDbContext"
+            "AppDbContext",
+            "--output-dir",
+            "Data/Migrations"
         ], args);
     }
 
@@ -251,6 +310,7 @@ public class DotNetEfConfigTest
     {
         var args = RootCommand.CreateRemainingArguments(
             ["database", "update", "--runtime", "win-x64"],
+            null,
             null);
 
         Assert.Equal(["database", "update", "--runtime", "win-x64"], args);
