@@ -24,6 +24,26 @@ public abstract class QueryFilterFuncletizationTestBase<TFixture>(TFixture fixtu
     }
 
     [Fact]
+    public virtual void DbContext_property_parameter_does_not_clash_with_closure_parameter_of_same_name()
+    {
+        using var context = CreateContext();
+
+        // Named like the filter's parameter for context.Field (false), and like the next name for it, with a different value
+        var ef_filter__Field = true;
+        var ef_filter__Field0 = true;
+        var query = context.Set<FieldFilter>().Where(e => e.IsEnabled != ef_filter__Field && e.IsEnabled != ef_filter__Field0);
+
+        Assert.False(Assert.Single(query.ToList()).IsEnabled);
+
+        // Again from the query cache, with the opposite values
+        context.Field = true;
+        ef_filter__Field = false;
+        ef_filter__Field0 = false;
+
+        Assert.True(Assert.Single(query.ToList()).IsEnabled);
+    }
+
+    [Fact]
     public virtual void DbContext_field_is_parameterized()
     {
         using var context = CreateContext();
