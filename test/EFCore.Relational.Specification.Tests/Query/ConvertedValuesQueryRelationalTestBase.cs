@@ -674,6 +674,30 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual void GroupBy_First_ordered_by_enum_as_string()
+    {
+        using var context = Fixture.CreateContext();
+
+        // By their text the first of the first group would be Alpha, in row 2.
+        Assert.Equal(
+            [1, 5],
+            context.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.OrderBy(e => e.EnumAsString).First()).ToList()
+                .Select(e => e.Id).Order());
+    }
+
+    [Fact]
+    public virtual void GroupBy_MaxBy_enum_as_string()
+    {
+        using var context = Fixture.CreateContext();
+
+        // By their text the greatest would be Zulu in row 1 and Mike in row 6.
+        Assert.Equal(
+            [3, 4],
+            context.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.MaxBy(e => e.EnumAsString)).ToList()
+                .Select(e => e!.Id).Order());
+    }
+
+    [Fact]
     public virtual Task GroupBy_Join_ordered_by_enum_as_string()
         => AssertQuery(
             ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group)
@@ -1150,6 +1174,32 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             });
     }
 
+    [Fact]
+    public virtual async Task Where_double_as_string_not_equal_to_constant_with_NaN()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The transaction is not committed, so the row is not there for the other tests.
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                context.ChangeTracker.Clear();
+                await using var transaction = await context.Database.BeginTransactionAsync();
+
+                var entity = ConvertedValuesData.Create(
+                    7, 2, ConvertedEnum.Zulu, null, ConvertedEnum.Zulu, ConvertedEnum.Zulu, 1, 1m, true, 2000);
+                entity.DoubleAsString = double.NaN;
+                context.Add(entity);
+                await context.SaveChangesAsync();
+
+                // NaN is not equal to 9, also where the database reads its text as a null.
+                Assert.Equal(
+                    [2, 3, 4, 5, 6, 7],
+                    await context.Set<ConvertedValuesEntity>().Where(e => e.DoubleAsString != 9.0).OrderBy(e => e.Id)
+                        .Select(e => e.Id).ToListAsync());
+            });
+    }
+
     // NaN is before every other number, as it is for double.CompareTo. The row with -0.0 sorts as zero.
     protected virtual int[] IdsOrderedByDoubleAsStringWithNaN
         => [7, 4, 5, 1, 2, 6, 3];
@@ -1294,10 +1344,18 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableBoolAsInt == (e.Group > 100)).Select(e => e.Id));
 
     [Fact]
-    public virtual Task Union_decimal_as_string_without_precision_and_with_precision()
-        => AssertQueryScalar(
+    public virtual async Task Union_decimal_as_string_without_precision_and_with_precision()
+    {
+        await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsStringWithoutPrecision)
                 .Union(ss.Set<ConvertedValuesEntity>().Where(e => e.Id <= 5).Select(e => e.DecimalAsString)));
+
+        // Where one side cannot be converted neither is, and then no conversion is logged for the side that could be.
+        if (Fixture.ListLoggerFactory.Log.Any(l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning))
+        {
+            Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
+        }
+    }
 
     [Fact]
     public virtual Task OrderBy_enum_as_string_with_collation_orders_provider_values()

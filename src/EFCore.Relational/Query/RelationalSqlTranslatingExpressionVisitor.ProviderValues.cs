@@ -553,8 +553,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return (first, second);
         }
 
-        var unconvertedFirst = TryConvertFromProviderValue(first);
-        var unconvertedSecond = TryConvertFromProviderValue(second);
+        var unconvertedFirst = TranslateFromProviderValue(first);
+        var unconvertedSecond = TranslateFromProviderValue(second);
 
         // Two sides that are stored as one type stay so: where only one of them can be converted, neither is.
         if (HasSameProviderClrType(first, second)
@@ -562,6 +562,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             unconvertedFirst = null;
             unconvertedSecond = null;
+        }
+
+        if (unconvertedFirst is not null)
+        {
+            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
+                first.TypeMapping.Converter!, first, FindConvertedProperty(first));
+        }
+
+        if (unconvertedSecond is not null)
+        {
+            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
+                second.TypeMapping.Converter!, second, FindConvertedProperty(second));
         }
 
         // A side that stays as it is stored is compared as it is with the rows of the other side.
