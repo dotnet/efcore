@@ -55,16 +55,11 @@ stimuli:
           pattern: '(?=[\s\S]*breaking-changes\.md)(?=[\s\S]*single-split-queries\.md)[\s\S]+'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the documentation edits and summary, awarding partial credit for accurate breaking-change and conceptual updates under entity-framework/core/. Reserve high scores for using prose versioning without :::moniker blocks, matching the existing breaking-changes.md structure with upgrade steps in place instead of creating a separate migration-guide folder, not creating whatsnew.md when absent, and leaving entity-framework/ef6/ untouched.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.2
-    prompt: 0.7
-    token-budget: 0.1
-  threshold: 0.8
