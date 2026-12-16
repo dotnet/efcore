@@ -35,8 +35,8 @@ public class CosmosMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : 
 
         var sqlFunctionName = method.Name switch
         {
-            nameof(Math.Abs) when arguments is [var arg]
-                && arg.Type is { } t
+            nameof(Math.Abs) when arguments is [_]
+                && method.GetParameters() is [{ ParameterType: var t }]
                 && (t == typeof(decimal)
                     || t == typeof(double)
                     || t == typeof(float)
@@ -62,8 +62,8 @@ public class CosmosMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : 
                 && arg.Type is { } t
                 && (t == typeof(decimal) || t == typeof(double) || t == typeof(float))
                 => "TRUNC",
-            nameof(Math.Sign) when arguments is [var arg]
-                && arg.Type is { } t
+            nameof(Math.Sign) when arguments is [_]
+                && method.GetParameters() is [{ ParameterType: var t }]
                 && (t == typeof(decimal)
                     || t == typeof(double)
                     || t == typeof(float)

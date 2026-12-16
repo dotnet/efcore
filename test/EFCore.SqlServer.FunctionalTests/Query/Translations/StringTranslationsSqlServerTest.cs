@@ -146,7 +146,19 @@ WHERE CAST(CHARINDEX(N'Eattl', [b].[String]) AS int) - 1 <> -1
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE CAST(CHARINDEX('e', [b].[String]) AS int) - 1 <> -1
+WHERE CAST(CHARINDEX(N'e', [b].[String]) AS int) - 1 <> -1
+""");
+    }
+
+    public override async Task IndexOf_Char_with_non_ASCII_char()
+    {
+        await base.IndexOf_Char_with_non_ASCII_char();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(CHARINDEX(N'ş', [b].[String]) AS int) - 1 = -1
 """);
     }
 
@@ -172,7 +184,7 @@ FROM [BasicTypesEntities] AS [b]
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END = 1
 """);
@@ -184,12 +196,12 @@ END = 1
 
         AssertSql(
             """
-@pattern='e' (Size = 1) (DbType = String)
+@pattern='e' (Nullable = false) (Size = 1)
 
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END = 1
 """);
@@ -215,7 +227,7 @@ WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(N'e', [b].[String], 
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX('e', [b].[String], 3) AS int) - 1 = 6
+WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(N'e', [b].[String], 3) AS int) - 1 = 6
 """);
     }
 
@@ -243,7 +255,72 @@ WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(N'E', [b].[String], 
 
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX('e', [b].[String], @start + 1) AS int) - 1 = 6
+WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(N'e', [b].[String], @start + 1) AS int) - 1 = 6
+""");
+    }
+
+    public override async Task IndexOf_with_empty_string_and_constant_starting_position()
+    {
+        await base.IndexOf_with_empty_string_and_constant_starting_position();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(LEN([b].[String]) AS int) > 2
+""");
+    }
+
+    public override async Task IndexOf_with_empty_string_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_empty_string_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@pattern='' (Size = 4000)
+@start='2'
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(@pattern, [b].[String], @start + 1) AS int) - CASE
+    WHEN @pattern LIKE N'' THEN -@start
+    ELSE 1
+END = 2
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter()
+    {
+        await base.IndexOf_with_whitespace_parameter();
+
+        AssertSql(
+            """
+@pattern=' ' (Size = 4000)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(CHARINDEX(@pattern, [b].[String]) AS int) - CASE
+    WHEN @pattern LIKE N'' THEN 0
+    ELSE 1
+END = -1
+""");
+    }
+
+    public override async Task IndexOf_with_whitespace_parameter_and_parameter_starting_position()
+    {
+        await base.IndexOf_with_whitespace_parameter_and_parameter_starting_position();
+
+        AssertSql(
+            """
+@pattern=' ' (Size = 4000)
+@start='2'
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE CAST(LEN([b].[String]) AS int) > 2 AND CAST(CHARINDEX(@pattern, [b].[String], @start + 1) AS int) - CASE
+    WHEN @pattern LIKE N'' THEN -@start
+    ELSE 1
+END = -1
 """);
     }
 
@@ -268,7 +345,7 @@ WHERE CHARINDEX('55', CONVERT(varchar(11), [b].[Int])) - 1 = 1
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CHARINDEX(CONVERT(varchar(11), [b].[Int]), '12559') - CASE
-    WHEN CONVERT(varchar(11), [b].[Int]) = '' THEN 0
+    WHEN CONVERT(varchar(11), [b].[Int]) LIKE '' THEN 0
     ELSE 1
 END = 1
 """);
@@ -285,7 +362,7 @@ END = 1
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE CAST(CHARINDEX(@pattern, CAST([b].[Int] AS nvarchar(max))) AS int) - CASE
-    WHEN @pattern = N'' THEN 0
+    WHEN @pattern LIKE N'' THEN 0
     ELSE 1
 END <> -1
 """);
@@ -315,7 +392,19 @@ WHERE REPLACE([b].[String], N'sea', N'rea') = N'reattle'
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE REPLACE([b].[String], 'S', 'R') = N'Reattle'
+WHERE REPLACE([b].[String], N'S', N'R') = N'Reattle'
+""");
+    }
+
+    public override async Task Replace_Char_with_non_ASCII_char()
+    {
+        await base.Replace_Char_with_non_ASCII_char();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE REPLACE([b].[String], N'ş', N'x') = [b].[String]
 """);
     }
 
@@ -866,6 +955,55 @@ WHERE LTRIM([b].[String], N'Se') = N'attle'
         }
     }
 
+    public override async Task TrimStart_with_char_parameter()
+    {
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.TrimStart_with_char_parameter();
+
+            AssertSql(
+                """
+@trimChar='S' (Nullable = false) (Size = 1)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE LTRIM([b].[String], @trimChar) = N'eattle'
+""");
+        }
+        else
+        {
+            await AssertTranslationFailed(base.TrimStart_with_char_parameter);
+        }
+    }
+
+    public override async Task TrimStart_with_non_ASCII_char_parameter()
+    {
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.TrimStart_with_non_ASCII_char_parameter();
+
+            AssertSql(
+                """
+@trimChar='ş' (Nullable = false) (Size = 1)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE LTRIM([b].[String], @trimChar) = [b].[String]
+""");
+        }
+        else
+        {
+            await AssertTranslationFailed(base.TrimStart_with_non_ASCII_char_parameter);
+        }
+    }
+
+    public override async Task TrimStart_with_char_array_parameter()
+    {
+        await AssertTranslationFailed(base.TrimStart_with_char_array_parameter);
+
+        AssertSql();
+    }
+
     #endregion TrimStart
 
     #region TrimEnd
@@ -918,6 +1056,55 @@ WHERE RTRIM([b].[String], N'le') = N'Seatt'
         {
             await AssertTranslationFailed(base.TrimEnd_with_char_array_argument);
         }
+    }
+
+    public override async Task TrimEnd_with_char_parameter()
+    {
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.TrimEnd_with_char_parameter();
+
+            AssertSql(
+                """
+@trimChar='e' (Nullable = false) (Size = 1)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE RTRIM([b].[String], @trimChar) = N'Seattl'
+""");
+        }
+        else
+        {
+            await AssertTranslationFailed(base.TrimEnd_with_char_parameter);
+        }
+    }
+
+    public override async Task TrimEnd_with_non_ASCII_char_parameter()
+    {
+        if (SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            await base.TrimEnd_with_non_ASCII_char_parameter();
+
+            AssertSql(
+                """
+@trimChar='ş' (Nullable = false) (Size = 1)
+
+SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
+FROM [BasicTypesEntities] AS [b]
+WHERE RTRIM([b].[String], @trimChar) = [b].[String]
+""");
+        }
+        else
+        {
+            await AssertTranslationFailed(base.TrimEnd_with_non_ASCII_char_parameter);
+        }
+    }
+
+    public override async Task TrimEnd_with_char_array_parameter()
+    {
+        await AssertTranslationFailed(base.TrimEnd_with_char_array_parameter);
+
+        AssertSql();
     }
 
     #endregion TrimEnd
@@ -1750,6 +1937,75 @@ WHERE CAST([b].[Int] AS nvarchar(max)) LIKE N'%5%'
         => AssertTranslationFailed(base.Regex_IsMatch_constant_input);
 
     #endregion Regex
+
+    #region Constant string instance with char column
+
+    public override async Task Contains_with_constant_instance_and_char_column()
+    {
+        await base.Contains_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], N'aZ') > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await base.Contains_with_parameter_instance_and_char_column();
+
+        AssertSql(
+            """
+@value='aZ' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CHARINDEX([c].[Char], @value) > 0 OR [c].[Char] LIKE N''
+""");
+    }
+
+    public override async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await base.IndexOf_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE CAST(CHARINDEX([c].[Char], N'aZ') AS int) - CASE
+    WHEN [c].[Char] LIKE N'' THEN 0
+    ELSE 1
+END = 1
+""");
+    }
+
+    public override async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await base.StartsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE LEFT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    public override async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await base.EndsWith_with_constant_instance_and_char_column();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [CharEntity] AS [c]
+WHERE RIGHT(N'aZ', LEN([c].[Char])) = [c].[Char]
+""");
+    }
+
+    #endregion Constant string instance with char column
 
     [Fact]
     public virtual void Check_all_tests_overridden()

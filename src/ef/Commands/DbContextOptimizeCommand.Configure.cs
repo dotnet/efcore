@@ -14,6 +14,8 @@ internal partial class DbContextOptimizeCommand : ContextCommandBase
     private CommandOption? _noScaffold;
     private CommandOption? _precompileQueries;
     private CommandOption? _nativeAot;
+    private CommandOption? _langVersion;
+    private CommandOption? _fullyQualifyTypes;
 
     public override void Configure(CommandLineApplication command)
     {
@@ -25,6 +27,8 @@ internal partial class DbContextOptimizeCommand : ContextCommandBase
         _noScaffold = command.Option("--no-scaffold", Resources.NoScaffoldDescription);
         _precompileQueries = command.Option("--precompile-queries", Resources.PrecompileQueriesDescription);
         _nativeAot = command.Option("--nativeaot", Resources.NativeAotDescription);
+        _langVersion = command.Option("--lang-version|--langversion <VERSION>", Resources.LanguageVersionDescription);
+        _fullyQualifyTypes = command.Option("-q|--fully-qualify-types", Resources.FullyQualifyTypesDescription);
 
         base.Configure(command);
     }

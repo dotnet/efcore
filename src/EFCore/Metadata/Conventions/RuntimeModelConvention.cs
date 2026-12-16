@@ -300,7 +300,8 @@ public class RuntimeModelConvention : IModelFinalizedConvention
             typeConfiguration.GetPrecision(),
             typeConfiguration.GetScale(),
             typeConfiguration.GetProviderClrType(),
-            valueConverter);
+            valueConverter,
+            typeConfiguration.GetJsonValueReaderWriterType());
     }
 
     /// <summary>
@@ -422,7 +423,7 @@ public class RuntimeModelConvention : IModelFinalizedConvention
             element.GetProviderClrType(),
             element.GetValueConverter(),
             element.GetValueComparer(),
-            element.GetJsonValueReaderWriter(),
+            element[CoreAnnotationNames.JsonValueReaderWriterType] is not null ? element.GetJsonValueReaderWriter() : null,
             element.GetTypeMapping());
 
     /// <summary>
@@ -882,9 +883,9 @@ public class RuntimeModelConvention : IModelFinalizedConvention
             => Visit(expression);
 
         /// <inheritdoc />
-        protected override Expression VisitExtension(Expression extensionExpression)
-            => extensionExpression is EntityQueryRootExpression entityQueryRootExpression
+        protected override Expression VisitExtension(Expression node)
+            => node is EntityQueryRootExpression entityQueryRootExpression
                 ? entityQueryRootExpression.UpdateEntityType(_model.FindEntityType(entityQueryRootExpression.EntityType.Name)!)
-                : base.VisitExtension(extensionExpression);
+                : base.VisitExtension(node);
     }
 }

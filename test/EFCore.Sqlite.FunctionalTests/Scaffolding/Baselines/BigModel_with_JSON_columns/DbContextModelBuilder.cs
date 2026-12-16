@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update.Internal;
 using NetTopologySuite.Geometries;
 
@@ -3604,10 +3603,10 @@ public partial class DbContextModel
             IsNullable = true
         };
         principalBaseTable.Columns.Add("ManyOwned", manyOwnedColumn);
-        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(manyOwnedColumn);
+        manyOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(manyOwnedColumn);
         var ownedColumn = new JsonColumn("Owned", "TEXT", principalBaseTable);
         principalBaseTable.Columns.Add("Owned", ownedColumn);
-        ownedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(ownedColumn);
+        ownedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(ownedColumn);
         var pointColumn0 = new Column("Point", "geometry", principalBaseTable)
         {
             IsNullable = true

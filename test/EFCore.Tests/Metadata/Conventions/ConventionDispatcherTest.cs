@@ -209,13 +209,13 @@ public class ConventionDispatcherTest
         public readonly List<object?> Calls = [];
 
         public void ProcessModelAnnotationChanged(
-            IConventionModelBuilder propertyBuilder,
+            IConventionModelBuilder modelBuilder,
             string name,
             IConventionAnnotation? annotation,
             IConventionAnnotation? oldAnnotation,
             IConventionContext<IConventionAnnotation> context)
         {
-            Assert.NotNull(propertyBuilder.Metadata.Builder);
+            Assert.NotNull(modelBuilder.Metadata.Builder);
 
             Calls.Add(annotation?.Value);
 
@@ -1000,10 +1000,10 @@ public class ConventionDispatcherTest
         public readonly List<object?> Calls = [];
 
         public void ProcessForeignKeyAdded(
-            IConventionForeignKeyBuilder relationshipBuilder,
+            IConventionForeignKeyBuilder foreignKeyBuilder,
             IConventionContext<IConventionForeignKeyBuilder> context)
         {
-            var fk = relationshipBuilder.Metadata;
+            var fk = foreignKeyBuilder.Metadata;
             Assert.NotNull(fk.Builder);
 
             Calls.Add(fk.Properties.First().Name);
@@ -1951,6 +1951,87 @@ public class ConventionDispatcherTest
     }
 
     [InlineData(false, false), InlineData(true, false), InlineData(false, true), InlineData(true, true), Theory]
+    public void OnNavigationFieldChanged_calls_conventions_in_order(bool useBuilder, bool useScope)
+    {
+        var conventions = new ConventionSet();
+        var convention1 = new NavigationFieldChangedConvention(terminate: false);
+        var convention2 = new NavigationFieldChangedConvention(terminate: true);
+        var convention3 = new NavigationFieldChangedConvention(terminate: false);
+        conventions.Add(convention1);
+        conventions.Add(convention2);
+        conventions.Add(convention3);
+
+        var builder = new InternalModelBuilder(new Model(conventions));
+        var principalEntityBuilder = builder.Entity(typeof(Order), ConfigurationSource.Convention)!;
+        var dependentEntityBuilder = builder.Entity(typeof(OrderDetails), ConfigurationSource.Convention)!;
+        var navigation = dependentEntityBuilder.HasRelationship(
+                principalEntityBuilder.Metadata, OrderDetails.OrderProperty, Order.OrderDetailsProperty,
+                ConfigurationSource.Convention)!
+            .Metadata.PrincipalToDependent!;
+
+        using (useScope ? builder.Metadata.ConventionDispatcher.DelayConventions() : null)
+        {
+            SetField(nameof(Order.OrderDetailsField));
+            if (useScope)
+            {
+                Assert.Empty(convention1.Calls);
+                Assert.Empty(convention2.Calls);
+            }
+        }
+
+        Assert.Equal(new string?[] { null }, convention1.Calls);
+        Assert.Equal(new string?[] { null }, convention2.Calls);
+        Assert.Empty(convention3.Calls);
+
+        SetField(nameof(Order.OrderDetailsField));
+
+        Assert.Equal(new string?[] { null }, convention1.Calls);
+        Assert.Equal(new string?[] { null }, convention2.Calls);
+
+        SetField(null);
+
+        Assert.Equal(new[] { null, nameof(Order.OrderDetailsField) }, convention1.Calls);
+        Assert.Equal(new[] { null, nameof(Order.OrderDetailsField) }, convention2.Calls);
+        Assert.Empty(convention3.Calls);
+
+        AssertSetOperations(
+            new NavigationFieldChangedConvention(terminate: true),
+            conventions, conventions.NavigationFieldChangedConventions);
+
+        void SetField(string? fieldName)
+        {
+            if (useBuilder)
+            {
+                Assert.NotNull(navigation.Builder.HasField(fieldName, ConfigurationSource.Convention));
+            }
+            else
+            {
+                navigation.SetField(fieldName, ConfigurationSource.Convention);
+            }
+        }
+    }
+
+    private class NavigationFieldChangedConvention(bool terminate) : INavigationFieldChangedConvention
+    {
+        public readonly List<string?> Calls = [];
+
+        public void ProcessNavigationFieldChanged(
+            IConventionNavigationBuilder navigationBuilder,
+            FieldInfo? newFieldInfo,
+            FieldInfo? oldFieldInfo,
+            IConventionContext<FieldInfo> context)
+        {
+            Assert.True(navigationBuilder.Metadata.IsInModel);
+            Assert.Equal(newFieldInfo, navigationBuilder.Metadata.FieldInfo);
+            Calls.Add(oldFieldInfo?.Name);
+            if (terminate)
+            {
+                context.StopProcessing();
+            }
+        }
+    }
+
+    [InlineData(false, false), InlineData(true, false), InlineData(false, true), InlineData(true, true), Theory]
     public void OnNavigationAnnotationChanged_calls_conventions_in_order(bool useBuilder, bool useScope)
     {
         var conventions = new ConventionSet();
@@ -2292,13 +2373,13 @@ public class ConventionDispatcherTest
         public readonly List<object?> Calls = [];
 
         public virtual void ProcessSkipNavigationAnnotationChanged(
-            IConventionSkipNavigationBuilder navigationBuilder,
+            IConventionSkipNavigationBuilder skipNavigationBuilder,
             string name,
             IConventionAnnotation? annotation,
             IConventionAnnotation? oldAnnotation,
             IConventionContext<IConventionAnnotation> context)
         {
-            Assert.True(navigationBuilder.Metadata.IsInModel);
+            Assert.True(skipNavigationBuilder.Metadata.IsInModel);
 
             Calls.Add(annotation?.Value);
 
@@ -2379,12 +2460,12 @@ public class ConventionDispatcherTest
         public readonly List<IConventionForeignKey?> Calls = [];
 
         public virtual void ProcessSkipNavigationForeignKeyChanged(
-            IConventionSkipNavigationBuilder navigationBuilder,
+            IConventionSkipNavigationBuilder skipNavigationBuilder,
             IConventionForeignKey? foreignKey,
             IConventionForeignKey? oldForeignKey,
             IConventionContext<IConventionForeignKey> context)
         {
-            Assert.True(navigationBuilder.Metadata.IsInModel);
+            Assert.True(skipNavigationBuilder.Metadata.IsInModel);
 
             Calls.Add(foreignKey);
 
@@ -4903,13 +4984,13 @@ public class ConventionDispatcherTest
         public readonly List<object?> Calls = [];
 
         public void ProcessComplexTypeAnnotationChanged(
-            IConventionComplexTypeBuilder propertyBuilder,
+            IConventionComplexTypeBuilder complexTypeBuilder,
             string name,
             IConventionAnnotation? annotation,
             IConventionAnnotation? oldAnnotation,
             IConventionContext<IConventionAnnotation> context)
         {
-            Assert.True(propertyBuilder.Metadata.IsInModel);
+            Assert.True(complexTypeBuilder.Metadata.IsInModel);
 
             Calls.Add(annotation?.Value);
 

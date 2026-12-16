@@ -112,9 +112,9 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitUnary(UnaryExpression unaryExpression)
+    protected override Expression VisitUnary(UnaryExpression node)
     {
-        var translation = base.VisitUnary(unaryExpression);
+        var translation = base.VisitUnary(node);
 
         return translation is SqlUnaryExpression { OperatorType: ExpressionType.Negate } sqlUnary
             ? GetProviderType(sqlUnary.Operand) switch
@@ -127,15 +127,20 @@ public class SqliteSqlTranslatingExpressionVisitor(
                         [true],
                         translation.Type),
 
-                var t when t == typeof(TimeOnly) || t == typeof(TimeSpan)
+                var t when t == typeof(TimeSpan)
+                    => SqliteFactory.EfTimeSpan(
+                        _sqlExpressionFactory.Negate(SqliteFactory.EfTicks(sqlUnary.Operand)),
+                        sqlUnary.TypeMapping),
+
+                var t when t == typeof(TimeOnly)
                     => QueryCompilationContext.NotTranslatedExpression,
 
                 _ => translation
             }
             : translation == QueryCompilationContext.NotTranslatedExpression
-            && unaryExpression.NodeType == ExpressionType.ArrayLength
-            && unaryExpression.Operand.Type == typeof(byte[])
-                ? Visit(unaryExpression.Operand) is SqlExpression sqlExpression
+            && node.NodeType == ExpressionType.ArrayLength
+            && node.Operand.Type == typeof(byte[])
+                ? Visit(node.Operand) is SqlExpression sqlExpression
                     ? Dependencies.SqlExpressionFactory.Function(
                         "length",
                         [sqlExpression],
@@ -152,9 +157,14 @@ public class SqliteSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitBinary(BinaryExpression binaryExpression)
+    protected override Expression VisitBinary(BinaryExpression node)
     {
-        if (base.VisitBinary(binaryExpression) is not SqlExpression translation)
+        if (TryTranslateTimeSpanScaling(node) is { } scaledTimeSpan)
+        {
+            return scaledTimeSpan;
+        }
+
+        if (base.VisitBinary(node) is not SqlExpression translation)
         {
             return QueryCompilationContext.NotTranslatedExpression;
         }
@@ -179,6 +189,9 @@ public class SqliteSqlTranslatingExpressionVisitor(
                         translation.TypeMapping);
                 }
 
+                case { } when TryTranslateTimeSpanBinary(sqlBinary) is { } timeSpanTranslation:
+                    return timeSpanTranslation;
+
                 case { } when AttemptDecimalCompare(sqlBinary):
                     return DoDecimalCompare(translation, sqlBinary.OperatorType, sqlBinary.Left, sqlBinary.Right);
 
@@ -199,18 +212,18 @@ public class SqliteSqlTranslatingExpressionVisitor(
     }
 
     /// <inheritdoc />
-    protected override Expression VisitMethodCall(MethodCallExpression methodCallExpression)
+    protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        if (base.VisitMethodCall(methodCallExpression) is var translation
+        if (base.VisitMethodCall(node) is var translation
             && translation != QueryCompilationContext.NotTranslatedExpression)
         {
             return translation;
         }
 
-        var method = methodCallExpression.Method;
+        var method = node.Method;
         var declaringType = method.DeclaringType;
-        var @object = methodCallExpression.Object;
-        var arguments = methodCallExpression.Arguments;
+        var @object = node.Object;
+        var arguments = node.Arguments;
 
         switch (method.Name)
         {
@@ -219,13 +232,13 @@ public class SqliteSqlTranslatingExpressionVisitor(
             // https://learn.microsoft.com/dotnet/api/system.string.endswith#system-string-endswith(system-string)
             // https://learn.microsoft.com/dotnet/api/system.string.endswith#system-string-endswith(system-char)
             case nameof(string.StartsWith) or nameof(string.EndsWith)
-                when methodCallExpression.Object is not null
+                when node.Object is not null
                 && declaringType == typeof(string)
                 && arguments is [Expression value]
                 && (value.Type == typeof(string) || value.Type == typeof(char)):
             {
                 return TranslateStartsEndsWith(
-                    methodCallExpression.Object,
+                    node.Object,
                     value,
                     method.Name is nameof(string.StartsWith));
             }
@@ -267,6 +280,42 @@ public class SqliteSqlTranslatingExpressionVisitor(
                             argumentsPropagateNullability: [false, false],
                             typeof(int)));
             }
+
+            // We translate EF.Functions.IsJson here and not in a method translator since we need to support IsJson over complex and
+            // owned JSON properties, which requires special handling.
+            case nameof(RelationalDbFunctionsExtensions.IsJson)
+                when declaringType == typeof(RelationalDbFunctionsExtensions)
+                && @object is null
+                && arguments is [_, var value]:
+            {
+#pragma warning disable EF1001 // TranslateProjection() is pubternal
+                var translatedValue = TranslateProjection(value) switch
+                {
+                    // The value argument is a scalar string property
+                    SqlExpression scalar => scalar,
+
+                    // The value argument is a complex or owned JSON property
+                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
+
+                    _ => null
+                };
+#pragma warning restore EF1001
+
+                // json_valid() returns NULL for a NULL argument, but IsJson() returns a non-nullable bool where NULL means false.
+                // Comparing to 1 (as on SQL Server) makes the null semantics pipeline compensate correctly, e.g. when negated.
+                return translatedValue is null
+                    ? QueryCompilationContext.NotTranslatedExpression
+                    : _sqlExpressionFactory.Equal(
+                        _sqlExpressionFactory.Function(
+                            "json_valid",
+                            [translatedValue],
+                            nullable: true,
+                            // Unlike json_type() above, json_valid() returns NULL only when its argument is NULL, so it genuinely
+                            // propagates nullability and there's no wrapping check that must be preserved from optimization.
+                            argumentsPropagateNullability: [true],
+                            typeof(int)),
+                        _sqlExpressionFactory.Constant(1));
+            }
         }
 
         return QueryCompilationContext.NotTranslatedExpression;
@@ -279,7 +328,11 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 return QueryCompilationContext.NotTranslatedExpression;
             }
 
-            var stringTypeMapping = ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
+            // A char pattern's type mapping (e.g. that of a char column) can't be applied to the string instance, so use the instance's
+            // default string type mapping instead.
+            var stringTypeMapping = translatedPattern.Type == typeof(char)
+                ? _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedInstance).TypeMapping
+                : ExpressionExtensions.InferTypeMapping(translatedInstance, translatedPattern);
 
             translatedInstance = _sqlExpressionFactory.ApplyTypeMapping(translatedInstance, stringTypeMapping);
             translatedPattern = _sqlExpressionFactory.ApplyTypeMapping(translatedPattern, stringTypeMapping);
@@ -305,20 +358,20 @@ public class SqliteSqlTranslatingExpressionVisitor(
                         string s => s.Any(IsLikeWildChar)
                             ? _sqlExpressionFactory.Like(
                                 translatedInstance,
-                                _sqlExpressionFactory.Constant(startsWith ? EscapeLikePattern(s) + '%' : '%' + EscapeLikePattern(s)),
+                                _sqlExpressionFactory.Constant(startsWith ? $"{EscapeLikePattern(s)}%" : $"%{EscapeLikePattern(s)}"),
                                 _sqlExpressionFactory.Constant(LikeEscapeString))
                             : _sqlExpressionFactory.Like(
                                 translatedInstance,
-                                _sqlExpressionFactory.Constant(startsWith ? s + '%' : '%' + s)),
+                                _sqlExpressionFactory.Constant(startsWith ? $"{s}%" : $"%{s}")),
 
                         char s => IsLikeWildChar(s)
                             ? _sqlExpressionFactory.Like(
                                 translatedInstance,
-                                _sqlExpressionFactory.Constant(startsWith ? LikeEscapeString + s + "%" : '%' + LikeEscapeString + s),
+                                _sqlExpressionFactory.Constant(startsWith ? $"{LikeEscapeChar}{s}%" : $"%{LikeEscapeChar}{s}"),
                                 _sqlExpressionFactory.Constant(LikeEscapeString))
                             : _sqlExpressionFactory.Like(
                                 translatedInstance,
-                                _sqlExpressionFactory.Constant(startsWith ? s + "%" : "%" + s)),
+                                _sqlExpressionFactory.Constant(startsWith ? $"{s}%" : $"%{s}")),
 
                         _ => throw new UnreachableException()
                     };
@@ -380,7 +433,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
                                                 typeof(string),
                                                 stringTypeMapping),
                                             translatedPattern),
-                                        _sqlExpressionFactory.Equal(translatedPattern, _sqlExpressionFactory.Constant(string.Empty)))));
+                                        _sqlExpressionFactory.Equal(
+                                            translatedPattern, _sqlExpressionFactory.Constant(string.Empty, stringTypeMapping)))));
                     }
 
                     // Generate: WHERE instance IS NOT NULL AND pattern IS NOT NULL AND (substr(instance, -length(pattern)) = pattern OR pattern = '')
@@ -412,7 +466,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
                                             typeof(string),
                                             stringTypeMapping),
                                         translatedPattern),
-                                    _sqlExpressionFactory.Equal(translatedPattern, _sqlExpressionFactory.Constant(string.Empty)))));
+                                    _sqlExpressionFactory.Equal(
+                                        translatedPattern, _sqlExpressionFactory.Constant(string.Empty, stringTypeMapping)))));
             }
         }
     }
@@ -436,11 +491,11 @@ public class SqliteSqlTranslatingExpressionVisitor(
             // Return % which always matches instead.
             "" => "%",
 
-            string s => startsWith ? EscapeLikePattern(s) + '%' : '%' + EscapeLikePattern(s),
+            string s => startsWith ? $"{EscapeLikePattern(s)}%" : $"%{EscapeLikePattern(s)}",
 
-            char s when IsLikeWildChar(s) => startsWith ? LikeEscapeString + s + '%' : '%' + LikeEscapeString + s,
+            char s when IsLikeWildChar(s) || s == LikeEscapeChar => startsWith ? $"{LikeEscapeChar}{s}%" : $"%{LikeEscapeChar}{s}",
 
-            char s => startsWith ? s + "%" : "%" + s,
+            char s => startsWith ? $"{s}%" : $"%{s}",
 
             _ => throw new UnreachableException()
         };
@@ -510,6 +565,89 @@ public class SqliteSqlTranslatingExpressionVisitor(
     private static bool AreOperandsDecimals(SqlBinaryExpression sqlExpression)
         => GetProviderType(sqlExpression.Left) == typeof(decimal)
             && GetProviderType(sqlExpression.Right) == typeof(decimal);
+
+    private SqliteSqlExpressionFactory SqliteFactory
+        => (SqliteSqlExpressionFactory)_sqlExpressionFactory;
+
+    private SqlExpression? TryTranslateTimeSpanBinary(SqlBinaryExpression sqlBinary)
+    {
+        var leftType = GetProviderType(sqlBinary.Left);
+        var rightType = GetProviderType(sqlBinary.Right);
+
+        if (leftType == typeof(TimeSpan) && rightType == typeof(TimeSpan))
+        {
+            var left = SqliteFactory.EfTicks(sqlBinary.Left);
+            var right = SqliteFactory.EfTicks(sqlBinary.Right);
+
+            return sqlBinary.OperatorType switch
+            {
+                ExpressionType.Add
+                    => SqliteFactory.EfTimeSpan(_sqlExpressionFactory.Add(left, right), sqlBinary.TypeMapping),
+                ExpressionType.Subtract
+                    => SqliteFactory.EfTimeSpan(_sqlExpressionFactory.Subtract(left, right), sqlBinary.TypeMapping),
+                ExpressionType.Divide
+                    => _sqlExpressionFactory.Divide(ToDouble(left), ToDouble(right)),
+                ExpressionType.GreaterThan => _sqlExpressionFactory.GreaterThan(left, right),
+                ExpressionType.GreaterThanOrEqual => _sqlExpressionFactory.GreaterThanOrEqual(left, right),
+                ExpressionType.LessThan => _sqlExpressionFactory.LessThan(left, right),
+                ExpressionType.LessThanOrEqual => _sqlExpressionFactory.LessThanOrEqual(left, right),
+                _ => null
+            };
+        }
+
+        return null;
+
+        // Both operands are converted, since type inference would otherwise apply the integer mapping to the CAST.
+        SqlExpression ToDouble(SqlExpression ticks)
+            => ticks is SqlConstantExpression { Value: long constant }
+                ? _sqlExpressionFactory.Constant((double)constant)
+                : _sqlExpressionFactory.Convert(ticks, typeof(double));
+    }
+
+    // Handled before the base visitor, which would infer the TimeSpan type mapping for the double operand.
+    private Expression? TryTranslateTimeSpanScaling(BinaryExpression binaryExpression)
+    {
+        if (binaryExpression.NodeType is not (ExpressionType.Multiply or ExpressionType.Divide))
+        {
+            return null;
+        }
+
+        var leftType = binaryExpression.Left.Type.UnwrapNullableType();
+        var rightType = binaryExpression.Right.Type.UnwrapNullableType();
+        var (timeSpanOperand, factorOperand) = (leftType, rightType) switch
+        {
+            _ when leftType == typeof(TimeSpan) && rightType == typeof(double) => (binaryExpression.Left, binaryExpression.Right),
+            _ when leftType == typeof(double) && rightType == typeof(TimeSpan) && binaryExpression.NodeType == ExpressionType.Multiply
+                => (binaryExpression.Right, binaryExpression.Left),
+            _ => (null, null)
+        };
+
+        if (timeSpanOperand is null
+            || Visit(timeSpanOperand) is not SqlExpression timeSpan
+            || GetProviderType(timeSpan) != typeof(TimeSpan)
+            || Visit(factorOperand) is not SqlExpression factor)
+        {
+            return null;
+        }
+
+        var ticks = SqliteFactory.EfTicks(timeSpan);
+        factor = _sqlExpressionFactory.ApplyDefaultTypeMapping(factor);
+        var scaled = binaryExpression.NodeType == ExpressionType.Multiply
+            ? _sqlExpressionFactory.Multiply(_sqlExpressionFactory.Convert(ticks, typeof(double)), factor)
+            : _sqlExpressionFactory.Divide(_sqlExpressionFactory.Convert(ticks, typeof(double)), factor);
+
+        // .NET rounds the scaled ticks to the nearest tick, half to even.
+        return SqliteFactory.EfTimeSpan(
+            _sqlExpressionFactory.Convert(
+                _sqlExpressionFactory.Function(
+                    "ef_round",
+                    [scaled],
+                    nullable: true,
+                    argumentsPropagateNullability: Statics.TrueArrays[1],
+                    typeof(double)),
+                typeof(long)),
+            timeSpan.TypeMapping);
+    }
 
     private static bool AttemptDecimalCompare(SqlBinaryExpression sqlBinary)
         => AreOperandsDecimals(sqlBinary)

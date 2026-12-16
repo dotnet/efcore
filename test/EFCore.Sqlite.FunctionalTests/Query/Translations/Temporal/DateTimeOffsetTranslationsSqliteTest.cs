@@ -212,6 +212,17 @@ FROM "BasicTypesEntities" AS "b"
 """);
     }
 
+    public override async Task AddMicroseconds()
+    {
+        await base.AddMicroseconds();
+
+        AssertSql(
+            """
+SELECT "b"."DateTimeOffset"
+FROM "BasicTypesEntities" AS "b"
+""");
+    }
+
     public override Task ToUnixTimeMilliseconds()
         => AssertTranslationFailed(base.ToUnixTimeMilliseconds);
 
@@ -236,6 +247,17 @@ FROM "BasicTypesEntities" AS "b"
 SELECT COUNT(*)
 FROM "BasicTypesEntities" AS "b"
 WHERE "b"."DateTimeOffset" = '1902-01-02 10:00:00.1234567+01:30'
+""");
+    }
+
+    public override async Task Select_Ctor_Parameter_DateTime_New_TimeSpan()
+    {
+        await base.Select_Ctor_Parameter_DateTime_New_TimeSpan();
+
+        AssertSql("""
+SELECT "b"."DateTime", CAST('02:00:00' AS TEXT)
+FROM "BasicTypesEntities" AS "b"
+WHERE CAST(strftime('%Y', "b"."DateTime") AS INTEGER) > 1
 """);
     }
 

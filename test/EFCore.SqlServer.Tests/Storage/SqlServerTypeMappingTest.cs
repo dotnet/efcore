@@ -2,18 +2,152 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Data;
+using System.Linq.Expressions;
+using Microsoft.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Design.Internal;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Query;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.SqlServer.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
+using Microsoft.EntityFrameworkCore.TestUtilities.Xunit;
 
 // ReSharper disable InconsistentNaming
 namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqlServerTypeMappingTest : RelationalTypeMappingTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void Model_aware_lookup_preserves_explicit_string_facets(bool json)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c =>
+                c.DefaultTypeMapping<string>().HasColumnType("nvarchar(128)").HasMaxLength(128).IsUnicode().IsFixedLength(false))
+            .FinalizeModel();
+        IRelationalTypeMappingSource source = GetTypeMappingSource();
+        var requestedMapping = source.FindMapping(
+            typeof(string), model, null, "char(32)", unicode: false, size: 32, fixedLength: true)!
+            .WithTypeMappingInfo(new RelationalTypeMappingInfo(json: json));
+        var mapping = source.FindMapping(requestedMapping, model)!;
+
+        Assert.Equal(json, mapping.IsJson);
+        Assert.Equal("char(32)", mapping.StoreType);
+        Assert.Equal(32, mapping.Size);
+        Assert.False(mapping.IsUnicode);
+        Assert.True(mapping.IsFixedLength);
+        Assert.Same(mapping, ((ITypeMappingSource)source).FindMapping((CoreTypeMapping)requestedMapping, model));
+
+        var defaultMapping = source.FindMapping(typeof(string), model, elementMapping: null, storeTypeName: null)!;
+        Assert.Equal("nvarchar(128)", defaultMapping.StoreType);
+        Assert.Equal(128, defaultMapping.Size);
+        Assert.True(defaultMapping.IsUnicode);
+        Assert.False(defaultMapping.IsFixedLength);
+
+        var legacyMapping = source.FindMapping(typeof(string), "char(32)", default)!;
+        Assert.Equal("char(32)", legacyMapping.StoreType);
+    }
+
+    [Fact]
+    public void Model_aware_lookup_preserves_explicit_precision_and_scale()
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder(
+            configureConventions: c => c.DefaultTypeMapping<decimal>().HasPrecision(18, 6)).FinalizeModel();
+        var source = GetTypeMappingSource();
+        var requestedMapping = source.FindMapping(typeof(decimal), model, elementMapping: null, storeTypeName: null, precision: 9, scale: 2)!;
+        var mapping = source.FindMapping(requestedMapping, model)!;
+
+        Assert.Equal("decimal(9,2)", mapping.StoreType);
+        Assert.Equal(9, mapping.Precision);
+        Assert.Equal(2, mapping.Scale);
+    }
+
+    [Theory]
+    [InlineData(typeof(string), true, false, "nvarchar(450)", 450)]
+    [InlineData(typeof(byte[]), false, true, "rowversion", 8)]
+    public void Model_aware_lookup_preserves_key_and_rowversion_facets(
+        Type type, bool keyOrIndex, bool rowVersion, string storeType, int size)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(
+            type, model, elementMapping: null, storeTypeName: null, keyOrIndex: keyOrIndex, rowVersion: rowVersion)!;
+
+        Assert.Equal(storeType, mapping.StoreType);
+        Assert.Equal(size, mapping.Size);
+    }
+
+    [Theory]
+    [InlineData("nvarchar(max)", 0, 4000)]
+    [InlineData("nvarchar(max)", 2, 4000)]
+    [InlineData("nvarchar(max)", 4000, 4000)]
+    [InlineData("nvarchar(max)", 4001, -1)]
+    [InlineData("json", 0, 4000)]
+    [InlineData("json", 2, 4000)]
+    [InlineData("json", 4000, 4000)]
+    [InlineData("json", 4001, -1)]
+    public void JSON_document_parameter_sizes_are_bucketed(string storeType, int length, int expectedSize)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(typeof(string), model, null, storeType, json: true)!;
+        var json = length == 0 ? null : "[" + new string(' ', length - 2) + "]";
+
+        using var command = CreateTestCommand();
+        var parameter = mapping.CreateParameter(command, "p", json);
+
+        Assert.Equal((object?)json ?? DBNull.Value, parameter.Value);
+        Assert.Equal(expectedSize, parameter.Size);
+        Assert.Equal(
+            storeType == "json" ? SqlDbType.Json : SqlDbType.NVarChar,
+            Assert.IsType<SqlParameter>(parameter).SqlDbType);
+    }
+
+    [Fact]
+    public void Long_mapping_preserves_provider_value_comparer()
+    {
+        var comparer = new ValueComparer<long>((left, right) => left == right, value => value.GetHashCode());
+        var providerComparer = new ValueComparer<long>((left, right) => left % 10 == right % 10, value => (value % 10).GetHashCode());
+
+        var mapping = new SqlServerLongTypeMapping("bigint", comparer: comparer, providerValueComparer: providerComparer);
+
+        Assert.Same(comparer, mapping.Comparer);
+        Assert.Same(providerComparer, mapping.ProviderValueComparer);
+        Assert.False(mapping.KeyComparer.Equals(1L, 11L));
+        Assert.True(mapping.ProviderValueComparer.Equals(1L, 11L));
+    }
+
+    [Fact]
+    public void Quoted_JSON_mapping_preserves_scalar_parameter_configuration()
+    {
+        var source = GetTypeMappingSource();
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+#pragma warning disable EF9100 // Precompiled query is experimental.
+        var quote = (MethodCallExpression)RelationalExpressionQuotingUtilities.QuoteTypeMapping(
+            source.FindMapping(typeof(string), model, null, source.GetMapping(typeof(string)).StoreType, json: true)!, model, source);
+#pragma warning restore EF9100
+        var relationalModel = (ParameterExpression)((MemberExpression)quote.Arguments[1]).Expression!;
+        var mapping = Expression.Lambda<Func<RelationalTypeMappingSource, RelationalModel, RelationalTypeMapping>>(
+            quote, (ParameterExpression)quote.Object!, relationalModel).Compile(preferInterpretation: true)(
+            source, new RelationalModel(model));
+
+        using var command = CreateTestCommand();
+        var textParameter = mapping.CreateParameter(command, "p", "a");
+        Assert.Equal("a", textParameter.Value);
+        Assert.Equal(DbType.String, textParameter.DbType);
+        Assert.Equal(4000, textParameter.Size);
+
+        var numberParameter = mapping.CreateParameter(command, "p", 42);
+        Assert.Equal(42, numberParameter.Value);
+        Assert.Equal(DbType.Int32, numberParameter.DbType);
+
+        var decimalParameter = mapping.CreateParameter(command, "p", 12345678901234567890.12345678m);
+        Assert.Equal(12345678901234567890.12345678m, decimalParameter.Value);
+        Assert.Equal(DbType.Decimal, decimalParameter.DbType);
+        Assert.Equal(0, decimalParameter.Precision);
+        Assert.Equal(0, decimalParameter.Scale);
+    }
+
     [Theory, InlineData(nameof(ChangeTracker.DetectChanges), false), InlineData(nameof(PropertyEntry.CurrentValue), false),
      InlineData(nameof(PropertyEntry.OriginalValue), false), InlineData(nameof(ChangeTracker.DetectChanges), true),
      InlineData(nameof(PropertyEntry.CurrentValue), true), InlineData(nameof(PropertyEntry.OriginalValue), true)]
@@ -240,6 +374,91 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
             GetMapping(typeof(TimeSpan)),
             new TimeSpan(0, 13, 10, 15, 120, 20),
             "'13:10:15.12002'");
+
+        // Fractional seconds below a millisecond
+        Test_GenerateSqlLiteral_helper(
+            GetMapping(typeof(TimeSpan)),
+            new TimeSpan(0, 13, 10, 15, 0, 20),
+            "'13:10:15.00002'");
+
+        Test_GenerateSqlLiteral_helper(
+            GetMapping(typeof(TimeSpan)),
+            new TimeSpan(13, 10, 15) + TimeSpan.FromTicks(1),
+            "'13:10:15.0000001'");
+
+        // No fractional digit left at the mapping's precision
+        var precision3Mapping = GetTypeMappingSource().FindMapping(typeof(TimeSpan), "time(3)")!;
+        Test_GenerateSqlLiteral_helper(precision3Mapping, new TimeSpan(0, 13, 10, 15, 0, 500), "'13:10:15'");
+        Test_GenerateSqlLiteral_helper(precision3Mapping, new TimeSpan(0, 13, 10, 15, 120, 500), "'13:10:15.12'");
+
+        var precision1Mapping = GetTypeMappingSource().FindMapping(typeof(TimeSpan), "time(1)")!;
+        Test_GenerateSqlLiteral_helper(precision1Mapping, new TimeSpan(0, 13, 10, 15, 50), "'13:10:15'");
+
+        // With a value converter the provider value reaching the type mapping may not be a TimeSpan
+        var convertedMapping = (RelationalTypeMapping)GetMapping(typeof(TimeSpan)).WithComposedConverter(new TimeSpanToStringConverter());
+        Assert.Equal("'13:10:15.5000000'", convertedMapping.GenerateSqlLiteral(new TimeSpan(0, 13, 10, 15, 500)));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(24)]
+    [InlineData(25)]
+    public void Timespan_literal_throws_for_out_of_range_value(double hours)
+    {
+        var typeMapping = GetMapping(typeof(TimeSpan));
+        var value = TimeSpan.FromHours(hours);
+
+        var exception = Assert.Throws<OverflowException>(
+            () => typeMapping.GenerateSqlLiteral(value));
+
+        Assert.Equal(SqlServerStrings.TimeSpanLiteralOutOfRange(value), exception.Message);
+    }
+
+    [Fact]
+    public void Timespan_literal_generated_for_boundary_values()
+    {
+        var typeMapping = GetMapping(typeof(TimeSpan));
+
+        Assert.Equal("'00:00:00'", typeMapping.GenerateSqlLiteral(TimeSpan.Zero));
+        Assert.Equal(
+            "'23:59:59.9999999'",
+            typeMapping.GenerateSqlLiteral(TimeSpan.FromDays(1) - TimeSpan.FromTicks(1)));
+    }
+
+    [Fact]
+    public void Timespan_literal_throws_for_negative_tick()
+    {
+        var typeMapping = GetMapping(typeof(TimeSpan));
+
+        Assert.Throws<OverflowException>(
+            () => typeMapping.GenerateSqlLiteral(TimeSpan.FromTicks(-1)));
+    }
+
+    [Fact]
+    public void Query_with_out_of_range_TimeSpan_constant_throws()
+    {
+        using var context = new TimeSpanLiteralContext();
+
+        // Case 1: Negative TimeSpan must throw.
+        var negativeQuery = context.Entities
+            .Where(e => e.TimeSpan > TimeSpan.FromHours(-1));
+
+        Assert.Throws<OverflowException>(
+            () => negativeQuery.ToQueryString());
+
+        // Case 2: A valid value must generate correct SQL.
+        var validSql = context.Entities
+            .Where(e => e.TimeSpan > TimeSpan.FromHours(1))
+            .ToQueryString();
+
+        Assert.Contains("'01:00:00'", validSql);
+
+        // Case 3: A value outside the 24-hour range must throw.
+        var invalidQuery = context.Entities
+            .Where(e => e.TimeSpan > TimeSpan.FromHours(25));
+
+        Assert.Throws<OverflowException>(
+            () => invalidQuery.ToQueryString());
     }
 
     public override void DateTime_literal_generated_correctly()
@@ -451,6 +670,20 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     #region Vector
 
     [Fact]
+    public virtual void Vector_null_parameter_is_sent_as_a_typed_null_with_configured_dimensions()
+    {
+        var mapping = GetMapping("vector(1536)");
+
+        using var command = CreateTestCommand();
+        var parameter = (SqlParameter)mapping.CreateParameter(command, "foo", null, nullable: true);
+
+        Assert.Equal(SqlDbTypeExtensions.Vector, parameter.SqlDbType);
+        var value = Assert.IsType<SqlVector<float>>(parameter.Value);
+        Assert.True(value.IsNull);
+        Assert.Equal(1536, value.Length);
+    }
+
+    [Fact]
     public virtual void Vector_comparer_compares_Memory()
     {
         var typeMapping = new SqlServerVectorTypeMapping(3);
@@ -477,6 +710,12 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
             new SqlServerVectorTypeMapping(3),
             SqlVector<float>.CreateNull(3),
             "Microsoft.Data.SqlTypes.SqlVector<float>.CreateNull(3)");
+
+    [Fact, UseCulture("de-DE")]
+    public virtual void GenerateSqlLiteral_formats_vector_floats_with_the_invariant_culture()
+        => Assert.Equal(
+            "CAST('[1.5,2.5]' AS VECTOR(2))",
+            new SqlServerVectorTypeMapping(2).GenerateSqlLiteral(new SqlVector<float>(new float[] { 1.5f, 2.5f })));
 
     [Fact]
     public virtual void Vector_default_provider_value_is_zero_vector_of_configured_dimensions()
@@ -522,4 +761,24 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         = new DbContextOptionsBuilder()
             .UseInternalServiceProvider(SqlServerFixture.DefaultServiceProvider)
             .UseSqlServer("Server=Dummy").Options;
+
+    private sealed class TimeSpanLiteralContext : DbContext
+    {
+        public DbSet<TimeSpanLiteralEntity> Entities
+            => Set<TimeSpanLiteralEntity>();
+
+        protected override void OnConfiguring(
+            DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder.UseSqlServer(
+                "Server=localhost;Database=TimeSpanManualTest;"
+                + "User Id=sa;Password=NotUsed123!;"
+                + "TrustServerCertificate=True");
+    }
+
+    private sealed class TimeSpanLiteralEntity
+    {
+        public int Id { get; set; }
+
+        public TimeSpan TimeSpan { get; set; }
+    }
 }

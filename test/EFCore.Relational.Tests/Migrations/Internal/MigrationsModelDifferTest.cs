@@ -1,7 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.TestUtilities.FakeProvider;
+using Microsoft.EntityFrameworkCore.Update.Internal;
 
 // ReSharper disable UnusedAutoPropertyAccessor.Local
 // ReSharper disable ClassNeverInstantiated.Local
@@ -11,6 +13,18 @@ namespace Microsoft.EntityFrameworkCore.Migrations.Internal;
 
 public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 {
+    [Fact]
+    public void Unspecified_computed_column_error_identifies_table_and_column()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Execute(
+            model => model.Entity("Record").ToTable("Records", "audit").Property<int>("Id"),
+            _ => { },
+            model => model.Entity("Record").Property<int>("Total").HasComputedColumnSql(),
+            _ => { }));
+
+        Assert.Equal(RelationalStrings.ComputedColumnSqlUnspecified("audit.Records", "Total"), exception.Message);
+    }
+
     [Fact]
     public void Model_differ_does_not_detect_views()
         => Execute(
@@ -484,6 +498,57 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                     x => Assert.Equal("E", x.Name),
                     x => Assert.Equal("D_B", x.Name),
                     x => Assert.Equal("D_C", x.Name),
+                    x => Assert.Equal("A", x.Name));
+            });
+
+    [Fact]
+    public void Create_table_columns_uses_complex_property_order()
+        => Execute(
+            _ => { },
+            modelBuilder => modelBuilder.Entity<CreateTableEntity2>().ComplexProperty(e => e.D),
+            operations =>
+            {
+                var operation = Assert.IsType<CreateTableOperation>(Assert.Single(operations));
+                Assert.Collection(
+                    operation.Columns,
+                    x => Assert.Equal("Id", x.Name),
+                    x => Assert.Equal("E", x.Name),
+                    x => Assert.Equal("D_B", x.Name),
+                    x => Assert.Equal("D_C", x.Name),
+                    x => Assert.Equal("A", x.Name));
+            });
+
+    private class CreateTableEntity3
+    {
+        public int Id { get; set; }
+        public int Z { get; set; }
+        public CreateTableEntity3B Y { get; set; } = null!;
+        public int A { get; set; }
+    }
+
+    private class CreateTableEntity3B
+    {
+        public int D { get; set; }
+        public CreateTableEntity2B C { get; set; } = null!;
+        public int B { get; set; }
+    }
+
+    [Fact]
+    public void Create_table_columns_uses_nested_complex_property_order()
+        => Execute(
+            _ => { },
+            modelBuilder => modelBuilder.Entity<CreateTableEntity3>().ComplexProperty(e => e.Y, y => y.ComplexProperty(e => e.C)),
+            operations =>
+            {
+                var operation = Assert.IsType<CreateTableOperation>(Assert.Single(operations));
+                Assert.Collection(
+                    operation.Columns,
+                    x => Assert.Equal("Id", x.Name),
+                    x => Assert.Equal("Z", x.Name),
+                    x => Assert.Equal("Y_D", x.Name),
+                    x => Assert.Equal("Y_C_B", x.Name),
+                    x => Assert.Equal("Y_C_C", x.Name),
+                    x => Assert.Equal("Y_B", x.Name),
                     x => Assert.Equal("A", x.Name));
             });
 
@@ -1521,6 +1586,169 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                     var m = Assert.IsType<DropTableOperation>(o);
                     Assert.Equal("Company", m.Name);
                 }));
+
+    [Fact]
+    public void Detects_entity_splitting_fragment_optionality_change()
+    {
+        var (sourceModel, targetModel) = BuildCustomerModels(sourceIsOptional: false, targetIsOptional: true);
+
+        var listLoggerFactory = new ListLoggerFactory(_ => true);
+        var modelDiffer = CreateModelDifferWithLogger(targetModel, listLoggerFactory);
+
+        modelDiffer.GetDifferences(sourceModel.GetRelationalModel(), targetModel.GetRelationalModel());
+
+        var warning = Assert.Single(
+            listLoggerFactory.Log,
+            l => l.Id == RelationalEventId.EntitySplittingFragmentOptionalityChangedWarning);
+        Assert.Contains("CustomerDetails", warning.Message);
+        Assert.Contains("Customer", warning.Message);
+        Assert.Contains("optional", warning.Message);
+    }
+
+    [Fact]
+    public void Does_not_warn_when_entity_splitting_fragment_optionality_is_unchanged()
+    {
+        var (sourceModel, targetModel) = BuildCustomerModels(sourceIsOptional: false, targetIsOptional: false);
+
+        var listLoggerFactory = new ListLoggerFactory(_ => true);
+        var modelDiffer = CreateModelDifferWithLogger(targetModel, listLoggerFactory);
+
+        modelDiffer.GetDifferences(sourceModel.GetRelationalModel(), targetModel.GetRelationalModel());
+
+        Assert.DoesNotContain(
+            listLoggerFactory.Log,
+            l => l.Id == RelationalEventId.EntitySplittingFragmentOptionalityChangedWarning);
+    }
+
+    private (IModel Source, IModel Target) BuildCustomerModels(bool sourceIsOptional, bool targetIsOptional)
+    {
+        IModel BuildModel(bool isOptional)
+        {
+            var modelBuilder = CreateModelBuilder(skipConventions: false);
+            modelBuilder.Entity(
+                "Customer", x =>
+                {
+                    x.Property<int>("Id");
+                    x.Property<string>("Name");
+                    x.SplitToTable(
+                        "CustomerDetails", t =>
+                        {
+                            if (isOptional)
+                            {
+                                t.IsOptional();
+                            }
+
+                            t.Property<string>("Description");
+                        });
+                });
+
+            return modelBuilder.FinalizeModel(designTime: true, skipValidation: true);
+        }
+
+        return (BuildModel(sourceIsOptional), BuildModel(targetIsOptional));
+    }
+
+    private MigrationsModelDiffer CreateModelDifferWithLogger(IModel targetModel, ListLoggerFactory listLoggerFactory)
+    {
+        var options = new LoggingOptions();
+        options.Initialize(new DbContextOptionsBuilder().EnableSensitiveDataLogging().Options);
+        var logger = new DiagnosticsLogger<DbLoggerCategory.Migrations>(
+            listLoggerFactory,
+            options,
+            new DiagnosticListener("Fake"),
+            TestHelpers.LoggingDefinitions,
+            new NullDbContextLogger());
+
+        var targetOptions = TestHelpers.AddProviderOptions(new DbContextOptionsBuilder()).UseModel(targetModel).Options;
+
+        return new MigrationsModelDiffer(
+            new TestRelationalTypeMappingSource(
+                TestServiceFactory.Instance.Create<TypeMappingSourceDependencies>(),
+                TestServiceFactory.Instance.Create<RelationalTypeMappingSourceDependencies>()),
+            new MigrationsAnnotationProvider(new MigrationsAnnotationProviderDependencies()),
+            new RelationalAnnotationProvider(new RelationalAnnotationProviderDependencies()),
+            TestServiceFactory.Instance.Create<IRowIdentityMapFactory>(),
+            TestHelpers.CreateContext(targetOptions).GetService<CommandBatchPreparerDependencies>(),
+            logger);
+    }
+
+    [Fact]
+    public void Optional_entity_splitting_does_not_seed_absent_fragment_row()
+        => Execute(
+            _ => { },
+            _ => { },
+            modelBuilder => modelBuilder.Entity(
+                "Animal",
+                x =>
+                {
+                    x.Property<int>("Id");
+                    x.Property<string>("MouseId");
+                    x.Property<string>("BoneId").HasDefaultValue("default");
+                    x.HasData(
+                        new
+                        {
+                            Id = 42,
+                            MouseId = "1",
+                            BoneId = (string?)null
+                        });
+                    x.SplitToTable(
+                        "AnimalDetails", t =>
+                        {
+                            t.IsOptional();
+                            t.Property<string>("BoneId");
+                        });
+                }),
+            upOps => Assert.Collection(
+                upOps,
+                o => Assert.Equal("Animal", Assert.IsType<CreateTableOperation>(o).Name),
+                o => Assert.Equal("AnimalDetails", Assert.IsType<CreateTableOperation>(o).Name),
+                o => Assert.Equal("Animal", Assert.IsType<InsertDataOperation>(o).Table)),
+            downOps => Assert.Collection(
+                downOps,
+                o => Assert.Equal("AnimalDetails", Assert.IsType<DropTableOperation>(o).Name),
+                o => Assert.Equal("Animal", Assert.IsType<DropTableOperation>(o).Name)));
+
+    [Fact]
+    public void Optional_entity_splitting_seed_data_adds_and_removes_fragment_row()
+        => Execute(
+            modelBuilder => modelBuilder.Entity(
+                "Animal",
+                x =>
+                {
+                    x.Property<int>("Id");
+                    x.Property<string>("MouseId");
+                    x.Property<string>("BoneId");
+                    x.SplitToTable(
+                        "AnimalDetails", t =>
+                        {
+                            t.IsOptional();
+                            t.Property<string>("BoneId");
+                        });
+                }),
+            source => source.Entity("Animal").HasData(
+                new
+                {
+                    Id = 42,
+                    MouseId = "1",
+                    BoneId = (string?)null
+                }),
+            target => target.Entity("Animal").HasData(
+                new
+                {
+                    Id = 42,
+                    MouseId = "1",
+                    BoneId = "2"
+                }),
+            upOps =>
+            {
+                var operation = Assert.IsType<InsertDataOperation>(Assert.Single(upOps));
+                Assert.Equal("AnimalDetails", operation.Table);
+            },
+            downOps =>
+            {
+                var operation = Assert.IsType<DeleteDataOperation>(Assert.Single(downOps));
+                Assert.Equal("AnimalDetails", operation.Table);
+            });
 
     [Fact]
     public void Remove_entity_splitting_from_excluded_table()
@@ -3685,6 +3913,58 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             skipSourceConventions: true);
 
     [Fact]
+    public void Alter_primary_key_column_count_with_seed_data()
+    => Execute(
+        common => common.Entity(
+            "Raven",
+            x =>
+            {
+                x.ToTable("Raven", "dbo");
+                x.Property<int>("Id");
+                x.Property<int>("RavenId");
+                x.HasData(
+                    new { Id = 42, RavenId = 42 });
+            }),
+        source => source.Entity(
+            "Raven",
+            x => x.HasKey("Id")),
+        target => target.Entity(
+            "Raven",
+            x => x.HasKey("Id", "RavenId")),
+        operations =>
+        {
+            Assert.Equal(4, operations.Count);
+
+            var dropOperation = Assert.IsType<DropPrimaryKeyOperation>(operations[0]);
+            Assert.Equal("dbo", dropOperation.Schema);
+            Assert.Equal("Raven", dropOperation.Table);
+            Assert.Equal("PK_Raven", dropOperation.Name);
+
+            var deleteDataOperation = Assert.IsType<DeleteDataOperation>(operations[1]);
+            Assert.Null(deleteDataOperation.KeyColumnTypes);
+            Assert.Equal(new[] { "Id" }, deleteDataOperation.KeyColumns);
+            AssertMultidimensionalArray(
+                deleteDataOperation.KeyValues,
+                v => Assert.Equal(42, v));
+
+            var addOperation = Assert.IsType<AddPrimaryKeyOperation>(operations[2]);
+            Assert.Equal("dbo", addOperation.Schema);
+            Assert.Equal("Raven", addOperation.Table);
+            Assert.Equal("PK_Raven", addOperation.Name);
+            Assert.Equal(new[] { "Id", "RavenId" }, addOperation.Columns);
+
+            var insertDataOperation = Assert.IsType<InsertDataOperation>(operations[3]);
+            Assert.Equal("dbo", insertDataOperation.Schema);
+            Assert.Equal("Raven", insertDataOperation.Table);
+            Assert.Equal(new[] { "Id", "RavenId" }, insertDataOperation.Columns);
+            AssertMultidimensionalArray(
+                insertDataOperation.Values,
+                v => Assert.Equal(42, v),
+                v => Assert.Equal(42, v));
+        },
+        skipSourceConventions: true);
+
+    [Fact]
     public void Add_foreign_key()
         => Execute(
             common => common.Entity(
@@ -3841,6 +4121,118 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
                 Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
             });
+
+    [Fact]
+    public void Add_deferrable_foreign_key()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
+            ),
+            operations =>
+            {
+                Assert.Equal(2, operations.Count);
+                Assert.IsType<CreateIndexOperation>(operations[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(operations[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Create_table_with_deferrable_foreign_key()
+        => Execute(
+            _ => { },
+            target => target.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .HasDeferrability(ConstraintDeferrability.InitiallyImmediate);
+                }),
+            operations =>
+            {
+                var createTableOperation = Assert.Single(operations.OfType<CreateTableOperation>());
+                var addFkOperation = Assert.Single(createTableOperation.ForeignKeys);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ConstraintDeferrability.InitiallyImmediate, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Alter_foreign_key_deferrability()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                }),
+            source => source.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+            ),
+            target => target.Entity(
+                "Amoeba",
+                x => x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId").OnDelete(DeleteBehavior.Restrict)
+                    .HasDeferrability(ConstraintDeferrability.InitiallyDeferred)
+            ),
+            upOps =>
+            {
+                Assert.Equal(2, upOps.Count);
+
+                var dropFkOperation = Assert.IsType<DropForeignKeyOperation>(upOps[0]);
+                Assert.Equal("dbo", dropFkOperation.Schema);
+                Assert.Equal("Amoeba", dropFkOperation.Table);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", dropFkOperation.Name);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(upOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ConstraintDeferrability.InitiallyDeferred, addFkOperation.Deferrability);
+            },
+            downOps =>
+            {
+                Assert.Equal(2, downOps.Count);
+
+                Assert.IsType<DropForeignKeyOperation>(downOps[0]);
+
+                var addFkOperation = Assert.IsType<AddForeignKeyOperation>(downOps[1]);
+                Assert.Equal("FK_Amoeba_Amoeba_ParentId", addFkOperation.Name);
+                Assert.Equal(ReferentialAction.Restrict, addFkOperation.OnDelete);
+                Assert.Equal(ConstraintDeferrability.NotDeferrable, addFkOperation.Deferrability);
+            });
+
+    [Fact]
+    public void Deferrable_foreign_key_unchanged()
+        => Execute(
+            common => common.Entity(
+                "Amoeba",
+                x =>
+                {
+                    x.ToTable("Amoeba", "dbo");
+                    x.Property<int>("Id");
+                    x.Property<int>("ParentId");
+                    x.HasOne("Amoeba").WithMany().HasForeignKey("ParentId")
+                        .HasDeferrability(ConstraintDeferrability.InitiallyDeferred);
+                }),
+            _ => { },
+            _ => { },
+            operations => Assert.Empty(operations));
 
     [Fact]
     public void Add_optional_foreign_key()
@@ -10154,6 +10546,28 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
     {
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Default_owned_json_name_does_not_change_equivalent_explicit_column(bool collision)
+        => Execute(
+            builder => builder.Entity(
+                "Entity", e =>
+                {
+                    e.Property<int>("Id");
+                    e.HasKey("Id");
+                    if (collision)
+                    {
+                        e.Property<string>("Other").HasColumnName("Payload");
+                    }
+
+                    e.OwnsOne("Owned", "Payload", o => o.Property<string>("Value"));
+                }),
+            builder => builder.Entity("Entity").OwnsOne("Owned", "Payload").ToJson(collision ? "Payload1" : "Payload"),
+            builder => builder.Entity("Entity").OwnsOne("Owned", "Payload").ToJson(),
+            Assert.Empty,
+            Assert.Empty);
+
     [Fact]
     public virtual void Convert_table_from_owned_to_complex_properties_mapped_to_json()
         => Execute(
@@ -10237,6 +10651,41 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                         });
                 }),
             Assert.Empty);
+
+    [Fact]
+    public virtual void Making_table_splitting_dependent_with_json_complex_property_optional_makes_json_column_nullable()
+        => Execute(
+            common =>
+            {
+                common.Entity<SplitJsonPrincipal>(b =>
+                {
+                    b.ToTable("Principals");
+                    b.HasOne(p => p.Dependent)
+                        .WithOne()
+                        .HasForeignKey<SplitJsonDependent>(d => d.Id);
+                });
+                common.Entity<SplitJsonDependent>(b =>
+                {
+                    b.ToTable("Principals");
+                    b.ComplexProperty(d => d.Data, cb => cb.ToJson("json_data"));
+                });
+            },
+            source => source.Entity<SplitJsonPrincipal>().Navigation(p => p.Dependent).IsRequired(),
+            target => { },
+            upOps =>
+            {
+                var operation = Assert.IsType<AlterColumnOperation>(Assert.Single(upOps));
+                Assert.Equal("Principals", operation.Table);
+                Assert.Equal("json_data", operation.Name);
+                Assert.True(operation.IsNullable);
+                Assert.False(operation.OldColumn.IsNullable);
+            },
+            downOps =>
+            {
+                var operation = Assert.IsType<AlterColumnOperation>(Assert.Single(downOps));
+                Assert.Equal("json_data", operation.Name);
+                Assert.False(operation.IsNullable);
+            });
 
     [Fact]
     public virtual void Add_complex_collection_mapped_to_json_uses_empty_array_as_default_value()
@@ -10466,6 +10915,18 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
             },
             target => { },
             Assert.Empty);
+
+    protected class SplitJsonPrincipal
+    {
+        public int Id { get; set; }
+        public SplitJsonDependent? Dependent { get; set; }
+    }
+
+    protected class SplitJsonDependent
+    {
+        public int Id { get; set; }
+        public MyNestedComplex Data { get; set; } = null!;
+    }
 
     protected class MyJsonComplex
     {
@@ -10767,8 +11228,8 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
 
     private class RightmostValueComparer() : ValueComparer<byte[]>(false)
     {
-        public override bool Equals(byte[]? left, byte[]? right)
-            => object.Equals(left![^1], right![^1]);
+        public override bool Equals(byte[]? x, byte[]? y)
+            => object.Equals(x![^1], y![^1]);
     }
 
     [Fact]
@@ -11902,6 +12363,55 @@ public class MigrationsModelDifferTest : MigrationsModelDifferTestBase
                 Assert.Equal("Order", operation.Table);
                 Assert.Equal("Shipping_AddressLine2", operation.Name);
             });
+
+    [Fact]
+    public void Add_complex_property_on_owned_type()
+        => Execute(
+            common => common.Entity(
+                "Owner", b =>
+                {
+                    b.Property<int>("Id");
+                    b.OwnsOne("Owned", "Owned", o => o.Property<string>("Name"));
+                }),
+            _ => { },
+            target => target.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o => o.ComplexProperty<Address>(
+                    "Shipping", c =>
+                    {
+                        c.IsRequired();
+                        c.Ignore(a => a.AddressLine2);
+                    })),
+            upOperations =>
+            {
+                var operation = Assert.IsType<AddColumnOperation>(Assert.Single(upOperations));
+                Assert.Equal("Owner", operation.Table);
+                Assert.Equal("Owned_Shipping_AddressLine1", operation.Name);
+            },
+            downOperations =>
+            {
+                var operation = Assert.IsType<DropColumnOperation>(Assert.Single(downOperations));
+                Assert.Equal("Owner", operation.Table);
+                Assert.Equal("Owned_Shipping_AddressLine1", operation.Name);
+            });
+
+    [Fact]
+    public void Convert_nested_owned_type_to_complex_property_on_owned_type()
+        => Execute(
+            common => common.Entity("Owner").Property<int>("Id"),
+            source => source.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o =>
+                {
+                    o.Property<string>("Name");
+                    o.OwnsOne("Address", "Shipping", n => n.Property<string>("AddressLine1"));
+                }),
+            target => target.Entity("Owner").OwnsOne(
+                "Owned", "Owned", o =>
+                {
+                    o.Property<string>("Name");
+                    o.ComplexProperty<Address>("Shipping", c => c.Ignore(a => a.AddressLine2));
+                }),
+            Assert.Empty,
+            Assert.Empty);
 
     [Fact]
     public void Add_ownership()

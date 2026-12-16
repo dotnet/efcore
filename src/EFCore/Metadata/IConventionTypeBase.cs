@@ -404,7 +404,8 @@ public interface IConventionTypeBase : IReadOnlyTypeBase, IConventionAnnotatable
         bool fromDataAnnotation = false)
         => AddComplexProperty(
             memberInfo.GetSimpleMemberName(), memberInfo.GetMemberType(),
-            memberInfo, memberInfo.GetMemberType(), complexTypeName, collection, fromDataAnnotation);
+            memberInfo, collection ? memberInfo.GetMemberType().GetSequenceType() : memberInfo.GetMemberType(),
+            complexTypeName, collection, fromDataAnnotation);
 
     /// <summary>
     ///     Adds a property to this type.
@@ -482,7 +483,7 @@ public interface IConventionTypeBase : IReadOnlyTypeBase, IConventionAnnotatable
         return indexerPropertyInfo == null
             ? throw new InvalidOperationException(
                 CoreStrings.NonIndexerEntityType(name, DisplayName(), typeof(string).ShortDisplayName()))
-            : AddComplexProperty(name, propertyType, indexerPropertyInfo, complexType, complexTypeName, fromDataAnnotation);
+            : AddComplexProperty(name, propertyType, indexerPropertyInfo, complexType, complexTypeName, collection, fromDataAnnotation);
     }
 
     /// <summary>

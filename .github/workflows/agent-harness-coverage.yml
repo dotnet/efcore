@@ -1,0 +1,69 @@
+# Validates that every repository-owned instruction, skill, agent, agentic
+# workflow, and prompt has a well-formed EF Core-grounded Vally evaluation.
+# Reports affected components without access to evaluation secrets.
+# MCPs and plugins are excluded.
+
+name: Agent Harness Coverage
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect harness in the PR commit
+        id: harness
+        shell: bash
+        env:
+          PR_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git cat-file -e "$PR_SHA:eng/harness-evaluation" 2>/dev/null \
+            && echo "exists=true" >> "$GITHUB_OUTPUT" \
+            || true
+
+      - name: Harness applicability check
+        if: steps.harness.outputs.exists != 'true'
+        run: echo "No eval harness exists in the PR commit."
+
+      - name: Restore repository SDK
+        if: steps.harness.outputs.exists == 'true'
+        shell: bash
+        run: |
+          ./restore.sh
+          . ./activate.sh
+          echo "DOTNET_ROOT=$PWD/.dotnet" >> "$GITHUB_ENV"
+          echo "$PWD/.dotnet" >> "$GITHUB_PATH"
+
+      - name: Set up Node.js
+        if: steps.harness.outputs.exists == 'true'
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24.22.0
+          cache: npm
+          cache-dependency-path: eng/harness-evaluation/package-lock.json
+
+      - name: Install evaluation tools
+        if: steps.harness.outputs.exists == 'true'
+        working-directory: eng/harness-evaluation
+        run: npm ci
+
+      - name: Test evaluation harness
+        if: steps.harness.outputs.exists == 'true'
+        working-directory: eng/harness-evaluation
+        run: npm test
+
+      - name: Validate customization coverage and lint skills and evaluations
+        if: steps.harness.outputs.exists == 'true'
+        working-directory: eng/harness-evaluation
+        run: npm run lint

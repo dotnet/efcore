@@ -9,6 +9,11 @@ namespace Microsoft.EntityFrameworkCore.Migrations;
 public sealed class MigrationExecutionState
 {
     /// <summary>
+    ///     The connection used to hold the migration lock and update migration history.
+    /// </summary>
+    public IRelationalConnection? HistoryConnection { get; set; }
+
+    /// <summary>
     ///     The index of the last command that was committed to the database.
     /// </summary>
     public int LastCommittedCommandIndex { get; set; }

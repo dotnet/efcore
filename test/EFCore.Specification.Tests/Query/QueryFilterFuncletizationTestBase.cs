@@ -146,6 +146,88 @@ public abstract class QueryFilterFuncletizationTestBase<TFixture>(TFixture fixtu
     }
 
     [Fact]
+    public virtual void DbContext_property_coalesce_with_nullable_value_type_is_parameterized()
+    {
+        using var context = CreateContext();
+        var entity = Assert.Single(context.Set<CoalesceValueFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+
+        context.NullableTenant = 2;
+        entity = Assert.Single(context.Set<CoalesceValueFilter>().ToList());
+        Assert.Equal(2, entity.Tenant);
+
+        context.NullableTenant = null;
+        entity = Assert.Single(context.Set<CoalesceValueFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+    }
+
+    [Fact]
+    public virtual void DbContext_property_coalesce_with_nullable_reference_type_is_parameterized()
+    {
+        using var context = CreateContext();
+        var entity = Assert.Single(context.Set<CoalesceReferenceFilter>().ToList());
+        Assert.Equal("A", entity.Code);
+
+        context.NullableCode = "B";
+        entity = Assert.Single(context.Set<CoalesceReferenceFilter>().ToList());
+        Assert.Equal("B", entity.Code);
+
+        context.NullableCode = null;
+        entity = Assert.Single(context.Set<CoalesceReferenceFilter>().ToList());
+        Assert.Equal("A", entity.Code);
+    }
+
+    [Fact]
+    public virtual void DbContext_property_coalesce_in_named_filter_is_parameterized()
+    {
+        using var context = CreateContext();
+        var entity = Assert.Single(context.Set<CoalesceNamedFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+
+        context.NullableTenant = 2;
+        entity = Assert.Single(context.Set<CoalesceNamedFilter>().ToList());
+        Assert.Equal(2, entity.Tenant);
+
+        context.NullableTenant = null;
+        entity = Assert.Single(context.Set<CoalesceNamedFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+    }
+
+    [Fact]
+    public virtual void DbContext_property_coalesce_in_compiled_query_is_parameterized()
+    {
+        using var context = CreateContext();
+        var query = EF.CompileQuery((QueryFilterFuncletizationContext c) => c.Set<CoalesceValueFilter>());
+
+        var entity = Assert.Single(query(context).ToList());
+        Assert.Equal(1, entity.Tenant);
+
+        context.NullableTenant = 2;
+        entity = Assert.Single(query(context).ToList());
+        Assert.Equal(2, entity.Tenant);
+
+        context.NullableTenant = null;
+        entity = Assert.Single(query(context).ToList());
+        Assert.Equal(1, entity.Tenant);
+    }
+
+    [Fact]
+    public virtual void DbContext_property_coalesce_with_column_is_parameterized()
+    {
+        using var context = CreateContext();
+        var entity = Assert.Single(context.Set<CoalesceColumnFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+
+        context.NullableTenant = 2;
+        entity = Assert.Single(context.Set<CoalesceColumnFilter>().ToList());
+        Assert.Equal(2, entity.Tenant);
+
+        context.NullableTenant = null;
+        entity = Assert.Single(context.Set<CoalesceColumnFilter>().ToList());
+        Assert.Equal(1, entity.Tenant);
+    }
+
+    [Fact]
     public virtual void EntityTypeConfiguration_DbContext_field_is_parameterized()
     {
         using var context = CreateContext();
@@ -311,7 +393,7 @@ public abstract class QueryFilterFuncletizationTestBase<TFixture>(TFixture fixtu
         using var context = CreateContext();
         Assert.Equal(
             CoreStrings.ExpressionParameterizationExceptionSensitive(
-                "value(Microsoft.EntityFrameworkCore.Query.QueryFilterFuncletizationContext+<>c__DisplayClass29_0).flag.Enabled"),
+                "value(Microsoft.EntityFrameworkCore.Query.QueryFilterFuncletizationContext+<>c__DisplayClass37_0).flag.Enabled"),
             Assert.Throws<InvalidOperationException>(() => context.Set<LocalVariableErrorFilter>().ToList()).Message);
     }
 

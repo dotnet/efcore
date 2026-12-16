@@ -303,6 +303,17 @@ FROM [BasicTypesEntities] AS [b]
 """);
     }
 
+    public override async Task AddMicroseconds()
+    {
+        await base.AddMicroseconds();
+
+        AssertSql(
+            """
+SELECT DATEADD(microsecond, CAST(300.0E0 AS int), [b].[DateTimeOffset])
+FROM [BasicTypesEntities] AS [b]
+""");
+    }
+
     public override async Task ToUnixTimeMilliseconds()
     {
         await base.ToUnixTimeMilliseconds();
@@ -424,6 +435,39 @@ WHERE DATEPART(year, [b].[DateTime]) > 1 AND TODATETIMEOFFSET([b].[DateTime], '+
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
 WHERE DATEPART(year, [b].[DateTime]) > 1 AND TODATETIMEOFFSET([b].[DateTime], @offset_offset) = '1998-05-04T15:30:10.0000000+02:00'
+""");
+    }
+
+    public override async Task Select_Ctor_Parameter_DateTime_New_TimeSpan()
+    {
+        await base.Select_Ctor_Parameter_DateTime_New_TimeSpan();
+
+        AssertSql(
+            """
+SELECT TODATETIMEOFFSET([b].[DateTime], '+02:00')
+FROM [BasicTypesEntities] AS [b]
+WHERE DATEPART(year, [b].[DateTime]) > 1
+""");
+    }
+
+    // new DateTimeOffset(DateTime) with Unspecified kind: SQL Server doesn't have DateTimeKind, so this is always treated
+    // as UTC (+00:00). The expected query explicitly uses TimeSpan.Zero to match.
+    [Fact]
+    public virtual async Task Select_Ctor_Parameter_DateTime()
+    {
+        await AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .Where(b => b.DateTime.Year > 1)
+                .Select(b => new DateTimeOffset(b.DateTime)),
+            ss => ss.Set<BasicTypesEntity>()
+                .Where(b => b.DateTime.Year > 1)
+                .Select(b => new DateTimeOffset(b.DateTime, TimeSpan.Zero)));
+
+        AssertSql(
+            """
+SELECT TODATETIMEOFFSET([b].[DateTime], '+00:00')
+FROM [BasicTypesEntities] AS [b]
+WHERE DATEPART(year, [b].[DateTime]) > 1
 """);
     }
 

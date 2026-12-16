@@ -39,6 +39,16 @@ public partial class DbContextTest
     }
 
     [Fact]
+    public void Set_throws_for_entity_type_name_not_in_model()
+    {
+        using var context = new EarlyLearningCenter();
+        var ex = Assert.Throws<InvalidOperationException>(() => context.Set<Category>("Foo").Local);
+
+        Assert.Equal(
+            CoreStrings.InvalidSetTypeWithName(nameof(Category), "Foo"), ex.Message);
+    }
+
+    [Fact]
     public void Local_calls_DetectChanges()
     {
         var provider =
@@ -189,6 +199,52 @@ public partial class DbContextTest
     }
 
     [Fact]
+    public void SaveChanges_raises_SaveChangesFailed_when_DetectChanges_throws()
+    {
+        var loggerFactory = new ListLoggerFactory();
+
+        var provider =
+            InMemoryTestHelpers.Instance.CreateServiceProvider(
+                new ServiceCollection().AddSingleton<ILoggerFactory>(loggerFactory));
+
+        using var context = new ButTheHedgehogContext(provider);
+        var expected = new InvalidOperationException("DetectChanges failed");
+        context.ChangeTracker.DetectingAllChanges += (_, _) => throw expected;
+
+        Exception? reported = null;
+        context.SaveChangesFailed += (_, e) => reported = e.Exception;
+
+        var thrown = Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+
+        Assert.Same(expected, thrown);
+        Assert.Same(expected, reported);
+        Assert.Contains(CoreEventId.SaveChangesFailed, loggerFactory.Log.Select(l => l.Id));
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_raises_SaveChangesFailed_when_DetectChanges_throws()
+    {
+        var loggerFactory = new ListLoggerFactory();
+
+        var provider =
+            InMemoryTestHelpers.Instance.CreateServiceProvider(
+                new ServiceCollection().AddSingleton<ILoggerFactory>(loggerFactory));
+
+        using var context = new ButTheHedgehogContext(provider);
+        var expected = new InvalidOperationException("DetectChanges failed");
+        context.ChangeTracker.DetectingAllChanges += (_, _) => throw expected;
+
+        Exception? reported = null;
+        context.SaveChangesFailed += (_, e) => reported = e.Exception;
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
+
+        Assert.Same(expected, thrown);
+        Assert.Same(expected, reported);
+        Assert.Contains(CoreEventId.SaveChangesFailed, loggerFactory.Log.Select(l => l.Id));
+    }
+
+    [Fact]
     public void Entry_methods_check_arguments()
     {
         var services = new ServiceCollection()
@@ -218,11 +274,11 @@ public partial class DbContextTest
         {
         }
 
-        public void PropertyChanged(IInternalEntry entry, IPropertyBase property, bool setModifed)
+        public void PropertyChanged(IInternalEntry entry, IPropertyBase propertyBase, bool setModified)
         {
         }
 
-        public void PropertyChanging(IInternalEntry entry, IPropertyBase property)
+        public void PropertyChanging(IInternalEntry entry, IPropertyBase propertyBase)
         {
         }
 
@@ -278,6 +334,9 @@ public partial class DbContextTest
 
         public bool DetectComplexCollectionChanges(InternalEntryBase entry, IComplexProperty complexProperty)
             => throw new NotImplementedException();
+
+        public bool DetectCollectionNullnessChange(InternalEntityEntry entry, INavigation navigation)
+            => false;
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -1434,8 +1493,8 @@ public partial class DbContextTest
         public DbSet<TestClass> Classes { get; set; } = null!;
         public DbSet<Test> Tests { get; set; } = null!;
 
-        protected internal override void OnConfiguring(DbContextOptionsBuilder options)
-            => options
+        protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+            => optionsBuilder
                 .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
                 .UseInMemoryDatabase(nameof(NullShadowKeyContext));
 

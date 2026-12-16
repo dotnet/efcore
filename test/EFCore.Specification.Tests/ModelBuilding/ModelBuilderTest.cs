@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using Microsoft.EntityFrameworkCore.Diagnostics.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 // ReSharper disable InconsistentNaming
 namespace Microsoft.EntityFrameworkCore.ModelBuilding;
@@ -622,6 +623,11 @@ public abstract partial class ModelBuilderTest
     public abstract class TestPropertyBuilder<TProperty>
     {
         public abstract IMutableProperty Metadata { get; }
+        public abstract TestPropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            where TReaderWriter : JsonValueReaderWriter;
+
+        public abstract TestPropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType);
+
         public abstract TestPropertyBuilder<TProperty> HasAnnotation(string annotation, object? value);
         public abstract TestPropertyBuilder<TProperty> IsRequired(bool isRequired = true);
         public abstract TestPropertyBuilder<TProperty> HasMaxLength(int maxLength);
@@ -735,6 +741,13 @@ public abstract partial class ModelBuilderTest
 
     public class TestElementTypeBuilder(ElementTypeBuilder elementTypeBuilder)
     {
+        public virtual TestElementTypeBuilder HasJsonValueReaderWriter<TReaderWriter>()
+            where TReaderWriter : JsonValueReaderWriter
+            => Wrap(ElementTypeBuilder.HasJsonValueReaderWriter<TReaderWriter>());
+
+        public virtual TestElementTypeBuilder HasJsonValueReaderWriter(Type? readerWriterType)
+            => Wrap(ElementTypeBuilder.HasJsonValueReaderWriter(readerWriterType));
+
         public virtual ElementTypeBuilder ElementTypeBuilder { get; } = elementTypeBuilder;
 
         public virtual IMutableElementType Metadata
@@ -790,6 +803,11 @@ public abstract partial class ModelBuilderTest
     public abstract class TestComplexTypePropertyBuilder<TProperty>
     {
         public abstract IMutableProperty Metadata { get; }
+        public abstract TestComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            where TReaderWriter : JsonValueReaderWriter;
+
+        public abstract TestComplexTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType);
+
         public abstract TestComplexTypePropertyBuilder<TProperty> HasAnnotation(string annotation, object? value);
         public abstract TestComplexTypePropertyBuilder<TProperty> IsRequired(bool isRequired = true);
         public abstract TestComplexTypePropertyBuilder<TProperty> HasMaxLength(int maxLength);
@@ -870,6 +888,11 @@ public abstract partial class ModelBuilderTest
     public abstract class TestComplexCollectionTypePropertyBuilder<TProperty>
     {
         public abstract IMutableProperty Metadata { get; }
+        public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter<TReaderWriter>()
+            where TReaderWriter : JsonValueReaderWriter;
+
+        public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasJsonValueReaderWriter(Type? readerWriterType);
+
         public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasAnnotation(string annotation, object? value);
         public abstract TestComplexCollectionTypePropertyBuilder<TProperty> IsRequired(bool isRequired = true);
         public abstract TestComplexCollectionTypePropertyBuilder<TProperty> HasSentinel(TProperty? sentinel);
@@ -1208,6 +1231,77 @@ public abstract partial class ModelBuilderTest
 
         public abstract TestPrimitiveCollectionBuilder<TProperty> PrimitiveCollection<TProperty>(
             Expression<Func<TDependentEntity, TProperty>> propertyExpression);
+
+        public abstract TestComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(string propertyName)
+            where TProperty : notnull;
+
+        public abstract TestComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(
+            Expression<Func<TDependentEntity, TProperty?>> propertyExpression)
+            where TProperty : notnull;
+
+        public abstract TestComplexPropertyBuilder<TProperty> ComplexProperty<TProperty>(
+            Expression<Func<TDependentEntity, TProperty?>> propertyExpression,
+            string complexTypeName)
+            where TProperty : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexProperty<TProperty>(
+            Expression<Func<TDependentEntity, TProperty?>> propertyExpression,
+            Action<TestComplexPropertyBuilder<TProperty>> buildAction)
+            where TProperty : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexProperty<TProperty>(
+            Expression<Func<TDependentEntity, TProperty?>> propertyExpression,
+            string complexTypeName,
+            Action<TestComplexPropertyBuilder<TProperty>> buildAction)
+            where TProperty : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexProperty<TProperty>(
+            string propertyName,
+            Action<TestComplexPropertyBuilder<TProperty>> buildAction)
+            where TProperty : notnull;
+
+        public abstract TestComplexCollectionBuilder<TElement> ComplexCollection<TProperty, TElement>(string propertyName)
+            where TProperty : IEnumerable<TElement>
+            where TElement : notnull;
+
+        public abstract TestComplexCollectionBuilder<TElement> ComplexCollection<TProperty, TElement>(
+            string propertyName,
+            string complexTypeName)
+            where TProperty : IEnumerable<TElement>
+            where TElement : notnull;
+
+        public abstract TestComplexCollectionBuilder<TElement> ComplexCollection<TElement>(
+            Expression<Func<TDependentEntity, IEnumerable<TElement?>?>> propertyExpression)
+            where TElement : notnull;
+
+        public abstract TestComplexCollectionBuilder<TElement> ComplexCollection<TElement>(
+            Expression<Func<TDependentEntity, IEnumerable<TElement?>?>> propertyExpression,
+            string complexTypeName)
+            where TElement : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexCollection<TProperty, TElement>(
+            string propertyName,
+            Action<TestComplexCollectionBuilder<TElement>> buildAction)
+            where TProperty : IEnumerable<TElement>
+            where TElement : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexCollection<TProperty, TElement>(
+            string propertyName,
+            string complexTypeName,
+            Action<TestComplexCollectionBuilder<TElement>> buildAction)
+            where TProperty : IEnumerable<TElement>
+            where TElement : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexCollection<TElement>(
+            Expression<Func<TDependentEntity, IEnumerable<TElement?>?>> propertyExpression,
+            Action<TestComplexCollectionBuilder<TElement>> buildAction)
+            where TElement : notnull;
+
+        public abstract TestOwnedNavigationBuilder<TEntity, TDependentEntity> ComplexCollection<TElement>(
+            Expression<Func<TDependentEntity, IEnumerable<TElement?>?>> propertyExpression,
+            string complexTypeName,
+            Action<TestComplexCollectionBuilder<TElement>> buildAction)
+            where TElement : notnull;
 
         public abstract TestNavigationBuilder Navigation<TNavigation>(
             Expression<Func<TDependentEntity, TNavigation?>> navigationExpression)

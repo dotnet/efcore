@@ -2697,7 +2697,7 @@ FROM (
     FROM [Orders] AS [o]
     WHERE [o].[OrderID] < 10300
 ) AS [o0]
-LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID]
+LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID] OR ([o0].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
 ORDER BY [o0].[CustomerID]
 """);
     }
@@ -2717,7 +2717,7 @@ FROM (
     FROM [Orders] AS [o]
     WHERE [o].[OrderID] < 10300
 ) AS [o0]
-LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID]
+LEFT JOIN [Orders] AS [o1] ON [o0].[CustomerID] = [o1].[CustomerID] OR ([o0].[CustomerID] IS NULL AND [o1].[CustomerID] IS NULL)
 ORDER BY [o0].[CustomerID]
 """);
     }
@@ -3144,9 +3144,9 @@ WHERE [c].[CustomerID] LIKE @NewLine_contains ESCAPE N'\'
 """);
     }
 
-    public override async Task Concat_string_int(bool async)
+    public override async Task Concat_string_int(bool isAsync)
     {
-        await base.Concat_string_int(async);
+        await base.Concat_string_int(isAsync);
 
         AssertSql(
             """
@@ -3155,9 +3155,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_int_string(bool async)
+    public override async Task Concat_int_string(bool isAsync)
     {
-        await base.Concat_int_string(async);
+        await base.Concat_int_string(isAsync);
 
         AssertSql(
             """
@@ -3166,9 +3166,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_parameter_string_int(bool async)
+    public override async Task Concat_parameter_string_int(bool isAsync)
     {
-        await base.Concat_parameter_string_int(async);
+        await base.Concat_parameter_string_int(isAsync);
 
         AssertSql(
             """
@@ -3179,9 +3179,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Concat_constant_string_int(bool async)
+    public override async Task Concat_constant_string_int(bool isAsync)
     {
-        await base.Concat_constant_string_int(async);
+        await base.Concat_constant_string_int(isAsync);
 
         AssertSql(
             """
@@ -3478,6 +3478,18 @@ WHERE [o].[OrderDate] IS NOT NULL
 """);
     }
 
+    public override async Task Select_expression_datetime_add_microsecond(bool async)
+    {
+        await base.Select_expression_datetime_add_microsecond(async);
+
+        AssertSql(
+            """
+SELECT DATEADD(microsecond, CAST(300.0E0 AS int), CAST([o].[OrderDate] AS datetime2)) AS [OrderDate]
+FROM [Orders] AS [o]
+WHERE [o].[OrderDate] IS NOT NULL
+""");
+    }
+
     public override async Task Select_expression_date_add_milliseconds_above_the_range(bool async)
     {
         await base.Select_expression_date_add_milliseconds_above_the_range(async);
@@ -3523,6 +3535,19 @@ WHERE [o].[OrderDate] IS NOT NULL
         AssertSql(
             """
 SELECT DATEADD(minute, CAST(CAST([o].[OrderID] % 25 AS float) AS int), '1900-01-01T00:00:00.000') AS [Test]
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] < 10500
+ORDER BY [o].[OrderID]
+""");
+    }
+
+    public override async Task Add_microseconds_on_constant_value(bool async)
+    {
+        await base.Add_microseconds_on_constant_value(async);
+
+        AssertSql(
+            """
+SELECT DATEADD(microsecond, CAST(CAST([o].[OrderID] % 25 AS float) AS int), CAST('1900-01-01T00:00:00.0000000' AS datetime2)) AS [Test]
 FROM [Orders] AS [o]
 WHERE [o].[OrderID] < 10500
 ORDER BY [o].[OrderID]
@@ -5726,7 +5751,7 @@ FROM (
     WHERE [c].[CustomerID] NOT IN (N'VAFFE', N'DRACD')
 ) AS [c0]
 ORDER BY CHARINDEX(@searchTerm, [c0].[City]) - CASE
-    WHEN @searchTerm = N'' THEN 0
+    WHEN @searchTerm LIKE N'' THEN 0
     ELSE 1
 END, [c0].[City]
 """);
@@ -6419,7 +6444,7 @@ ORDER BY [c].[CustomerID] DESC, [c].[Country]
             """
 SELECT [c].[CustomerID], [c].[Address], [c].[City], [c].[CompanyName], [c].[ContactName], [c].[ContactTitle], [c].[Country], [c].[Fax], [c].[Phone], [c].[PostalCode], [c].[Region], [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
 FROM [Customers] AS [c]
-INNER JOIN [Employees] AS [e] ON [c].[City] = [e].[City]
+INNER JOIN [Employees] AS [e] ON [c].[City] = [e].[City] OR ([c].[City] IS NULL AND [e].[City] IS NULL)
 ORDER BY [c].[CustomerID], [e].[EmployeeID]
 """);
     }
@@ -7170,19 +7195,12 @@ WHERE (
 @ids1='10248'
 @ids2='10249'
 
-SELECT [o].[Quantity] AS [Key], (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity]) AS [MaxTimestamp]
+SELECT [o].[Quantity] AS [Key], MAX([o0].[OrderDate]) AS [MaxTimestamp]
 FROM [Order Details] AS [o]
+INNER JOIN [Orders] AS [o0] ON [o].[OrderID] = [o0].[OrderID]
 WHERE [o].[OrderID] IN (@ids1, @ids2)
 GROUP BY [o].[Quantity]
-ORDER BY (
-    SELECT MAX([o1].[OrderDate])
-    FROM [Order Details] AS [o0]
-    INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
-    WHERE [o0].[OrderID] IN (@ids1, @ids2) AND [o].[Quantity] = [o0].[Quantity])
+ORDER BY MAX([o0].[OrderDate])
 """);
     }
 

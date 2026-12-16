@@ -251,7 +251,8 @@ public class RelationalRuntimeModelConvention : RuntimeModelConvention
         => new(
             runtimeEntityType,
             entityTypeMappingFragment.StoreObject,
-            entityTypeMappingFragment.IsTableExcludedFromMigrations);
+            entityTypeMappingFragment.IsTableExcludedFromMigrations,
+            entityTypeMappingFragment.IsOptional);
 
     /// <summary>
     ///     Updates the relational property overrides annotations that will be set on the read-only object.
@@ -454,11 +455,11 @@ public class RelationalRuntimeModelConvention : RuntimeModelConvention
     /// <inheritdoc />
     protected override void ProcessComplexPropertyAnnotations(
         Dictionary<string, object?> annotations,
-        IComplexProperty complexProperty,
-        RuntimeComplexProperty runtimeComplexProperty,
+        IComplexProperty property,
+        RuntimeComplexProperty runtimeProperty,
         bool runtime)
     {
-        base.ProcessComplexPropertyAnnotations(annotations, complexProperty, runtimeComplexProperty, runtime);
+        base.ProcessComplexPropertyAnnotations(annotations, property, runtimeProperty, runtime);
 
         if (runtime)
         {
@@ -550,6 +551,7 @@ public class RelationalRuntimeModelConvention : RuntimeModelConvention
         else
         {
             annotations.Remove(RelationalAnnotationNames.IsForeignKeyExcludedFromMigrations);
+            annotations.Remove(RelationalAnnotationNames.Deferrability);
         }
     }
 

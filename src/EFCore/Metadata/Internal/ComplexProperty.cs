@@ -43,10 +43,13 @@ public class ComplexProperty : PropertyBase, IMutableComplexProperty, IConventio
         DeclaringType = declaringType;
         IsCollection = collection;
         ComplexType = new ComplexType(
-            targetTypeName ?? declaringType.GetOwnedName(targetType.ShortDisplayName(), name),
+            targetTypeName ?? GetDefaultComplexTypeName(declaringType, name, targetType),
             targetType, this, configurationSource);
         _builder = new InternalComplexPropertyBuilder(this, declaringType.Model.Builder);
     }
+
+    internal static string GetDefaultComplexTypeName(IReadOnlyTypeBase declaringType, string propertyName, Type complexClrType)
+        => declaringType.GetOwnedName(complexClrType.ShortDisplayName(), propertyName);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -213,26 +216,7 @@ public class ComplexProperty : PropertyBase, IMutableComplexProperty, IConventio
         bool shouldThrow)
     {
         var memberClrType = memberInfo.GetMemberType().TryGetSequenceType();
-        return shouldBeCollection
-            && memberClrType?.IsAssignableFrom(targetType) != true
-                ? shouldThrow
-                    ? throw new InvalidOperationException(
-                        CoreStrings.ComplexCollectionWrongClrType(
-                            propertyName,
-                            sourceType.DisplayName(),
-                            memberInfo.GetMemberType().ShortDisplayName(),
-                            targetType.ShortDisplayName()))
-                    : false
-                : shouldBeCollection
-                || memberInfo.GetMemberType().IsAssignableFrom(targetType)
-                || (shouldThrow
-                    ? throw new InvalidOperationException(
-                        CoreStrings.ComplexPropertyWrongClrType(
-                            propertyName,
-                            sourceType.DisplayName(),
-                            memberInfo.GetMemberType().ShortDisplayName(),
-                            targetType.ShortDisplayName()))
-                    : false);
+        return shouldBeCollection && memberClrType?.IsAssignableFrom(targetType) != true ? shouldThrow ? throw new InvalidOperationException( CoreStrings.ComplexCollectionWrongClrType( propertyName, sourceType.DisplayName(), memberInfo.GetMemberType().ShortDisplayName(), targetType.ShortDisplayName())) : false : shouldBeCollection || memberInfo.GetMemberType().IsAssignableFrom(targetType) || (shouldThrow ? throw new InvalidOperationException( CoreStrings.ComplexPropertyWrongClrType( propertyName, sourceType.DisplayName(), memberInfo.GetMemberType().ShortDisplayName(), targetType.ShortDisplayName())) : false);
     }
 
     /// <summary>

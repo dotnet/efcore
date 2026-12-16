@@ -284,13 +284,41 @@ internal static class SharedTypeExtensions
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] this Type type)
     {
         var interfaces = type.GetInterfaces();
-        return type.BaseType == typeof(object)
-            || type.BaseType == null
-            ? interfaces
-            : interfaces.Except(GetInterfacesSuppressed(type.BaseType));
+        return type.BaseType == typeof(object) || type.BaseType == null ? interfaces : interfaces.Except(GetInterfacesSuppressed(type.BaseType));
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070", Justification = "https://github.com/dotnet/linker/issues/2473")]
         static IEnumerable<Type> GetInterfacesSuppressed(Type type)
             => type.GetInterfaces();
+    }
+
+    /// <summary>
+    ///     The collection type the built-in JSON reader/writers are created for, when mapping a primitive collection declared as
+    ///     <paramref name="modelClrType" />. A property configured with its own <c>JsonValueReaderWriter</c> may use a different
+    ///     one. Returns <paramref name="modelClrType" /> itself when nothing else fits, which the caller must then be able to
+    ///     handle (an array, or a type with no usable parameterless constructor).
+    /// </summary>
+    public static Type FindJsonCollectionTypeToInstantiate(this Type modelClrType, Type elementType)
+    {
+        if (modelClrType.IsArray)
+        {
+            return modelClrType;
+        }
+
+        var listOfT = typeof(List<>).MakeGenericType(elementType);
+        if (modelClrType.IsAssignableFrom(listOfT))
+        {
+            if (!modelClrType.IsAbstract)
+            {
+                var constructor = modelClrType.GetDeclaredConstructor(null);
+                if (constructor?.IsPublic == true)
+                {
+                    return modelClrType;
+                }
+            }
+
+            return listOfT;
+        }
+
+        return modelClrType;
     }
 
     public static ConstructorInfo? GetDeclaredConstructor(
@@ -439,23 +467,23 @@ internal static class SharedTypeExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string DisplayName(this Type type, bool fullName = true, bool compilable = false)
+    public static string DisplayName(this Type type, bool fullName = true, bool compilable = false, bool globallyQualified = false)
     {
         var stringBuilder = new StringBuilder();
-        ProcessType(stringBuilder, type, fullName, compilable);
+        ProcessType(stringBuilder, type, fullName, compilable, globallyQualified);
         return stringBuilder.ToString();
     }
 
-    private static void ProcessType(StringBuilder builder, Type type, bool fullName, bool compilable)
+    private static void ProcessType(StringBuilder builder, Type type, bool fullName, bool compilable, bool globallyQualified)
     {
         if (type.IsGenericType)
         {
             var genericArguments = type.GetGenericArguments();
-            ProcessGenericType(builder, type, genericArguments, genericArguments.Length, fullName, compilable);
+            ProcessGenericType(builder, type, genericArguments, genericArguments.Length, fullName, compilable, globallyQualified);
         }
         else if (type.IsArray)
         {
-            ProcessArrayType(builder, type, fullName, compilable);
+            ProcessArrayType(builder, type, fullName, compilable, globallyQualified);
         }
         else if (BuiltInTypeNames.TryGetValue(type, out var builtInName))
         {
@@ -467,12 +495,12 @@ internal static class SharedTypeExtensions
             {
                 if (type.IsNested)
                 {
-                    ProcessType(builder, type.DeclaringType!, fullName, compilable);
+                    ProcessType(builder, type.DeclaringType!, fullName, compilable, globallyQualified);
                     builder.Append('.');
                 }
                 else if (fullName)
                 {
-                    builder.Append(type.Namespace).Append('.');
+                    AppendNamespace(builder, type, globallyQualified);
                 }
 
                 builder.Append(type.Name);
@@ -488,7 +516,21 @@ internal static class SharedTypeExtensions
         }
     }
 
-    private static void ProcessArrayType(StringBuilder builder, Type type, bool fullName, bool compilable)
+    private static void AppendNamespace(StringBuilder builder, Type type, bool globallyQualified)
+    {
+        if (globallyQualified)
+        {
+            builder.Append("global::");
+            if (type.Namespace == null)
+            {
+                return;
+            }
+        }
+
+        builder.Append(type.Namespace).Append('.');
+    }
+
+    private static void ProcessArrayType(StringBuilder builder, Type type, bool fullName, bool compilable, bool globallyQualified)
     {
         var innerType = type;
         while (innerType.IsArray)
@@ -496,7 +538,7 @@ internal static class SharedTypeExtensions
             innerType = innerType.GetElementType()!;
         }
 
-        ProcessType(builder, innerType, fullName, compilable);
+        ProcessType(builder, innerType, fullName, compilable, globallyQualified);
 
         while (type.IsArray)
         {
@@ -513,12 +555,13 @@ internal static class SharedTypeExtensions
         Type[] genericArguments,
         int length,
         bool fullName,
-        bool compilable)
+        bool compilable,
+        bool globallyQualified)
     {
         if (type.IsConstructedGenericType
             && type.GetGenericTypeDefinition() == typeof(Nullable<>))
         {
-            ProcessType(builder, type.UnwrapNullableType(), fullName, compilable);
+            ProcessType(builder, type.UnwrapNullableType(), fullName, compilable, globallyQualified);
             builder.Append('?');
             return;
         }
@@ -529,13 +572,12 @@ internal static class SharedTypeExtensions
         {
             if (type.DeclaringType != null)
             {
-                ProcessGenericType(builder, type.DeclaringType, genericArguments, offset, fullName, compilable);
+                ProcessGenericType(builder, type.DeclaringType, genericArguments, offset, fullName, compilable, globallyQualified);
                 builder.Append('.');
             }
             else if (fullName)
             {
-                builder.Append(type.Namespace);
-                builder.Append('.');
+                AppendNamespace(builder, type, globallyQualified);
             }
         }
         else
@@ -544,7 +586,7 @@ internal static class SharedTypeExtensions
             {
                 if (type.DeclaringType != null)
                 {
-                    ProcessGenericType(builder, type.DeclaringType, genericArguments, offset, fullName, compilable);
+                    ProcessGenericType(builder, type.DeclaringType, genericArguments, offset, fullName, compilable, globallyQualified);
                     builder.Append('+');
                 }
                 else
@@ -567,7 +609,7 @@ internal static class SharedTypeExtensions
 
         for (var i = offset; i < length; i++)
         {
-            ProcessType(builder, genericArguments[i], fullName, compilable);
+            ProcessType(builder, genericArguments[i], fullName, compilable, globallyQualified);
             if (i + 1 == length)
             {
                 continue;

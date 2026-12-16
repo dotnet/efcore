@@ -115,9 +115,9 @@ namespace Microsoft.EntityFrameworkCore
             public void Dispose()
                 => _disposed = true;
 
-            private class MyListLogger(List<(LogLevel, EventId, string)> logMessage) : ILogger
+            private class MyListLogger(List<(LogLevel Level, EventId EventId, string Message)> logMessage) : ILogger
             {
-                private List<(LogLevel, EventId, string)> LogMessages { get; } = logMessage;
+                private List<(LogLevel Level, EventId EventId, string Message)> LogMessages { get; } = logMessage;
 
                 public void Log<TState>(
                     LogLevel logLevel,
@@ -3433,6 +3433,38 @@ namespace Microsoft.EntityFrameworkCore
                 Assert.Equal(
                     CoreStrings.SingletonOptionChanged(
                         nameof(DbContextOptionsBuilder.EnableSensitiveDataLogging),
+                        nameof(DbContextOptionsBuilder.UseInternalServiceProvider)),
+                    Assert.Throws<InvalidOperationException>(() => context.Model).Message);
+            }
+        }
+
+        [Fact]
+        public void Throws_changing_exception_logging_in_options_when_UseInternalServiceProvider()
+        {
+            var serviceProvider = new ServiceCollection()
+                .AddEntityFrameworkInMemoryDatabase()
+                .BuildServiceProvider(validateScopes: true);
+
+            using (var context = new ConstructorTestContextWithOC3A(
+                       new DbContextOptionsBuilder<ConstructorTestContextWithOC3A>()
+                           .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                           .UseInternalServiceProvider(serviceProvider)
+                           .EnableExceptionLogging()
+                           .Options))
+            {
+                Assert.NotNull(context.Model);
+            }
+
+            using (var context = new ConstructorTestContextWithOC3A(
+                       new DbContextOptionsBuilder<ConstructorTestContextWithOC3A>()
+                           .UseInMemoryDatabase(Guid.NewGuid().ToString())
+                           .UseInternalServiceProvider(serviceProvider)
+                           .EnableExceptionLogging(false)
+                           .Options))
+            {
+                Assert.Equal(
+                    CoreStrings.SingletonOptionChanged(
+                        nameof(DbContextOptionsBuilder.EnableExceptionLogging),
                         nameof(DbContextOptionsBuilder.UseInternalServiceProvider)),
                     Assert.Throws<InvalidOperationException>(() => context.Model).Message);
             }

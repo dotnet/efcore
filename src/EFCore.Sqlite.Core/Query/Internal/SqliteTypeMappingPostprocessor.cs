@@ -42,10 +42,17 @@ public class SqliteTypeMappingPostprocessor : RelationalTypeMappingPostprocessor
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression expression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (expression)
+        switch (node)
         {
+            case JsonScalarExpression { TypeMapping: { } scalarMapping } jsonScalarExpression:
+                return SqliteQueryableMethodTranslatingExpressionVisitor.ApplyJsonSqlConversion(
+                    (SqlExpression)base.VisitExtension(jsonScalarExpression),
+                    _sqlExpressionFactory,
+                    scalarMapping,
+                    jsonScalarExpression.IsNullable);
+
             case JsonEachExpression jsonEachExpression
                 when TryGetInferredTypeMapping(
                     jsonEachExpression.Alias,
@@ -79,7 +86,7 @@ public class SqliteTypeMappingPostprocessor : RelationalTypeMappingPostprocessor
                     }
                 }
 
-                var visited = base.VisitExtension(expression);
+                var visited = base.VisitExtension(node);
 
                 _currentSelectInferredTypeMappings = previousSelectInferredTypeMappings;
 
@@ -98,7 +105,7 @@ public class SqliteTypeMappingPostprocessor : RelationalTypeMappingPostprocessor
                     columnExpression.IsNullable);
 
             default:
-                return base.VisitExtension(expression);
+                return base.VisitExtension(node);
         }
     }
 
@@ -119,7 +126,18 @@ public class SqliteTypeMappingPostprocessor : RelationalTypeMappingPostprocessor
             return jsonEachExpression;
         }
 
-        if (_typeMappingSource.FindMapping(parameterExpression.Type, _model, inferredTypeMapping) is not SqliteStringTypeMapping
+        var elementTypeMapping = inferredTypeMapping;
+        if (!elementTypeMapping.IsJson
+            && _typeMappingSource.FindMapping(elementTypeMapping.Converter?.ProviderClrType ?? elementTypeMapping.ClrType)
+                ?.JsonValueReaderWriter is { } nativeReaderWriter)
+        {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            elementTypeMapping = (RelationalTypeMapping)elementTypeMapping.WithJsonValueReaderWriter(
+                nativeReaderWriter);
+#pragma warning restore EF1001
+        }
+
+        if (_typeMappingSource.FindMapping(parameterExpression.Type, _model, elementTypeMapping) is not SqliteStringTypeMapping
             parameterTypeMapping)
         {
             throw new InvalidOperationException("Type mapping for 'string' could not be found or was not a SqliteStringTypeMapping");

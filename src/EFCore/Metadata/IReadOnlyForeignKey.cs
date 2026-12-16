@@ -73,6 +73,8 @@ public interface IReadOnlyForeignKey : IReadOnlyAnnotatable
     /// <summary>
     ///     Gets a value indicating whether the dependent entity is required.
     ///     If <see langword="true" />, the principal entity must always have a valid dependent entity assigned.
+    ///     For an owned collection, this instead indicates whether the collection must be non-null; an empty collection is allowed.
+    ///     When <see langword="false" />, a collection mapped to JSON distinguishes null from empty during tracking, saving and loading.
     /// </summary>
     bool IsRequiredDependent { get; }
 
@@ -101,16 +103,7 @@ public interface IReadOnlyForeignKey : IReadOnlyAnnotatable
     /// </summary>
     /// <param name="entityType">One of the entity types related by the foreign key.</param>
     /// <returns>The entity type related to the given one.</returns>
-    IReadOnlyEntityType GetRelatedEntityType(IReadOnlyEntityType entityType) => DeclaringEntityType != entityType
-            && PrincipalEntityType != entityType
-            ? throw new InvalidOperationException(
-                CoreStrings.EntityTypeNotInRelationshipStrict(
-                    entityType.DisplayName(),
-                    DeclaringEntityType.DisplayName(),
-                    PrincipalEntityType.DisplayName()))
-            : DeclaringEntityType == entityType
-            ? PrincipalEntityType
-            : DeclaringEntityType;
+    IReadOnlyEntityType GetRelatedEntityType(IReadOnlyEntityType entityType) => DeclaringEntityType != entityType && PrincipalEntityType != entityType ? throw new InvalidOperationException( CoreStrings.EntityTypeNotInRelationshipStrict( entityType.DisplayName(), DeclaringEntityType.DisplayName(), PrincipalEntityType.DisplayName())) : DeclaringEntityType == entityType ? PrincipalEntityType : DeclaringEntityType;
 
     /// <summary>
     ///     Returns a navigation associated with this foreign key.

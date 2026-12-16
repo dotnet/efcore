@@ -8,6 +8,143 @@ public class NonSharedModelBulkUpdatesSqliteTest(NonSharedFixture fixture) : Non
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 
+    public override async Task Update_JSON_enum_from_equally_mapped_member(bool async)
+    {
+        await base.Update_JSON_enum_from_equally_mapped_member(async);
+
+        AssertSql(
+            """
+UPDATE "JsonEnumItem" AS "j"
+SET "Data" = json_set("j"."Data", '$.Day', "j"."Day")
+""",
+            """
+SELECT "j"."Data" ->> 'Day'
+FROM "JsonEnumItem" AS "j"
+LIMIT 2
+""");
+    }
+
+    public override async Task Update_JSON_numeric_null_sentinel(bool async, bool executeUpdate, bool converted)
+    {
+        await base.Update_JSON_numeric_null_sentinel(async, executeUpdate, converted);
+
+        Assert.Collection(
+            TestSqlLoggerFactory.Parameters,
+            p => Assert.Contains("'-1'", p),
+            p => Assert.Contains("'12345678901234567890.12345678'", p));
+    }
+
+    public override async Task Update_JSON_strings_of_different_lengths(bool async, bool executeUpdate, bool converted)
+    {
+        await base.Update_JSON_strings_of_different_lengths(async, executeUpdate, converted);
+
+        var updateSql = executeUpdate
+            ? """
+UPDATE "JsonTextItem" AS "j"
+SET "Data" = json_set("j"."Data", '$.Text', json(@p))
+"""
+            : """
+UPDATE "JsonTextItem" SET "Data" = json_set("Data", '$.Text', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""";
+        Assert.Equal(
+            Enumerable.Repeat(updateSql, 3),
+            TestSqlLoggerFactory.SqlStatements
+                .Where(s => s.Contains("UPDATE ", StringComparison.Ordinal))
+                .Select(s => s[s.IndexOf("UPDATE ", StringComparison.Ordinal)..]));
+    }
+
+    public override async Task Update_JSON_quoted_number_rejects_row_dependent_assignments(bool async)
+    {
+        await base.Update_JSON_quoted_number_rejects_row_dependent_assignments(async);
+
+        AssertSql(
+            """
+@p='"43"' (Size = 4)
+
+UPDATE "JsonTextItem" AS "j"
+SET "Data" = json_set("j"."Data", '$.Number', json(@p))
+""",
+            //
+            """
+SELECT "j"."Data" ->> 'Number'
+FROM "JsonTextItem" AS "j"
+LIMIT 2
+""");
+    }
+
+    public override async Task Update_JSON_scalar_with_custom_reader_writer(bool async, bool typeMappingDefault)
+    {
+        await base.Update_JSON_scalar_with_custom_reader_writer(async, typeMappingDefault);
+        AssertSql(
+            """
+@p='44'
+@p0='"44"' (Size = 4)
+
+UPDATE "JsonWriterItems" AS "j"
+SET "NativeNumber" = @p,
+    "Data" = json_set("j"."Data", '$.Number', json(@p0))
+""",
+            //
+            """
+SELECT "j"."Id", "j"."NativeNumber", "j"."Data"
+FROM "JsonWriterItems" AS "j"
+LIMIT 2
+""");
+    }
+
+    public override async Task Update_JSON_columns_with_same_parameter_and_different_conversions(bool async)
+    {
+        await base.Update_JSON_columns_with_same_parameter_and_different_conversions(async);
+        AssertSql(
+            """
+@p='{"Number":42}' (Size = 13)
+@p0='{"Number":"42"}' (Size = 15)
+
+UPDATE "JsonPairItem" AS "j"
+SET "First" = @p,
+    "Second" = @p0
+""",
+            //
+            """
+SELECT "j"."Id", "j"."First", "j"."Second"
+FROM "JsonPairItem" AS "j"
+LIMIT 2
+""");
+    }
+
+    public override async Task Update_JSON_with_parameter_name_collision(bool async, bool wholeDocument)
+    {
+        await base.Update_JSON_with_parameter_name_collision(async, wholeDocument);
+        AssertSql(
+            wholeDocument
+                ? """
+@p='{"Number":42}' (Size = 13)
+@json_number='1'
+@json_p='1'
+
+UPDATE "JsonPairItem" AS "j"
+SET "First" = @p
+WHERE "j"."Id" = @json_number AND "j"."Id" = @json_p
+"""
+                : """
+@number='42' (Size = 2)
+@json_number='1'
+@json_p='1'
+
+UPDATE "JsonPairItem" AS "j"
+SET "First" = json_set("j"."First", '$.Number', json(@number))
+WHERE "j"."Id" = @json_number AND "j"."Id" = @json_p
+""",
+            //
+            """
+SELECT "j"."Id", "j"."First", "j"."Second"
+FROM "JsonPairItem" AS "j"
+ORDER BY "j"."Id"
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
@@ -164,6 +301,52 @@ WHERE "c"."Id" IN (
 """);
     }
 
+    public override async Task Delete_entity_with_many_to_many_auto_include(bool async)
+    {
+        await base.Delete_entity_with_many_to_many_auto_include(async);
+
+        AssertSql(
+            """
+DELETE FROM "Context35523_Left" AS "c"
+""");
+    }
+
+    public override async Task Delete_entity_with_many_to_many_explicit_include(bool async)
+    {
+        await base.Delete_entity_with_many_to_many_explicit_include(async);
+
+        AssertSql(
+            """
+DELETE FROM "Context35523_Right" AS "c"
+""");
+    }
+
+    public override async Task Update_entity_with_many_to_many_auto_include(bool async)
+    {
+        await base.Update_entity_with_many_to_many_auto_include(async);
+
+        AssertSql(
+            """
+@p='SomeValue' (Size = 9)
+
+UPDATE "Context35523_Left" AS "c"
+SET "Title" = @p
+""");
+    }
+
+    public override async Task Update_entity_with_many_to_many_explicit_include(bool async)
+    {
+        await base.Update_entity_with_many_to_many_explicit_include(async);
+
+        AssertSql(
+            """
+@p='SomeValue' (Size = 9)
+
+UPDATE "Context35523_Right" AS "c"
+SET "Title" = @p
+""");
+    }
+
     public override async Task Delete_predicate_based_on_optional_navigation(bool async)
     {
         await base.Delete_predicate_based_on_optional_navigation(async);
@@ -248,6 +431,34 @@ SET "ComplexThing_Prop1" = @p
 
     protected override DbContextOptionsBuilder AddNonSharedOptions(DbContextOptionsBuilder builder)
         => base.AddNonSharedOptions(builder).ConfigureWarnings(wcb => wcb.Log(SqliteEventId.CompositeKeyWithValueGeneration));
+
+    public override async Task ExecuteUpdate_complex_property_of_owned_reference()
+    {
+        await base.ExecuteUpdate_complex_property_of_owned_reference();
+
+        AssertSql(
+            """
+@p='Melbourne' (Size = 9)
+
+UPDATE "Owners" AS "o"
+SET "Owned_Address_City" = @p
+WHERE "o"."Id" = 1
+""",
+            //
+            """
+SELECT "o"."Id", "o"."Name", "o"."Owned_Name", "o"."Owned_Address_City", "o"."Owned_Address_Street", "o"."Owned_Address_Country_Code", "o"."Owned_Address_Country_Name"
+FROM "Owners" AS "o"
+WHERE "o"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task ExecuteUpdate_complex_property_of_json_owned_reference()
+    {
+        await base.ExecuteUpdate_complex_property_of_json_owned_reference();
+
+        AssertSql();
+    }
 
     private void AssertSql(params string[] expected)
         => TestSqlLoggerFactory.AssertBaseline(expected);

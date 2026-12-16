@@ -26,6 +26,35 @@ FROM "Orders" AS "o"
 """);
     }
 
+    public override async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        await base.Take_with_negative_count_returns_empty(async);
+
+        AssertSql(
+            """
+@p1='-1'
+@p='1'
+
+SELECT "c"."CustomerID"
+FROM "Customers" AS "c"
+ORDER BY "c"."CustomerID"
+LIMIT max(@p1, 0) OFFSET @p
+""");
+    }
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        await base.Take_with_negative_constant_count_returns_empty(async);
+
+        AssertSql(
+            """
+SELECT "c"."CustomerID"
+FROM "Customers" AS "c"
+ORDER BY "c"."CustomerID"
+LIMIT 0
+""");
+    }
+
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Select_datetime_year_component_composed(bool async)
     {
@@ -35,7 +64,7 @@ FROM "Orders" AS "o"
 
         AssertSql(
             """
-SELECT CAST(strftime('%Y', "o"."OrderDate", CAST(1 AS TEXT) || ' years') AS INTEGER)
+SELECT CAST(strftime('%Y', "o"."OrderDate", CAST(1 AS TEXT) || ' years', 'floor') AS INTEGER)
 FROM "Orders" AS "o"
 """);
     }
@@ -112,7 +141,7 @@ FROM "Orders" AS "o"
 
         AssertSql(
             """
-SELECT (CAST(strftime('%f', "o"."OrderDate") AS REAL) * 1000.0) % 1000.0
+SELECT CAST(substr(strftime('%f', "o"."OrderDate"), 4) AS INTEGER)
 FROM "Orders" AS "o"
 """);
     }
@@ -123,7 +152,7 @@ FROM "Orders" AS "o"
 
         AssertSql(
             """
-SELECT CAST(CAST(strftime('%w', "o"."OrderDate") AS INTEGER) AS INTEGER)
+SELECT CAST(strftime('%w', "o"."OrderDate") AS INTEGER)
 FROM "Orders" AS "o"
 """);
     }
@@ -233,7 +262,7 @@ INNER JOIN (
 SELECT "c"."CustomerID", "c"."Address", "c"."City", "c"."CompanyName", "c"."ContactName", "c"."ContactTitle", "c"."Country", "c"."Fax", "c"."Phone", "c"."PostalCode", "c"."Region"
 FROM "Customers" AS "c"
 ORDER BY "c"."CustomerID"
-LIMIT min(@p, @p1)
+LIMIT max(min(@p, @p1), 0)
 """);
     }
 

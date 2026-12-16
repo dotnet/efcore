@@ -39,6 +39,14 @@ public class SqliteQueryTranslationPostprocessor : RelationalQueryTranslationPos
     public override Expression Process(Expression query)
     {
         var result = base.Process(query);
+
+        // SQLite has no APPLY, but its table-valued functions can reference preceding tables in FROM; rewrite what we can as joins
+        // before rejecting the rest.
+        result = new SqliteApplyFlatteningExpressionVisitor(RelationalDependencies.SqlExpressionFactory).Visit(result);
+
+        // Fold single-table filter subqueries in LEFT/INNER joins back into the join condition, removing needless subqueries.
+        result = new SqliteSubqueryToJoinRewriter(RelationalDependencies.SqlExpressionFactory).Visit(result);
+
         _applyValidator.Visit(result);
 
         return result;
@@ -55,20 +63,20 @@ public class SqliteQueryTranslationPostprocessor : RelationalQueryTranslationPos
 
     private sealed class ApplyValidatingVisitor : ExpressionVisitor
     {
-        protected override Expression VisitExtension(Expression extensionExpression)
+        protected override Expression VisitExtension(Expression node)
         {
-            if (extensionExpression is ShapedQueryExpression shapedQueryExpression)
+            if (node is ShapedQueryExpression shapedQueryExpression)
             {
                 Visit(shapedQueryExpression.QueryExpression);
                 Visit(shapedQueryExpression.ShaperExpression);
 
-                return extensionExpression;
+                return node;
             }
 
-            return extensionExpression is SelectExpression selectExpression
+            return node is SelectExpression selectExpression
                 && selectExpression.Tables.Any(t => t is CrossApplyExpression or OuterApplyExpression)
                     ? throw new InvalidOperationException(SqliteStrings.ApplyNotSupported)
-                    : base.VisitExtension(extensionExpression);
+                    : base.VisitExtension(node);
         }
     }
 }

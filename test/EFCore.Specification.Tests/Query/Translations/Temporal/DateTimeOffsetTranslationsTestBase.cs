@@ -107,6 +107,10 @@ public abstract class DateTimeOffsetTranslationsTestBase<TFixture>(TFixture fixt
         => AssertQueryScalar(ss => ss.Set<BasicTypesEntity>().Select(b => b.DateTimeOffset.AddMilliseconds(300)));
 
     [Fact]
+    public virtual Task AddMicroseconds()
+        => AssertQueryScalar(ss => ss.Set<BasicTypesEntity>().Select(b => b.DateTimeOffset.AddMicroseconds(300)));
+
+    [Fact]
     public virtual Task ToUnixTimeMilliseconds()
     {
         var unixEpochMilliseconds = new DateTimeOffset(1998, 5, 4, 15, 30, 10, TimeSpan.Zero).ToUnixTimeMilliseconds();
@@ -164,4 +168,10 @@ public abstract class DateTimeOffsetTranslationsTestBase<TFixture>(TFixture fixt
             ss => ss.Set<BasicTypesEntity>().Where(dynamicWhere),
             ss => ss.Set<BasicTypesEntity>().Where(m => m.DateTimeOffset == dateTimeOffset));
     }
+
+    [Fact]
+    public virtual Task Select_Ctor_Parameter_DateTime_New_TimeSpan()
+        => AssertQuery(ss => ss.Set<BasicTypesEntity>()
+            .Where(b => b.DateTime.Year > 1)
+            .Select(b => new DateTimeOffset(b.DateTime, new TimeSpan(2, 0, 0))));
 }

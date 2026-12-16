@@ -4,6 +4,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
+using System.Text.Json.Serialization;
 
 // ReSharper disable InconsistentNaming
 namespace Microsoft.EntityFrameworkCore.ModelBuilding;
@@ -88,6 +89,72 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             Assert.Equal("id", customerId.GetColumnName(StoreObjectIdentifier.Table("OrderDetails", "sch")));
             Assert.Same(customerId.GetOverrides().Single(), customerId.FindOverrides(StoreObjectIdentifier.Table("OrderDetails", "sch")));
             Assert.Null(customerId.GetColumnName(StoreObjectIdentifier.Table("Order")));
+        }
+
+        [Fact]
+        public virtual void Can_use_optional_table_splitting()
+        {
+            var modelBuilder = CreateModelBuilder();
+            modelBuilder.HasDefaultSchema("dbo");
+
+            modelBuilder.Entity<Order>().SplitToTable(
+                "OrderDetails", s =>
+                {
+                    s.IsOptional();
+                    s.Property(o => o.CustomerId);
+                });
+            modelBuilder.Ignore<Customer>();
+            modelBuilder.Ignore<Product>();
+
+            var model = modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(Order))!;
+            var fragment = entity.FindMappingFragment(StoreObjectIdentifier.Table("OrderDetails", "dbo"))!;
+
+            Assert.True(fragment.IsOptional);
+        }
+
+        [Fact]
+        public virtual void Can_revert_optional_table_splitting()
+        {
+            var modelBuilder = CreateModelBuilder();
+            modelBuilder.HasDefaultSchema("dbo");
+
+            modelBuilder.Entity<Order>().SplitToTable(
+                "OrderDetails", s =>
+                {
+                    s.IsOptional();
+                    s.IsOptional(false);
+                    s.Property(o => o.CustomerId);
+                });
+            modelBuilder.Ignore<Customer>();
+            modelBuilder.Ignore<Product>();
+
+            var model = modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(Order))!;
+            var fragment = entity.FindMappingFragment(StoreObjectIdentifier.Table("OrderDetails", "dbo"))!;
+
+            Assert.False(fragment.IsOptional);
+        }
+
+        [Fact]
+        public virtual void Table_splitting_fragment_is_not_optional_by_default()
+        {
+            var modelBuilder = CreateModelBuilder();
+            modelBuilder.HasDefaultSchema("dbo");
+
+            modelBuilder.Entity<Order>().SplitToTable(
+                "OrderDetails", s => s.Property(o => o.CustomerId));
+            modelBuilder.Ignore<Customer>();
+            modelBuilder.Ignore<Product>();
+
+            var model = modelBuilder.FinalizeModel();
+
+            var entity = model.FindEntityType(typeof(Order))!;
+            var fragment = entity.FindMappingFragment(StoreObjectIdentifier.Table("OrderDetails", "dbo"))!;
+
+            Assert.False(fragment.IsOptional);
         }
 
         [Fact]
@@ -772,6 +839,147 @@ public class RelationalModelBuilderTest : ModelBuilderTest
             Assert.True(complexType.IsMappedToJson());
             Assert.Equal("customer_data", complexType.GetContainerColumnName());
             Assert.Equal("jsonb", complexType.GetContainerColumnType());
+        }
+
+        [Fact]
+        public virtual void Convention_complex_type_builder_can_configure_json_mapping()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var complexProperty = modelBuilder.Entity<JsonEntityWithJsonPropertyNames>()
+                .ComplexProperty(e => e.Details).Metadata;
+            var complexTypeBuilder = ((IConventionComplexType)complexProperty.ComplexType).Builder;
+
+            Assert.True(complexTypeBuilder.CanSetContainerColumnName("details", fromDataAnnotation: true));
+            Assert.Same(complexTypeBuilder, complexTypeBuilder.HasContainerColumnName("details", fromDataAnnotation: true));
+            Assert.False(complexTypeBuilder.CanSetContainerColumnName("other", fromDataAnnotation: false));
+            Assert.Null(complexTypeBuilder.HasContainerColumnName("other", fromDataAnnotation: false));
+            Assert.True(complexTypeBuilder.CanSetContainerColumnType("jsonb", fromDataAnnotation: true));
+            Assert.Same(complexTypeBuilder, complexTypeBuilder.HasContainerColumnType("jsonb", fromDataAnnotation: true));
+            Assert.False(complexTypeBuilder.CanSetContainerColumnType("text", fromDataAnnotation: false));
+            Assert.Null(complexTypeBuilder.HasContainerColumnType("text", fromDataAnnotation: false));
+            Assert.True(complexTypeBuilder.CanSetJsonPropertyName(null, fromDataAnnotation: true));
+            Assert.Same(complexTypeBuilder, complexTypeBuilder.HasJsonPropertyName(null, fromDataAnnotation: true));
+
+            var propertyBuilder = ((IConventionProperty)complexProperty.ComplexType.FindProperty(nameof(JsonComplexWithJsonPropertyNames.Title))!)
+                .Builder;
+            Assert.True(propertyBuilder.CanSetJsonPropertyName("title", fromDataAnnotation: true));
+            Assert.Same(propertyBuilder, propertyBuilder.HasJsonPropertyName("title", fromDataAnnotation: true));
+            Assert.False(propertyBuilder.CanSetJsonPropertyName("other", fromDataAnnotation: false));
+            Assert.Null(propertyBuilder.HasJsonPropertyName("other", fromDataAnnotation: false));
+
+            var model = modelBuilder.FinalizeModel();
+            var complexType = model.FindEntityType(typeof(JsonEntityWithJsonPropertyNames))!
+                .FindComplexProperty(nameof(JsonEntityWithJsonPropertyNames.Details))!.ComplexType;
+
+            Assert.Equal("details", complexType.GetContainerColumnName());
+            Assert.Equal("jsonb", complexType.GetContainerColumnType());
+            Assert.Equal("title", complexType.FindProperty(nameof(JsonComplexWithJsonPropertyNames.Title))!.GetJsonPropertyName());
+        }
+
+        [Fact]
+        public virtual void Convention_entity_type_builder_can_configure_container_column()
+        {
+            var modelBuilder = CreateModelBuilder();
+            var entityType = modelBuilder.Entity<JsonEntityWithJsonPropertyNames>()
+                .OwnsOne(e => e.Details).Metadata.DeclaringEntityType;
+            var entityTypeBuilder = ((IConventionEntityType)entityType).Builder;
+
+            Assert.True(entityTypeBuilder.CanSetContainerColumnName("details", fromDataAnnotation: true));
+            Assert.Same(entityTypeBuilder, entityTypeBuilder.HasContainerColumnName("details", fromDataAnnotation: true));
+            Assert.False(entityTypeBuilder.CanSetContainerColumnName("other", fromDataAnnotation: false));
+            Assert.Null(entityTypeBuilder.HasContainerColumnName("other", fromDataAnnotation: false));
+            Assert.True(entityTypeBuilder.CanSetContainerColumnType("jsonb", fromDataAnnotation: true));
+            Assert.Same(entityTypeBuilder, entityTypeBuilder.HasContainerColumnType("jsonb", fromDataAnnotation: true));
+            Assert.False(entityTypeBuilder.CanSetContainerColumnType("text", fromDataAnnotation: false));
+            Assert.Null(entityTypeBuilder.HasContainerColumnType("text", fromDataAnnotation: false));
+
+            Assert.Equal("details", entityTypeBuilder.Metadata.GetContainerColumnName());
+            Assert.Equal("jsonb", entityTypeBuilder.Metadata.GetContainerColumnType());
+        }
+
+        [Fact]
+        public virtual void Complex_property_mapped_to_json_uses_JsonPropertyNameAttribute_for_nested_complex_properties()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonEntityWithJsonPropertyNames>()
+                .ComplexProperty(
+                    e => e.Details, b =>
+                    {
+                        b.ToJson("details");
+                        b.ComplexProperty(d => d.Author);
+                        b.ComplexCollection(d => d.Tags);
+                    });
+
+            var model = modelBuilder.FinalizeModel();
+            var detailsProperty = model.FindEntityType(typeof(JsonEntityWithJsonPropertyNames))!.FindComplexProperty(
+                nameof(JsonEntityWithJsonPropertyNames.Details))!;
+            var detailsType = detailsProperty.ComplexType;
+
+            Assert.Equal("details", detailsType.GetContainerColumnName());
+            Assert.Equal("d", detailsProperty.GetJsonPropertyName());
+            Assert.Equal("t", detailsType.FindProperty(nameof(JsonComplexWithJsonPropertyNames.Title))!.GetJsonPropertyName());
+
+            var authorProperty = detailsType.FindComplexProperty(nameof(JsonComplexWithJsonPropertyNames.Author))!;
+            Assert.Equal("a", authorProperty.GetJsonPropertyName());
+            Assert.Equal(
+                "n", authorProperty.ComplexType.FindProperty(nameof(JsonNestedWithJsonPropertyName.Name))!.GetJsonPropertyName());
+
+            var tagsProperty = detailsType.FindComplexProperty(nameof(JsonComplexWithJsonPropertyNames.Tags))!;
+            Assert.True(tagsProperty.IsCollection);
+            Assert.Equal("tg", tagsProperty.GetJsonPropertyName());
+            Assert.Equal(
+                "n", tagsProperty.ComplexType.FindProperty(nameof(JsonNestedWithJsonPropertyName.Name))!.GetJsonPropertyName());
+        }
+
+        [Fact]
+        public virtual void JsonPropertyNameAttribute_on_nested_complex_properties_can_be_overridden()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonEntityWithJsonPropertyNames>()
+                .ComplexProperty(
+                    e => e.Details, b =>
+                    {
+                        b.ToJson("details");
+                        b.ComplexProperty(d => d.Author, ab => ab.HasJsonPropertyName("author"));
+                        b.ComplexCollection(d => d.Tags, tb => tb.HasJsonPropertyName(null));
+                    });
+
+            var model = modelBuilder.FinalizeModel();
+            var detailsType = model.FindEntityType(typeof(JsonEntityWithJsonPropertyNames))!.FindComplexProperty(
+                nameof(JsonEntityWithJsonPropertyNames.Details))!.ComplexType;
+
+            Assert.Equal(
+                "author", detailsType.FindComplexProperty(nameof(JsonComplexWithJsonPropertyNames.Author))!.GetJsonPropertyName());
+            Assert.Equal(
+                nameof(JsonComplexWithJsonPropertyNames.Tags),
+                detailsType.FindComplexProperty(nameof(JsonComplexWithJsonPropertyNames.Tags))!.GetJsonPropertyName());
+        }
+
+        [Fact]
+        public virtual void JsonPropertyNameAttribute_on_complex_properties_is_configured_when_not_mapped_to_json()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonEntityWithJsonPropertyNames>()
+                .ComplexProperty(
+                    e => e.Details, b =>
+                    {
+                        b.ComplexProperty(d => d.Author);
+                        b.Ignore(d => d.Tags);
+                    });
+
+            var model = modelBuilder.FinalizeModel();
+            var detailsProperty = model.FindEntityType(typeof(JsonEntityWithJsonPropertyNames))!.FindComplexProperty(
+                nameof(JsonEntityWithJsonPropertyNames.Details))!;
+            var authorProperty = detailsProperty.ComplexType.FindComplexProperty(nameof(JsonComplexWithJsonPropertyNames.Author))!;
+
+            Assert.False(detailsProperty.ComplexType.IsMappedToJson());
+            Assert.Equal("d", detailsProperty.GetJsonPropertyName());
+            Assert.Equal("d", detailsProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.JsonPropertyName)?.Value);
+            Assert.Equal("a", authorProperty.GetJsonPropertyName());
+            Assert.Equal("a", authorProperty.ComplexType.FindAnnotation(RelationalAnnotationNames.JsonPropertyName)?.Value);
         }
     }
 
@@ -1576,6 +1784,525 @@ public class RelationalModelBuilderTest : ModelBuilderTest
                 owned.GetProperties().Select(p => p.Name).ToArray());
             Assert.Equal(nameof(CustomerDetails.Id), owned.FindPrimaryKey()!.Properties.Single().Name);
         }
+
+        [Fact]
+        public virtual void Json_complex_properties_on_owned_type_sharing_owner_table_are_prefixed_by_default()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.ToTable("Owners");
+                b.ToView("OwnersView");
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.ComplexProperty(o => o.Complex, cb => cb.ToJson());
+                        ob.ComplexCollection(o => o.ComplexCollection, cb => cb.ToJson("Items"));
+                    });
+                b.OwnsMany(
+                    e => e.OwnedCollection, ob =>
+                    {
+                        ob.ComplexProperty(o => o.Complex, cb => cb.ToJson());
+                        ob.ComplexCollection(o => o.ComplexCollection, cb => cb.ToJson());
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owner = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!;
+            var owned = owner.FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            var complex = owned.FindComplexProperty(nameof(OwnedWithComplex.Complex))!;
+            var complexCollection = owned.FindComplexProperty(nameof(OwnedWithComplex.ComplexCollection))!;
+            Assert.Equal(nameof(OwnedWithComplex.Complex), complex.ComplexType.GetContainerColumnName());
+
+            var table = owned.GetTableMappings().Single().Table;
+            Assert.Equal("Owners", table.Name);
+            Assert.Equal("Owned_Complex", table.FindColumn(complex)!.Name);
+            Assert.Equal("Items", table.FindColumn(complexCollection)!.Name);
+
+            var view = owned.GetViewMappings().Single().View;
+            Assert.Equal("OwnersView", view.Name);
+            Assert.Equal("Owned_Complex", view.FindColumn(complex)!.Name);
+            Assert.Equal("Items", view.FindColumn(complexCollection)!.Name);
+
+            // The owned collection is mapped to its own table, so the names aren't prefixed
+            var ownedCollection = owner.FindNavigation(nameof(OwnerOfOwnedWithComplex.OwnedCollection))!.TargetEntityType;
+            var ownedCollectionTable = ownedCollection.GetTableMappings().Single().Table;
+            Assert.Equal(
+                nameof(OwnedWithComplex.Complex),
+                ownedCollectionTable.FindColumn(ownedCollection.FindComplexProperty(nameof(OwnedWithComplex.Complex))!)!.Name);
+            Assert.Equal(
+                nameof(OwnedWithComplex.ComplexCollection),
+                ownedCollectionTable.FindColumn(ownedCollection.FindComplexProperty(nameof(OwnedWithComplex.ComplexCollection))!)!
+                    .Name);
+        }
+
+        [Fact]
+        public virtual void Json_complex_properties_on_owned_type_sharing_owner_table_keep_explicit_name_equal_to_property_name()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.ToTable("Owners");
+                b.ToView("OwnersView");
+                b.Ignore(e => e.OwnedCollection);
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.ComplexProperty(o => o.Complex, cb => cb.ToJson(nameof(OwnedWithComplex.Complex)));
+                        ob.ComplexCollection(
+                            o => o.ComplexCollection, cb =>
+                            {
+                                cb.ToJson();
+                                cb.ToJson(nameof(OwnedWithComplex.ComplexCollection));
+                            });
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            var complex = owned.FindComplexProperty(nameof(OwnedWithComplex.Complex))!;
+            var complexCollection = owned.FindComplexProperty(nameof(OwnedWithComplex.ComplexCollection))!;
+
+            var table = owned.GetTableMappings().Single().Table;
+            Assert.Equal(nameof(OwnedWithComplex.Complex), table.FindColumn(complex)!.Name);
+            Assert.Equal(nameof(OwnedWithComplex.ComplexCollection), table.FindColumn(complexCollection)!.Name);
+
+            var view = owned.GetViewMappings().Single().View;
+            Assert.Equal(nameof(OwnedWithComplex.Complex), view.FindColumn(complex)!.Name);
+            Assert.Equal(nameof(OwnedWithComplex.ComplexCollection), view.FindColumn(complexCollection)!.Name);
+        }
+
+        [Fact]
+        public virtual void Json_complex_properties_on_owned_type_keep_container_column_changed_after_ToJson()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.Ignore(e => e.OwnedCollection);
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        ob.ComplexProperty(
+                            o => o.Complex, cb =>
+                            {
+                                cb.ToJson();
+                                cb.Metadata.ComplexType.SetContainerColumnName(null);
+                            });
+                        ob.ComplexCollection(
+                            o => o.ComplexCollection, cb =>
+                            {
+                                cb.ToJson();
+                                cb.Metadata.ComplexType.SetContainerColumnName("Items");
+                            });
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            Assert.False(owned.FindComplexProperty(nameof(OwnedWithComplex.Complex))!.ComplexType.IsMappedToJson());
+            Assert.Equal(
+                "Items",
+                owned.GetTableMappings().Single().Table
+                    .FindColumn(owned.FindComplexProperty(nameof(OwnedWithComplex.ComplexCollection))!)!.Name);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public virtual void Json_complex_properties_on_owned_type_are_prefixed_by_default_based_on_final_table_mapping(bool sharesOwnerTable)
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<OwnerOfOwnedWithComplex>(b =>
+            {
+                b.ToTable("Owners");
+                b.Ignore(e => e.OwnedCollection);
+                b.OwnsOne(
+                    e => e.Owned, ob =>
+                    {
+                        // Configure the JSON columns while the owned type is mapped to a different table than its final one
+                        if (sharesOwnerTable)
+                        {
+                            ob.ToTable("Owned");
+                        }
+
+                        ob.ComplexProperty(o => o.Complex, cb => cb.ToJson());
+                        ob.ComplexCollection(o => o.ComplexCollection, cb => cb.ToJson());
+                        ob.ToTable(sharesOwnerTable ? "Owners" : "Owned");
+                    });
+            });
+
+            var model = modelBuilder.FinalizeModel();
+
+            var owned = model.FindEntityType(typeof(OwnerOfOwnedWithComplex))!
+                .FindNavigation(nameof(OwnerOfOwnedWithComplex.Owned))!.TargetEntityType;
+            var table = owned.GetTableMappings().Single().Table;
+            var prefix = sharesOwnerTable ? "Owned_" : string.Empty;
+            Assert.Equal(
+                prefix + nameof(OwnedWithComplex.Complex),
+                table.FindColumn(owned.FindComplexProperty(nameof(OwnedWithComplex.Complex))!)!.Name);
+            Assert.Equal(
+                prefix + nameof(OwnedWithComplex.ComplexCollection),
+                table.FindColumn(owned.FindComplexProperty(nameof(OwnedWithComplex.ComplexCollection))!)!.Name);
+        }
+
+        [Theory]
+        [InlineData(CollectionNullability.Nullable, true, null, true)]
+        [InlineData(CollectionNullability.NonNullable, true, null, false)]
+        [InlineData(CollectionNullability.Oblivious, true, null, false)]
+        [InlineData(CollectionNullability.GetterOnly, true, null, false)]
+        [InlineData(CollectionNullability.Nullable, false, null, false)]
+        [InlineData(CollectionNullability.Nullable, true, true, false)]
+        [InlineData(CollectionNullability.NonNullable, true, false, true)]
+        [InlineData(CollectionNullability.Oblivious, true, false, true)]
+        [InlineData(CollectionNullability.RequiredAttribute, true, null, false)]
+        public virtual void Owned_collection_nullability_is_configured_by_annotation_and_IsRequired(
+            CollectionNullability nullability,
+            bool mapToJson,
+            bool? required,
+            bool expectedNullable)
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            switch (nullability)
+            {
+                case CollectionNullability.Nullable:
+                    Configure(modelBuilder.Entity<NullableJsonItemsOwner>(), e => e.Items);
+                    break;
+                case CollectionNullability.NonNullable:
+                    Configure(modelBuilder.Entity<NonNullableJsonItemsOwner>(), e => e.Items);
+                    break;
+                case CollectionNullability.Oblivious:
+                    Configure(modelBuilder.Entity<ObliviousJsonItemsOwner>(), e => e.Items);
+                    break;
+                case CollectionNullability.GetterOnly:
+                    // A stored null couldn't be materialized without a setter or a backing field
+                    Configure(modelBuilder.Entity<GetterOnlyJsonItemsOwner>(), e => e.Items);
+                    break;
+                case CollectionNullability.RequiredAttribute:
+                    Configure(modelBuilder.Entity<RequiredJsonItemsOwner>(), e => e.Items);
+                    break;
+            }
+
+            var model = modelBuilder.FinalizeModel();
+
+            var navigation = model.GetEntityTypes().Single(e => e.FindOwnership() == null)
+                .FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
+            Assert.Equal(!expectedNullable, navigation.ForeignKey.IsRequiredDependent);
+
+            void Configure<TOwner>(TestEntityTypeBuilder<TOwner> builder, Expression<Func<TOwner, IEnumerable<JsonItem>?>> items)
+                where TOwner : class
+            {
+                builder.OwnsMany(
+                    items, b =>
+                    {
+                        if (mapToJson)
+                        {
+                            b.ToJson();
+                        }
+                    });
+
+                if (required != null)
+                {
+                    builder.Navigation(items).IsRequired(required.Value);
+                }
+            }
+        }
+
+        [Fact]
+        public virtual void Owned_collections_nested_in_json_can_be_null_when_annotated_as_nullable()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonItemsReferenceOwner>().OwnsOne(
+                e => e.Reference, b =>
+                {
+                    b.ToJson();
+                    b.OwnsMany(r => r.NullableItems);
+                    b.OwnsMany(r => r.Items);
+                });
+            modelBuilder.Entity<JsonItemsDerivedOwner>().OwnsMany(e => e.Items, b => b.ToJson());
+
+            var model = modelBuilder.FinalizeModel();
+
+            var reference = model.FindEntityType(typeof(JsonItemsReferenceOwner))!.FindNavigation(nameof(JsonItemsReferenceOwner.Reference))!;
+            Assert.False(reference.IsCollection);
+            Assert.False(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.NullableItems))!.ForeignKey.IsRequiredDependent);
+            Assert.True(reference.TargetEntityType.FindNavigation(nameof(JsonItemsReference.Items))!.ForeignKey.IsRequiredDependent);
+            Assert.False(
+                model.FindEntityType(typeof(JsonItemsDerivedOwner))!.FindNavigation(nameof(JsonItemsDerivedOwner.Items))!.ForeignKey.IsRequiredDependent);
+        }
+
+        [Fact]
+        public virtual void Collection_that_is_not_owned_is_not_nullable_by_convention()
+        {
+            var modelBuilder = CreateModelBuilder(c => c.Conventions.Add(_ => new MakeAllNavigationsOptionalConvention()));
+
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().HasMany(e => e.Children).WithOne();
+
+            var model = modelBuilder.FinalizeModel();
+
+            // Conventions can only configure owned collections, which can be stored inline with their owner
+            var navigation = model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!
+                .FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!;
+            Assert.False(navigation.ForeignKey.IsOwnership);
+            Assert.Null(((IConventionForeignKey)navigation.ForeignKey).GetIsRequiredDependentConfigurationSource());
+        }
+
+        [Fact]
+        public virtual void Owned_collection_nested_in_json_can_be_configured_as_optional()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonItemsReferenceOwner>().OwnsOne(
+                e => e.Reference, b =>
+                {
+                    b.ToJson();
+                    b.OwnsMany(r => r.Items);
+                    b.OwnsMany(r => r.NullableItems);
+                    b.Navigation(r => r.Items).IsRequired(false);
+                    b.Navigation(r => r.NullableItems).IsRequired();
+                });
+            modelBuilder.Ignore<JsonItemsDerivedOwner>();
+
+            var model = modelBuilder.FinalizeModel();
+
+            var reference = model.FindEntityType(typeof(JsonItemsReferenceOwner))!
+                .FindNavigation(nameof(JsonItemsReferenceOwner.Reference))!.TargetEntityType;
+            Assert.False(reference.FindNavigation(nameof(JsonItemsReference.Items))!.ForeignKey.IsRequiredDependent);
+            Assert.True(reference.FindNavigation(nameof(JsonItemsReference.NullableItems))!.ForeignKey.IsRequiredDependent);
+        }
+
+        [Fact]
+        public virtual void Required_attribute_on_owned_collection_is_not_ignored()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<RequiredJsonItemsOwner>().OwnsMany(e => e.Items, b => b.ToJson());
+
+            var model = modelBuilder.FinalizeModel();
+
+            var navigation = model.FindEntityType(typeof(RequiredJsonItemsOwner))!.FindNavigation(nameof(RequiredJsonItemsOwner.Items))!;
+            Assert.True(navigation.ForeignKey.IsRequiredDependent);
+            Assert.Equal(
+                ConfigurationSource.DataAnnotation, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
+            Assert.DoesNotContain(
+                modelBuilder.ModelLoggerFactory.Log, l => l.Id == CoreEventId.RequiredAttributeOnCollection);
+        }
+
+        [Fact]
+        public virtual void Optional_owned_collection_that_is_mapped_to_a_table_throws()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<NullableJsonItemsOwner>().OwnsMany(e => e.Items);
+            modelBuilder.Entity<NullableJsonItemsOwner>().Navigation(e => e.Items).IsRequired(false);
+
+            Assert.Equal(
+                RelationalStrings.NullableCollectionNavigationNotMappedToJson(
+                    nameof(NullableJsonItemsOwner.Items), nameof(NullableJsonItemsOwner)),
+                Assert.Throws<InvalidOperationException>(() => modelBuilder.FinalizeModel()).Message);
+        }
+
+        [Fact]
+        public virtual void Optional_owned_collection_throws_when_it_is_no_longer_mapped_to_json()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<NullableJsonItemsOwner>().OwnsMany(e => e.Items, b => b.ToJson());
+            modelBuilder.Entity<NullableJsonItemsOwner>().Navigation(e => e.Items).IsRequired(false);
+            modelBuilder.Entity<NullableJsonItemsOwner>().OwnsMany(e => e.Items, b => b.ToJson(null));
+
+            Assert.Equal(
+                RelationalStrings.NullableCollectionNavigationNotMappedToJson(
+                    nameof(NullableJsonItemsOwner.Items), nameof(NullableJsonItemsOwner)),
+                Assert.Throws<InvalidOperationException>(() => modelBuilder.FinalizeModel()).Message);
+        }
+
+        [Fact]
+        public virtual void Required_owned_collection_that_is_mapped_to_a_table_is_allowed()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<NullableJsonItemsOwner>().OwnsMany(e => e.Items);
+            modelBuilder.Entity<NullableJsonItemsOwner>().Navigation(e => e.Items).IsRequired();
+
+            var model = modelBuilder.FinalizeModel();
+
+            var navigation = model.FindEntityType(typeof(NullableJsonItemsOwner))!.FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
+            Assert.True(navigation.ForeignKey.IsRequiredDependent);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public virtual void IsRequired_on_a_collection_that_is_not_owned_throws(bool required)
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().HasMany(e => e.Children).WithOne();
+            // It doesn't configure the relationship, so it is an error rather than being ignored
+            Assert.Equal(
+                CoreStrings.NonOwnedCollectionNavigationIsRequired(
+                    nameof(JsonItemsForeignKeyOwner.Children), nameof(JsonItemsForeignKeyOwner)),
+                Assert.Throws<InvalidOperationException>(
+                    () => modelBuilder.Entity<JsonItemsForeignKeyOwner>().Navigation(e => e.Children).IsRequired(required)).Message);
+        }
+
+        [Fact]
+        public virtual void Owned_collection_configured_as_optional_stays_optional_when_reconfigured()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().OwnsMany(e => e.Children);
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().Navigation(e => e.Children).IsRequired(false);
+            modelBuilder.Entity<JsonItemsForeignKeyOwner>().OwnsMany(e => e.Children, b => b.ToJson());
+
+            var model = modelBuilder.FinalizeModel();
+
+            var navigation = model.FindEntityType(typeof(JsonItemsForeignKeyOwner))!
+                .FindNavigation(nameof(JsonItemsForeignKeyOwner.Children))!;
+            Assert.True(navigation.ForeignKey.IsOwnership);
+            Assert.False(navigation.ForeignKey.IsRequiredDependent);
+            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
+            Assert.Contains("Collection Nullable", navigation.ToDebugString());
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public virtual void IsRequired_on_an_owned_collection_can_be_changed(bool requiredFirst)
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<NullableJsonItemsOwner>().OwnsMany(e => e.Items, b => b.ToJson());
+            modelBuilder.Entity<NullableJsonItemsOwner>().Navigation(e => e.Items).IsRequired(requiredFirst);
+            modelBuilder.Entity<NullableJsonItemsOwner>().Navigation(e => e.Items).IsRequired(!requiredFirst);
+
+            var model = modelBuilder.FinalizeModel();
+
+            var navigation = model.FindEntityType(typeof(NullableJsonItemsOwner))!.FindNavigation(nameof(NullableJsonItemsOwner.Items))!;
+            Assert.Equal(!requiredFirst, navigation.ForeignKey.IsRequiredDependent);
+            Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)navigation).ForeignKey.GetIsRequiredDependentConfigurationSource());
+            Assert.Equal(requiredFirst, navigation.ToDebugString().Contains("Collection Nullable"));
+        }
+
+        [Fact]
+        public virtual void Optional_getter_only_collection_without_backing_field_throws()
+        {
+            var modelBuilder = CreateModelBuilder();
+
+            modelBuilder.Entity<GetterOnlyJsonItemsOwner>().OwnsMany(e => e.Items, b => b.ToJson());
+            modelBuilder.Entity<GetterOnlyJsonItemsOwner>().Navigation(e => e.Items).IsRequired(false);
+
+            Assert.Equal(
+                CoreStrings.NullableCollectionNavigationNoSetter(
+                    nameof(GetterOnlyJsonItemsOwner.Items), nameof(GetterOnlyJsonItemsOwner)),
+                Assert.Throws<InvalidOperationException>(() => modelBuilder.FinalizeModel()).Message);
+        }
+
+        private class MakeAllNavigationsOptionalConvention : IModelFinalizingConvention
+        {
+            public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
+            {
+                foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
+                {
+                    foreach (var navigation in entityType.GetDeclaredNavigations())
+                    {
+                        navigation.Builder.IsRequired(false);
+                    }
+                }
+            }
+        }
+    }
+
+    public enum CollectionNullability
+    {
+        Nullable,
+        NonNullable,
+        Oblivious,
+        GetterOnly,
+        RequiredAttribute
+    }
+
+    protected class RequiredJsonItemsOwner
+    {
+        public int Id { get; set; }
+
+        [Required]
+        public List<JsonItem>? Items { get; set; }
+    }
+
+    protected class NullableJsonItemsOwner
+    {
+        public int Id { get; set; }
+        public List<JsonItem>? Items { get; set; }
+    }
+
+    protected class NonNullableJsonItemsOwner
+    {
+        public int Id { get; set; }
+        public List<JsonItem> Items { get; set; } = null!;
+    }
+
+#nullable disable
+    protected class ObliviousJsonItemsOwner
+    {
+        public int Id { get; set; }
+        public List<JsonItem> Items { get; set; }
+    }
+#nullable restore
+
+    protected class GetterOnlyJsonItemsOwner
+    {
+        // The name doesn't match the navigation, so it isn't found as its backing field
+        private readonly List<JsonItem> _store = [];
+
+        public int Id { get; set; }
+
+        public List<JsonItem>? Items
+            => _store;
+    }
+
+    protected class JsonItemsReferenceOwner
+    {
+        public int Id { get; set; }
+        public JsonItemsReference? Reference { get; set; }
+    }
+
+    protected class JsonItemsReference
+    {
+        public List<JsonItem> Items { get; set; } = null!;
+        public List<JsonItem>? NullableItems { get; set; }
+    }
+
+    protected class JsonItemsDerivedOwner : JsonItemsReferenceOwner
+    {
+        public List<JsonItem>? Items { get; set; }
+    }
+
+    protected class JsonItemsForeignKeyOwner
+    {
+        public int Id { get; set; }
+        public List<JsonItemsForeignKeyChild>? Children { get; set; }
+    }
+
+    protected class JsonItemsForeignKeyChild
+    {
+        public int Id { get; set; }
+    }
+
+    protected class JsonItem
+    {
+        public string? Name { get; set; }
     }
 
     protected class JsonEntity
@@ -1639,6 +2366,32 @@ public class RelationalModelBuilderTest : ModelBuilderTest
         public OwnedEntityExtraLevel? OwnedReference2 { get; set; }
         public List<OwnedEntityExtraLevel>? OwnedCollection1 { get; set; }
         public List<OwnedEntityExtraLevel>? OwnedCollection2 { get; set; }
+    }
+
+    protected class JsonEntityWithJsonPropertyNames
+    {
+        public int Id { get; set; }
+
+        [JsonPropertyName("d")]
+        public JsonComplexWithJsonPropertyNames Details { get; set; } = null!;
+    }
+
+    protected class JsonComplexWithJsonPropertyNames
+    {
+        [JsonPropertyName("t")]
+        public string? Title { get; set; }
+
+        [JsonPropertyName("a")]
+        public JsonNestedWithJsonPropertyName Author { get; set; } = null!;
+
+        [JsonPropertyName("tg")]
+        public List<JsonNestedWithJsonPropertyName> Tags { get; set; } = [];
+    }
+
+    protected class JsonNestedWithJsonPropertyName
+    {
+        [JsonPropertyName("n")]
+        public string? Name { get; set; }
     }
 
     public abstract class RelationalModelBuilderFixture : ModelBuilderFixtureBase;
@@ -1827,6 +2580,8 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public abstract TestSplitTableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true);
 
+        public abstract TestSplitTableBuilder<TEntity> IsOptional(bool optional = true);
+
         public abstract TestTriggerBuilder HasTrigger(string name);
 
         public abstract TestColumnBuilder<TProperty> Property<TProperty>(string propertyName);
@@ -1858,6 +2613,9 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestSplitTableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true)
             => Wrap(TableBuilder.ExcludeFromMigrations(excluded));
+
+        public override TestSplitTableBuilder<TEntity> IsOptional(bool optional = true)
+            => Wrap(TableBuilder.IsOptional(optional));
 
         public override TestTriggerBuilder HasTrigger(string name)
             => new NonGenericTestTriggerBuilder(TableBuilder.HasTrigger(name));
@@ -1892,6 +2650,9 @@ public class RelationalModelBuilderTest : ModelBuilderTest
 
         public override TestSplitTableBuilder<TEntity> ExcludeFromMigrations(bool excluded = true)
             => Wrap(TableBuilder.ExcludeFromMigrations(excluded));
+
+        public override TestSplitTableBuilder<TEntity> IsOptional(bool optional = true)
+            => Wrap(TableBuilder.IsOptional(optional));
 
         public override TestTriggerBuilder HasTrigger(string name)
             => new NonGenericTestTriggerBuilder(TableBuilder.HasTrigger(name));
