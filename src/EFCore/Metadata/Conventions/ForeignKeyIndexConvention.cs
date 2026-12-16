@@ -22,7 +22,6 @@ public class ForeignKeyIndexConvention :
     IIndexAddedConvention,
     IIndexRemovedConvention,
     IIndexUniquenessChangedConvention,
-    IIndexAnnotationChangedConvention,
     IModelFinalizingConvention
 {
     /// <summary>
@@ -225,15 +224,21 @@ public class ForeignKeyIndexConvention :
     }
 
     /// <summary>
-    ///     Re-evaluates an index after something other than its properties or uniqueness changed which may affect whether it
-    ///     covers other indexes. For example, a filter being added to or removed from the index.
+    ///     Re-evaluates an index after something other than its properties or uniqueness changed which affects whether it is
+    ///     partial, see <see cref="IsPartial" />. For example, a filter being added to or removed from the index.
     /// </summary>
     /// <remarks>
     ///     Foreign key indexes that were removed or not created because of the index are created if the index doesn't cover
     ///     them any more, and indexes that the index now covers are removed.
     /// </remarks>
     /// <param name="index">The index.</param>
-    protected virtual void OnIndexCoverageChanged(IConventionIndex index)
+    /// <param name="partial">
+    ///     <see langword="true" /> if the index may now exclude rows that it included before, so only the foreign key indexes that
+    ///     it doesn't cover any more are created; <see langword="false" /> if it may now include rows that it excluded before, so
+    ///     only the indexes that it now covers are removed; or <see langword="null" /> if the change can't be classified, in which
+    ///     case both are done.
+    /// </param>
+    protected virtual void OnIndexPartialityChanged(IConventionIndex index, bool? partial)
     {
         if (!index.IsInModel
             || index.CollectionIndices is not null)
@@ -241,8 +246,15 @@ public class ForeignKeyIndexConvention :
             return;
         }
 
-        CreateCoveredForeignKeyIndexes(index);
-        RemoveCoveredIndexes(index);
+        if (partial != false)
+        {
+            CreateReplacementForeignKeyIndexCoverage(index);
+        }
+
+        if (partial != true)
+        {
+            RemoveCoveredIndexes(index);
+        }
     }
 
     /// <summary>
@@ -267,8 +279,7 @@ public class ForeignKeyIndexConvention :
                      .SelectMany(t => t.GetDeclaredIndexes())
                      .Where(i => i != index
                          && i.CollectionIndices is null
-                         && AreIndexedBy(i.Properties, i.IsUnique, index.Properties, index.IsUnique)
-                         && !IsPartial(index, i.Properties)).ToList())
+                         && AreIndexedBy(i.Properties, i.IsUnique, index)).ToList())
         {
             RemoveIndex(otherIndex);
         }
@@ -276,7 +287,7 @@ public class ForeignKeyIndexConvention :
 
     // Creates foreign key indexes for the foreign keys that the index could cover. Nothing is created if another index covers
     // them, so this is safe to call whether the index was removed or changed.
-    private void CreateCoveredForeignKeyIndexes(IConventionIndex index)
+    private void CreateReplacementForeignKeyIndexCoverage(IConventionIndex index)
     {
         foreach (var foreignKey in index.DeclaringEntityType.GetDerivedTypesInclusive()
                      .SelectMany(t => t.GetDeclaredForeignKeys())
@@ -316,7 +327,7 @@ public class ForeignKeyIndexConvention :
             return;
         }
 
-        CreateCoveredForeignKeyIndexes(index);
+        CreateReplacementForeignKeyIndexCoverage(index);
     }
 
     /// <summary>
@@ -350,7 +361,7 @@ public class ForeignKeyIndexConvention :
                 }
 
                 var coveringIndex = foreignKey.DeclaringEntityType.GetIndexes()
-                    .FirstOrDefault(i => AreIndexedBy(foreignKey.Properties, false, i));
+                    .FirstOrDefault(i => i != index && AreIndexedBy(foreignKey.Properties, false, i));
                 if (coveringIndex != null)
                 {
                     RemoveIndex(index);
@@ -360,28 +371,6 @@ public class ForeignKeyIndexConvention :
 
             index.Builder.IsUnique(foreignKey.IsUnique);
         }
-    }
-
-    /// <summary>
-    ///     Called after an annotation is changed on an index.
-    /// </summary>
-    /// <remarks>
-    ///     This does nothing by default. It is implemented here so that removing or replacing this convention by its type also
-    ///     removes or replaces derived conventions that need to react to index annotations, such as those that take index
-    ///     filters into account.
-    /// </remarks>
-    /// <param name="indexBuilder">The builder for the index.</param>
-    /// <param name="name">The annotation name.</param>
-    /// <param name="annotation">The new annotation.</param>
-    /// <param name="oldAnnotation">The old annotation.</param>
-    /// <param name="context">Additional information associated with convention execution.</param>
-    public virtual void ProcessIndexAnnotationChanged(
-        IConventionIndexBuilder indexBuilder,
-        string name,
-        IConventionAnnotation? annotation,
-        IConventionAnnotation? oldAnnotation,
-        IConventionContext<IConventionAnnotation> context)
-    {
     }
 
     /// <summary>
@@ -405,8 +394,7 @@ public class ForeignKeyIndexConvention :
                          .SelectMany(t => t.GetDeclaredIndexes())
                          .Where(i => i != index
                              && i.CollectionIndices is null
-                             && AreIndexedBy(i.Properties, i.IsUnique, index.Properties, coveringIndexUnique: true)
-                             && !IsPartial(index, i.Properties))
+                             && AreIndexedBy(i.Properties, i.IsUnique, index))
                          .ToList())
             {
                 RemoveIndex(otherIndex);

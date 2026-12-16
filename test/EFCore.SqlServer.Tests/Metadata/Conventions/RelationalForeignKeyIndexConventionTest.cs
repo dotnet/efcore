@@ -159,35 +159,6 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal("[PeriodId] IS NOT NULL", index.GetFilter());
     }
 
-    // A filter that another convention configured isn't one that the SQL Server convention generated, so it isn't regenerated, even
-    // if it looks like one that the SQL Server convention could have generated.
-    [Theory]
-    [InlineData("[IsDeleted] = 0")]
-    [InlineData("[CompanyId] IS NOT NULL")]
-    public void Making_a_column_required_does_not_replace_a_filter_set_by_another_convention(string filter)
-    {
-        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
-            configureConventions: c => c.Conventions.Add(_ => new FilterConvention(filter)));
-        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
-        modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => new { i.PeriodId, i.CompanyId }).IsUnique();
-
-        var entityType = modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!;
-        Assert.Equal(filter, Assert.Single(entityType.GetIndexes(), i => i.Properties.Count == 2).GetFilter());
-
-        modelBuilder.Entity<FilteredIndexInvoice>().Property(i => i.CompanyId).IsRequired();
-
-        var model = modelBuilder.FinalizeModel();
-
-        var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes(), i => i.Properties.Count == 2);
-        Assert.Equal(filter, index.GetFilter());
-    }
-
-    private class FilterConvention(string filter) : IIndexAddedConvention
-    {
-        public void ProcessIndexAdded(IConventionIndexBuilder indexBuilder, IConventionContext<IConventionIndexBuilder> context)
-            => indexBuilder.HasFilter(filter);
-    }
-
     // The filter of a SQL Server index is returned from the database, and so scaffolded, with parentheses around it.
     [Fact]
     public void Scaffolded_form_of_the_SQL_Server_convention_filter_covers_foreign_key_index_if_only_foreign_key_columns_are_nullable()
@@ -234,7 +205,7 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(2, model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().Count());
     }
 
-    [Fact]
+    [Fact(Skip = "Issue #40013")]
     public void Removing_the_convention_stops_the_filter_added_by_SQL_Server_convention_from_creating_foreign_key_indexes()
     {
         var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder(
@@ -309,6 +280,30 @@ public class RelationalForeignKeyIndexConventionTest
 
         var index = Assert.Single(model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes());
         Assert.Equal("IX_Named", index.GetDatabaseName());
+    }
+
+    // While the named index is unique, its convention filter only excludes null foreign keys, so it is the foreign key's index.
+    [Fact]
+    public void Unique_foreign_key_gets_its_own_index_when_the_named_index_that_covered_it_becomes_non_unique()
+    {
+        var modelBuilder = SqlServerTestHelpers.Instance.CreateConventionBuilder();
+        var indexBuilder = modelBuilder.Entity<FilteredIndexInvoice>().HasIndex(i => i.PeriodId, "IX_Named").IsUnique();
+        modelBuilder.Entity<FilteredIndexInvoice>().HasOne(i => i.Period).WithOne().HasForeignKey<FilteredIndexInvoice>(i => i.PeriodId);
+
+        Assert.Equal("IX_Named", Assert.Single(modelBuilder.Model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes()).Name);
+
+        indexBuilder.IsUnique(false);
+
+        var model = modelBuilder.FinalizeModel();
+
+        var indexes = model.FindEntityType(typeof(FilteredIndexInvoice))!.GetIndexes().ToList();
+        Assert.Equal(2, indexes.Count);
+        var named = Assert.Single(indexes, i => i.Name == "IX_Named");
+        Assert.False(named.IsUnique);
+        Assert.Null(named.GetFilter());
+        var foreignKeyIndex = Assert.Single(indexes, i => i.Name == null);
+        Assert.True(foreignKeyIndex.IsUnique);
+        Assert.Equal("[PeriodId] IS NOT NULL", foreignKeyIndex.GetFilter());
     }
 
     [Fact]

@@ -54,22 +54,22 @@ public class SqlServerForeignKeyIndexConvention : RelationalForeignKeyIndexConve
 
         if (!index.IsUnique
             || index.IsClustered() == true
-            || SqlServerIndexConvention.GetNullableColumns(index) is not { Count: > 0 } nullableColumns)
+            || index.DeclaringEntityType.GetTableName() is not { } tableName)
         {
             return true;
         }
 
-        // SQL Server returns the filter of an existing index in parentheses, and that is what scaffolding generates
-        var generatedFilter = SqlServerIndexConvention.CreateIndexFilter(_sqlGenerationHelper, nullableColumns);
-        if (index.GetFilter() != generatedFilter
-            && index.GetFilter() != "(" + generatedFilter + ")")
+        var table = StoreObjectIdentifier.Table(tableName, index.DeclaringEntityType.GetSchema());
+        foreach (var property in index.Properties)
         {
-            return true;
+            if (property is IReadOnlyProperty indexProperty
+                && indexProperty.IsColumnNullable(table)
+                && !properties.Contains(property))
+            {
+                return true;
+            }
         }
 
-        var table = StoreObjectIdentifier.Table(index.DeclaringEntityType.GetTableName()!, index.DeclaringEntityType.GetSchema());
-        var foreignKeyColumns = properties.Select(p => (p as IReadOnlyProperty)?.GetColumnName(table)).ToList();
-
-        return nullableColumns.Any(c => !foreignKeyColumns.Contains(c));
+        return !SqlServerIndexConvention.IsNullExcludingFilter(index, _sqlGenerationHelper);
     }
 }

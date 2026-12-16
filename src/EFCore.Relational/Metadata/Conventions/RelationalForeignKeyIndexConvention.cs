@@ -10,10 +10,10 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 /// <remarks>
 ///     <para>
 ///         An index with a filter only includes some of the rows in the table, so it cannot be used in place of the
-///         index on the foreign key properties that would otherwise be created by convention. The exception is an unnamed index on
-///         exactly the foreign key properties, which is always the foreign key's index, whatever its filter, since the model can't
-///         hold a second unnamed index on the same properties. A named index on exactly the foreign key properties is partial like
-///         any other, and the foreign key gets its own index as well.
+///         index on the foreign key properties that would otherwise be created by convention. This includes the unnamed index on
+///         exactly the foreign key properties, which is the index that this convention creates. The model can't hold a second
+///         unnamed index on the same properties, so the convention removes the filter from that index instead, unless the filter
+///         was configured with a higher configuration source.
 ///     </para>
 ///     <para>
 ///         Providers that add filters to indexes by convention can override <see cref="IsPartial" /> to say which of those
@@ -23,7 +23,7 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 ///         See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see> for more information and examples.
 ///     </para>
 /// </remarks>
-public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
+public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention, IIndexAnnotationChangedConvention
 {
     /// <summary>
     ///     Creates a new instance of <see cref="RelationalForeignKeyIndexConvention" />.
@@ -49,7 +49,7 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
     /// <param name="annotation">The new annotation.</param>
     /// <param name="oldAnnotation">The old annotation.</param>
     /// <param name="context">Additional information associated with convention execution.</param>
-    public override void ProcessIndexAnnotationChanged(
+    public virtual void ProcessIndexAnnotationChanged(
         IConventionIndexBuilder indexBuilder,
         string name,
         IConventionAnnotation? annotation,
@@ -58,17 +58,43 @@ public class RelationalForeignKeyIndexConvention : ForeignKeyIndexConvention
     {
         if (name == RelationalAnnotationNames.Filter)
         {
-            OnIndexCoverageChanged(indexBuilder.Metadata);
+            var index = indexBuilder.Metadata;
+            OnIndexPartialityChanged(index, oldAnnotation?.Value == null ? true : annotation?.Value == null ? false : null);
+
+            // The filter is removed if the index turns out to be the foreign key index
+            if (index.IsInModel)
+            {
+                context.StopProcessingIfChanged(index.FindAnnotation(name));
+            }
         }
     }
 
     /// <inheritdoc />
     /// <remarks>
-    ///     An index with a filter is partial, unless it is an unnamed index on exactly the given properties. The filter is read from
-    ///     the index itself, so a filter that only applies to a specific table because of table sharing is not taken into account.
+    ///     An index with a filter is partial. The filter is read from the index itself, so a filter that only applies to a specific
+    ///     table because of table sharing is not taken into account.
     /// </remarks>
     protected override bool IsPartial(IConventionIndex index, IReadOnlyList<IConventionPropertyBase> properties)
-        => index.GetFilter() != null
-            && (index.Properties.Count != properties.Count
-                || index.Name != null);
+        => index.GetFilter() != null;
+
+    /// <inheritdoc />
+    /// <remarks>
+    ///     The returned index is the unnamed index on exactly the given properties, which can be an existing index. If that index
+    ///     has a filter that makes it partial, then the filter is removed, unless it was configured with a higher configuration
+    ///     source.
+    /// </remarks>
+    protected override IConventionIndex? CreateIndex(
+        IReadOnlyList<IConventionProperty> properties,
+        bool unique,
+        IConventionEntityTypeBuilder entityTypeBuilder)
+    {
+        var index = base.CreateIndex(properties, unique, entityTypeBuilder);
+        if (index != null
+            && IsPartial(index, properties))
+        {
+            index.Builder.HasFilter(null);
+        }
+
+        return index;
+    }
 }

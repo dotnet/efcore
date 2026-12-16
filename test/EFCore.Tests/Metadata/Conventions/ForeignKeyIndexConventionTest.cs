@@ -75,12 +75,12 @@ public class ForeignKeyIndexConventionTest
     }
 
     private class PartialAwareConvention(ProviderConventionSetBuilderDependencies dependencies)
-        : ForeignKeyIndexConvention(dependencies)
+        : ForeignKeyIndexConvention(dependencies), IIndexAnnotationChangedConvention
     {
         protected override bool IsPartial(IConventionIndex index, IReadOnlyList<IConventionPropertyBase> properties)
             => index.FindAnnotation(PartialAnnotation) != null;
 
-        public override void ProcessIndexAnnotationChanged(
+        public void ProcessIndexAnnotationChanged(
             IConventionIndexBuilder indexBuilder,
             string name,
             IConventionAnnotation? annotation,
@@ -89,7 +89,7 @@ public class ForeignKeyIndexConventionTest
         {
             if (name == PartialAnnotation)
             {
-                OnIndexCoverageChanged(indexBuilder.Metadata);
+                OnIndexPartialityChanged(indexBuilder.Metadata, partial: annotation != null);
             }
         }
     }

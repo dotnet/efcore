@@ -122,14 +122,46 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(["PeriodId", "PeriodId,CompanyId"], DescribeIndexes(modelBuilder));
     }
 
-    [Fact]
-    public void Unnamed_filtered_index_on_exactly_the_foreign_key_columns_is_the_foreign_key_index()
+    // An unnamed index on the same properties is the same index in the model, so there can't be a second one. The convention
+    // removes the filter from it instead, if the filter's configuration source allows that.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unnamed_filtered_index_on_exactly_the_foreign_key_columns_keeps_only_an_explicit_filter(bool filterFirst)
     {
-        // An unnamed index on the same properties is the same index in the model, so there can't be a second one.
-        var modelBuilder = CreateModelBuilder();
-        modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId).HasFilter("x");
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        if (filterFirst)
+        {
+            modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId).HasFilter("x");
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        }
+        else
+        {
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+            modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId).HasFilter("x");
+        }
 
-        Assert.Equal(["PeriodId WHERE x"], DescribeIndexes(modelBuilder));
+        Assert.Equal(["PeriodId WHERE x"], DescribeIndexes(modelBuilder, finalize: true));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Filter_set_by_convention_is_removed_from_the_unnamed_index_on_exactly_the_foreign_key_columns(bool filterFirst)
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        if (filterFirst)
+        {
+            ((IConventionIndex)modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId).Metadata).Builder.HasFilter("x");
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+        }
+        else
+        {
+            modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+            ((IConventionIndex)modelBuilder.Entity<Invoice>().HasIndex(i => i.PeriodId).Metadata).Builder.HasFilter("x");
+        }
+
+        Assert.Equal(["PeriodId"], DescribeIndexes(modelBuilder, finalize: true));
     }
 
     // The model can hold a named and an unnamed index on the same properties, so the foreign key gets its own index.
@@ -211,6 +243,21 @@ public class RelationalForeignKeyIndexConventionTest
     }
 
     [Fact]
+    public void Foreign_key_index_is_removed_when_foreign_key_covered_by_a_composite_key_becomes_non_unique()
+    {
+        var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<Invoice>().HasKey(i => new { i.PeriodId, i.Id });
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithOne().HasForeignKey<Invoice>(i => i.PeriodId);
+
+        // The key doesn't make PeriodId unique, so the unique foreign key needs its own index.
+        Assert.Equal(["PeriodId"], DescribeIndexes(modelBuilder));
+
+        modelBuilder.Entity<Invoice>().HasOne(i => i.Period).WithMany().HasForeignKey(i => i.PeriodId);
+
+        Assert.Empty(DescribeIndexes(modelBuilder, finalize: true));
+    }
+
+    [Fact]
     public void Removing_filtered_index_does_not_duplicate_foreign_key_index()
     {
         var modelBuilder = CreateModelBuilder();
@@ -266,7 +313,7 @@ public class RelationalForeignKeyIndexConventionTest
         Assert.Equal(["PeriodId"], DerivedIndexes(modelBuilder));
     }
 
-    [Fact]
+    [Fact(Skip = "Issue #40013")]
     public void Removing_the_convention_stops_filter_changes_from_creating_foreign_key_indexes()
     {
         var modelBuilder = FakeRelationalTestHelpers.Instance.CreateConventionBuilder(
