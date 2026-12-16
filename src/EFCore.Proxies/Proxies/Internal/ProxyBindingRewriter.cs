@@ -66,6 +66,7 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
             foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
             {
                 var clrType = entityType.ClrType;
+                // The members of abstract entity types aren't validated. See https://github.com/dotnet/efcore/issues/39906
                 if (clrType.IsAbstract)
                 {
                     continue;
@@ -211,6 +212,17 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                     }
                                 }
                             }
+
+                            // The setter is shared by all indexer properties, so it must be visible if any of them can be saved.
+                            if (proxyNotifiesChanges
+                                && !entityType.IsKeyless
+                                && !IsNeverSaved(property)
+                                && property.PropertyInfo!.SetMethod is { } indexerSetMethod
+                                && !IsVisibleToProxies(indexerSetMethod))
+                            {
+                                throw new InvalidOperationException(
+                                    ProxiesStrings.NonVisibleIndexerProperty(entityType.DisplayName()));
+                            }
                         }
                         else
                         {
@@ -225,12 +237,29 @@ public class ProxyBindingRewriter : IModelFinalizingConvention
                                 throw new InvalidOperationException(
                                     ProxiesStrings.NonVirtualProperty(property.Name, entityType.DisplayName()));
                             }
+
+                            // An entity type that raises both notifications itself gets no notification interceptors,
+                            // so the proxy does not need to override the setter. Entities of a keyless entity type are never
+                            // tracked, and neither is a change to a property that is never saved, like a computed column or a row version.
+                            if (proxyNotifiesChanges
+                                && !entityType.IsKeyless
+                                && !IsNeverSaved(property)
+                                && property.PropertyInfo.SetMethod is { } propertySetMethod
+                                && !IsVisibleToProxies(propertySetMethod))
+                            {
+                                throw new InvalidOperationException(
+                                    ProxiesStrings.NonVisibleSetter(property.Name, entityType.DisplayName()));
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    private static bool IsNeverSaved(IConventionProperty property)
+        => property.GetBeforeSaveBehavior() != PropertySaveBehavior.Save
+            && property.GetAfterSaveBehavior() != PropertySaveBehavior.Save;
 
     // Defer to Castle so that the rules match exactly what the proxy generator can override, including
     // [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]. Castle also requires the declaring type itself to be accessible,
