@@ -198,7 +198,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         }
 
                         var currentData = _enumerator.Current;
-                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(currentData, _cosmosQueryContext.JsonReaderOptions);
+                        _data = ShaperProcessingExpressionVisitor.ExtractDocuments(
+                            currentData, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context));
                     }
 
                     if (!ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
@@ -240,7 +241,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 while (await _enumerator!.MoveNextAsync().ConfigureAwait(false))
                 {
                     var winnerChanged = false;
-                    var data = ShaperProcessingExpressionVisitor.ExtractDocuments(_enumerator.Current, _cosmosQueryContext.JsonReaderOptions);
+                    var data = ShaperProcessingExpressionVisitor.ExtractDocuments(
+                        _enumerator.Current, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context));
                     while (ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
                                _cosmosQueryContext, data, readCandidate, 0, out var consumed, out Candidate candidate))
                     {
@@ -255,14 +257,18 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             return candidate.Data;
                         }
 
-                        if (!winner.Key.IsEmpty && !SameKey(candidate.Key, winner.Key, _cosmosQueryContext.JsonReaderOptions))
+                        if (!winner.Key.IsEmpty
+                            && !SameKey(
+                                candidate.Key, winner.Key,
+                                ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context)))
                         {
                             return winner.Data;
                         }
 
                         if (winner.Data.IsEmpty || (winner.Key.IsEmpty && !candidate.Key.IsEmpty)
                             || (ties != null && ComesFirst(
-                                candidate.SortValues!, winner.SortValues!, ties, _cosmosQueryContext.JsonReaderOptions)))
+                                candidate.SortValues!, winner.SortValues!, ties,
+                                ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context))))
                         {
                             winner = candidate;
                             winnerChanged = true;
@@ -282,7 +288,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 Candidate ReadCandidate(QueryContext context, ReadOnlyMemory<byte> data, int ordinal, out int bytesConsumed)
                 {
-                    var reader = new Utf8JsonReader(data.Span, context.JsonReaderOptions);
+                    var reader = new Utf8JsonReader(
+                        data.Span, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(context.Context));
                     reader.Read();
                     ReadOnlyMemory<byte> key = default;
                     var sortValues = ties == null ? null : new ReadOnlyMemory<byte>[ties.Length];
