@@ -687,6 +687,24 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual void Distinct_decimal_as_string_then_collection()
+    {
+        using var context = Fixture.CreateContext();
+
+        var results = context.Set<ConvertedValuesEntity>().Select(e => new { e.DecimalAsString, e.Group }).Distinct()
+            .Select(
+                x => new
+                {
+                    x.DecimalAsString,
+                    Ids = context.Set<ConvertedValuesEntity>().Where(l => l.Group == x.Group).Select(l => l.Id).ToList()
+                })
+            .ToList();
+
+        Assert.Equal(6, results.Count);
+        Assert.All(results, r => Assert.Equal(3, r.Ids.Count));
+    }
+
+    [Fact]
     public virtual void GroupBy_First_ordered_by_enum_as_string()
     {
         using var context = Fixture.CreateContext();

@@ -1461,6 +1461,22 @@ WHERE [c].[ByteEnumAsString] = @value_gt1
 """);
     }
 
+    public override void Distinct_decimal_as_string_then_collection()
+    {
+        base.Distinct_decimal_as_string_then_collection();
+
+        AssertSql(
+            """
+SELECT [c0].[DecimalAsString], [c0].[Group], [c1].[Id]
+FROM (
+    SELECT DISTINCT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [DecimalAsString], [c].[Group]
+    FROM [ConvertedValuesEntity] AS [c]
+) AS [c0]
+LEFT JOIN [ConvertedValuesEntity] AS [c1] ON [c0].[Group] = [c1].[Group]
+ORDER BY [c0].[DecimalAsString], [c0].[Group]
+""");
+    }
+
     public override void MaxBy_and_MinBy_enum_as_string()
     {
         base.MaxBy_and_MinBy_enum_as_string();
