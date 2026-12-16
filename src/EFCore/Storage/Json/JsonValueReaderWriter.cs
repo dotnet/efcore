@@ -147,17 +147,17 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, DbContext? context = null, object? existingObject = null)
-        => FromJsonString(json, existingObject, context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default, context);
+        => FromJsonString(json, context, existingObject, context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default);
 
     /// <summary>
     ///     Reads the value from JSON in a string using the given reader options.
     /// </summary>
     /// <param name="json">The JSON to parse.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <param name="options">The JSON reader options.</param>
-    /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The read value.</returns>
-    public object FromJsonString(string json, object? existingObject, JsonReaderOptions options, DbContext? context = null)
+    public object FromJsonString(string json, DbContext? context, object? existingObject, JsonReaderOptions options)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -188,16 +188,16 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value, DbContext? context = null)
-        => ToJsonString(value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions, context);
+        => ToJsonString(value, context, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions);
 
     /// <summary>
     ///     Writes the value to a JSON string using the given writer options.
     /// </summary>
     /// <param name="value">The value to write.</param>
-    /// <param name="options">The JSON writer options.</param>
     /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <param name="options">The JSON writer options.</param>
     /// <returns>The JSON representation of the given value.</returns>
-    public string ToJsonString(object? value, JsonWriterOptions options, DbContext? context = null)
+    public string ToJsonString(object? value, DbContext? context, JsonWriterOptions options)
         => Encoding.UTF8.GetString(ToJsonBytes(value, options, context).Span);
 
     /// <summary>
@@ -237,17 +237,17 @@ public abstract class JsonValueReaderWriter
     /// <returns>The JSON representation of a JSON object with the specified property and value.</returns>
     public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context = null)
         => ToJsonObjectString(
-            propertyName, value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions, context);
+            propertyName, value, context, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions);
 
     /// <summary>
     ///     Writes a JSON object with the specified property and value using the given writer options.
     /// </summary>
     /// <param name="propertyName">The property name.</param>
     /// <param name="value">The value to write.</param>
-    /// <param name="options">The JSON writer options.</param>
     /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <param name="options">The JSON writer options.</param>
     /// <returns>The JSON representation of the object.</returns>
-    public virtual string ToJsonObjectString(string propertyName, object? value, JsonWriterOptions options, DbContext? context = null)
+    public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context, JsonWriterOptions options)
     {
         Check.NotNull(propertyName);
 

@@ -1073,7 +1073,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         var value = parameters.Value;
         var context = Entries[0].Context;
         using var document = JsonDocument.Parse(
-            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, JsonWriterOptions, context));
+            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, context, JsonWriterOptions));
         var element = document.RootElement;
         value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter, context);
         parameters = parameters with

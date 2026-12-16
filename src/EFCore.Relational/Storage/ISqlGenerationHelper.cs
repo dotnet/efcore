@@ -130,7 +130,16 @@ public interface ISqlGenerationHelper
     /// </summary>
     /// <param name="path">The JSON path.</param>
     /// <returns>The generated SQL string literal.</returns>
-    string GenerateJsonPath(StructuredJsonPath path);
+    string GenerateJsonPath(StructuredJsonPath path)
+    {
+        var builder = new StringBuilder("'");
+        path.AppendTo(
+            builder,
+            wildcardForNullIndex: null,
+            propertyNameFormatter: name => DelimitJsonPathElement(name).Replace("'", "''"));
+
+        return builder.Append('\'').ToString();
+    }
 
     /// <summary>
     ///     Generates a SQL comment.

@@ -188,7 +188,7 @@ public class CosmosTypeMapping : CoreTypeMapping
     {
         value = NormalizeValue(value);
         return value is not null || JsonValueReaderWriter!.HandlesNullWrites
-            ? JsonValueReaderWriter!.ToJsonString(value, writerOptions, context)
+            ? JsonValueReaderWriter!.ToJsonString(value, context, writerOptions)
             : "null";
     }
 
