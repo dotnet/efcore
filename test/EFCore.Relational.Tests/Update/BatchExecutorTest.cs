@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Data;
 using Microsoft.EntityFrameworkCore.TestUtilities.FakeProvider;
 
 namespace Microsoft.EntityFrameworkCore.Update;
@@ -50,6 +51,41 @@ public class BatchExecutorTest
 
         Assert.Empty(connection.DbTransactions);
         Assert.Equal(0, transaction.CommitCount);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task ExecuteAsync_leaves_connection_opened_by_caller_open_if_transaction_cannot_be_started(bool async)
+    {
+        using var context = new TestContext();
+        var connection = new BeginTransactionFailingDbConnection();
+        ((FakeRelationalConnection)context.GetService<IRelationalConnection>()).UseConnection(connection);
+
+        context.Database.OpenConnection();
+
+        await context.AddAsync(new Foo { Id = "1" });
+        await context.AddAsync(new Bar { Id = "1" });
+
+        var exception = async
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync())
+            : Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+
+        Assert.Same(connection.Exception, exception);
+        Assert.Equal(ConnectionState.Open, connection.State);
+        Assert.Equal(0, connection.CloseCount);
+
+        context.Database.CloseConnection();
+
+        Assert.Equal(ConnectionState.Closed, connection.State);
+        Assert.Equal(1, connection.OpenCount);
+        Assert.Equal(1, connection.CloseCount);
+    }
+
+    private class BeginTransactionFailingDbConnection() : FakeDbConnection("A=B")
+    {
+        public InvalidOperationException Exception { get; } = new("Boom");
+
+        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
+            => throw Exception;
     }
 
     private static FakeDbConnection SetupConnection(TestContext context)

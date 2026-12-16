@@ -333,6 +333,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         Open();
 
+        DbTransaction? dbTransaction = null;
         try
         {
             EnsureNoTransactions();
@@ -347,7 +348,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                 transactionId,
                 startTime);
 
-            var dbTransaction = interceptionResult.HasResult
+            dbTransaction = interceptionResult.HasResult
                 ? interceptionResult.Result
                 : ConnectionBeginTransaction(isolationLevel);
 
@@ -362,7 +363,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         }
         catch
         {
-            CloseAfterFailure();
+            CloseAfterFailure(dbTransaction);
 
             throw;
         }
@@ -393,6 +394,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
     {
         await OpenAsync(cancellationToken).ConfigureAwait(false);
 
+        DbTransaction? dbTransaction = null;
         try
         {
             EnsureNoTransactions();
@@ -409,7 +411,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            var dbTransaction = interceptionResult.HasResult
+            dbTransaction = interceptionResult.HasResult
                 ? interceptionResult.Result
                 : await ConnectionBeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false);
 
@@ -426,7 +428,7 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         }
         catch
         {
-            await CloseAfterFailureAsync().ConfigureAwait(false);
+            await CloseAfterFailureAsync(dbTransaction).ConfigureAwait(false);
 
             throw;
         }
@@ -668,7 +670,17 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
 
         _openedCount++;
 
-        HandleAmbientTransactions();
+        try
+        {
+            HandleAmbientTransactions();
+        }
+        catch
+        {
+            // The caller gets no open to close.
+            CloseAfterFailure();
+
+            throw;
+        }
 
         return wasOpened;
     }
@@ -706,7 +718,17 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
 
         _openedCount++;
 
-        HandleAmbientTransactions();
+        try
+        {
+            HandleAmbientTransactions();
+        }
+        catch
+        {
+            // The caller gets no open to close.
+            await CloseAfterFailureAsync().ConfigureAwait(false);
+
+            throw;
+        }
 
         return wasOpened;
     }
@@ -1037,11 +1059,21 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
                     && --_openedCount == 0))
             && _openedInternally;
 
-    // Releases the open taken by an operation that then failed. Like any other close, this only closes the DbConnection
-    // when nothing else holds it open. A failure while closing must not replace the exception being propagated, which is
-    // the one the caller, and the execution strategy to decide whether to retry, need to see.
-    private void CloseAfterFailure()
+    // Releases the open taken by an operation that then failed, after disposing the transaction it started, if any,
+    // which nothing else would end. Like any other close, this only closes the DbConnection when nothing else holds it
+    // open. A failure while cleaning up must not replace the exception being propagated, which is the one the caller,
+    // and the execution strategy to decide whether to retry, need to see.
+    private void CloseAfterFailure(DbTransaction? transaction = null)
     {
+        try
+        {
+            transaction?.Dispose();
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+
         try
         {
             Close();
@@ -1052,8 +1084,20 @@ public abstract class RelationalConnection : IRelationalConnection, ITransaction
         }
     }
 
-    private async Task CloseAfterFailureAsync()
+    private async Task CloseAfterFailureAsync(DbTransaction? transaction = null)
     {
+        try
+        {
+            if (transaction != null)
+            {
+                await transaction.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // The caller rethrows the original exception.
+        }
+
         try
         {
             await CloseAsync().ConfigureAwait(false);
