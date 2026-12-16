@@ -16696,7 +16696,7 @@
           "Member": "object FromJsonString(string json, Microsoft.EntityFrameworkCore.DbContext? context = null, object? existingObject = null);"
         },
         {
-          "Member": "object FromJsonString(string json, object? existingObject, System.Text.Json.JsonReaderOptions options, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+          "Member": "object FromJsonString(string json, Microsoft.EntityFrameworkCore.DbContext? context, object? existingObject, System.Text.Json.JsonReaderOptions options);"
         },
         {
           "Member": "abstract void ToJson(System.Text.Json.Utf8JsonWriter writer, object? value);",
@@ -16713,7 +16713,7 @@
           "Member": "virtual string ToJsonObjectString(string propertyName, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
-          "Member": "virtual string ToJsonObjectString(string propertyName, object? value, System.Text.Json.JsonWriterOptions options, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+          "Member": "virtual string ToJsonObjectString(string propertyName, object? value, Microsoft.EntityFrameworkCore.DbContext? context, System.Text.Json.JsonWriterOptions options);"
         },
         {
           "Member": "string ToJsonString(object? value);",
@@ -16723,7 +16723,7 @@
           "Member": "string ToJsonString(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
-          "Member": "string ToJsonString(object? value, System.Text.Json.JsonWriterOptions options, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+          "Member": "string ToJsonString(object? value, Microsoft.EntityFrameworkCore.DbContext? context, System.Text.Json.JsonWriterOptions options);"
         }
       ],
       "Properties": [

@@ -49,16 +49,27 @@ public class JsonValueReaderWriterTest
     public void Strings_use_configured_escaping(string value, string relaxedJson, string escapedJson)
     {
         Assert.Equal(relaxedJson, JsonStringReaderWriter.Instance.ToJsonString(value, context: null));
-        var json = JsonStringReaderWriter.Instance.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+        var json = JsonStringReaderWriter.Instance.ToJsonString(
+            value, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
         Assert.Equal(escapedJson, json);
         Assert.Equal(value, JsonStringReaderWriter.Instance.FromJsonString(json));
+    }
+
+    [Fact]
+    public void Existing_default_argument_calls_remain_unambiguous()
+    {
+        var readerWriter = JsonStringReaderWriter.Instance;
+
+        Assert.Equal("\"value\"", readerWriter.ToJsonString("value", default));
+        Assert.Equal("""{"Name":"value"}""", readerWriter.ToJsonObjectString("Name", "value", default));
+        Assert.Equal("value", readerWriter.FromJsonString("\"value\"", null, default));
     }
 
     [Fact]
     public void Property_names_use_configured_escaping()
     {
         var json = JsonStringReaderWriter.Instance.ToJsonObjectString(
-            "\u540D'\"", "\u503C", new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+            "\u540D'\"", "\u503C", context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
         Assert.Equal("""{"\u540D\u0027\u0022":"\u503C"}""", json);
         using var document = JsonDocument.Parse(json);
@@ -70,7 +81,7 @@ public class JsonValueReaderWriterTest
     {
         var readerWriter = new JsonCollectionOfStructsReaderWriter<List<char>, char>(JsonCharReaderWriter.Instance);
         List<char> value = ['\u540D', '+', '"'];
-        var json = readerWriter.ToJsonString(value, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+        var json = readerWriter.ToJsonString(value, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
         Assert.Equal("""["\u540D","\u002B","\u0022"]""", json);
         Assert.Equal(value, readerWriter.FromJsonString(json));
@@ -82,7 +93,7 @@ public class JsonValueReaderWriterTest
         var readerWriter = new JsonConvertedValueReaderWriter<int, string>(
             JsonStringReaderWriter.Instance,
             new ValueConverter<int, string>(v => "\u503C" + v, v => int.Parse(v.Substring(1))));
-        var json = readerWriter.ToJsonString(1, new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
+        var json = readerWriter.ToJsonString(1, context: null, options: new JsonWriterOptions { Encoder = JavaScriptEncoder.Default });
 
         Assert.Equal("\"\\u503C1\"", json);
         Assert.Equal(1, readerWriter.FromJsonString(json));
@@ -106,11 +117,12 @@ public class JsonValueReaderWriterTest
         var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance);
         const string json = "[1, /* comment */ 2,]";
 
-        Assert.ThrowsAny<JsonException>(() => readerWriter.FromJsonString(json, existingObject: null, options: default));
+        Assert.ThrowsAny<JsonException>(() => readerWriter.FromJsonString(json, context: null, existingObject: null, options: default));
         Assert.Equal(
             new List<int> { 1, 2 },
             readerWriter.FromJsonString(
                 json,
+                context: null,
                 existingObject: null,
                 options: new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }));
     }
