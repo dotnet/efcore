@@ -70,6 +70,9 @@ public sealed partial class SelectExpression : TableExpressionBase
     // Pushdown should null it out as if GroupBy was present was pushed down.
     private List<(ColumnExpression Column, ValueComparer Comparer)>? _preGroupByIdentifier;
 
+    // Whether the values that DISTINCT was applied to identify a row although they are not all columns, see ApplyDistinct.
+    private bool _distinctValuesIdentify;
+
     // A value computed by the database which identifies each row's group for a final GroupBy, used in place of the grouping terms when
     // the groupings are assembled on the client. Comparing the grouping terms on the client uses CLR equality, which can disagree with
     // the database's (a case-insensitive collation, trailing spaces); the database's own value can't. Same lifetime as
@@ -298,13 +301,14 @@ public sealed partial class SelectExpression : TableExpressionBase
     internal void ApplyDistinct(Func<SqlExpression, SqlExpression>? valueConverter)
     {
         // Each projected value becomes one whose duplicates are the duplicates of the model value.
+        var convertedValues = new HashSet<SqlExpression>(ReferenceEqualityComparer.Instance);
         if (valueConverter is not null)
         {
             for (var i = 0; i < _clientProjections.Count; i++)
             {
                 if (_clientProjections[i] is SqlExpression sqlExpression)
                 {
-                    _clientProjections[i] = valueConverter(sqlExpression);
+                    _clientProjections[i] = Convert(sqlExpression);
                 }
             }
 
@@ -312,8 +316,19 @@ public sealed partial class SelectExpression : TableExpressionBase
             {
                 if (expression is SqlExpression sqlExpression)
                 {
-                    _projectionMapping[projectionMember] = valueConverter(sqlExpression);
+                    _projectionMapping[projectionMember] = Convert(sqlExpression);
                 }
+            }
+
+            SqlExpression Convert(SqlExpression value)
+            {
+                var converted = valueConverter(value);
+                if (!ReferenceEquals(converted, value))
+                {
+                    convertedValues.Add(converted);
+                }
+
+                return converted;
             }
         }
 
@@ -483,6 +498,13 @@ public sealed partial class SelectExpression : TableExpressionBase
                     {
                         _identifier.AddRange(typeProjectionIdentifiers.Zip(typeProjectionValueComparers));
                         _identifier.AddRange(otherExpressions.Select(e => ((ColumnExpression)e, e.TypeMapping!.KeyComparer)));
+                    }
+                    else if (typeProjectionIdentifiers.Count == 0
+                             && otherExpressions.All(e => e is ColumnExpression || convertedValues.Contains(e)))
+                    {
+                        // A column that was converted so that its model values are what is made distinct is no longer a column, but
+                        // it identifies a row as much as the column did. It is one again when this is pushed down into a subquery.
+                        _distinctValuesIdentify = true;
                     }
                 }
             }
@@ -4515,6 +4537,9 @@ public sealed partial class SelectExpression : TableExpressionBase
         _preGroupByIdentifier = null;
         _groupIdentifier = null;
 
+        var distinctValuesIdentify = _distinctValuesIdentify;
+        _distinctValuesIdentify = false;
+
         _tables.Add(subquery);
 
         var projectionMap = new Dictionary<SqlExpression, ColumnExpression>(ReferenceEqualityComparer.Instance);
@@ -4625,6 +4650,17 @@ public sealed partial class SelectExpression : TableExpressionBase
             }
 
             _identifier.Add((outerColumn, Comparer: comparer));
+        }
+
+        if (distinctValuesIdentify
+            && _identifier.Count == 0)
+        {
+            // The distinct values of the subquery, each of which is a column here.
+            var distinctValues = _clientProjections.Count > 0 ? _clientProjections : _projectionMapping.Values.ToList();
+            if (distinctValues.All(e => e is ColumnExpression { TypeMapping: not null }))
+            {
+                _identifier.AddRange(distinctValues.Select(e => ((ColumnExpression)e, ((ColumnExpression)e).TypeMapping!.KeyComparer)));
+            }
         }
 
         var childIdentifiers = _childIdentifiers.ToList();
