@@ -2478,6 +2478,78 @@ public class InternalEntityTypeBuilderTest
         Assert.Same(property, Assert.Single(foreignKey.Properties));
     }
 
+    [Theory]
+    [InlineData(false, false, ConfigurationSource.Convention)]
+    [InlineData(false, false, ConfigurationSource.Explicit)]
+    [InlineData(true, false, ConfigurationSource.Convention)]
+    [InlineData(true, false, ConfigurationSource.Explicit)]
+    [InlineData(false, true, ConfigurationSource.Convention)]
+    [InlineData(true, true, ConfigurationSource.Convention)]
+    public void Setting_base_type_checks_complete_complex_foreign_key_property_paths(
+        bool nested,
+        bool baseKeyOnComplexProperty,
+        ConfigurationSource configurationSource)
+    {
+        var modelBuilder = CreateModelBuilder();
+        var principal = modelBuilder.Entity(typeof(ComplexForeignKeyPrincipal), ConfigurationSource.Explicit);
+        principal.PrimaryKey(
+            [typeof(ComplexForeignKeyPrincipal).GetProperty(nameof(ComplexForeignKeyPrincipal.Id))!], ConfigurationSource.Explicit);
+        var baseType = modelBuilder.Entity(typeof(ComplexForeignKeyIdBase), ConfigurationSource.Explicit);
+        if (baseKeyOnComplexProperty)
+        {
+            baseType.PrimaryKey([AddComplexId(baseType)], ConfigurationSource.Explicit);
+        }
+        else
+        {
+            baseType.PrimaryKey(
+                [typeof(ComplexForeignKeyIdBase).GetProperty(nameof(ComplexForeignKeyIdBase.Id))!], ConfigurationSource.Explicit);
+        }
+
+        var dependent = modelBuilder.Entity(typeof(ComplexForeignKeyIdDerived), ConfigurationSource.Explicit);
+        var property = AddComplexId(dependent);
+        Assert.NotNull(dependent.HasRelationship(principal.Metadata, [property], ConfigurationSource.Explicit));
+
+        Assert.Equal(!baseKeyOnComplexProperty, dependent.CanSetBaseType(baseType.Metadata, configurationSource));
+        if (baseKeyOnComplexProperty)
+        {
+            Assert.Null(dependent.HasBaseType(baseType.Metadata, configurationSource));
+            Assert.Null(dependent.Metadata.BaseType);
+        }
+        else
+        {
+            Assert.Same(dependent, dependent.HasBaseType(baseType.Metadata, configurationSource));
+            Assert.Same(baseType.Metadata, dependent.Metadata.BaseType);
+        }
+
+        var foreignKey = Assert.Single(dependent.Metadata.GetDeclaredForeignKeys());
+        Assert.Same(property, Assert.Single(foreignKey.Properties));
+        Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetPropertiesConfigurationSource());
+        Assert.Same(principal.Metadata, foreignKey.PrincipalEntityType);
+
+        Property AddComplexId(InternalEntityTypeBuilder builder)
+        {
+            var complexTypeBuilder = builder.ComplexProperty(
+                typeof(ComplexForeignKeyIdBase).GetProperty(nameof(ComplexForeignKeyIdBase.Link))!,
+                complexTypeName: null,
+                collection: false,
+                ConfigurationSource.Explicit)!.ComplexTypeBuilder;
+            if (nested)
+            {
+                complexTypeBuilder = complexTypeBuilder.ComplexProperty(
+                    typeof(ComplexForeignKeyIdLink).GetProperty(nameof(ComplexForeignKeyIdLink.Inner))!,
+                    complexTypeName: null,
+                    collection: false,
+                    ConfigurationSource.Explicit)!.ComplexTypeBuilder;
+            }
+
+            return complexTypeBuilder.Property(
+                nested
+                    ? typeof(ComplexForeignKeyPrincipal).GetProperty(nameof(ComplexForeignKeyPrincipal.Id))!
+                    : typeof(ComplexForeignKeyIdLink).GetProperty(nameof(ComplexForeignKeyIdLink.Id))!,
+                ConfigurationSource.Explicit)!.Metadata;
+        }
+    }
+
     [Fact]
     public void Ignoring_derived_complex_property_from_base_preserves_relationship()
     {
@@ -2989,6 +3061,20 @@ public class InternalEntityTypeBuilderTest
     private class ComplexForeignKeyPrincipal
     {
         public int Id { get; set; }
+    }
+
+    private class ComplexForeignKeyIdBase
+    {
+        public int Id { get; set; }
+        public ComplexForeignKeyIdLink Link { get; set; } = null!;
+    }
+
+    private class ComplexForeignKeyIdDerived : ComplexForeignKeyIdBase;
+
+    private class ComplexForeignKeyIdLink
+    {
+        public int Id { get; set; }
+        public ComplexForeignKeyPrincipal Inner { get; set; } = null!;
     }
 
     private class ComplexForeignKeyBase

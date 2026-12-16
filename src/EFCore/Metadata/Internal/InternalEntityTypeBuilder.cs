@@ -1457,7 +1457,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
                 var foreignKeysUsingKeyProperties = Metadata.GetDerivedTypesInclusive().Cast<EntityType>()
                     .SelectMany(t => t.GetDeclaredForeignKeys())
-                    .Where(fk => fk.Properties.Any(p => baseEntityType.FindProperty(p.Name)?.IsKey() == true));
+                    .Where(fk => fk.Properties.Any(p => FindBaseProperty(baseEntityType, p)?.IsKey() == true));
 
                 foreach (var foreignKeyUsingKeyProperties in foreignKeysUsingKeyProperties.ToList())
                 {
@@ -1808,6 +1808,11 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
         }
     }
 
+    private static Property? FindBaseProperty(EntityType baseEntityType, Property property)
+        => (property.DeclaringType is ComplexType complexType
+            ? FindComplexType(baseEntityType, complexType)
+            : baseEntityType)?.FindProperty(property.Name);
+
     private static IEnumerable<PropertyBase> GetComplexPropertyMembers(ComplexProperty complexProperty)
     {
         yield return complexProperty;
@@ -1862,7 +1867,7 @@ public class InternalEntityTypeBuilder : InternalTypeBaseBuilder, IConventionEnt
 
         if (Metadata.GetDerivedTypesInclusive().Cast<EntityType>()
             .SelectMany(t => t.GetDeclaredForeignKeys())
-            .Where(fk => fk.Properties.Any(p => baseEntityType.FindProperty(p.Name)?.IsKey() == true))
+            .Where(fk => fk.Properties.Any(p => FindBaseProperty(baseEntityType, p)?.IsKey() == true))
             .Any(fk => !configurationSourceForRemoval.Overrides(fk.GetPropertiesConfigurationSource())))
         {
             return false;
