@@ -188,12 +188,10 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         switch (valueSide)
         {
             case SqlConstantExpression { Value: { } value }:
-                value = ToModelValue(value, modelClrType);
-
                 return _sqlExpressionFactory.In(
                     storedSide,
                     map.Entries
-                        .Where(e => Satisfies(operatorType, Comparer<object>.Default.Compare(e.Value, value)))
+                        .Where(e => Satisfies(operatorType, CompareModelValues(e.Value, value, modelClrType)))
                         .Select(e => _sqlExpressionFactory.Constant(e.Key, providerClrType, providerTypeMapping))
                         .ToList());
 
@@ -271,10 +269,9 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var result = new List<TProvider>();
         if (queryContext.Parameters[parameterName] is { } parameterValue)
         {
-            var value = (TModel)ToModelValue(parameterValue, typeof(TModel));
             for (var i = 0; i < modelValues.Length; i++)
             {
-                if (Satisfies(operatorType, Comparer<TModel>.Default.Compare(modelValues[i], value)))
+                if (Satisfies(operatorType, CompareModelValues(modelValues[i]!, parameterValue, typeof(TModel))))
                 {
                     result.Add(providerValues[i]);
                 }
@@ -284,12 +281,15 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         return result;
     }
 
-    private static object ToModelValue(object value, Type modelClrType)
-        => modelClrType.IsInstanceOfType(value)
-            ? value
-            : modelClrType.IsEnum
-                ? Enum.ToObject(modelClrType, value)
-                : Convert.ChangeType(value, modelClrType, CultureInfo.InvariantCulture);
+    // The value compared with can be a number where the model value is an enum, after a cast in the query. Enum values are
+    // compared as numbers: a number that is out of the range of the enum is not one of its values, but is still less or greater.
+    private static int CompareModelValues(object modelValue, object value, Type modelClrType)
+        => modelClrType.IsEnum
+            ? Convert.ToDecimal(modelValue, CultureInfo.InvariantCulture)
+                .CompareTo(Convert.ToDecimal(value, CultureInfo.InvariantCulture))
+            : Comparer<object>.Default.Compare(
+                modelValue,
+                modelClrType.IsInstanceOfType(value) ? value : Convert.ChangeType(value, modelClrType, CultureInfo.InvariantCulture));
 
     private static bool Satisfies(ExpressionType operatorType, int comparison)
         => operatorType switch

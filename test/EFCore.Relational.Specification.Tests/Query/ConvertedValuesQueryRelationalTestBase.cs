@@ -674,6 +674,19 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual Task Where_byte_enum_as_string_less_than_number_out_of_its_range()
+        // 256 is not a value of the enum, and every value of it is less.
+        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => (int)e.ByteEnumAsString < 256).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_byte_enum_as_string_greater_than_parameter_as_number()
+    {
+        var value = 100;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => (int)e.ByteEnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
     public virtual void GroupBy_First_ordered_by_enum_as_string()
     {
         using var context = Fixture.CreateContext();
@@ -1458,6 +1471,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.AliasedEnumAsString).HasConversion<string>();
                     b.Property(e => e.FlagsEnumAsString).HasConversion<string>();
                     b.Property(e => e.SecondEnumAsString).HasConversion<string>();
+                    b.Property(e => e.ByteEnumAsString).HasConversion<string>();
                     b.Property(e => e.UndeclaredIntAsString).HasConversion(
                         v => v.ToString(CultureInfo.InvariantCulture), v => int.Parse(v, CultureInfo.InvariantCulture));
                     b.Property(e => e.Level).HasConversion(
@@ -1571,6 +1585,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Zero = 0
     }
 
+    public enum ByteEnum : byte
+    {
+        Low = 1,
+        High = 200
+    }
+
     public class ConvertedValuesEntity
     {
         public int Id { get; set; }
@@ -1584,6 +1604,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public AliasedEnum AliasedEnumAsString { get; set; }
         public FlagsEnum FlagsEnumAsString { get; set; }
         public SecondEnum SecondEnumAsString { get; set; }
+        public ByteEnum ByteEnumAsString { get; set; }
         public int UndeclaredIntAsString { get; set; }
         public int Level { get; set; }
         public decimal DecimalAsStringPrecisionOnly { get; set; }
@@ -1688,6 +1709,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 AliasedEnumAsString = (AliasedEnum)(id % 3 + 1),
                 FlagsEnumAsString = (FlagsEnum)(id % 4),
                 SecondEnumAsString = (SecondEnum)(id % 3),
+                ByteEnumAsString = id % 2 == 0 ? ByteEnum.High : ByteEnum.Low,
                 UndeclaredIntAsString = intValue,
                 Level = id % 2 + 1,
                 DecimalAsStringPrecisionOnly = decimalValue,

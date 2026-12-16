@@ -1341,9 +1341,9 @@ WHERE "c"."DecimalAsString" COLLATE "EF_DECIMAL" > @value
 
         AssertSql(
             """
-SELECT "c0"."Id", "c0"."Address", "c0"."AddressWithPlainConverter", "c0"."AliasedEnumAsString", "c0"."AmountAsCents", "c0"."BoolAsNeinJa", "c0"."BoolAsString", "c0"."BoolAsYN", "c0"."DateTimeAsBinary", "c0"."DateTimeAsTicks", "c0"."DateTimeOffsetAsString", "c0"."DecimalAsString", "c0"."DecimalAsStringPrecisionOnly", "c0"."DecimalAsStringWithoutPrecision", "c0"."DecimalKeyAsString", "c0"."DecimalWithoutFormat", "c0"."DoubleAsString", "c0"."EnumAsNonUnicodeString", "c0"."EnumAsString", "c0"."EnumWithUnnamedValuesAsString", "c0"."FlagsEnumAsString", "c0"."Group", "c0"."IntAsLong", "c0"."IntAsString", "c0"."Level", "c0"."NullableBoolAsInt", "c0"."NullableDecimalAsString", "c0"."NullableEnumAsString", "c0"."OtherDecimalAsString", "c0"."OtherEnumAsString", "c0"."OtherPrefixedText", "c0"."PlainText", "c0"."PrefixedText", "c0"."SecondEnumAsString", "c0"."TimeSpanAsTicks", "c0"."UnconvertedDateTime", "c0"."UnconvertedEnum", "c0"."UnconvertedTimeSpan", "c0"."UndeclaredIntAsString", "c0"."Details_Amount", "c0"."Details_Status", "c0"."c"
+SELECT "c0"."Id", "c0"."Address", "c0"."AddressWithPlainConverter", "c0"."AliasedEnumAsString", "c0"."AmountAsCents", "c0"."BoolAsNeinJa", "c0"."BoolAsString", "c0"."BoolAsYN", "c0"."ByteEnumAsString", "c0"."DateTimeAsBinary", "c0"."DateTimeAsTicks", "c0"."DateTimeOffsetAsString", "c0"."DecimalAsString", "c0"."DecimalAsStringPrecisionOnly", "c0"."DecimalAsStringWithoutPrecision", "c0"."DecimalKeyAsString", "c0"."DecimalWithoutFormat", "c0"."DoubleAsString", "c0"."EnumAsNonUnicodeString", "c0"."EnumAsString", "c0"."EnumWithUnnamedValuesAsString", "c0"."FlagsEnumAsString", "c0"."Group", "c0"."IntAsLong", "c0"."IntAsString", "c0"."Level", "c0"."NullableBoolAsInt", "c0"."NullableDecimalAsString", "c0"."NullableEnumAsString", "c0"."OtherDecimalAsString", "c0"."OtherEnumAsString", "c0"."OtherPrefixedText", "c0"."PlainText", "c0"."PrefixedText", "c0"."SecondEnumAsString", "c0"."TimeSpanAsTicks", "c0"."UnconvertedDateTime", "c0"."UnconvertedEnum", "c0"."UnconvertedTimeSpan", "c0"."UndeclaredIntAsString", "c0"."Details_Amount", "c0"."Details_Status", "c0"."c"
 FROM (
-    SELECT "c"."Id", "c"."Address", "c"."AddressWithPlainConverter", "c"."AliasedEnumAsString", "c"."AmountAsCents", "c"."BoolAsNeinJa", "c"."BoolAsString", "c"."BoolAsYN", "c"."DateTimeAsBinary", "c"."DateTimeAsTicks", "c"."DateTimeOffsetAsString", "c"."DecimalAsString", "c"."DecimalAsStringPrecisionOnly", "c"."DecimalAsStringWithoutPrecision", "c"."DecimalKeyAsString", "c"."DecimalWithoutFormat", "c"."DoubleAsString", "c"."EnumAsNonUnicodeString", "c"."EnumAsString", "c"."EnumWithUnnamedValuesAsString", "c"."FlagsEnumAsString", "c"."Group", "c"."IntAsLong", "c"."IntAsString", "c"."Level", "c"."NullableBoolAsInt", "c"."NullableDecimalAsString", "c"."NullableEnumAsString", "c"."OtherDecimalAsString", "c"."OtherEnumAsString", "c"."OtherPrefixedText", "c"."PlainText", "c"."PrefixedText", "c"."SecondEnumAsString", "c"."TimeSpanAsTicks", "c"."UnconvertedDateTime", "c"."UnconvertedEnum", "c"."UnconvertedTimeSpan", "c"."UndeclaredIntAsString", "c"."Details_Amount", "c"."Details_Status", "c"."JsonDetails" AS "c", ROW_NUMBER() OVER(PARTITION BY "c"."Group" ORDER BY CASE "c"."EnumAsString"
+    SELECT "c"."Id", "c"."Address", "c"."AddressWithPlainConverter", "c"."AliasedEnumAsString", "c"."AmountAsCents", "c"."BoolAsNeinJa", "c"."BoolAsString", "c"."BoolAsYN", "c"."ByteEnumAsString", "c"."DateTimeAsBinary", "c"."DateTimeAsTicks", "c"."DateTimeOffsetAsString", "c"."DecimalAsString", "c"."DecimalAsStringPrecisionOnly", "c"."DecimalAsStringWithoutPrecision", "c"."DecimalKeyAsString", "c"."DecimalWithoutFormat", "c"."DoubleAsString", "c"."EnumAsNonUnicodeString", "c"."EnumAsString", "c"."EnumWithUnnamedValuesAsString", "c"."FlagsEnumAsString", "c"."Group", "c"."IntAsLong", "c"."IntAsString", "c"."Level", "c"."NullableBoolAsInt", "c"."NullableDecimalAsString", "c"."NullableEnumAsString", "c"."OtherDecimalAsString", "c"."OtherEnumAsString", "c"."OtherPrefixedText", "c"."PlainText", "c"."PrefixedText", "c"."SecondEnumAsString", "c"."TimeSpanAsTicks", "c"."UnconvertedDateTime", "c"."UnconvertedEnum", "c"."UnconvertedTimeSpan", "c"."UndeclaredIntAsString", "c"."Details_Amount", "c"."Details_Status", "c"."JsonDetails" AS "c", ROW_NUMBER() OVER(PARTITION BY "c"."Group" ORDER BY CASE "c"."EnumAsString"
         WHEN 'Zulu' THEN 0
         WHEN 'Alpha' THEN 1
         WHEN 'Mike' THEN 2
@@ -1362,9 +1362,9 @@ WHERE "c0"."row" <= 1
 
         AssertSql(
             """
-SELECT "c0"."Id", "c0"."Address", "c0"."AddressWithPlainConverter", "c0"."AliasedEnumAsString", "c0"."AmountAsCents", "c0"."BoolAsNeinJa", "c0"."BoolAsString", "c0"."BoolAsYN", "c0"."DateTimeAsBinary", "c0"."DateTimeAsTicks", "c0"."DateTimeOffsetAsString", "c0"."DecimalAsString", "c0"."DecimalAsStringPrecisionOnly", "c0"."DecimalAsStringWithoutPrecision", "c0"."DecimalKeyAsString", "c0"."DecimalWithoutFormat", "c0"."DoubleAsString", "c0"."EnumAsNonUnicodeString", "c0"."EnumAsString", "c0"."EnumWithUnnamedValuesAsString", "c0"."FlagsEnumAsString", "c0"."Group", "c0"."IntAsLong", "c0"."IntAsString", "c0"."Level", "c0"."NullableBoolAsInt", "c0"."NullableDecimalAsString", "c0"."NullableEnumAsString", "c0"."OtherDecimalAsString", "c0"."OtherEnumAsString", "c0"."OtherPrefixedText", "c0"."PlainText", "c0"."PrefixedText", "c0"."SecondEnumAsString", "c0"."TimeSpanAsTicks", "c0"."UnconvertedDateTime", "c0"."UnconvertedEnum", "c0"."UnconvertedTimeSpan", "c0"."UndeclaredIntAsString", "c0"."Details_Amount", "c0"."Details_Status", "c0"."c"
+SELECT "c0"."Id", "c0"."Address", "c0"."AddressWithPlainConverter", "c0"."AliasedEnumAsString", "c0"."AmountAsCents", "c0"."BoolAsNeinJa", "c0"."BoolAsString", "c0"."BoolAsYN", "c0"."ByteEnumAsString", "c0"."DateTimeAsBinary", "c0"."DateTimeAsTicks", "c0"."DateTimeOffsetAsString", "c0"."DecimalAsString", "c0"."DecimalAsStringPrecisionOnly", "c0"."DecimalAsStringWithoutPrecision", "c0"."DecimalKeyAsString", "c0"."DecimalWithoutFormat", "c0"."DoubleAsString", "c0"."EnumAsNonUnicodeString", "c0"."EnumAsString", "c0"."EnumWithUnnamedValuesAsString", "c0"."FlagsEnumAsString", "c0"."Group", "c0"."IntAsLong", "c0"."IntAsString", "c0"."Level", "c0"."NullableBoolAsInt", "c0"."NullableDecimalAsString", "c0"."NullableEnumAsString", "c0"."OtherDecimalAsString", "c0"."OtherEnumAsString", "c0"."OtherPrefixedText", "c0"."PlainText", "c0"."PrefixedText", "c0"."SecondEnumAsString", "c0"."TimeSpanAsTicks", "c0"."UnconvertedDateTime", "c0"."UnconvertedEnum", "c0"."UnconvertedTimeSpan", "c0"."UndeclaredIntAsString", "c0"."Details_Amount", "c0"."Details_Status", "c0"."c"
 FROM (
-    SELECT "c"."Id", "c"."Address", "c"."AddressWithPlainConverter", "c"."AliasedEnumAsString", "c"."AmountAsCents", "c"."BoolAsNeinJa", "c"."BoolAsString", "c"."BoolAsYN", "c"."DateTimeAsBinary", "c"."DateTimeAsTicks", "c"."DateTimeOffsetAsString", "c"."DecimalAsString", "c"."DecimalAsStringPrecisionOnly", "c"."DecimalAsStringWithoutPrecision", "c"."DecimalKeyAsString", "c"."DecimalWithoutFormat", "c"."DoubleAsString", "c"."EnumAsNonUnicodeString", "c"."EnumAsString", "c"."EnumWithUnnamedValuesAsString", "c"."FlagsEnumAsString", "c"."Group", "c"."IntAsLong", "c"."IntAsString", "c"."Level", "c"."NullableBoolAsInt", "c"."NullableDecimalAsString", "c"."NullableEnumAsString", "c"."OtherDecimalAsString", "c"."OtherEnumAsString", "c"."OtherPrefixedText", "c"."PlainText", "c"."PrefixedText", "c"."SecondEnumAsString", "c"."TimeSpanAsTicks", "c"."UnconvertedDateTime", "c"."UnconvertedEnum", "c"."UnconvertedTimeSpan", "c"."UndeclaredIntAsString", "c"."Details_Amount", "c"."Details_Status", "c"."JsonDetails" AS "c", ROW_NUMBER() OVER(PARTITION BY "c"."Group" ORDER BY CASE "c"."EnumAsString"
+    SELECT "c"."Id", "c"."Address", "c"."AddressWithPlainConverter", "c"."AliasedEnumAsString", "c"."AmountAsCents", "c"."BoolAsNeinJa", "c"."BoolAsString", "c"."BoolAsYN", "c"."ByteEnumAsString", "c"."DateTimeAsBinary", "c"."DateTimeAsTicks", "c"."DateTimeOffsetAsString", "c"."DecimalAsString", "c"."DecimalAsStringPrecisionOnly", "c"."DecimalAsStringWithoutPrecision", "c"."DecimalKeyAsString", "c"."DecimalWithoutFormat", "c"."DoubleAsString", "c"."EnumAsNonUnicodeString", "c"."EnumAsString", "c"."EnumWithUnnamedValuesAsString", "c"."FlagsEnumAsString", "c"."Group", "c"."IntAsLong", "c"."IntAsString", "c"."Level", "c"."NullableBoolAsInt", "c"."NullableDecimalAsString", "c"."NullableEnumAsString", "c"."OtherDecimalAsString", "c"."OtherEnumAsString", "c"."OtherPrefixedText", "c"."PlainText", "c"."PrefixedText", "c"."SecondEnumAsString", "c"."TimeSpanAsTicks", "c"."UnconvertedDateTime", "c"."UnconvertedEnum", "c"."UnconvertedTimeSpan", "c"."UndeclaredIntAsString", "c"."Details_Amount", "c"."Details_Status", "c"."JsonDetails" AS "c", ROW_NUMBER() OVER(PARTITION BY "c"."Group" ORDER BY CASE "c"."EnumAsString"
         WHEN 'Zulu' THEN 0
         WHEN 'Alpha' THEN 1
         WHEN 'Mike' THEN 2
@@ -1392,42 +1392,43 @@ WHERE "c0"."row" <= 1
 @p6='ja' (Nullable = false) (Size = 2)
 @p7='Active' (Nullable = false) (Size = 6)
 @p8='Y' (Nullable = false) (Size = 1)
-@p9='630877431670000000'
-@p10='630877431678641969'
-@p11='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 25)
-@p12='1' (Nullable = false) (Size = 1)
+@p9='Low' (Nullable = false) (Size = 3)
+@p10='630877431670000000'
+@p11='630877431678641969'
+@p12='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 25)
 @p13='1' (Nullable = false) (Size = 1)
 @p14='1' (Nullable = false) (Size = 1)
-@p15='7.5' (Nullable = false) (Size = 3)
-@p16='1' (Nullable = false) (Size = 1)
-@p17='NaN' (Nullable = false) (Size = 3)
-@p18='Zulu' (Nullable = false) (Size = 4)
+@p15='1' (Nullable = false) (Size = 1)
+@p16='7.5' (Nullable = false) (Size = 3)
+@p17='1' (Nullable = false) (Size = 1)
+@p18='NaN' (Nullable = false) (Size = 3)
 @p19='Zulu' (Nullable = false) (Size = 4)
 @p20='Zulu' (Nullable = false) (Size = 4)
-@p21='Write, Read' (Nullable = false) (Size = 11)
-@p22='2'
-@p23='1'
-@p24='1' (Nullable = false) (Size = 1)
-@p25='High' (Nullable = false) (Size = 4)
-@p26='1' (Nullable = true)
-@p27='1' (Size = 1)
-@p28=NULL
-@p29='2' (Nullable = false) (Size = 1)
-@p30='Zulu' (Nullable = false) (Size = 4)
-@p31='x:T1' (Size = 4)
-@p32='T7' (Size = 2)
-@p33='x:T7' (Size = 4)
-@p34='One' (Nullable = false) (Size = 3)
-@p35='4200000000'
-@p36='2000-03-04T05:06:07.8641970' (DbType = DateTime)
-@p37='0'
-@p38='00:00:00'
-@p39='1' (Nullable = false) (Size = 1)
-@p40='1' (Size = 1)
-@p41='Zulu' (Size = 4)
+@p21='Zulu' (Nullable = false) (Size = 4)
+@p22='Write, Read' (Nullable = false) (Size = 11)
+@p23='2'
+@p24='1'
+@p25='1' (Nullable = false) (Size = 1)
+@p26='High' (Nullable = false) (Size = 4)
+@p27='1' (Nullable = true)
+@p28='1' (Size = 1)
+@p29=NULL
+@p30='2' (Nullable = false) (Size = 1)
+@p31='Zulu' (Nullable = false) (Size = 4)
+@p32='x:T1' (Size = 4)
+@p33='T7' (Size = 2)
+@p34='x:T7' (Size = 4)
+@p35='One' (Nullable = false) (Size = 3)
+@p36='4200000000'
+@p37='2000-03-04T05:06:07.8641970' (DbType = DateTime)
+@p38='0'
+@p39='00:00:00'
+@p40='1' (Nullable = false) (Size = 1)
+@p41='1' (Size = 1)
+@p42='Zulu' (Size = 4)
 
-INSERT INTO "ConvertedValuesEntity" ("JsonDetails", "Id", "Address", "AddressWithPlainConverter", "AliasedEnumAsString", "AmountAsCents", "BoolAsNeinJa", "BoolAsString", "BoolAsYN", "DateTimeAsBinary", "DateTimeAsTicks", "DateTimeOffsetAsString", "DecimalAsString", "DecimalAsStringPrecisionOnly", "DecimalAsStringWithoutPrecision", "DecimalKeyAsString", "DecimalWithoutFormat", "DoubleAsString", "EnumAsNonUnicodeString", "EnumAsString", "EnumWithUnnamedValuesAsString", "FlagsEnumAsString", "Group", "IntAsLong", "IntAsString", "Level", "NullableBoolAsInt", "NullableDecimalAsString", "NullableEnumAsString", "OtherDecimalAsString", "OtherEnumAsString", "OtherPrefixedText", "PlainText", "PrefixedText", "SecondEnumAsString", "TimeSpanAsTicks", "UnconvertedDateTime", "UnconvertedEnum", "UnconvertedTimeSpan", "UndeclaredIntAsString", "Details_Amount", "Details_Status")
-VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41);
+INSERT INTO "ConvertedValuesEntity" ("JsonDetails", "Id", "Address", "AddressWithPlainConverter", "AliasedEnumAsString", "AmountAsCents", "BoolAsNeinJa", "BoolAsString", "BoolAsYN", "ByteEnumAsString", "DateTimeAsBinary", "DateTimeAsTicks", "DateTimeOffsetAsString", "DecimalAsString", "DecimalAsStringPrecisionOnly", "DecimalAsStringWithoutPrecision", "DecimalKeyAsString", "DecimalWithoutFormat", "DoubleAsString", "EnumAsNonUnicodeString", "EnumAsString", "EnumWithUnnamedValuesAsString", "FlagsEnumAsString", "Group", "IntAsLong", "IntAsString", "Level", "NullableBoolAsInt", "NullableDecimalAsString", "NullableEnumAsString", "OtherDecimalAsString", "OtherEnumAsString", "OtherPrefixedText", "PlainText", "PrefixedText", "SecondEnumAsString", "TimeSpanAsTicks", "UnconvertedDateTime", "UnconvertedEnum", "UnconvertedTimeSpan", "UndeclaredIntAsString", "Details_Amount", "Details_Status")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42);
 """,
             //
             """
@@ -1435,6 +1436,32 @@ SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
 WHERE CAST("c"."DoubleAsString" AS REAL) <> 9.0
 ORDER BY "c"."Id"
+""");
+    }
+
+    public override async Task Where_byte_enum_as_string_less_than_number_out_of_its_range()
+    {
+        await base.Where_byte_enum_as_string_less_than_number_out_of_its_range();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."ByteEnumAsString" IN ('Low', 'High')
+""");
+    }
+
+    public override async Task Where_byte_enum_as_string_greater_than_parameter_as_number()
+    {
+        await base.Where_byte_enum_as_string_greater_than_parameter_as_number();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4)
+
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."ByteEnumAsString" = @value_gt1
 """);
     }
 
@@ -2190,42 +2217,43 @@ END, "c"."Id"
 @p6='ja' (Nullable = false) (Size = 2)
 @p7='Active' (Nullable = false) (Size = 6)
 @p8='Y' (Nullable = false) (Size = 1)
-@p9='630877431670000000'
-@p10='630877431678641969'
-@p11='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 25)
-@p12='1' (Nullable = false) (Size = 1)
+@p9='Low' (Nullable = false) (Size = 3)
+@p10='630877431670000000'
+@p11='630877431678641969'
+@p12='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 25)
 @p13='1' (Nullable = false) (Size = 1)
 @p14='1' (Nullable = false) (Size = 1)
-@p15='7.5' (Nullable = false) (Size = 3)
-@p16='1' (Nullable = false) (Size = 1)
-@p17='NaN' (Nullable = false) (Size = 3)
-@p18='Zulu' (Nullable = false) (Size = 4)
+@p15='1' (Nullable = false) (Size = 1)
+@p16='7.5' (Nullable = false) (Size = 3)
+@p17='1' (Nullable = false) (Size = 1)
+@p18='NaN' (Nullable = false) (Size = 3)
 @p19='Zulu' (Nullable = false) (Size = 4)
 @p20='Zulu' (Nullable = false) (Size = 4)
-@p21='Write, Read' (Nullable = false) (Size = 11)
-@p22='2'
-@p23='1'
-@p24='1' (Nullable = false) (Size = 1)
-@p25='High' (Nullable = false) (Size = 4)
-@p26='1' (Nullable = true)
-@p27='1' (Size = 1)
-@p28=NULL
-@p29='2' (Nullable = false) (Size = 1)
-@p30='Zulu' (Nullable = false) (Size = 4)
-@p31='x:T1' (Size = 4)
-@p32='T7' (Size = 2)
-@p33='x:T7' (Size = 4)
-@p34='One' (Nullable = false) (Size = 3)
-@p35='4200000000'
-@p36='2000-03-04T05:06:07.8641970' (DbType = DateTime)
-@p37='0'
-@p38='00:00:00'
-@p39='1' (Nullable = false) (Size = 1)
-@p40='1' (Size = 1)
-@p41='Zulu' (Size = 4)
+@p21='Zulu' (Nullable = false) (Size = 4)
+@p22='Write, Read' (Nullable = false) (Size = 11)
+@p23='2'
+@p24='1'
+@p25='1' (Nullable = false) (Size = 1)
+@p26='High' (Nullable = false) (Size = 4)
+@p27='1' (Nullable = true)
+@p28='1' (Size = 1)
+@p29=NULL
+@p30='2' (Nullable = false) (Size = 1)
+@p31='Zulu' (Nullable = false) (Size = 4)
+@p32='x:T1' (Size = 4)
+@p33='T7' (Size = 2)
+@p34='x:T7' (Size = 4)
+@p35='One' (Nullable = false) (Size = 3)
+@p36='4200000000'
+@p37='2000-03-04T05:06:07.8641970' (DbType = DateTime)
+@p38='0'
+@p39='00:00:00'
+@p40='1' (Nullable = false) (Size = 1)
+@p41='1' (Size = 1)
+@p42='Zulu' (Size = 4)
 
-INSERT INTO "ConvertedValuesEntity" ("JsonDetails", "Id", "Address", "AddressWithPlainConverter", "AliasedEnumAsString", "AmountAsCents", "BoolAsNeinJa", "BoolAsString", "BoolAsYN", "DateTimeAsBinary", "DateTimeAsTicks", "DateTimeOffsetAsString", "DecimalAsString", "DecimalAsStringPrecisionOnly", "DecimalAsStringWithoutPrecision", "DecimalKeyAsString", "DecimalWithoutFormat", "DoubleAsString", "EnumAsNonUnicodeString", "EnumAsString", "EnumWithUnnamedValuesAsString", "FlagsEnumAsString", "Group", "IntAsLong", "IntAsString", "Level", "NullableBoolAsInt", "NullableDecimalAsString", "NullableEnumAsString", "OtherDecimalAsString", "OtherEnumAsString", "OtherPrefixedText", "PlainText", "PrefixedText", "SecondEnumAsString", "TimeSpanAsTicks", "UnconvertedDateTime", "UnconvertedEnum", "UnconvertedTimeSpan", "UndeclaredIntAsString", "Details_Amount", "Details_Status")
-VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41);
+INSERT INTO "ConvertedValuesEntity" ("JsonDetails", "Id", "Address", "AddressWithPlainConverter", "AliasedEnumAsString", "AmountAsCents", "BoolAsNeinJa", "BoolAsString", "BoolAsYN", "ByteEnumAsString", "DateTimeAsBinary", "DateTimeAsTicks", "DateTimeOffsetAsString", "DecimalAsString", "DecimalAsStringPrecisionOnly", "DecimalAsStringWithoutPrecision", "DecimalKeyAsString", "DecimalWithoutFormat", "DoubleAsString", "EnumAsNonUnicodeString", "EnumAsString", "EnumWithUnnamedValuesAsString", "FlagsEnumAsString", "Group", "IntAsLong", "IntAsString", "Level", "NullableBoolAsInt", "NullableDecimalAsString", "NullableEnumAsString", "OtherDecimalAsString", "OtherEnumAsString", "OtherPrefixedText", "PlainText", "PrefixedText", "SecondEnumAsString", "TimeSpanAsTicks", "UnconvertedDateTime", "UnconvertedEnum", "UnconvertedTimeSpan", "UndeclaredIntAsString", "Details_Amount", "Details_Status")
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42);
 """,
             //
             """
