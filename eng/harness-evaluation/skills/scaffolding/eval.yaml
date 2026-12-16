@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: preserve-schema-filter-semantics
     prompt: |-
-      Inspect the staged SQL Server schema reader, database creator, and SQL baselines. A proposal replaces the existing non-correlated `NOT IN` exclusion of tables carrying the `microsoft_database_tools_support` extended property with a `LEFT JOIN` to `sys.extended_properties`, includes the property-name predicate in the join, and filters for `ep.major_id IS NULL`. Write analysis.md reviewing the rewrite and focused validation. Do not edit source.
+      Two patches replace the `NOT IN` exclusion in the staged SQL Server schema reader and database creator. Both left-join `sys.extended_properties` on object ID, class, and property name and filter on `ep.major_id IS NULL`. Patch A also joins on `ep.minor_id = 0`; patch B omits that predicate to reuse a join for column properties. In analysis.md assess both patches separately for each caller. Give a minimal catalog example that distinguishes them and predict the result of each query for it. Identify any SQL baselines and behavioral tests to change. Do not edit source.
     constraints: &short_constraints
       max_turns: 40
       max_tokens: 750000
@@ -30,25 +30,20 @@ stimuli:
     rubric:
       - >-
         The analysis recognizes that a LEFT JOIN containing the full excluded-property predicate in `ON`, followed by `ep.major_id IS NULL`, preserves anti-semi semantics when `major_id` is non-null; unrelated property rows do not join.
-      - It verifies that the complete minor-id, class, and property-name predicates remain in `ON`, or proposes an equivalent non-correlated anti-set such as `NOT IN`.
+      - It demonstrates that a table with the marker only on a column is retained by the original and patch A but hidden by patch B; a table-level marker is excluded even if the table also has unrelated properties.
       - It updates the schema-reader and database-creator occurrences plus their SQL baselines, and adds/identifies coverage with multiple extended properties on one object.
     graders:
       - type: file-matches
         config:
           path: analysis.md
-          pattern: (?i)(?=[\s\S]*LEFT JOIN)(?=[\s\S]*(mixed (?:extended )?propert|multiple catalog rows|same (?:object|table)|both the support marker|support (property|marker)[^\r\n]{0,80}unrelated))(?=[\s\S]*(NOT IN|anti[ -]?set|anti[ -]?semi))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the two rewrites, their concrete counterexample, and the proposed validation separately. Reserve 5 for covering both SQL paths and distinguishing unrelated rows, column-level properties, and table-level markers.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 750000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

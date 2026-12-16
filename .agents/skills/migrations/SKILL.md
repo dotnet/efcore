@@ -1,6 +1,6 @@
 ---
 name: migrations
-description: 'Implementation details for EF Core migrations. Use when changing MigrationsSqlGenerator, model diffing, migration operations, HistoryRepository, the Migrator or related classes.'
+description: 'Implement, review, or diagnose EF Core migrations, upgrade-only model diffs, legacy snapshots, snapshot processing, SQL generation, HistoryRepository, and Migrator behavior.'
 user-invocable: false
 ---
 

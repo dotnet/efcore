@@ -1,6 +1,6 @@
 ---
 name: model-building
-description: 'Implementation details for EF Core model building. Use when changing ConventionSet, ModelBuilder, IConvention implementations, ModelRuntimeInitializer, RuntimeModel, or related classes.'
+description: 'Implement, review, or diagnose EF Core model building, convention ambiguity and state, metadata facets, ConventionSet, ModelBuilder, model initialization, and runtime metadata.'
 user-invocable: false
 ---
 
@@ -19,6 +19,8 @@ Covers model construction (conventions, fluent API, metadata hierarchy) and mode
 - `RuntimeModelConvention` — creates optimized `RuntimeModel` from mutable model
 
 Override `ConfigureConventions(ModelConfigurationBuilder)` to add/remove conventions.
+
+Keep conventions stateless: do not store mutable per-model or per-dispatch data on the convention instance. Store model-specific bookkeeping on the owning metadata, for example in a convention annotation.
 
 Convention fixes must preserve dispatcher behavior and ambiguity information. For inverse-navigation attributes, do not solve recursion by permanently ignoring an ambiguous navigation: removing one candidate can make another ambiguity appear unique and configure the wrong relationship. `InversePropertyAttributeConvention` records inverse candidates and uses `AddInverseNavigation`, `TryRemoveIfAmbiguous`, and `FindAmbiguousInverse` while still allowing convention processing to continue.
 
