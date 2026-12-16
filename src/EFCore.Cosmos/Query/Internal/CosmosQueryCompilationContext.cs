@@ -17,8 +17,6 @@ public class CosmosQueryCompilationContext(QueryCompilationContextDependencies d
     internal DbContext Context
         => Dependencies.Context;
 
-    internal bool HasProjectedRootKey { get; set; }
-
     /// <summary>
     ///     The root entity type being queried.
     /// </summary>

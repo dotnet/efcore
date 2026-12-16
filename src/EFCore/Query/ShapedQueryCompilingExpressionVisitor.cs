@@ -59,17 +59,11 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     ///     Classifies owned entity types according to whether their owners are present in the complete shaper.
     /// </summary>
     /// <param name="shaperExpression">The complete shaper expression.</param>
-    /// <param name="ownerlessEntitiesCanBeResolved">
-    ///     Whether ownerless entities have usable keys for identity resolution in
-    ///     <see cref="QueryTrackingBehavior.NoTrackingWithIdentityResolution" /> queries.
-    /// </param>
+    /// <param name="implicitEntityTypes">Entity types materialized by the provider without explicit shapers.</param>
     protected virtual void PrepareOwnedEntityTracking(
         Expression shaperExpression,
-        bool ownerlessEntitiesCanBeResolved = true)
-    {
-        _structuralTypeMaterializerInjector.CanResolveOwnerlessEntities = ownerlessEntitiesCanBeResolved;
-        _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression);
-    }
+        IEnumerable<IEntityType>? implicitEntityTypes = null)
+        => _structuralTypeMaterializerInjector.PrepareOwnedEntityTracking(shaperExpression, implicitEntityTypes);
 
     /// <summary>
     ///     Determines whether the entity type's ownership classification permits it to participate in state-manager processing.
@@ -81,14 +75,6 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
     /// </returns>
     protected virtual bool ShouldTrackEntity(IEntityType entityType)
         => _structuralTypeMaterializerInjector.ShouldTrackEntity(entityType);
-
-    /// <summary>
-    ///     Determines whether owned entities reachable through the navigation are materialized when the owner is present.
-    /// </summary>
-    /// <param name="navigation">The owned navigation.</param>
-    /// <returns><see langword="true" /> if the navigation is implicitly materialized.</returns>
-    protected virtual bool ShouldExpandOwnedNavigation(INavigation navigation)
-        => navigation.IsEagerLoaded;
 
     /// <summary>
     ///     Creates a new instance of the <see cref="ShapedQueryCompilingExpressionVisitor" /> class.
@@ -448,8 +434,6 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
         private readonly MaterializationConditionConstantLifter _materializationConditionConstantLifter = new(liftableConstantFactory);
         private int _currentEntityIndex;
 
-        public bool CanResolveOwnerlessEntities { get; set; } = true;
-
         public Expression Inject(Expression expression)
         {
             PrepareOwnedEntityTracking(expression);
@@ -457,24 +441,14 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
             return Visit(expression);
         }
 
-        public void PrepareOwnedEntityTracking(Expression expression)
+        public void PrepareOwnedEntityTracking(Expression expression, IEnumerable<IEntityType>? implicitEntityTypes = null)
         {
             var visitor = new StructuralTypeShaperFindingExpressionVisitor();
             visitor.Visit(expression);
 
-            foreach (var entityType in visitor.EntityTypes)
+            foreach (var entityType in visitor.EntityTypes.Concat(implicitEntityTypes ?? []))
             {
-                AddVisited(entityType);
-            }
-
-            // Owned navigations are materialized with their owner, even when the provider adds their shapers later.
-            var expandedEntityTypes = new HashSet<IEntityType>();
-            foreach (var entityType in _visitedEntityTypes.ToArray())
-            {
-                if (HasTrackedOwner(entityType))
-                {
-                    AddOwnedEntityTypes(entityType);
-                }
+                _visitedEntityTypes.Add(entityType.GetRootType());
             }
 
             foreach (var entityType in _visitedEntityTypes)
@@ -492,52 +466,15 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 shapedQueryCompiler.ReportOwnedEntitiesWithoutOwner();
             }
 
-            bool HasTrackedOwner(IEntityType? owner)
-            {
-                if (owner == null)
-                {
-                    return false;
-                }
-
-                if (!_visitedEntityTypes.Contains(owner))
-                {
-                    return HasTrackedOwner(owner.BaseType);
-                }
-
-                return owner.FindOwnership() is not { } ownerOwnership
-                    || HasTrackedOwner(ownerOwnership.PrincipalEntityType);
-            }
-
-            void AddOwnedEntityTypes(IEntityType owner)
-            {
-                if (!expandedEntityTypes.Add(owner))
-                {
-                    return;
-                }
-
-                foreach (var navigation in owner.GetDerivedTypesInclusive().SelectMany(t => t.GetDeclaredNavigations()))
-                {
-                    if (navigation is { IsOnDependent: false, ForeignKey.IsOwnership: true }
-                        && shapedQueryCompiler.ShouldExpandOwnedNavigation(navigation))
-                    {
-                        AddVisited(navigation.TargetEntityType);
-                        AddOwnedEntityTypes(navigation.TargetEntityType);
-                    }
-                }
-            }
-
-            void AddVisited(IEntityType entityType)
-            {
-                foreach (var baseType in entityType.GetAllBaseTypesInclusive())
-                {
-                    _visitedEntityTypes.Add(baseType);
-                }
-            }
+            bool HasTrackedOwner(IEntityType owner)
+                => _visitedEntityTypes.Contains(owner.GetRootType())
+                    && (owner.FindOwnership() is not { } ownership
+                        || HasTrackedOwner(ownership.PrincipalEntityType));
         }
 
         public bool ShouldTrackEntity(IEntityType entityType)
-            => (queryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution && CanResolveOwnerlessEntities)
-                || !_ownedEntityTypesWithoutOwner.Contains(entityType);
+            => queryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution
+                || !_ownedEntityTypesWithoutOwner.Contains(entityType.GetRootType());
 
         protected override Expression VisitExtension(Expression node)
             => node is StructuralTypeShaperExpression shaper

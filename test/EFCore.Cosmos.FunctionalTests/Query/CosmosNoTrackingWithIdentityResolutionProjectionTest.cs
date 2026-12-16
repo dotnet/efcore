@@ -132,17 +132,24 @@ FROM root c
     }
 
     [Fact]
-    public void Root_entity_projection_with_owned_reference_without_owner_key_throws()
+    public async Task Root_entity_projection_with_owned_reference_resolves_identity()
     {
-        using var context = CreateContext();
+        await AssertQuery(
+            ss => ss.Set<Owner>()
+                .Select(owner => new { owner.OwnedReference, Owner = owner })
+                .AsNoTrackingWithIdentityResolution(),
+            elementSorter: result => result.Owner.Id,
+            elementAsserter: (expected, actual) =>
+            {
+                AssertOwner(expected.Owner, actual.Owner);
+                Assert.Same(actual.Owner.OwnedReference, actual.OwnedReference);
+            });
 
-        var exception = Assert.Throws<InvalidOperationException>(() => Translate(
-            context,
-            context.Owners
-                .Select(owner => new { Owner = owner, owner.OwnedReference })
-                .AsNoTrackingWithIdentityResolution()));
-
-        AssertMissingOwnerKeyMessage(exception);
+        AssertSql(
+            """
+SELECT c AS Owner
+FROM root c
+""");
     }
 
     private ValidationContext CreateContext()
@@ -157,9 +164,11 @@ FROM root c
             => CosmosTestStoreFactory.Instance;
 
         [Theory]
-        [InlineData(QueryTrackingBehavior.TrackAll)]
-        [InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
-        public async Task Double_owned_reference_with_owner_key(QueryTrackingBehavior trackingBehavior)
+        [InlineData(QueryTrackingBehavior.TrackAll, false)]
+        [InlineData(QueryTrackingBehavior.TrackAll, true)]
+        [InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution, false)]
+        [InlineData(QueryTrackingBehavior.NoTrackingWithIdentityResolution, true)]
+        public async Task Double_owned_reference_with_owner_key(QueryTrackingBehavior trackingBehavior, bool projectKey)
         {
             var contextFactory = await InitializeNonSharedTest<ValidationContext>(
                 onConfiguring: options => options.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)));
@@ -182,14 +191,21 @@ FROM root c
 
             await using (var context = contextFactory.CreateDbContext())
             {
-                var results = await context.Owners.AsTracking(trackingBehavior)
-                    .Select(owner => new
+                var owners = context.Owners.AsTracking(trackingBehavior);
+                var query = projectKey
+                    ? owners.Select(owner => new
                     {
-                        owner.Id,
                         first = owner.OwnedReference,
-                        second = owner.OwnedReference
+                        second = owner.OwnedReference,
+                        owner.Id
                     })
-                    .ToListAsync();
+                    : owners.Select(owner => new
+                    {
+                        first = owner.OwnedReference,
+                        second = owner.OwnedReference,
+                        Id = Guid.Empty
+                    });
+                var results = await query.ToListAsync();
 
                 Assert.Equal(2, results.Count);
 
@@ -197,7 +213,7 @@ FROM root c
                 {
                     var result = results[i];
                     AssertOwnedReference(result.first, result.second);
-                    if (trackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
+                    if (projectKey && trackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
                     {
                         Assert.Same(result.first, result.second);
                     }
@@ -218,7 +234,7 @@ FROM root c
         }
 
         [Fact]
-        public async Task Owned_collection_with_duplicate_returns_same()
+        public async Task Owned_collection_with_projected_key_resolves_duplicates()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -258,6 +274,7 @@ FROM root c
                     var result = results[i];
                     Assert.Equal(2, result.OwnedCollection.Count);
                     Assert.Same(result.OwnedCollection[0], result.OwnedCollection[1]);
+                    Assert.Equal(result.OwnedCollection[0].Id, result.OwnedCollection[1].Id);
                     if (i > 0)
                     {
                         var otherResult = results[i - 1];
@@ -269,7 +286,7 @@ FROM root c
         }
 
         [Fact]
-        public async Task Owned_collection_concat_returns_same()
+        public async Task Owned_collection_concat_with_projected_key_resolves_duplicates()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -312,6 +329,7 @@ FROM root c
                     for (var j = 0; j < result.OwnedCollection.Count / 2; j++)
                     {
                         Assert.Same(result.OwnedCollection[j], result.OwnedCollection[j + 2]);
+                        Assert.Equal(result.OwnedCollection[j].Id, result.OwnedCollection[j + 2].Id);
                         if (j > 0)
                         {
                             Assert.NotSame(result.OwnedCollection[j], result.OwnedCollection[j - 1]);
@@ -322,7 +340,7 @@ FROM root c
         }
 
         [Fact]
-        public async Task Duplicate_owned_collection_returns_same()
+        public async Task Duplicate_owned_collection_reuses_materialized_collection()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -436,7 +454,7 @@ FROM root c
         }
 
         [Fact]
-        public async Task Duplicate_ordinal_owned_collection_returns_same()
+        public async Task Duplicate_ordinal_owned_collection_reuses_materialized_collection()
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
@@ -499,14 +517,6 @@ FROM root c
             }
         }
     }
-
-    private static void AssertMissingOwnerKeyMessage(
-        InvalidOperationException exception,
-        string keyPropertyName = nameof(Owner.Id),
-        string entityTypeName = nameof(Owner))
-        => Assert.Equal(
-            CosmosStrings.NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(keyPropertyName, entityTypeName),
-            exception.Message);
 
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);

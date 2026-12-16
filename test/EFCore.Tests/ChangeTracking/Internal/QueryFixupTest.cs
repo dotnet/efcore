@@ -860,9 +860,9 @@ public class QueryFixupTest
     [Fact]
     public void Query_subowned_does_not_track_without_owner()
     {
-        Seed(ignoreOwnedWarning: true);
+        Seed();
 
-        using var context = new QueryFixupContext(ignoreOwnedWarning: true);
+        using var context = new QueryFixupContext();
         var address = context.Set<Order>()
             .Select(o => o.OrderDetails.BillingAddress)
             .Single();
@@ -871,9 +871,9 @@ public class QueryFixupTest
         Assert.Empty(context.ChangeTracker.Entries());
     }
 
-    private static void Seed(bool ignoreOwnedWarning = false)
+    private static void Seed()
     {
-        using var context = new QueryFixupContext(ignoreOwnedWarning);
+        using var context = new QueryFixupContext();
         context.Database.EnsureDeleted();
         context.Database.EnsureCreated();
 
@@ -1092,13 +1092,8 @@ public class QueryFixupTest
 
     private class QueryFixupContext : DbContext
     {
-        private readonly bool _ignoreOwnedWarning;
-
-        public QueryFixupContext(bool ignoreOwnedWarning = false)
-        {
-            _ignoreOwnedWarning = ignoreOwnedWarning;
-            ChangeTracker.AutoDetectChangesEnabled = false;
-        }
+        public QueryFixupContext()
+            => ChangeTracker.AutoDetectChangesEnabled = false;
 
         protected internal override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1193,18 +1188,9 @@ public class QueryFixupTest
         }
 
         protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-        {
-            optionsBuilder.UseInMemoryDatabase(nameof(QueryFixupContext));
-
-            if (_ignoreOwnedWarning)
-            {
-                optionsBuilder.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
-            }
-            else
-            {
-                optionsBuilder.UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider);
-            }
-        }
+            => optionsBuilder
+                .UseInMemoryDatabase(nameof(QueryFixupContext))
+                .ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
     }
 
     private void AssertFixup(DbContext context, Action asserts)

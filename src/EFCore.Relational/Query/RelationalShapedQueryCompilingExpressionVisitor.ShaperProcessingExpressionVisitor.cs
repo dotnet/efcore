@@ -353,7 +353,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 relatedDataLoaders = null;
                 _collectionId = collectionId;
-                _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
+                var jsonEntityTypes = new JsonEntityTypeFindingExpressionVisitor();
+                jsonEntityTypes.Visit(shaperExpression);
+                _parentVisitor.PrepareOwnedEntityTracking(shaperExpression, jsonEntityTypes.EntityTypes);
 
                 if (_indexMapParameter != null)
                 {
@@ -1638,12 +1640,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             var structuralTypeShaperMaterializer =
                 (BlockExpression)_parentVisitor.InjectStructuralTypeMaterializers(structuralTypeShaperExpression);
 
-            var entityTracking = _isTracking
-                && structuralType is IEntityType ownerEntityType
-                && _parentVisitor.ShouldTrackEntity(ownerEntityType);
-            var queryStateManager = _queryStateManager
-                && (structuralType is not IEntityType stateManagedEntityType
-                    || _parentVisitor.ShouldTrackEntity(stateManagedEntityType));
+            var trackingAllowed = structuralType is IEntityType trackedEntityType
+                && _parentVisitor.ShouldTrackEntity(trackedEntityType);
+            var entityTracking = _isTracking && trackingAllowed;
+            var queryStateManager = _queryStateManager && (trackingAllowed || structuralType is IComplexType);
 
             var innerShapersMap = new Dictionary<string, Expression>();
             var innerFixupMap = new Dictionary<string, LambdaExpression>();
@@ -1874,7 +1874,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             fixup,
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                            Constant(!entityTracking || structuralType is IComplexType),
+                            Constant(!entityTracking),
                             // A nullable collection distinguishes a stored null from an empty collection
                             Constant(structuralProperty is INavigation { ForeignKey.IsRequiredDependent: false }
                                 && !structuralProperty.IsShadowProperty()));
@@ -1897,7 +1897,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         fixup,
                         // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                         // Note that for complex JSON types we also perform fixup, even for tracking queries.
-                        Constant(!entityTracking || structuralType is IComplexType));
+                        Constant(!entityTracking));
 
                 return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                     ? includeJsonEntityReferenceMethodCall
@@ -3572,6 +3572,41 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
 
             return resultExpression;
+        }
+
+        private sealed class JsonEntityTypeFindingExpressionVisitor : ExpressionVisitor
+        {
+            public HashSet<IEntityType> EntityTypes { get; } = [];
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                var entityType = node switch
+                {
+                    StructuralTypeShaperExpression { StructuralType: IEntityType type } => type,
+                    CollectionResultExpression { StructuralProperty: INavigation navigation } => navigation.TargetEntityType,
+                    _ => null
+                };
+                if (entityType?.IsMappedToJson() == true)
+                {
+                    AddJsonEntityTypes(entityType);
+                }
+
+                return base.VisitExtension(node);
+            }
+
+            private void AddJsonEntityTypes(IEntityType entityType)
+            {
+                if (EntityTypes.Add(entityType))
+                {
+                    foreach (var navigation in entityType.GetNavigations()
+                                 .Where(n => n.TargetEntityType.IsMappedToJson()
+                                     && n.ForeignKey.IsOwnership
+                                     && !n.IsOnDependent))
+                    {
+                        AddJsonEntityTypes(navigation.TargetEntityType);
+                    }
+                }
+            }
         }
 
         private sealed class CollectionShaperFindingExpressionVisitor : ExpressionVisitor

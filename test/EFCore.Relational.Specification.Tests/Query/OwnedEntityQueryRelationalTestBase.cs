@@ -22,67 +22,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         => TestSqlLoggerFactory.AssertBaseline(expected);
 
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
-    public virtual async Task Json_owned_projection_warning_can_be_configured(bool async, bool log)
-    {
-        var messages = new List<string>();
-        var factory = await InitializeNonSharedTest<JsonOwnedWarningContext>(
-            onConfiguring: b => b.ConfigureWarnings(
-                    w =>
-                    {
-                        w.Ignore(RelationalEventId.OwnedEntityMappedToJsonCollectionWarning);
-                        if (log)
-                        {
-                            w.Log(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
-                        }
-                        else
-                        {
-                            w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
-                        }
-                    })
-                .LogTo(messages.Add, (id, _) => id == CoreEventId.OwnedEntitiesWithoutOwnerWarning),
-            seed: async c =>
-            {
-                c.Add(new JsonOwnedWarningContext.Owner
-                {
-                    Reference = new() { Name = "reference" },
-                    Collection = [new() { Name = "first" }, new() { Name = "second" }]
-                });
-                await c.SaveChangesAsync();
-            });
-
-        using var context = factory.CreateDbContext();
-        var referenceQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Reference);
-        var reference = async ? await referenceQuery.SingleAsync() : referenceQuery.Single();
-        Assert.Equal("reference", reference.Name);
-        AssertWarning();
-
-        var collectionQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => e.Collection);
-        var collection = async ? await collectionQuery.SingleAsync() : collectionQuery.Single();
-        Assert.Equal(new[] { "first", "second" }, collection.Select(e => e.Name));
-        AssertWarning();
-
-        var ownerQuery = context.Set<JsonOwnedWarningContext.Owner>().Select(e => new { Owner = e, e.Reference });
-        var ownerResult = async ? await ownerQuery.SingleAsync() : ownerQuery.Single();
-        Assert.Equal("reference", ownerResult.Reference.Name);
-        Assert.Same(ownerResult.Owner.Reference, ownerResult.Reference);
-        AssertWarning();
-
-        void AssertWarning()
-        {
-            if (log)
-            {
-                Assert.Contains(CoreStrings.OwnedEntitiesCannotBeTrackedWithoutTheirOwner, Assert.Single(messages));
-                messages.Clear();
-            }
-            else
-            {
-                Assert.Empty(messages);
-            }
-        }
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual async Task Owned_projection_does_not_infer_disabled_auto_include(bool async)
+    public virtual async Task Owned_projection_does_not_infer_disabled_auto_include(bool async, bool includeMiddle)
     {
         var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
             onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
@@ -101,24 +41,39 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             });
 
         using var context = factory.CreateDbContext();
-        var query = context.Set<DisabledAutoIncludeContext.Owner>()
-            .Select(owner => new { Owner = owner, Leaf = owner.Middle!.Leaf })
+        IQueryable<DisabledAutoIncludeContext.Owner> owners = context.Set<DisabledAutoIncludeContext.Owner>();
+        if (includeMiddle)
+        {
+            owners = owners.Include(owner => owner.Middle);
+        }
+
+        var query = owners
+            .Select(owner => new { Leaf = owner.Middle!.Leaf, Owner = owner })
             .AsTracking();
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("Leaf", result.Leaf!.Value);
-        Assert.Null(result.Owner.Middle);
         Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
-        Assert.DoesNotContain(
-            context.ChangeTracker.Entries(),
-            entry => entry.Entity is DisabledAutoIncludeContext.Middle or DisabledAutoIncludeContext.Leaf);
+        if (includeMiddle)
+        {
+            Assert.Same(result.Owner.Middle!.Leaf, result.Leaf);
+            Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+        }
+        else
+        {
+            Assert.Null(result.Owner.Middle);
+            Assert.DoesNotContain(
+                context.ChangeTracker.Entries(),
+                entry => entry.Entity is DisabledAutoIncludeContext.Middle or DisabledAutoIncludeContext.Leaf);
+        }
     }
 
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual async Task Json_owned_projection_expands_disabled_auto_include(bool async)
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Json_owned_projection_respects_disabled_auto_include(bool async, bool includeRoot)
     {
         var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
+            onModelCreating: b => b.Entity<DisabledAutoIncludeContext.Owner>().Navigation(e => e.JsonRoot).AutoInclude(includeRoot),
             onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
             seed: async context =>
             {
@@ -138,52 +93,27 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
 
         using var context = factory.CreateDbContext();
         var query = context.Set<DisabledAutoIncludeContext.Owner>()
-            .Select(owner => new { Owner = owner, Leaf = owner.JsonRoot!.Middle!.Leaf })
+            .Select(owner => new { Leaf = owner.JsonRoot!.Middle!.Leaf, Owner = owner })
             .AsTracking();
 
         var result = async ? await query.SingleAsync() : query.Single();
 
         Assert.Equal("Leaf", result.Leaf!.Value);
-        Assert.Same(result.Leaf, result.Owner.JsonRoot!.Middle!.Leaf);
-        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual async Task Json_owned_projection_does_not_infer_disabled_outer_auto_include(bool async)
-    {
-        var factory = await InitializeNonSharedTest<DisabledJsonRootAutoIncludeContext>(
-            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
-            seed: async context =>
-            {
-                context.Add(
-                    new DisabledAutoIncludeContext.Owner
-                    {
-                        JsonRoot = new()
-                        {
-                            Middle = new()
-                            {
-                                Leaf = new() { Value = "Leaf" }
-                            }
-                        }
-                    });
-                await context.SaveChangesAsync();
-            });
-
-        using var context = factory.CreateDbContext();
-        var query = context.Set<DisabledAutoIncludeContext.Owner>()
-            .Select(owner => new { Owner = owner, Leaf = owner.JsonRoot!.Middle!.Leaf })
-            .AsTracking();
-
-        var result = async ? await query.SingleAsync() : query.Single();
-
-        Assert.Equal("Leaf", result.Leaf!.Value);
-        Assert.Null(result.Owner.JsonRoot);
         Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
-        Assert.DoesNotContain(
-            context.ChangeTracker.Entries(),
-            entry => entry.Entity is DisabledAutoIncludeContext.JsonRoot
-                or DisabledAutoIncludeContext.JsonMiddle
-                or DisabledAutoIncludeContext.JsonLeaf);
+        if (includeRoot)
+        {
+            Assert.Same(result.Leaf, result.Owner.JsonRoot!.Middle!.Leaf);
+            Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+        }
+        else
+        {
+            Assert.Null(result.Owner.JsonRoot);
+            Assert.DoesNotContain(
+                context.ChangeTracker.Entries(),
+                entry => entry.Entity is DisabledAutoIncludeContext.JsonRoot
+                    or DisabledAutoIncludeContext.JsonMiddle
+                    or DisabledAutoIncludeContext.JsonLeaf);
+        }
     }
 
     protected class DisabledAutoIncludeContext(DbContextOptions options) : DbContext(options)
@@ -250,36 +180,6 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
         {
             public string Value { get; set; } = null!;
             public Middle? Parent { get; set; }
-        }
-    }
-
-    protected class DisabledJsonRootAutoIncludeContext(DbContextOptions options) : DisabledAutoIncludeContext(options)
-    {
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            base.OnModelCreating(modelBuilder);
-            modelBuilder.Entity<Owner>().Navigation(entity => entity.JsonRoot).AutoInclude(false);
-        }
-    }
-
-    protected class JsonOwnedWarningContext(DbContextOptions options) : DbContext(options)
-    {
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<Owner>().OwnsOne(e => e.Reference, b => b.ToJson());
-            modelBuilder.Entity<Owner>().OwnsMany(e => e.Collection, b => b.ToJson());
-        }
-
-        public class Owner
-        {
-            public int Id { get; set; }
-            public Owned Reference { get; set; } = null!;
-            public List<Owned> Collection { get; set; } = null!;
-        }
-
-        public class Owned
-        {
-            public string Name { get; set; } = null!;
         }
     }
 

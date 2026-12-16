@@ -22541,13 +22541,10 @@
           "Member": "virtual System.Linq.Expressions.Expression InjectStructuralTypeMaterializers(System.Linq.Expressions.Expression expression);"
         },
         {
-          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, bool ownerlessEntitiesCanBeResolved = true);"
+          "Member": "virtual void PrepareOwnedEntityTracking(System.Linq.Expressions.Expression shaperExpression, System.Collections.Generic.IEnumerable<Microsoft.EntityFrameworkCore.Metadata.IEntityType>? implicitEntityTypes = null);"
         },
         {
           "Member": "virtual void ReportOwnedEntitiesWithoutOwner();"
-        },
-        {
-          "Member": "virtual bool ShouldExpandOwnedNavigation(Microsoft.EntityFrameworkCore.Metadata.INavigation navigation);"
         },
         {
           "Member": "virtual bool ShouldTrackEntity(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
