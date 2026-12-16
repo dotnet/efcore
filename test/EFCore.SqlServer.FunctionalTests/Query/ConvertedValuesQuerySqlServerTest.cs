@@ -1501,6 +1501,69 @@ ORDER BY [c2].[Key]
 """);
     }
 
+    public override async Task Where_nullable_bool_as_int_equal_to_bool_as_string_converts_both()
+    {
+        await base.Where_nullable_bool_as_int_equal_to_bool_as_string_converts_both();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE CASE [c].[NullableBoolAsInt]
+    WHEN 0 THEN CAST(0 AS bit)
+    WHEN 1 THEN CAST(1 AS bit)
+    ELSE CASE
+        WHEN [c].[NullableBoolAsInt] IS NOT NULL THEN CAST(0 AS bit)
+    END
+END = CASE [c].[BoolAsString]
+    WHEN N'Off' THEN CAST(0 AS bit)
+    WHEN N'Active' THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""");
+    }
+
+    public override async Task Where_int_as_string_equal_to_int_as_string_that_declares_nothing_compares_provider_values()
+    {
+        await base.Where_int_as_string_equal_to_int_as_string_that_declares_nothing_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[IntAsString] = [c].[UndeclaredIntAsString]
+""");
+    }
+
+    public override void Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        base.Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
+    {
+        await base.ExecuteDelete_where_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SET NOCOUNT OFF;
+DELETE FROM [c]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2)
+""",
+            //
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
     public override void MaxBy_and_MinBy_enum_as_string()
     {
         base.MaxBy_and_MinBy_enum_as_string();

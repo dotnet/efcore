@@ -1493,6 +1493,67 @@ ORDER BY "c0"."DecimalAsString", "c0"."Group"
         AssertSql();
     }
 
+    public override async Task Where_nullable_bool_as_int_equal_to_bool_as_string_converts_both()
+    {
+        await base.Where_nullable_bool_as_int_equal_to_bool_as_string_converts_both();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE CASE "c"."NullableBoolAsInt"
+    WHEN 0 THEN 0
+    WHEN 1 THEN 1
+    ELSE CASE
+        WHEN "c"."NullableBoolAsInt" IS NOT NULL THEN 0
+    END
+END = CASE "c"."BoolAsString"
+    WHEN 'Off' THEN 0
+    WHEN 'Active' THEN 1
+    ELSE 0
+END
+""");
+    }
+
+    public override async Task Where_int_as_string_equal_to_int_as_string_that_declares_nothing_compares_provider_values()
+    {
+        await base.Where_int_as_string_equal_to_int_as_string_that_declares_nothing_compares_provider_values();
+
+        AssertSql(
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."IntAsString" = "c"."UndeclaredIntAsString"
+""");
+    }
+
+    public override void Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        base.Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning();
+
+        AssertSql();
+    }
+
+    public override async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
+    {
+        await base.ExecuteDelete_where_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4)
+@value_gt2='Bravo' (Size = 5)
+
+DELETE FROM "ConvertedValuesEntity" AS "c"
+WHERE "c"."EnumAsString" IN (@value_gt1, @value_gt2)
+""",
+            //
+            """
+SELECT "c"."Id"
+FROM "ConvertedValuesEntity" AS "c"
+ORDER BY "c"."Id"
+""");
+    }
+
     public override void MaxBy_and_MinBy_enum_as_string()
     {
         base.MaxBy_and_MinBy_enum_as_string();
@@ -2532,7 +2593,7 @@ WHERE "c0"."Id" <= 5
     }
 
     protected override string OrdinalCollation
-        => "NOCASE";
+        => "BINARY";
 
     public override async Task OrderBy_enum_as_string_with_collation_orders_provider_values()
     {
@@ -2542,7 +2603,7 @@ WHERE "c0"."Id" <= 5
             """
 SELECT "c"."Id"
 FROM "ConvertedValuesEntity" AS "c"
-ORDER BY "c"."EnumAsString" COLLATE "NOCASE", "c"."Id"
+ORDER BY "c"."EnumAsString" COLLATE "BINARY", "c"."Id"
 """);
     }
 

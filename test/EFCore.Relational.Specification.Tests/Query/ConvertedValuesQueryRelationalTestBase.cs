@@ -179,8 +179,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.BoolAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
 
     [Fact]
-    public virtual Task OrderBy_DateTime_as_ticks_orders_provider_values()
-        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsTicks).Select(e => e.Id), assertOrder: true);
+    public virtual async Task OrderBy_DateTime_as_ticks_orders_provider_values()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DateTimeAsTicks).Select(e => e.Id), assertOrder: true);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
 
     [Fact]
     public virtual Task OrderBy_value_converted_by_default_orders_provider_values()
@@ -207,16 +212,30 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Where_DateTime_as_binary_less_than_parameter_compares_provider_values()
+    public virtual async Task Where_DateTime_as_binary_less_than_parameter_compares_provider_values()
     {
         var value = new DateTime(2024, 1, 1);
 
-        return AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary < value).Select(e => e.Id));
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsBinary < value).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
 
     [Fact]
-    public virtual Task Max_DateTime_as_binary_takes_the_greatest_provider_value()
-        => AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.DateTimeAsBinary)));
+    public virtual async Task Max_DateTime_as_binary_takes_the_greatest_provider_value()
+    {
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Group).Select(g => g.Max(e => e.DateTimeAsBinary)));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
+
+    // What the query logged about provider values: whether one was converted, and whether one was used as it is stored.
+    protected void AssertProviderValueEvents(bool converted, bool usedAsStored)
+    {
+        Assert.Equal(converted, Fixture.ListLoggerFactory.Log.Any(l => l.Id == CoreEventId.ProviderValueConvertedInQuery));
+        Assert.Equal(usedAsStored, Fixture.ListLoggerFactory.Log.Any(l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning));
+    }
 
     [Fact]
     public virtual Task Where_decimal_as_string_equal_to_parameter_of_another_scale()
@@ -357,10 +376,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Union_enum_as_string_keeps_provider_values()
+    public virtual async Task Union_enum_as_string_keeps_provider_values()
     {
-        return AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString).Union(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherEnumAsString)));
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Select(e => e.EnumAsString)
+                .Union(ss.Set<ConvertedValuesEntity>().Select(e => e.OtherEnumAsString)));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
     }
 
     [Fact]
@@ -425,11 +447,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task GroupBy_value_without_preserved_equality_or_format_groups_provider_values()
+    public virtual async Task GroupBy_value_without_preserved_equality_or_format_groups_provider_values()
+    {
         // The strings are grouped, and 10.00 and 10.0 are two of them.
-        => AssertQueryScalar(
+        await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalWithoutFormat).Select(g => g.Count()),
             ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.Id).Select(g => g.Count()));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
 
     [Fact]
     public virtual Task Where_enum_as_string_less_than_or_equal_constant()
@@ -671,6 +697,37 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         Assert.Equal(4, context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).MaxBy(e => e.EnumAsString)!.Id);
         Assert.Equal(1, context.Set<ConvertedValuesEntity>().Select(e => new { e.Id, e.EnumAsString }).MinBy(e => e.EnumAsString)!.Id);
+    }
+
+    [Fact]
+    public virtual async Task Where_nullable_bool_as_int_equal_to_bool_as_string_converts_both()
+    {
+        // Two maps, one of numbers and one of text: each side becomes the bool that it stands for.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.NullableBoolAsInt == e.BoolAsString).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: true, usedAsStored: false);
+    }
+
+    [Fact]
+    public virtual async Task Where_int_as_string_equal_to_int_as_string_that_declares_nothing_compares_provider_values()
+    {
+        // The converter that says nothing cannot be converted, so neither side is.
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.IntAsString == e.UndeclaredIntAsString).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
+    }
+
+    [Fact]
+    public virtual void Where_DateTime_as_ticks_equal_to_DateTime_as_binary_logs_a_warning()
+    {
+        using var context = Fixture.CreateContext();
+
+        // Two numbers that are different forms of a date and time, of which the binary one cannot be converted.
+        context.Set<ConvertedValuesEntity>().Where(e => e.DateTimeAsTicks == e.DateTimeAsBinary).Select(e => e.Id).ToQueryString();
+
+        AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
 
     [Fact]
@@ -929,6 +986,24 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         Assert.Equal(0, deleted);
     }
 
+    [Fact]
+    public virtual async Task ExecuteDelete_where_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+        using var context = Fixture.CreateContext();
+
+        // The transaction is not committed, so the rows are there for the other tests.
+        await context.Database.CreateExecutionStrategy().ExecuteAsync(
+            async () =>
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+
+                // Mike and Bravo, which as text are not both after Alpha.
+                Assert.Equal(3, await context.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value).ExecuteDeleteAsync());
+                Assert.Equal([1, 2, 5], await context.Set<ConvertedValuesEntity>().OrderBy(e => e.Id).Select(e => e.Id).ToListAsync());
+            });
+    }
+
     private static readonly Func<ConvertedValuesContext, ConvertedEnum, IAsyncEnumerable<int>> CompiledEnumComparison
         = EF.CompileAsyncQuery(
             (ConvertedValuesContext context, ConvertedEnum value)
@@ -944,11 +1019,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
-    public virtual Task Join_on_decimal_as_string_key_compares_provider_values()
-        => AssertQueryScalar(
+    public virtual async Task Join_on_decimal_as_string_key_compares_provider_values()
+    {
+        await AssertQueryScalar(
             ss => from e in ss.Set<ConvertedValuesEntity>()
                   join o in ss.Set<ConvertedValuesEntity>() on e.DecimalKeyAsString equals o.DecimalKeyAsString
                   select e.Id);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
 
     [Fact]
     public virtual Task Join_on_decimal_as_string()
@@ -958,11 +1037,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                   select e.Id * 10 + o.Id);
 
     [Fact]
-    public virtual Task Join_on_enum_as_string_compares_provider_values()
-        => AssertQueryScalar(
+    public virtual async Task Join_on_enum_as_string_compares_provider_values()
+    {
+        await AssertQueryScalar(
             ss => from e in ss.Set<ConvertedValuesEntity>()
                   join o in ss.Set<ConvertedValuesEntity>() on e.EnumAsString equals o.OtherEnumAsString
                   select e.Id * 10 + o.Id);
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
 
     [Fact]
     public virtual Task OrderBy_enum_as_non_unicode_string_with_length()
@@ -1039,7 +1122,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.Id > 1).Select(e => e.Id));
 
-        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueConvertedInQuery);
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
     }
 
     [Fact]
@@ -1101,17 +1184,22 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             ss => ss.Set<ConvertedValuesEntity>().OrderBy(e => e.DecimalKeyAsString).Select(e => e.Id), assertOrder: true);
 
     [Fact]
-    public virtual Task GroupBy_decimal_as_string_key_groups_provider_values()
-        => AssertQueryScalar(
-            ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalKeyAsString).Select(g => g.Count()));
+    public virtual async Task GroupBy_decimal_as_string_key_groups_provider_values()
+    {
+        await AssertQueryScalar(ss => ss.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalKeyAsString).Select(g => g.Count()));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
+    }
 
     [Fact]
-    public virtual Task Contains_decimal_as_string_key_in_parameter_values_compares_provider_values()
+    public virtual async Task Contains_decimal_as_string_key_in_parameter_values_compares_provider_values()
     {
         var values = new[] { 1.5m, 4.5m };
 
-        return AssertQueryScalar(
+        await AssertQueryScalar(
             ss => ss.Set<ConvertedValuesEntity>().Where(e => values.Contains(e.DecimalKeyAsString)).Select(e => e.Id));
+
+        AssertProviderValueEvents(converted: false, usedAsStored: false);
     }
 
     [Fact]
@@ -1766,7 +1854,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 NullableDecimalAsString = id is 2 or 4 ? null : decimalValue,
                 DecimalAsStringWithoutPrecision = decimalValue,
                 OtherDecimalAsString = id % 2 == 0 ? decimalValue + 0.000m : decimalValue + 1,
-                DecimalKeyAsString = id + 0.5m,
+                // The last key is before the others as text.
+                DecimalKeyAsString = id == 6 ? 10.5m : id + 0.5m,
                 DecimalWithoutFormat = decimalValue,
                 BoolAsString = boolValue,
 
