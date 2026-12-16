@@ -705,6 +705,25 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     }
 
     [Fact]
+    public virtual void GroupBy_decimal_as_string_then_collection()
+    {
+        using var context = Fixture.CreateContext();
+
+        var results = context.Set<ConvertedValuesEntity>().GroupBy(e => e.DecimalAsString)
+            .Select(
+                g => new
+                {
+                    g.Key,
+                    Ids = context.Set<ConvertedValuesEntity>().Where(l => l.DecimalAsString == g.Key).Select(l => l.Id).ToList()
+                })
+            .ToList();
+
+        // 10.00 and 10.0 are one group.
+        Assert.Equal(5, results.Count);
+        Assert.Equal([1, 6], results.Single(r => r.Key == 10m).Ids.Order());
+    }
+
+    [Fact]
     public virtual void GroupBy_First_ordered_by_enum_as_string()
     {
         using var context = Fixture.CreateContext();

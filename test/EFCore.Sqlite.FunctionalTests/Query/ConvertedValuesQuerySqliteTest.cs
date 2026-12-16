@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Sqlite.Internal;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 #nullable disable
@@ -1479,6 +1481,16 @@ FROM (
 LEFT JOIN "ConvertedValuesEntity" AS "c1" ON "c0"."Group" = "c1"."Group"
 ORDER BY "c0"."DecimalAsString", "c0"."Group"
 """);
+    }
+
+    public override void GroupBy_decimal_as_string_then_collection()
+    {
+        // The collection is correlated by a comparison of converted values, which is not a join on columns.
+        Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            Assert.Throws<InvalidOperationException>(() => base.GroupBy_decimal_as_string_then_collection()).Message);
+
+        AssertSql();
     }
 
     public override void MaxBy_and_MinBy_enum_as_string()

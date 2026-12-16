@@ -1477,6 +1477,30 @@ ORDER BY [c0].[DecimalAsString], [c0].[Group]
 """);
     }
 
+    public override void GroupBy_decimal_as_string_then_collection()
+    {
+        base.GroupBy_decimal_as_string_then_collection();
+
+        AssertSql(
+            """
+SELECT [c2].[Key], [c3].[Id]
+FROM (
+    SELECT [c0].[Key]
+    FROM (
+        SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [Key]
+        FROM [ConvertedValuesEntity] AS [c]
+    ) AS [c0]
+    GROUP BY [c0].[Key]
+) AS [c2]
+OUTER APPLY (
+    SELECT [c1].[Id]
+    FROM [ConvertedValuesEntity] AS [c1]
+    WHERE TRY_CONVERT(decimal(30,5), [c1].[DecimalAsString]) = [c2].[Key]
+) AS [c3]
+ORDER BY [c2].[Key]
+""");
+    }
+
     public override void MaxBy_and_MinBy_enum_as_string()
     {
         base.MaxBy_and_MinBy_enum_as_string();
