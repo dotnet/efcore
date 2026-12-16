@@ -122,8 +122,12 @@ public abstract class CoreTypeMapping
         {
             // The existing comparers are for values of the current model type, so they can't be used when the new converter's model
             // type isn't one. Their own type isn't enough to tell, since the comparer for a collection of references compares objects.
+            // The comparer of a collection also snapshots into the collection type that its JSON reader/writer creates, e.g. an array
+            // for a collection converted to an array, so it can't be used either if the new model type can't hold that collection.
             var keepComparers = converter == null
-                || (Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType);
+                || ((Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType)
+                    && (JsonValueReaderWriter is not IJsonCollectionReaderWriter collectionReaderWriter
+                        || converter.ModelClrType.IsAssignableFrom(collectionReaderWriter.CollectionType)));
 
             return new CoreTypeMappingParameters(
                 ClrType,

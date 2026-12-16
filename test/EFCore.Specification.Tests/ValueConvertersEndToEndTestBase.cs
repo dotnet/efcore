@@ -226,6 +226,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfInt);
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToArrayOfInt);
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], entity.ListOfEnumToListOfString);
+            Assert.Equal(TestValues[typeof(List<int>)][1], entity.ListOfIntToArrayOfInt);
         }
 
         using (var context = CreateContext())
@@ -234,6 +235,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfInt));
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToArrayOfInt));
             Assert.Equal(TestValues[typeof(List<TheExperience>)][1], await ProjectAsync(context, id, e => e.ListOfEnumToListOfString));
+            Assert.Equal(TestValues[typeof(List<int>)][1], await ProjectAsync(context, id, e => e.ListOfIntToArrayOfInt));
         }
     }
 
@@ -720,6 +722,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
         public List<TheExperience> ListOfEnumToListOfInt { get; set; } = null!;
         public List<TheExperience> ListOfEnumToArrayOfInt { get; set; } = null!;
         public List<TheExperience> ListOfEnumToListOfString { get; set; } = null!;
+        public List<int> ListOfIntToArrayOfInt { get; set; } = null!;
     }
 
     protected DbContext CreateContext()
@@ -946,6 +949,9 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 
                 // No comparer, so that the property uses the default one, as in the issue.
                 b.Property(e => e.ListOfEnumToListOfString).HasConversion(new ListOfEnumToListOfStringConverter());
+
+                // No comparer either. The comparer of an int[] can't be used, since it snapshots into an int[].
+                b.Property(e => e.ListOfIntToArrayOfInt).HasConversion(new ListOfIntToArrayOfIntConverter());
             });
     }
 
@@ -1000,6 +1006,10 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     protected class ListOfEnumToArrayOfIntConverter() : ValueConverter<List<TheExperience>, int[]>(
         v => v.Select(e => (int)e).ToArray(),
         v => v.Select(e => (TheExperience)e).ToList());
+
+    protected class ListOfIntToArrayOfIntConverter() : ValueConverter<List<int>, int[]>(
+        v => v.ToArray(),
+        v => v.ToList());
 
     protected class ListOfEnumToListOfStringConverter() : ValueConverter<List<TheExperience>, List<string>>(
         v => v.Select(e => e.ToString()).ToList(),

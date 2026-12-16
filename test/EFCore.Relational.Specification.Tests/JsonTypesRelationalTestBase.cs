@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore;
@@ -136,6 +137,40 @@ public abstract class JsonTypesRelationalTestBase(NonSharedFixture fixture) : Js
                 "List<Enum32>", "HashSet<int>", "IEnumerable<int>", "string", "List<int>"),
             Assert.Throws<ArgumentException>(() => contextFactory.CreateDbContext().Model).Message);
     }
+
+    // A converter to a primitive collection is composed with the converter that stores the collection as JSON. The comparer of that
+    // collection snapshots into the collection type that the JSON is read into, so it's only kept if the property can hold it.
+    [Theory, MemberData(nameof(CollectionConvertedToPrimitiveCollectionData))]
+    public virtual void Comparer_of_collection_converted_to_primitive_collection_snapshots_the_property_type(
+        ValueConverter converter,
+        object value,
+        bool keepsCollectionComparer)
+    {
+        var contextFactory = CreateContextFactory<DbContext>(
+            b => b.Entity("Owner").HasNoKey().Property(converter.ModelClrType, "Numbers").HasConversion(converter),
+            o => o.ConfigureWarnings(w => w.Ignore(CoreEventId.CollectionWithoutComparer)));
+        var comparer = contextFactory.CreateDbContext().Model.FindEntityType("Owner")!.FindProperty("Numbers")!.GetValueComparer();
+
+        var snapshot = comparer.Snapshot(value);
+
+        Assert.IsAssignableFrom(converter.ModelClrType, snapshot);
+        Assert.Equal((IEnumerable)value, (IEnumerable)snapshot!);
+        Assert.Equal(keepsCollectionComparer, !ReferenceEquals(value, snapshot));
+    }
+
+    public static TheoryData<ValueConverter, object, bool> CollectionConvertedToPrimitiveCollectionData
+        => new()
+        {
+            { new ValueConverter<List<int>, int[]>(v => v.ToArray(), v => v.ToList()), new List<int> { 1, 2 }, false },
+            { new ValueConverter<int[], List<int>>(v => v.ToList(), v => v.ToArray()), new[] { 1, 2 }, false },
+            { new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()), new[] { 1, 2 }, false },
+            { new ValueConverter<List<int?>, int?[]>(v => v.ToArray(), v => v.ToList()), new List<int?> { 1, null }, false },
+            { new ValueConverter<List<string>, string[]>(v => v.ToArray(), v => v.ToList()), new List<string> { "a", "b" }, false },
+            { new ValueConverter<IList<int>, int[]>(v => v.ToArray(), v => v), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<int>, IList<int>>(v => v, v => v.ToList()), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<int>, IEnumerable<int>>(v => v, v => v.ToList()), new List<int> { 1, 2 }, true },
+            { new ValueConverter<List<string>, IEnumerable<string>>(v => v, v => v.ToList()), new List<string> { "a", "b" }, true }
+        };
 
     private async Task NoNestedCollections(string propertyType, string entityType, Func<Task> testCode)
         => Assert.Equal(
