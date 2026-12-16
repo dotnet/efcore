@@ -1,6 +1,6 @@
 {
   "sdk": {
-    "version": "11.0.100",
+    "version": "11.0.101",
     "allowPrerelease": true,
     "rollForward": "latestMajor",
     "paths": [
@@ -13,7 +13,7 @@
     "runner": "Microsoft.Testing.Platform"
   },
   "tools": {
-    "dotnet": "11.0.100",
+    "dotnet": "11.0.101",
     "runtimes": {
       "dotnet": [
         "$(MicrosoftNETCorePlatformsVersion)"
@@ -21,8 +21,8 @@
     }
   },
   "msbuild-sdks": {
-    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26573.119",
-    "Microsoft.DotNet.Helix.Sdk": "11.0.0-beta.26573.119",
+    "Microsoft.DotNet.Arcade.Sdk": "11.0.0-beta.26615.123",
+    "Microsoft.DotNet.Helix.Sdk": "11.0.0-beta.26615.123",
     "Microsoft.Build.NoTargets": "3.7.134"
   }
 }
