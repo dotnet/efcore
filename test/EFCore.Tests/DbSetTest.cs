@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Specialized;
 using System.ComponentModel;
 
 // ReSharper disable UnusedMember.Local
@@ -673,6 +674,74 @@ public class DbSetTest
     }
 
     [Fact]
+    public void Adding_a_graph_to_LocalView_counts_and_reports_related_entities_of_the_same_type()
+    {
+        using var context = new EarlyLearningCenter();
+        var local = context.Categories.Local;
+        Assert.Equal(0, local.Count);
+
+        var added = new List<Category>();
+        var countChanged = 0;
+        local.CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(NotifyCollectionChangedAction.Add, e.Action);
+            added.Add((Category)e.NewItems![0]!);
+        };
+        local.PropertyChanged += (_, _) => countChanged++;
+
+        var toys = new Category { Id = 1, Name = "Toys" };
+        var puzzles = new Category { Id = 2, Name = "Puzzles" };
+        var blocks = new Category { Id = 3, Name = "Blocks" };
+        toys.Subcategories.Add(puzzles);
+        toys.Subcategories.Add(blocks);
+
+        local.Add(toys);
+
+        Assert.Equal(EntityState.Added, context.Entry(puzzles).State);
+        Assert.Equal(EntityState.Added, context.Entry(blocks).State);
+
+        Assert.Equal(3, local.Count);
+        Assert.Equal(3, local.AsEnumerable().Count());
+        Assert.Equal([toys, puzzles, blocks], added.OrderBy(c => c.Id));
+        Assert.Equal(3, countChanged);
+    }
+
+    [Fact]
+    public void Removing_from_LocalView_counts_and_reports_cascade_deleted_entities_of_the_same_type()
+    {
+        using var context = new EarlyLearningCenter();
+
+        var toys = new Category { Id = 1, Name = "Toys" };
+        var puzzles = new Category { Id = 2, Name = "Puzzles" };
+        var blocks = new Category { Id = 3, Name = "Blocks" };
+        toys.Subcategories.Add(puzzles);
+        toys.Subcategories.Add(blocks);
+        context.Attach(toys);
+
+        var local = context.Categories.Local;
+        var observable = local.ToObservableCollection();
+        Assert.Equal(3, local.Count);
+        Assert.Equal(3, observable.Count);
+
+        var removed = new List<Category>();
+        local.CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(NotifyCollectionChangedAction.Remove, e.Action);
+            removed.Add((Category)e.OldItems![0]!);
+        };
+
+        Assert.True(local.Remove(toys));
+
+        Assert.Equal(EntityState.Deleted, context.Entry(puzzles).State);
+        Assert.Equal(EntityState.Deleted, context.Entry(blocks).State);
+
+        Assert.Equal(0, local.Count);
+        Assert.Empty(local.AsEnumerable());
+        Assert.Equal([toys, puzzles, blocks], removed.OrderBy(c => c.Id));
+        Assert.Empty(observable);
+    }
+
+    [Fact]
     public void Can_enumerate_with_foreach()
     {
         using var context = new EarlyLearningCenter();
@@ -706,6 +775,10 @@ public class DbSetTest
     {
         public int Id { get; set; }
         public string Name { get; set; } = null!;
+
+        public int? ParentCategoryId { get; set; }
+        public Category? ParentCategory { get; set; }
+        public List<Category> Subcategories { get; } = [];
     }
 
     private class Product
@@ -731,5 +804,12 @@ public class DbSetTest
             => optionsBuilder
                 .UseInMemoryDatabase(Guid.NewGuid().ToString())
                 .UseInternalServiceProvider(InMemoryTestHelpers.Instance.CreateServiceProvider());
+
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<Category>()
+                .HasMany(e => e.Subcategories)
+                .WithOne(e => e.ParentCategory)
+                .HasForeignKey(e => e.ParentCategoryId)
+                .OnDelete(DeleteBehavior.Cascade);
     }
 }

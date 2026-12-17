@@ -59,7 +59,7 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
     private readonly IEntityType _entityType;
     private int _countChanges;
     private int? _count;
-    private bool _triggeringStateManagerChange;
+    private TEntity? _itemBeingChanged;
     private bool _triggeringObservableChange;
     private bool _triggeringLocalViewChange;
 
@@ -215,9 +215,12 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
         var entry = _context.GetDependencies().StateManager.GetOrCreateEntry(item, _entityType);
         if (entry.EntityState is EntityState.Deleted or EntityState.Detached)
         {
+            // Tracking the item can also start tracking other entities reachable from it, which are reported through
+            // the state manager; only the notification for the item itself is raised here.
+            var previousItem = _itemBeingChanged;
             try
             {
-                _triggeringStateManagerChange = true;
+                _itemBeingChanged = item;
 
                 OnCountPropertyChanging();
 
@@ -231,7 +234,7 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
             }
             finally
             {
-                _triggeringStateManagerChange = false;
+                _itemBeingChanged = previousItem;
             }
         }
     }
@@ -319,9 +322,12 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
         var entry = _context.GetDependencies().StateManager.TryGetEntry(item);
         if (entry is { EntityState: not EntityState.Deleted and not EntityState.Detached })
         {
+            // Deleting the item can also cascade to other tracked entities, which are reported through the state manager;
+            // only the notification for the item itself is raised here.
+            var previousItem = _itemBeingChanged;
             try
             {
-                _triggeringStateManagerChange = true;
+                _itemBeingChanged = item;
 
                 OnCountPropertyChanging();
 
@@ -335,7 +341,7 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
             }
             finally
             {
-                _triggeringStateManagerChange = false;
+                _itemBeingChanged = previousItem;
             }
 
             return true;
@@ -347,13 +353,13 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
     private void StateManagerChangedHandler(InternalEntityEntry entry, EntityState previousState)
     {
         // Entries tracked by the temporary state managers used for identity resolution aren't tracked by the context
-        if (_triggeringStateManagerChange
-            || entry.StateManager != _context.GetDependencies().StateManager)
+        if (entry.StateManager != _context.GetDependencies().StateManager)
         {
             return;
         }
 
-        if (entry.Entity is TEntity entity)
+        if (entry.Entity is TEntity entity
+            && !ReferenceEquals(entity, _itemBeingChanged))
         {
             var wasIn = previousState is not EntityState.Detached
                 and not EntityState.Deleted;
@@ -512,7 +518,7 @@ public class LocalView<[DynamicallyAccessedMembers(IEntityType.DynamicallyAccess
         _observable = null;
         _countChanges = 0;
         _count = 0;
-        _triggeringStateManagerChange = false;
+        _itemBeingChanged = null;
         _triggeringObservableChange = false;
         _triggeringLocalViewChange = false;
         PropertyChanged = null;
