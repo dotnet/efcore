@@ -94,6 +94,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private int _genericUnsafeAccessorCount;
     private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
@@ -1089,7 +1090,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                         or string or bool or null
                         => (ExpressionSyntax)_g.LiteralExpression(value),
 
-                    Type t => TypeOfExpression(Generate(t)),
+                    Type t => GenerateTypeOf(t),
                     Enum e => HandleEnum(e),
 
                     Guid g => ObjectCreationExpression(
@@ -1413,6 +1414,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected virtual bool TryGenerate(Type type, [NotNullWhen(true)] out TypeSyntax? result)
+        => TryGenerate(type, unboundGeneric: false, out result);
+
+    private TypeOfExpressionSyntax GenerateTypeOf(Type type)
+        => TypeOfExpression(
+            type.IsGenericTypeDefinition && TryGenerate(type, unboundGeneric: true, out var syntax) ? syntax : Generate(type));
+
+    private bool TryGenerate(Type type, bool unboundGeneric, [NotNullWhen(true)] out TypeSyntax? result)
     {
         result = null;
         if (type.IsAnonymousType())
@@ -1430,17 +1438,29 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             }
 
             var genericArguments = new List<TypeSyntax>();
-            foreach (var genericArgument in type.GenericTypeArguments)
+            foreach (var genericArgument in type.GetGenericArguments())
             {
-                if (!TryGenerate(genericArgument, out var syntax))
+                if (unboundGeneric)
+                {
+                    genericArguments.Add(OmittedTypeArgument());
+                }
+                else if (TryGenerate(genericArgument, out var syntax))
+                {
+                    genericArguments.Add(syntax);
+                }
+                else
                 {
                     return false;
                 }
-
-                genericArguments.Add(syntax);
             }
 
             result = GenerateGenericType(type, genericArguments, genericArguments.Count);
+            return true;
+        }
+
+        if (type.IsGenericParameter)
+        {
+            result = IdentifierName("@" + type.Name);
             return true;
         }
 
@@ -1797,7 +1817,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Name>k__BackingField")]
         // static extern ref int UnsafeAccessor_Foo_Name(Foo f);
-        var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(
+        var unsafeAccessor = GetUnsafeAccessorReference(
             memberExpression.Member is PropertyInfo propertyInfo
                 ? propertyInfo.GetMethod ?? throw new UnreachableException("Attempting to read from property without getter")
                 : memberExpression.Member,
@@ -1806,7 +1826,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         // The unsafe accessor declaration has been created; invoke it.
         Result =
             _g.InvocationExpression(
-                _g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text),
+                unsafeAccessor,
                 Translate<ExpressionSyntax>(memberExpression.Expression));
     }
 
@@ -1831,7 +1851,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Name>k__BackingField")]
         // static extern ref int UnsafeAccessor_Foo_Name(Foo f);
-        var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(
+        var unsafeAccessor = GetUnsafeAccessorReference(
             memberExpression.Member is PropertyInfo propertyInfo
                 ? propertyInfo.SetMethod ?? throw new UnreachableException("Attempting to assign to property without setter")
                 : memberExpression.Member,
@@ -1843,13 +1863,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             FieldInfo => AssignmentExpression(
                 assignmentKind,
                 (ExpressionSyntax)_g.InvocationExpression(
-                    _g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text),
+                    unsafeAccessor,
                     Translate<ExpressionSyntax>(memberExpression.Expression)),
                 Translate<ExpressionSyntax>(value)),
 
             PropertyInfo =>
                 _g.InvocationExpression(
-                    _g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text), Translate<ExpressionSyntax>(memberExpression.Expression),
+                    unsafeAccessor, Translate<ExpressionSyntax>(memberExpression.Expression),
                     assignmentKind is SyntaxKind.SimpleAssignmentExpression
                         ? Translate<ExpressionSyntax>(value)
                         : throw new NotImplementedException("Compound assignment of private property not yet supported")),
@@ -1858,7 +1878,25 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         };
     }
 
-    private MethodDeclarationSyntax GetUnsafeAccessorDeclaration(MemberInfo member, bool forWrite = false)
+    private ExpressionSyntax GetUnsafeAccessorReference(MemberInfo member, bool forWrite = false)
+    {
+        var declaringType = member.DeclaringType!;
+        if (!declaringType.IsConstructedGenericType)
+        {
+            return IdentifierName(GetUnsafeAccessorDeclaration(member, forWrite).Identifier);
+        }
+
+        var definition = declaringType.GetGenericTypeDefinition();
+        var declaration = GetUnsafeAccessorDeclaration(definition.GetMemberWithSameMetadataDefinitionAs(member), forWrite);
+        var helper = (ClassDeclarationSyntax)declaration.Parent!;
+
+        return MemberAccessExpression(
+            SyntaxKind.SimpleMemberAccessExpression,
+            GenericName(helper.Identifier, TypeArgumentList(SeparatedList(declaringType.GetGenericArguments().Select(Generate)))),
+            IdentifierName(declaration.Identifier));
+    }
+
+    private MethodDeclarationSyntax GetUnsafeAccessorDeclaration(MemberInfo member, bool forWrite)
     {
         MethodDeclarationSyntax? unsafeAccessorDeclaration;
 
@@ -1890,28 +1928,15 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 throw new UnreachableException();
         }
 
-        _stringBuilder.Clear().Append("UnsafeAccessor_");
-
-        if (member.DeclaringType?.Namespace?.Replace(".", "_") is { } typeNamespace)
-        {
-            _stringBuilder.Append(typeNamespace).Append('_');
-        }
-
-        _stringBuilder.Append(member.DeclaringType!.Name).Append('_');
+        var declaringType = member.DeclaringType!;
+        var generic = declaringType.IsGenericTypeDefinition;
+        using var scope = generic
+            ? CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true })
+            : null;
 
         var memberName = member.Name;
-        _stringBuilder.Append(
-            member switch
-            {
-                // If this is the backing field of an auto-property, extract the name of the property from its compiler-generated name
-                // (e.g. <Name>k__BackingField)
-                FieldInfo when memberName[0] == '<' && memberName.IndexOf(">k__BackingField", StringComparison.Ordinal) is > 1 and var pos
-                    => memberName[1..pos],
-                ConstructorInfo => "Ctor",
-                _ => memberName
-            });
-
-        var unsafeAccessorName = _stringBuilder.ToString();
+        var unsafeAccessorName = generic ? "Access" : GenerateAccessorName();
+        var accessibility = generic ? Accessibility.Internal : Accessibility.Private;
 
         switch (member)
         {
@@ -1924,12 +1949,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // which don't support ref return
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
                     unsafeAccessorName + (forWrite ? "_Set" : "_Get"),
-                    accessibility: Accessibility.Private,
+                    accessibility: accessibility,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
                     returnType: forWrite
                         ? RefType(Generate(field.FieldType))
                         : Generate(field.FieldType),
-                    parameters: [_g.ParameterDeclaration("instance", Generate(member.DeclaringType))]);
+                    parameters: [_g.ParameterDeclaration("instance", Generate(declaringType))]);
 
                 unsafeAccessorDeclaration =
                     (MethodDeclarationSyntax)_g.AddAttributes(
@@ -1951,11 +1976,11 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // private static void SetPrivateProperty(Foo f, int value);
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
                     unsafeAccessorName,
-                    accessibility: Accessibility.Private,
+                    accessibility: accessibility,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
                     parameters:
                     [
-                        _g.ParameterDeclaration("instance", Generate(member.DeclaringType)),
+                        _g.ParameterDeclaration("instance", Generate(declaringType)),
                         .. method.GetParameters()
                             .Select(p => _g.ParameterDeclaration(
                                 p.Name ?? throw new UnreachableException("Missing parameter name"),
@@ -1983,9 +2008,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // extern static Class PrivateCtor(int i);
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
                     unsafeAccessorName,
-                    accessibility: Accessibility.Private,
+                    accessibility: accessibility,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
-                    returnType: Generate(member.DeclaringType),
+                    returnType: Generate(declaringType),
                     parameters: constructor.GetParameters()
                         .Select(p => _g.ParameterDeclaration(
                             p.Name ?? throw new UnreachableException("Missing parameter name"),
@@ -2018,6 +2043,18 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 unsafeAccessorDeclaration.Modifiers.Add(Token(MemorySafetyRules.SafeKeyword)));
         }
 
+        if (generic)
+        {
+            // The runtime binds generic members against the declaring type's generic parameters, not concrete type arguments.
+            var parameters = declaringType.GetGenericArguments();
+            unsafeAccessorDeclaration = (MethodDeclarationSyntax)ClassDeclaration("GenericUnsafeAccessor" + _genericUnsafeAccessorCount++)
+                .WithModifiers(TokenList(Token(SyntaxKind.PrivateKeyword), Token(SyntaxKind.StaticKeyword)))
+                .WithTypeParameterList(TypeParameterList(SeparatedList(parameters.Select(p => TypeParameter("@" + p.Name)))))
+                .WithConstraintClauses(List(parameters.Select(GenerateConstraintClause).OfType<TypeParameterConstraintClauseSyntax>()))
+                .AddMembers(unsafeAccessorDeclaration)
+                .Members[0];
+        }
+
         switch (member)
         {
             case FieldInfo field:
@@ -2031,6 +2068,60 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         }
 
         return unsafeAccessorDeclaration;
+
+        string GenerateAccessorName()
+        {
+            _stringBuilder.Clear().Append("UnsafeAccessor_");
+            if (declaringType.Namespace?.Replace(".", "_") is { } typeNamespace)
+            {
+                _stringBuilder.Append(typeNamespace).Append('_');
+            }
+
+            var name = member switch
+            {
+                FieldInfo when memberName[0] == '<' && memberName.IndexOf(">k__BackingField", StringComparison.Ordinal) is > 1 and var pos
+                    => memberName[1..pos],
+                ConstructorInfo => "Ctor",
+                _ => memberName
+            };
+
+            return _stringBuilder.Append(declaringType.Name).Append('_').Append(name).ToString();
+        }
+
+        TypeParameterConstraintClauseSyntax? GenerateConstraintClause(Type parameter)
+        {
+            var constraints = new List<TypeParameterConstraintSyntax>();
+            var attributes = parameter.GenericParameterAttributes;
+            var valueType = attributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint);
+
+            if (valueType)
+            {
+                constraints.Add(parameter.IsDefined(typeof(IsUnmanagedAttribute), inherit: false)
+                    ? TypeConstraint(IdentifierName("unmanaged"))
+                    : ClassOrStructConstraint(SyntaxKind.StructConstraint));
+            }
+            else if (attributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint))
+            {
+                constraints.Add(ClassOrStructConstraint(SyntaxKind.ClassConstraint));
+            }
+
+            foreach (var constraint in parameter.GetGenericParameterConstraints())
+            {
+                if (constraint != typeof(ValueType))
+                {
+                    constraints.Add(TypeConstraint(Generate(constraint)));
+                }
+            }
+
+            if (!valueType && attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint))
+            {
+                constraints.Add(ConstructorConstraint());
+            }
+
+            return constraints.Count == 0
+                ? null
+                : TypeParameterConstraintClause(IdentifierName("@" + parameter.Name), SeparatedList(constraints));
+        }
     }
 
     /// <inheritdoc />
@@ -2269,9 +2360,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                             .Where(m => m.GetCustomAttribute<RequiredMemberAttribute>() is not null)
                             .All(m => memberBindings.Any(b => b is MemberAssignment && b.Member.Name == m.Name))))))
         {
-            var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(constructor);
-
-            result = (ExpressionSyntax)_g.InvocationExpression(_g.IdentifierName(unsafeAccessorDeclaration.Identifier.Text), arguments);
+            result = (ExpressionSyntax)_g.InvocationExpression(GetUnsafeAccessorReference(constructor), arguments);
         }
         else
         {
@@ -2614,7 +2703,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 => BinaryExpression(SyntaxKind.IsExpression, visitedExpression, Generate(node.TypeOperand)),
 
             ExpressionType.TypeEqual
-                => BinaryExpression(SyntaxKind.EqualsExpression, visitedExpression, TypeOfExpression(Generate(node.TypeOperand))),
+                => BinaryExpression(SyntaxKind.EqualsExpression, visitedExpression, GenerateTypeOf(node.TypeOperand)),
 
             _ => throw new ArgumentOutOfRangeException()
         };

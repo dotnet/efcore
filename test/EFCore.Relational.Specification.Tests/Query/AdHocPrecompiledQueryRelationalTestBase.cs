@@ -730,6 +730,47 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
             });
     }
 
+    [Fact]
+    public virtual async Task Materialize_entities_with_generic_declaring_types()
+    {
+        var contextFactory = await InitializeNonSharedTest<GenericEntityContext>(seed: async context =>
+        {
+            context.Entries.Add(new GenericEntry<string> { Value = "acme" });
+            context.OrderEntries.Add(new OrderEntry { Value = 42 });
+            await context.SaveChangesAsync();
+        });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.GenericEntityContext(dbContextOptions);
+
+var entry = await context.Entries.SingleAsync();
+Assert.Equal(1, entry.Id);
+Assert.Equal("acme", entry.Value);
+
+var order = await context.OrderEntries.SingleAsync();
+Assert.Equal(1, order.Id);
+Assert.Equal(42, order.Value);
+""",
+            typeof(GenericEntityContext),
+            contextFactory.GetOptions());
+    }
+
+    public class GenericEntityContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<GenericEntry<string>> Entries => Set<GenericEntry<string>>();
+        public DbSet<OrderEntry> OrderEntries => Set<OrderEntry>();
+    }
+
+    public class GenericEntry<T>
+        where T : IComparable<T>
+    {
+        public int Id { get; set; }
+        public T Value { get; set; } = default!;
+    }
+
+    public class OrderEntry : GenericEntry<int>;
+
     public class NonPublicContext(DbContextOptions options) : DbContext(options)
     {
         public DbSet<NonPublicEntity> NonPublicEntities { get; set; } = null!;
