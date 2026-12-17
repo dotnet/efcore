@@ -390,15 +390,13 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         // it is, which the database can do for two values of one type.
         if (unconvertedLeft is null && IsUnconvertedValueOf(right, left))
         {
-            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
-                left.TypeMapping!.Converter!, left, FindConvertedProperty(left));
+            LogProviderValueUsed(left);
             return (left, right);
         }
 
         if (unconvertedRight is null && IsUnconvertedValueOf(left, right))
         {
-            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
-                right.TypeMapping!.Converter!, right, FindConvertedProperty(right));
+            LogProviderValueUsed(right);
             return (left, right);
         }
 
@@ -457,8 +455,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         {
             if (unconverted is not null)
             {
-                _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
-                    expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
+                LogProviderValueConverted(expression);
             }
         }
     }
@@ -568,14 +565,12 @@ public partial class RelationalSqlTranslatingExpressionVisitor
 
         if (unconvertedFirst is not null)
         {
-            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
-                first.TypeMapping.Converter!, first, FindConvertedProperty(first));
+            LogProviderValueConverted(first);
         }
 
         if (unconvertedSecond is not null)
         {
-            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
-                second.TypeMapping.Converter!, second, FindConvertedProperty(second));
+            LogProviderValueConverted(second);
         }
 
         // A side that stays as it is stored is compared as it is with the rows of the other side.
@@ -683,6 +678,22 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 && semantics.Format is null
                 && defaultSemantics.Format is null);
 
+    private void LogProviderValueUsed(SqlExpression expression)
+    {
+        if (expression.TypeMapping?.Converter is { } converter)
+        {
+            _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(converter, expression, FindConvertedProperty(expression));
+        }
+    }
+
+    private void LogProviderValueConverted(SqlExpression expression)
+    {
+        if (expression.TypeMapping?.Converter is { } converter)
+        {
+            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(converter, expression, FindConvertedProperty(expression));
+        }
+    }
+
     // A provider value that does not compare like the model values and that the provider cannot convert is compared as it is.
     // The result can be wrong, hence the warning.
     private SqlExpression ConvertFromProviderValue(SqlExpression expression)
@@ -692,8 +703,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
             return unconverted;
         }
 
-        _queryCompilationContext.Logger.ProviderValueUsedInQueryWarning(
-            expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
+        LogProviderValueUsed(expression);
 
         return expression;
     }
@@ -703,8 +713,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
         var unconverted = TranslateFromProviderValue(expression);
         if (unconverted is not null)
         {
-            _queryCompilationContext.Logger.ProviderValueConvertedInQuery(
-                expression.TypeMapping!.Converter!, expression, FindConvertedProperty(expression));
+            LogProviderValueConverted(expression);
         }
 
         return unconverted;

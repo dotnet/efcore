@@ -70,19 +70,6 @@ public class ProviderValueSemantics
     public virtual ProviderValueFormat? Format { get; }
 
     /// <summary>
-    ///     Combines the semantics of two conversions applied one after the other.
-    /// </summary>
-    /// <param name="first">The semantics of the conversion applied to the model value.</param>
-    /// <param name="second">The semantics of the conversion applied to the result of the first.</param>
-    /// <returns>The combined semantics, or <see langword="null" /> if either conversion supplies none.</returns>
-    internal static ProviderValueSemantics? Compose(ProviderValueSemantics? first, ProviderValueSemantics? second)
-        => first is null || second is null
-            ? null
-            : new ProviderValueSemantics(
-                first.PreservesEquality && second.PreservesEquality,
-                first.PreservesOrder && second.PreservesOrder);
-
-    /// <summary>
     ///     The expression representing construction of this object.
     /// </summary>
     [Experimental(EFDiagnostics.PrecompiledQueryExperimental)]

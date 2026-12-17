@@ -35,6 +35,20 @@ public static class ProviderValueSemanticsFactory
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static ProviderValueSemantics? Compose(ProviderValueSemantics? first, ProviderValueSemantics? second)
+        // The semantics of two conversions applied one after the other. Nothing is known where either says nothing.
+        => first is null || second is null
+            ? null
+            : new ProviderValueSemantics(
+                first.PreservesEquality && second.PreservesEquality,
+                first.PreservesOrder && second.PreservesOrder);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public static ProviderValueSemantics? ForNumericCast(Type modelType, Type providerType)
     {
         modelType = modelType.UnwrapNullableType();
