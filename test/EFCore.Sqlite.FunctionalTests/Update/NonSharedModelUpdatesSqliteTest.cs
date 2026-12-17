@@ -414,7 +414,7 @@ RETURNING 1;
 """,
             //
             """
-@p0='"a\u0022b\\c\n"' (Nullable = false) (Size = 15)
+@p0='"a\"b\\c\n"' (Nullable = false) (Size = 11)
 @p1='1'
 
 UPDATE "JsonScalarOwners" SET "Data" = json_set("Data", '$.EscapedText', json(@p0))

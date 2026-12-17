@@ -1073,7 +1073,7 @@ WHERE EXISTS (
     SELECT 1
     FROM (
         SELECT "n"."value" ->> 'Int' AS "Int"
-        FROM json_each("e"."Json", '$."nested.type\u0027s"."nested.collection\u0027s"') AS "n"
+        FROM json_each("e"."Json", '$."nested.type''s"."nested.collection''s"') AS "n"
     ) AS "n0"
     WHERE "n0"."Int" = 2)
 """,
@@ -1082,7 +1082,7 @@ WHERE EXISTS (
 @p='10' (Size = 2)
 
 UPDATE "Entities" AS "e"
-SET "Json" = json_set("e"."Json", '$."nested.type\u0027s".Int', json(@p))
+SET "Json" = json_set("e"."Json", '$."nested.type''s".Int', json(@p))
 """,
             //
             """

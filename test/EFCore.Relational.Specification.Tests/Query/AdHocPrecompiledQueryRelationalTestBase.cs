@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
@@ -21,21 +20,25 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
 
 
     [Fact]
-    public virtual async Task Json_options_are_used_by_precompiled_queries()
+    public virtual Task Json_options_are_used_by_precompiled_queries()
+        => Test_precompiled_json_reader_options();
+
+    protected async Task Test_precompiled_json_reader_options(Action<DbContextOptionsBuilder>? configureOptions = null)
     {
         var contextFactory = await InitializeNonSharedTest<JsonOptionsContext>(
-            onConfiguring: b => b
-                .UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true })
-                .UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default, Indented = true }),
-            seed: async context =>
+            onConfiguring: b =>
             {
-                context.Add(
-                    new JsonOptionsEntity
-                    {
-                        Value = new JsonOptionsValue { Text = "\u503C" },
-                        Values = ["\u503C"]
-                    });
-                await context.SaveChangesAsync();
+                configureOptions?.Invoke(b);
+                b.UseJsonReaderOptions(new JsonReaderOptions { AllowTrailingCommas = true });
+            },
+            seed: context =>
+            {
+                var sql = context.GetService<ISqlGenerationHelper>();
+                return context.Database.ExecuteSqlRawAsync(
+                    $"INSERT INTO {sql.DelimitIdentifier("Entities")} ({sql.DelimitIdentifier("Id")}, "
+                    + $"{sql.DelimitIdentifier("Value")}, {sql.DelimitIdentifier("Values")}) VALUES (1, {{0}}, {{1}})",
+                    """{"Text":"\u503C",}""",
+                    """["\u503C",]""");
             });
 
         await Test(
@@ -59,6 +62,7 @@ Assert.Equal(new[] { "\u503C" }, values);
             => modelBuilder.Entity<JsonOptionsEntity>(e =>
             {
                 e.UsePropertyAccessMode(PropertyAccessMode.Property);
+                e.Property(x => x.Id).ValueGeneratedNever();
                 e.ComplexProperty(x => x.Value, b => b.ToJson());
             });
     }

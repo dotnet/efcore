@@ -26,6 +26,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var readerWriter = SqliteJsonDateTimeOffsetReaderWriter.Instance;
         var json = readerWriter.ToJsonString(
             value,
+            context: null,
             new JsonWriterOptions
             {
                 Encoder = escapeCharacters ? JavaScriptEncoder.Default : JavaScriptEncoder.UnsafeRelaxedJsonEscaping

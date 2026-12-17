@@ -54,7 +54,8 @@ WHERE CAST(JSON_VALUE([i].[Data], '$.Timestamp') AS datetime2) = @timestamp
 
     public override async Task Json_options_are_used_by_precompiled_queries()
     {
-        await base.Json_options_are_used_by_precompiled_queries();
+        // Native JSON columns reject trailing commas before EF can materialize the value.
+        await Test_precompiled_json_reader_options(b => b.UseSqlServerCompatibilityLevel(160));
 
         AssertSql(
             """
@@ -708,7 +709,7 @@ WHERE [e].[Id] = 2
             """
 SET NOCOUNT OFF;
 UPDATE [e]
-SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+SET [e].[Document] = N'{"Value":"00000000-0000-0000-0000-00000000000a"}'
 FROM [Entities] AS [e]
 WHERE [e].[Id] = 1
 """,
@@ -716,7 +717,7 @@ WHERE [e].[Id] = 1
             """
 SET NOCOUNT OFF;
 UPDATE [e]
-SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+SET [e].[Document] = N'{"Value":"00000000-0000-0000-0000-00000000000a"}'
 FROM [Entities] AS [e]
 WHERE [e].[Id] = 2
 """,
@@ -726,7 +727,7 @@ SELECT CASE
     WHEN EXISTS (
         SELECT 1
         FROM [Entities] AS [e]
-        WHERE [e].[Id] = 1 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+        WHERE [e].[Id] = 1 AND [e].[Document] = N'{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END
 """,
@@ -736,7 +737,7 @@ SELECT CASE
     WHEN EXISTS (
         SELECT 1
         FROM [Entities] AS [e]
-        WHERE [e].[Id] = 2 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+        WHERE [e].[Id] = 2 AND [e].[Document] = N'{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
     ELSE CAST(0 AS bit)
 END
 """,

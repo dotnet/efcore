@@ -199,9 +199,10 @@ public class RelationalSqlGenerationHelper : ISqlGenerationHelper
     /// <returns>The generated string.</returns>
     public virtual string DelimitJsonPathElement(string pathElement)
     {
+        var encoder = Dependencies.CoreOptions.JsonWriterOptions.Encoder;
         for (var i = 0; i < pathElement.Length; i++)
         {
-            if (!char.IsAsciiLetterOrDigit(pathElement[i]))
+            if (!char.IsAsciiLetterOrDigit(pathElement[i]) || encoder?.WillEncode(pathElement[i]) == true)
             {
                 return $"\"{EscapeJsonPathElement(pathElement)}\"";
             }

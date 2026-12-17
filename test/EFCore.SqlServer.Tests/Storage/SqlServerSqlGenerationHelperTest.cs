@@ -27,12 +27,17 @@ public class SqlServerSqlGenerationHelperTest
             CreateSqlGenerationHelper(escapeCharacters ? JavaScriptEncoder.Default : null).GenerateJsonPath(
                 new StructuredJsonPath([new(propertyName)], [])));
 
-    [Fact]
-    public void GenerateJsonPath_uses_custom_encoder()
+    [Theory]
+    [InlineData(true, "\u540D\u00E9", "N'$.\"\u540D\\u00E9\"'")]
+    [InlineData(false, "Name", "'$.\"\\u004E\\u0061\\u006D\\u0065\"'")]
+    public void GenerateJsonPath_uses_custom_encoder(bool allowBasicLatin, string propertyName, string expected)
         => Assert.Equal(
-            "N'$.\"\u540D\\u00E9\"'",
-            CreateSqlGenerationHelper(JavaScriptEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.CjkUnifiedIdeographs))
-                .GenerateJsonPath(new StructuredJsonPath([new("\u540D\u00E9")], [])));
+            expected,
+            CreateSqlGenerationHelper(
+                    allowBasicLatin
+                        ? JavaScriptEncoder.Create(UnicodeRanges.BasicLatin, UnicodeRanges.CjkUnifiedIdeographs)
+                        : JavaScriptEncoder.Create(UnicodeRanges.CjkUnifiedIdeographs))
+                .GenerateJsonPath(new StructuredJsonPath([new(propertyName)], [])));
 
     private ISqlGenerationHelper CreateSqlGenerationHelper(JavaScriptEncoder? encoder = null)
     {
