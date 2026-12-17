@@ -1977,6 +1977,156 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
     protected abstract string OrdinalCollation { get; }
 
     [Fact]
+    public virtual Task Where_enum_as_string_with_collation_greater_than_parameter_compares_provider_values()
+    {
+        // The collation is asked for the text, so the text is what is compared, and not the list of the names that are greater.
+        var value = ConvertedEnum.Bravo;
+        var parameter = Expression.Parameter(typeof(ConvertedValuesEntity), "e");
+        var predicate = Expression.Lambda<Func<ConvertedValuesEntity, bool>>(
+            // Two enum values are compared as their numbers, as the compiler writes it.
+            Expression.GreaterThan(
+                Expression.Convert(
+                    Expression.Call(
+                        typeof(RelationalDbFunctionsExtensions), nameof(RelationalDbFunctionsExtensions.Collate), [typeof(ConvertedEnum)],
+                        Expression.Constant(EF.Functions),
+                        Expression.Property(parameter, nameof(ConvertedValuesEntity.EnumAsString)),
+                        Expression.Constant(OrdinalCollation)),
+                    typeof(int)),
+                Expression.Convert(Expression.Property(Expression.Constant(new { value }), "value"), typeof(int))),
+            parameter);
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(predicate).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => string.CompareOrdinal(e.EnumAsString.ToString(), value.ToString()) > 0).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual async Task Where_map_of_values_with_no_order_less_than_parameter_compares_provider_values()
+    {
+        // The model values of the map cannot be compared here, so the provider values that satisfy the comparison are not found.
+        // No rank is less than the lowest, and the text of the highest is.
+        var value = ConvertedValuesRank.Low;
+
+        await AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesOwner>().Where(e => e.Rank < value).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesOwner>().Where(e => string.CompareOrdinal(e.Rank.Name, value.Name) < 0).Select(e => e.Id));
+
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.ProviderValueUsedInQueryWarning);
+    }
+
+    [Fact]
+    public virtual async Task Distinct_decimal_as_string_with_first_child()
+    {
+        using var context = Fixture.CreateContext();
+
+        // The values are made distinct with an entity beside them, which is projected in another way than values alone are.
+        var results = await context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1 || e.Id == 6)
+            .Select(e => new { e.DecimalAsString, Child = e.Children.OrderBy(c => c.Id).FirstOrDefault() })
+            .Distinct().ToListAsync();
+
+        Assert.Equal(2, results.Count);
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_of_TPH_hierarchy()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTphRoot>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_of_TPH_derived_type_equal_to_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTphRoot>().OfType<ConvertedValuesTphLeaf>().Where(e => e.DecimalAsString == value)
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_of_TPH_hierarchy_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesTphRoot>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_of_TPT_hierarchy()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTptRoot>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_of_TPT_derived_type_equal_to_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTptRoot>().OfType<ConvertedValuesTptLeaf>().Where(e => e.DecimalAsString == value)
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_of_TPT_hierarchy_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesTptRoot>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_of_TPC_hierarchy()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTpcRoot>().OrderBy(e => e.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id), assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_of_TPC_derived_type_equal_to_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesTpcRoot>().OfType<ConvertedValuesTpcLeaf>().Where(e => e.DecimalAsString == value)
+                .Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_enum_as_string_of_TPC_hierarchy_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesTpcRoot>().Where(e => e.EnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task OrderBy_enum_as_string_of_owned_type()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesOwner>().OrderBy(e => e.Owned.EnumAsString).ThenBy(e => e.Id).Select(e => e.Id),
+            assertOrder: true);
+
+    [Fact]
+    public virtual Task Where_decimal_as_string_of_owned_type_equal_to_parameter()
+    {
+        var value = 10m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesOwner>().Where(e => e.Owned.DecimalAsString == value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_owned_collection_has_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesOwner>().Where(e => e.OwnedItems.Any(i => i.EnumAsString > value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Select_max_decimal_as_string_of_owned_collection()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesOwner>().OrderBy(e => e.Id).Select(e => e.OwnedItems.Max(i => i.DecimalAsString)),
+            assertOrder: true);
+
+    [Fact]
     public virtual async Task Where_number_stored_as_another_number_greater_than_computed_value_logs_a_warning()
     {
         using var context = Fixture.CreateContext();
@@ -2158,6 +2308,64 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
                     b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                 });
+
+            modelBuilder.Entity<ConvertedValuesTphRoot>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.EnumAsString).HasConversion<string>();
+                });
+            modelBuilder.Entity<ConvertedValuesTphLeaf>().Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+
+            modelBuilder.Entity<ConvertedValuesTptRoot>(
+                b =>
+                {
+                    b.UseTptMappingStrategy();
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.EnumAsString).HasConversion<string>();
+                });
+            modelBuilder.Entity<ConvertedValuesTptLeaf>().Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+
+            modelBuilder.Entity<ConvertedValuesTpcRoot>(
+                b =>
+                {
+                    b.UseTpcMappingStrategy();
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.EnumAsString).HasConversion<string>();
+                });
+            modelBuilder.Entity<ConvertedValuesTpcLeaf>().Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+
+            modelBuilder.Entity<ConvertedValuesOwner>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Rank).HasConversion(
+                        v => v.Name,
+                        v => ConvertedValuesRank.FromName(v),
+                        new ProviderValueSemantics(
+                            preservesEquality: true,
+                            preservesOrder: false,
+                            new ProviderValueMapFormat(
+                            [
+                                new KeyValuePair<object, object>("Low", ConvertedValuesRank.Low),
+                                new KeyValuePair<object, object>("High", ConvertedValuesRank.High)
+                            ])));
+                    b.OwnsOne(
+                        e => e.Owned, ob =>
+                        {
+                            ob.Property(e => e.EnumAsString).HasConversion<string>();
+                            ob.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                        });
+                    b.OwnsMany(
+                        e => e.OwnedItems, ob =>
+                        {
+                            // A key of one column, which every database can generate.
+                            ob.Property<int>("Id");
+                            ob.HasKey("Id");
+                            ob.Property(e => e.EnumAsString).HasConversion<string>();
+                            ob.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                        });
+                });
         }
 
         protected override bool ShouldLogCategory(string logCategory)
@@ -2172,6 +2380,10 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             var data = new ConvertedValuesData();
             context.AddRange(data.Entities);
             context.AddRange(data.Edges);
+            context.AddRange(data.TphRoots);
+            context.AddRange(data.TptRoots);
+            context.AddRange(data.TpcRoots);
+            context.AddRange(data.Owners);
             return context.SaveChangesAsync();
         }
 
@@ -2320,6 +2532,79 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public DateTime CoarseDateTime { get; set; }
     }
 
+    public class ConvertedValuesTphRoot
+    {
+        public int Id { get; set; }
+        public ConvertedEnum EnumAsString { get; set; }
+    }
+
+    public class ConvertedValuesTphLeaf : ConvertedValuesTphRoot
+    {
+        public decimal DecimalAsString { get; set; }
+    }
+
+    public class ConvertedValuesTptRoot
+    {
+        public int Id { get; set; }
+        public ConvertedEnum EnumAsString { get; set; }
+    }
+
+    public class ConvertedValuesTptLeaf : ConvertedValuesTptRoot
+    {
+        public decimal DecimalAsString { get; set; }
+    }
+
+    public class ConvertedValuesTpcRoot
+    {
+        public int Id { get; set; }
+        public ConvertedEnum EnumAsString { get; set; }
+    }
+
+    public class ConvertedValuesTpcLeaf : ConvertedValuesTpcRoot
+    {
+        public decimal DecimalAsString { get; set; }
+    }
+
+    public class ConvertedValuesOwner
+    {
+        public int Id { get; set; }
+        public ConvertedValuesRank Rank { get; set; }
+        public ConvertedValuesOwned Owned { get; set; }
+        public List<ConvertedValuesOwned> OwnedItems { get; set; }
+    }
+
+    public class ConvertedValuesOwned
+    {
+        public ConvertedEnum EnumAsString { get; set; }
+        public decimal DecimalAsString { get; set; }
+    }
+
+    // A type with an order that is its own: it has the operators, and no IComparable for anything else to order it by.
+    public sealed class ConvertedValuesRank
+    {
+        public static readonly ConvertedValuesRank Low = new("Low", 1);
+        public static readonly ConvertedValuesRank High = new("High", 2);
+
+        private readonly int _value;
+
+        private ConvertedValuesRank(string name, int value)
+        {
+            Name = name;
+            _value = value;
+        }
+
+        public string Name { get; }
+
+        public static ConvertedValuesRank FromName(string name)
+            => name == "Low" ? Low : High;
+
+        public static bool operator >(ConvertedValuesRank left, ConvertedValuesRank right)
+            => left._value > right._value;
+
+        public static bool operator <(ConvertedValuesRank left, ConvertedValuesRank right)
+            => left._value < right._value;
+    }
+
     public class ConvertedValuesTagged
     {
         public int Id { get; set; }
@@ -2372,6 +2657,55 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             CreateEdge(4, 2m, new DateTime(2020, 1, 2, 3, 4, 5).AddTicks(2_500_000), unconvertedOffset: 0)
         ];
 
+        // In each hierarchy the names are not in the order of the values, and two of the decimals are one number written twice.
+        public IReadOnlyList<ConvertedValuesTphRoot> TphRoots { get; } =
+        [
+            new() { Id = 1, EnumAsString = ConvertedEnum.Zulu },
+            new() { Id = 2, EnumAsString = ConvertedEnum.Bravo },
+            new ConvertedValuesTphLeaf { Id = 3, EnumAsString = ConvertedEnum.Alpha, DecimalAsString = 10.00m },
+            new ConvertedValuesTphLeaf { Id = 4, EnumAsString = ConvertedEnum.Mike, DecimalAsString = 10.0m },
+            new ConvertedValuesTphLeaf { Id = 5, EnumAsString = ConvertedEnum.Zulu, DecimalAsString = 9m }
+        ];
+
+        public IReadOnlyList<ConvertedValuesTptRoot> TptRoots { get; } =
+        [
+            new() { Id = 1, EnumAsString = ConvertedEnum.Zulu },
+            new() { Id = 2, EnumAsString = ConvertedEnum.Bravo },
+            new ConvertedValuesTptLeaf { Id = 3, EnumAsString = ConvertedEnum.Alpha, DecimalAsString = 10.00m },
+            new ConvertedValuesTptLeaf { Id = 4, EnumAsString = ConvertedEnum.Mike, DecimalAsString = 10.0m },
+            new ConvertedValuesTptLeaf { Id = 5, EnumAsString = ConvertedEnum.Zulu, DecimalAsString = 9m }
+        ];
+
+        public IReadOnlyList<ConvertedValuesTpcRoot> TpcRoots { get; } =
+        [
+            new() { Id = 1, EnumAsString = ConvertedEnum.Zulu },
+            new() { Id = 2, EnumAsString = ConvertedEnum.Bravo },
+            new ConvertedValuesTpcLeaf { Id = 3, EnumAsString = ConvertedEnum.Alpha, DecimalAsString = 10.00m },
+            new ConvertedValuesTpcLeaf { Id = 4, EnumAsString = ConvertedEnum.Mike, DecimalAsString = 10.0m },
+            new ConvertedValuesTpcLeaf { Id = 5, EnumAsString = ConvertedEnum.Zulu, DecimalAsString = 9m }
+        ];
+
+        public IReadOnlyList<ConvertedValuesOwner> Owners { get; } =
+        [
+            CreateOwner(1, ConvertedValuesRank.Low, ConvertedEnum.Zulu, 10.00m),
+            CreateOwner(2, ConvertedValuesRank.High, ConvertedEnum.Bravo, 10.0m),
+            CreateOwner(3, ConvertedValuesRank.High, ConvertedEnum.Alpha, 9m),
+            CreateOwner(4, ConvertedValuesRank.Low, ConvertedEnum.Mike, 100m)
+        ];
+
+        private static ConvertedValuesOwner CreateOwner(int id, ConvertedValuesRank rank, ConvertedEnum enumValue, decimal decimalValue)
+            => new()
+            {
+                Id = id,
+                Rank = rank,
+                Owned = new ConvertedValuesOwned { EnumAsString = enumValue, DecimalAsString = decimalValue },
+                OwnedItems =
+                [
+                    new ConvertedValuesOwned { EnumAsString = enumValue, DecimalAsString = decimalValue },
+                    new ConvertedValuesOwned { EnumAsString = ConvertedEnum.Alpha, DecimalAsString = id * 3 }
+                ]
+            };
+
         private static ConvertedValuesEdge CreateEdge(int id, decimal decimalValue, DateTime dateTime, int unconvertedOffset)
             => new()
             {
@@ -2413,6 +2747,14 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                     ? (IQueryable<TEntity>)Children.AsQueryable()
                     : typeof(TEntity) == typeof(ConvertedValuesEdge)
                         ? (IQueryable<TEntity>)Edges.AsQueryable()
+                        : typeof(TEntity) == typeof(ConvertedValuesTphRoot)
+                            ? (IQueryable<TEntity>)TphRoots.AsQueryable()
+                            : typeof(TEntity) == typeof(ConvertedValuesTptRoot)
+                                ? (IQueryable<TEntity>)TptRoots.AsQueryable()
+                                : typeof(TEntity) == typeof(ConvertedValuesTpcRoot)
+                                    ? (IQueryable<TEntity>)TpcRoots.AsQueryable()
+                                    : typeof(TEntity) == typeof(ConvertedValuesOwner)
+                                        ? (IQueryable<TEntity>)Owners.AsQueryable()
                         : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
 
         public static ConvertedValuesEntity Create(

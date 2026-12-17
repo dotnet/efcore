@@ -3628,6 +3628,279 @@ WHERE [c].[PrefixedText] = [c].[OtherPrefixedText] OR ([c].[PrefixedText] IS NUL
 """);
     }
 
+    public override async Task Where_enum_as_string_with_collation_greater_than_parameter_compares_provider_values()
+    {
+        await base.Where_enum_as_string_with_collation_greater_than_parameter_compares_provider_values();
+
+        AssertSql(
+            """
+@value='Bravo' (Nullable = false) (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] COLLATE Latin1_General_100_BIN2 > @value
+""");
+    }
+
+    public override async Task Where_map_of_values_with_no_order_less_than_parameter_compares_provider_values()
+    {
+        await base.Where_map_of_values_with_no_order_less_than_parameter_compares_provider_values();
+
+        AssertSql(
+            """
+@value='Low' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesOwner] AS [c]
+WHERE [c].[Rank] < @value
+""");
+    }
+
+    public override async Task Distinct_decimal_as_string_with_first_child()
+    {
+        await base.Distinct_decimal_as_string_with_first_child();
+
+        AssertSql(
+            """
+SELECT [c1].[c], [c3].[Id], [c3].[ParentKey], [c3].[UnconvertedParentKey]
+FROM (
+    SELECT DISTINCT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [c], [c].[DecimalKeyAsString]
+    FROM [ConvertedValuesEntity] AS [c]
+    WHERE [c].[Id] IN (1, 6)
+) AS [c1]
+LEFT JOIN (
+    SELECT [c2].[Id], [c2].[ParentKey], [c2].[UnconvertedParentKey]
+    FROM (
+        SELECT [c0].[Id], [c0].[ParentKey], [c0].[UnconvertedParentKey], ROW_NUMBER() OVER(PARTITION BY [c0].[ParentKey] ORDER BY [c0].[Id]) AS [row]
+        FROM [ConvertedValuesChild] AS [c0]
+    ) AS [c2]
+    WHERE [c2].[row] <= 1
+) AS [c3] ON [c1].[DecimalKeyAsString] = [c3].[ParentKey]
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_of_TPH_hierarchy()
+    {
+        await base.OrderBy_enum_as_string_of_TPH_hierarchy();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesTphRoot] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_decimal_as_string_of_TPH_derived_type_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_of_TPH_derived_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesTphRoot] AS [c]
+WHERE [c].[Discriminator] = N'ConvertedValuesTphLeaf' AND TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
+""");
+    }
+
+    public override async Task Where_enum_as_string_of_TPH_hierarchy_greater_than_parameter()
+    {
+        await base.Where_enum_as_string_of_TPH_hierarchy_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesTphRoot] AS [c]
+WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_of_TPT_hierarchy()
+    {
+        await base.OrderBy_enum_as_string_of_TPT_hierarchy();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesTptRoot] AS [c]
+ORDER BY CASE [c].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[EnumAsString])
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_decimal_as_string_of_TPT_derived_type_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_of_TPT_derived_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesTptRoot] AS [c]
+LEFT JOIN [ConvertedValuesTptLeaf] AS [c0] ON [c].[Id] = [c0].[Id]
+WHERE [c0].[Id] IS NOT NULL AND TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]) = @value
+""");
+    }
+
+    public override async Task Where_enum_as_string_of_TPT_hierarchy_greater_than_parameter()
+    {
+        await base.Where_enum_as_string_of_TPT_hierarchy_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesTptRoot] AS [c]
+WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_of_TPC_hierarchy()
+    {
+        await base.OrderBy_enum_as_string_of_TPC_hierarchy();
+
+        AssertSql(
+            """
+SELECT [u].[Id]
+FROM (
+    SELECT [c].[Id], [c].[EnumAsString]
+    FROM [ConvertedValuesTpcRoot] AS [c]
+    UNION ALL
+    SELECT [c0].[Id], [c0].[EnumAsString]
+    FROM [ConvertedValuesTpcLeaf] AS [c0]
+) AS [u]
+ORDER BY CASE [u].[EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [u].[EnumAsString])
+END, [u].[Id]
+""");
+    }
+
+    public override async Task Where_decimal_as_string_of_TPC_derived_type_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_of_TPC_derived_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10' (Precision = 30) (Scale = 5)
+
+SELECT [u].[Id]
+FROM (
+    SELECT [c].[Id], [c].[DecimalAsString]
+    FROM [ConvertedValuesTpcLeaf] AS [c]
+) AS [u]
+WHERE TRY_CONVERT(decimal(30,5), [u].[DecimalAsString]) = @value
+""");
+    }
+
+    public override async Task Where_enum_as_string_of_TPC_hierarchy_greater_than_parameter()
+    {
+        await base.Where_enum_as_string_of_TPC_hierarchy_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [u].[Id]
+FROM (
+    SELECT [c].[Id], [c].[EnumAsString]
+    FROM [ConvertedValuesTpcRoot] AS [c]
+    UNION ALL
+    SELECT [c0].[Id], [c0].[EnumAsString]
+    FROM [ConvertedValuesTpcLeaf] AS [c0]
+) AS [u]
+WHERE [u].[EnumAsString] IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task OrderBy_enum_as_string_of_owned_type()
+    {
+        await base.OrderBy_enum_as_string_of_owned_type();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesOwner] AS [c]
+ORDER BY CASE [c].[Owned_EnumAsString]
+    WHEN N'Zulu' THEN 0
+    WHEN N'Alpha' THEN 1
+    WHEN N'Mike' THEN 2
+    WHEN N'Bravo' THEN 10
+    ELSE TRY_CONVERT(int, [c].[Owned_EnumAsString])
+END, [c].[Id]
+""");
+    }
+
+    public override async Task Where_decimal_as_string_of_owned_type_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_of_owned_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesOwner] AS [c]
+WHERE TRY_CONVERT(decimal(30,5), [c].[Owned_DecimalAsString]) = @value
+""");
+    }
+
+    public override async Task Where_owned_collection_has_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_owned_collection_has_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesOwner] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM [ConvertedValuesOwner_OwnedItems] AS [c0]
+    WHERE [c].[Id] = [c0].[ConvertedValuesOwnerId] AND [c0].[EnumAsString] IN (@value_gt1, @value_gt2))
+""");
+    }
+
+    public override async Task Select_max_decimal_as_string_of_owned_collection()
+    {
+        await base.Select_max_decimal_as_string_of_owned_collection();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT MAX(TRY_CONVERT(decimal(30,5), [c0].[DecimalAsString]))
+    FROM [ConvertedValuesOwner_OwnedItems] AS [c0]
+    WHERE [c].[Id] = [c0].[ConvertedValuesOwnerId])
+FROM [ConvertedValuesOwner] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
