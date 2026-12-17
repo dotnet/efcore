@@ -72,7 +72,7 @@ public class TypeMappingTests
 
         var jsonReaderWriter = mapping.JsonValueReaderWriter!;
 
-        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString("/1/3/"));
+        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString("/1/3/", null));
         Assert.Equal("/1/3/", jsonReaderWriter.FromJsonString("\"/1/3/\""));
     }
 
@@ -87,7 +87,7 @@ public class TypeMappingTests
 
         var jsonReaderWriter = mapping.JsonValueReaderWriter!;
 
-        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString(new HierarchyPath("/1/3/")));
+        Assert.Equal("\"/1/3/\"", jsonReaderWriter.ToJsonString(new HierarchyPath("/1/3/"), null));
         Assert.Equal(new HierarchyPath("/1/3/"), jsonReaderWriter.FromJsonString("\"/1/3/\""));
     }
 

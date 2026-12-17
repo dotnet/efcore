@@ -566,8 +566,8 @@ public class ValueConverterTest
 
         Assert.Equal(typeof(List<Beatles>), converter.ModelClrType);
         Assert.Equal(typeof(string), converter.ProviderClrType);
-        Assert.Equal(json, converter.ConvertToProvider(new List<Beatles> { Beatles.John, Beatles.Paul }));
-        Assert.Equal(new List<Beatles> { Beatles.John, Beatles.Paul }, converter.ConvertFromProvider(json));
+        Assert.Equal(json, converter.ConvertToProvider(new List<Beatles> { Beatles.John, Beatles.Paul }, null));
+        Assert.Equal(new List<Beatles> { Beatles.John, Beatles.Paul }, converter.ConvertFromProvider(json, null));
     }
 
     [Fact]
