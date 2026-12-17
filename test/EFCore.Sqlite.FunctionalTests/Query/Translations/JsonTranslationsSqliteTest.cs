@@ -244,10 +244,192 @@ ORDER BY "j"."Id"
             """
 @json='{"number":42,"real":1.5,"true":true,"false":false,"text":"hello","array":[1,2],"object":{"x":1},"null":null}' (Size = 108)
 
-SELECT CAST(json_extract(@json, '$.number') AS INTEGER) AS "Number", CAST(json_extract(@json, '$.real') AS REAL) AS "Real", CAST(json_extract(@json, '$.true') AS INTEGER) AS "True", CAST(json_extract(@json, '$.false') AS INTEGER) AS "False", CAST(json_extract(@json, '$.text') AS TEXT) AS "Text", CAST(json_extract(@json, '$.array') AS TEXT) AS "Array", CAST(json_extract(@json, '$.object') AS TEXT) AS "Object", CAST(json_extract(@json, '$.null') AS TEXT) AS "Null", CAST(json_extract(@json, '$.missing') AS INTEGER) AS "Missing"
+SELECT CAST(json_extract(@json, '$.number') AS INTEGER) AS "Number", CAST(json_extract(@json, '$.real') AS REAL) AS "Real", CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "True", CASE
+    WHEN json_extract(@json, '$.false') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.false') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "False", CAST(json_extract(@json, '$.text') AS TEXT) AS "Text", CAST(json_extract(@json, '$.array') AS TEXT) AS "Array", CAST(json_extract(@json, '$.object') AS TEXT) AS "Object", CAST(json_extract(@json, '$.null') AS TEXT) AS "Null", CAST(json_extract(@json, '$.missing') AS INTEGER) AS "Missing"
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_enum_results(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"day":1,"null":null}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
+        {
+            Day = EF.Functions.JsonExtract<DayOfWeek>(json, "$.day"),
+            NullableDay = EF.Functions.JsonExtract<DayOfWeek?>(json, "$.day"),
+            Null = EF.Functions.JsonExtract<DayOfWeek?>(json, "$.null"),
+            Missing = EF.Functions.JsonExtract<DayOfWeek?>(json, "$.missing")
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(DayOfWeek.Monday, result.Day);
+        Assert.Equal(DayOfWeek.Monday, result.NullableDay);
+        Assert.Null(result.Null);
+        Assert.Null(result.Missing);
+        AssertSql(
+            """
+@json='{"day":1,"null":null}' (Size = 21)
+
+SELECT CAST(json_extract(@json, '$.day') AS INTEGER) AS "Day", CAST(json_extract(@json, '$.day') AS INTEGER) AS "NullableDay", CAST(json_extract(@json, '$.null') AS INTEGER) AS "Null", CAST(json_extract(@json, '$.missing') AS INTEGER) AS "Missing"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_enum_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"day":1}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1
+                && EF.Functions.JsonExtract<DayOfWeek>(json, "$.day") == DayOfWeek.Monday
+                && (int)EF.Functions.JsonExtract<DayOfWeek>(json, "$.day") == EF.Functions.JsonExtract<int>(json, "$.day"))
+            .Select(e => e.Id);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(new[] { 1 }, result);
+        AssertSql(
+            """
+@json='{"day":1}' (Size = 9)
+
+SELECT "j"."Id"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1 AND CAST(json_extract(@json, '$.day') AS INTEGER) = 1 AND (CAST(json_extract(@json, '$.day') AS INTEGER) = CAST(json_extract(@json, '$.day') AS INTEGER) OR (json_extract(@json, '$.day') IS NULL AND json_extract(@json, '$.day') IS NULL))
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_numeric_boolean_results_are_normalized(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"positive":2,"negative":-3,"zero":0,"true":true,"null":null}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1).Select(e => new
+        {
+            Positive = EF.Functions.JsonExtract<bool>(json, "$.positive"),
+            Negative = EF.Functions.JsonExtract<bool>(json, "$.negative"),
+            Zero = EF.Functions.JsonExtract<bool>(json, "$.zero"),
+            Equal = EF.Functions.JsonExtract<bool>(json, "$.positive") == EF.Functions.JsonExtract<bool>(json, "$.true"),
+            Null = EF.Functions.JsonExtract<bool?>(json, "$.null"),
+            Missing = EF.Functions.JsonExtract<bool?>(json, "$.missing")
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.True(result.Positive);
+        Assert.True(result.Negative);
+        Assert.False(result.Zero);
+        Assert.True(result.Equal);
+        Assert.Null(result.Null);
+        Assert.Null(result.Missing);
+        AssertSql(
+            """
+@json='{"positive":2,"negative":-3,"zero":0,"true":true,"null":null}' (Size = 61)
+
+SELECT CASE
+    WHEN json_extract(@json, '$.positive') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.positive') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "Positive", CASE
+    WHEN json_extract(@json, '$.negative') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.negative') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "Negative", CASE
+    WHEN json_extract(@json, '$.zero') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.zero') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "Zero", (CASE
+    WHEN json_extract(@json, '$.positive') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.positive') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END = CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AND CASE
+    WHEN json_extract(@json, '$.positive') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.positive') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NOT NULL AND CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NOT NULL) OR (CASE
+    WHEN json_extract(@json, '$.positive') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.positive') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NULL AND CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NULL) AS "Equal", CASE
+    WHEN json_extract(@json, '$.null') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.null') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "Null", CASE
+    WHEN json_extract(@json, '$.missing') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.missing') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END AS "Missing"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_numeric_boolean_in_predicate(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"number":2,"true":true,"zero":0}""";
+        var query = context.JsonEntities.Where(e => e.Id == 1
+                && EF.Functions.JsonExtract<bool>(json, "$.number") == EF.Functions.JsonExtract<bool>(json, "$.true")
+                && !EF.Functions.JsonExtract<bool>(json, "$.zero"))
+            .Select(e => e.Id);
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(new[] { 1 }, result);
+        AssertSql(
+            """
+@json='{"number":2,"true":true,"zero":0}' (Size = 33)
+
+SELECT "j"."Id"
+FROM "JsonEntities" AS "j"
+WHERE "j"."Id" = 1 AND (CASE
+    WHEN json_extract(@json, '$.number') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.number') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END = CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END OR (CASE
+    WHEN json_extract(@json, '$.number') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.number') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NULL AND CASE
+    WHEN json_extract(@json, '$.true') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.true') AS INTEGER) = 0 THEN 0
+    ELSE 1
+END IS NULL)) AND CASE
+    WHEN json_extract(@json, '$.zero') IS NULL THEN NULL
+    WHEN CAST(json_extract(@json, '$.zero') AS INTEGER) = 0 THEN 1
+    ELSE 0
+END
 """);
     }
 
@@ -817,6 +999,68 @@ LIMIT 2
 """);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_scalar_subquery_converted_fallback_preserves_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var query = entities.Select(e => entities.OrderBy(x => x.Id)
+                .Select(x => EF.Functions.JsonExtract<string>(x.JsonString, "$.missing"))
+                .FirstOrDefault() ?? e.ConvertedText);
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("fallback", result);
+        AssertSql(
+            """
+SELECT (
+    SELECT CAST(json_extract("j0"."JsonString", '$.missing') AS TEXT)
+    FROM "JsonConvertedEntity" AS "j0"
+    ORDER BY "j0"."Id"
+    LIMIT 1), "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+LIMIT 2
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_converted_string_patterns_preserve_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"value":"fallback"}""";
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Starts = EF.Functions.JsonExtract<string>(json, "$.value")!.StartsWith(e.ConvertedText),
+            Ends = EF.Functions.JsonExtract<string>(json, "$.value")!.EndsWith(e.ConvertedText)
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.True(result.Starts);
+        Assert.True(result.Ends);
+        AssertSql(
+            """
+@json='{"value":"fallback"}' (Size = 20)
+
+SELECT CAST(json_extract(@json, '$.value') AS TEXT), "j"."ConvertedText", CAST(json_extract(@json, '$.value') AS TEXT)
+FROM "JsonConvertedEntity" AS "j"
+LIMIT 2
+""");
+    }
+
+    [Fact]
+    public void JsonExtract_converted_string_patterns_in_predicate_are_not_translated()
+    {
+        using var context = CreateContext();
+        var json = """{"value":"fallback"}""";
+        var entities = context.Set<JsonConvertedEntity>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(json, "$.value")!.StartsWith(e.ConvertedText)).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract<string>(json, "$.value")!.EndsWith(e.ConvertedText)).ToQueryString());
+    }
+
     [Fact]
     public void JsonExtract_comparison_with_converted_property_is_not_translated()
     {
@@ -828,6 +1072,9 @@ LIMIT 2
                 .ToQueryString());
         Assert.Throws<InvalidOperationException>(
             () => entities.Where(e => e.ConvertedNumber == EF.Functions.JsonExtract<long>(e.JsonString, "$.number"))
+                .ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonExtract<DayOfWeek>(e.JsonString, "$.number") == (DayOfWeek)e.ConvertedNumber)
                 .ToQueryString());
     }
 

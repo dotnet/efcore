@@ -300,6 +300,10 @@ var result = context.JsonEntities.Select(e => new
     NumberAsString = EF.Functions.JsonExtract<string>(e.IntList, "$[0]"),
     Constant = EF.Functions.JsonExtract<long>("{\"number\":\"8\"}", "$.number"),
     Missing = EF.Functions.JsonExtract<int?>(e.IntList, "$[1]"),
+    Boolean = EF.Functions.JsonExtract<bool>(e.IntList, "$[0]"),
+    NullableBoolean = EF.Functions.JsonExtract<bool?>(e.IntList, "$[1]"),
+    Enum = EF.Functions.JsonExtract<DayOfWeek>("{\"day\":1}", "$.day"),
+    NullableEnum = EF.Functions.JsonExtract<DayOfWeek?>(e.IntList, "$[1]"),
     Fallback = EF.Functions.JsonExtract<string>(e.JsonThing, "$.missing") ?? "don't"
 }).Single();
 Assert.Equal("value", result.Text);
@@ -310,6 +314,10 @@ Assert.True(result.InstanceEquals);
 Assert.Equal("42", result.NumberAsString);
 Assert.Equal(8L, result.Constant);
 Assert.Null(result.Missing);
+Assert.True(result.Boolean);
+Assert.Null(result.NullableBoolean);
+Assert.Equal(DayOfWeek.Monday, result.Enum);
+Assert.Null(result.NullableEnum);
 Assert.True(result.Matches);
 Assert.Equal("don't", result.Fallback);
 """,

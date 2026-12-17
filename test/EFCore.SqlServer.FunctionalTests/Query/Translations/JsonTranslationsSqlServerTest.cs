@@ -459,6 +459,69 @@ FROM (
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_scalar_subquery_converted_fallback_preserves_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var query = entities.Select(e => entities.OrderBy(x => x.Id)
+                .Select(x => EF.Functions.JsonValue(x.JsonString, "$.missing"))
+                .FirstOrDefault() ?? e.ConvertedText);
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("fallback", result);
+        AssertSql(
+            """
+SELECT TOP(2) (
+    SELECT TOP(1) JSON_VALUE([j0].[JsonString], N'$.missing')
+    FROM [JsonConvertedEntity] AS [j0]
+    ORDER BY [j0].[Id]), [j].[ConvertedText]
+FROM [JsonConvertedEntity] AS [j]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_converted_string_patterns_preserve_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var json = """{"value":"fallback"}""";
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Starts = EF.Functions.JsonValue(json, "$.value")!.StartsWith(e.ConvertedText),
+            Ends = EF.Functions.JsonValue(json, "$.value")!.EndsWith(e.ConvertedText),
+            Contains = EF.Functions.JsonValue(json, "$.value")!.Contains(e.ConvertedText)
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.True(result.Starts);
+        Assert.True(result.Ends);
+        Assert.True(result.Contains);
+        AssertSql(
+            """
+@json='{"value":"fallback"}' (Size = 4000)
+
+SELECT TOP(2) JSON_VALUE(@json, N'$.value'), [j].[ConvertedText], JSON_VALUE(@json, N'$.value'), JSON_VALUE(@json, N'$.value')
+FROM [JsonConvertedEntity] AS [j]
+""");
+    }
+
+    [Fact]
+    public void JsonValue_converted_string_patterns_in_predicate_are_not_translated()
+    {
+        using var context = CreateContext();
+        var json = """{"value":"fallback"}""";
+        var entities = context.Set<JsonConvertedEntity>();
+
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(json, "$.value")!.StartsWith(e.ConvertedText)).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(json, "$.value")!.EndsWith(e.ConvertedText)).ToQueryString());
+        Assert.Throws<InvalidOperationException>(
+            () => entities.Where(e => EF.Functions.JsonValue(json, "$.value")!.Contains(e.ConvertedText)).ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task Json_functions_use_model_values_with_default_string_converter(bool async)
     {
         var optionsBuilder = new DbContextOptionsBuilder<DefaultConvertedStringJsonContext>();

@@ -7,6 +7,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
@@ -28,10 +29,6 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     private readonly ISqlExpressionFactory _sqlExpressionFactory = dependencies.SqlExpressionFactory;
     private readonly IRelationalTypeMappingSource _typeMappingSource = dependencies.TypeMappingSource;
     private readonly ISqlServerSingletonOptions _sqlServerSingletonOptions = sqlServerSingletonOptions;
-    private readonly Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> _jsonResultAnalysis
-        = new(ReferenceEqualityComparer.Instance);
-    // Mapping identity preserves extraction provenance across pushdown without marking unrelated JSON columns.
-    private readonly HashSet<RelationalTypeMapping> _jsonResultMappings = new(ReferenceEqualityComparer.Instance);
 
     private static readonly HashSet<Type> DateTimeClrTypes =
     [
@@ -70,6 +67,18 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     public override Expression? Visit(Expression? node)
     {
         var translation = base.Visit(node);
+        // Binary operands have already been validated; don't rescan unchanged non-JSON subtrees.
+        if (node is BinaryExpression binary
+            && translation is SqlBinaryExpression sqlBinary
+            && sqlBinary.OperatorType == binary.NodeType
+            && sqlBinary.Left.Type == binary.Left.Type.UnwrapNullableType()
+            && sqlBinary.Right.Type == binary.Right.Type.UnwrapNullableType()
+            && sqlBinary.Left.TypeMapping?.IsJson != true
+            && sqlBinary.Right.TypeMapping?.IsJson != true)
+        {
+            return translation;
+        }
+
         return translation is SqlExpression sqlExpression
             ? ApplyJsonResultTypeMapping(sqlExpression) ?? QueryCompilationContext.NotTranslatedExpression
             : translation;
@@ -268,24 +277,20 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             return expression;
         }
 
-        if (!_jsonResultAnalysis.TryGetValue(expression, out var analysis))
-        {
-            var visitor = new JsonResultValueConverterFindingExpressionVisitor(expression, _jsonResultAnalysis, _jsonResultMappings);
-            visitor.Visit(expression);
-            analysis = (visitor.HasJsonResult, visitor.HasValueConverter);
-        }
+        var visitor = new JsonResultValueConverterFindingExpressionVisitor(expression);
+        visitor.Visit(expression);
 
-        if (analysis.HasJsonResult && analysis.HasValueConverter)
+        if (visitor.HasJsonResult && visitor.HasValueConverter)
         {
             return null;
         }
 
-        var result = !analysis.HasJsonResult
+        var result = !visitor.HasJsonResult
             ? expression
             : _sqlExpressionFactory.ApplyTypeMapping(
                 expression, _typeMappingSource.FindMapping(expression.Type)
                     ?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
-        if (analysis.HasJsonResult && result.TypeMapping is { } mapping
+        if (visitor.HasJsonResult && result.TypeMapping is { } mapping
             && (mapping.IsJson || result.Type != typeof(bool)))
         {
             if (!mapping.IsJson)
@@ -293,12 +298,8 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 mapping = mapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
                 result = new ClrTypeChangeExpression(result, result.Type, mapping);
             }
-
-            _jsonResultMappings.Add(mapping);
         }
 
-        _jsonResultAnalysis[expression] = analysis;
-        _jsonResultAnalysis[result] = analysis;
         return result;
     }
 
@@ -310,50 +311,58 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             return null;
         }
 
-        var visitor = new JsonResultValueConverterFindingExpressionVisitor(translation, _jsonResultAnalysis, _jsonResultMappings);
+        var visitor = new JsonResultValueConverterFindingExpressionVisitor(translation);
         visitor.Visit(translation);
         return visitor.HasValueConverter
             ? null
             : _sqlExpressionFactory.ApplyTypeMapping(translation, _typeMappingSource.FindMapping(typeof(string)));
     }
 
-    private sealed class JsonResultValueConverterFindingExpressionVisitor(
-        SqlExpression root,
-        Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> cache,
-        HashSet<RelationalTypeMapping> jsonResultMappings) : ExpressionVisitor
+    private sealed class JsonResultValueConverterFindingExpressionVisitor(SqlExpression root) : ExpressionVisitor
     {
         public bool HasJsonResult { get; private set; }
         public bool HasValueConverter { get; private set; }
 
         protected override Expression VisitExtension(Expression node)
         {
-            if (node is ColumnExpression column)
+            if (node is ExistsExpression)
             {
-                HasJsonResult |= column.TypeMapping is { } mapping && jsonResultMappings.Contains(mapping);
-                HasValueConverter |= column.TypeMapping?.Converter is not null;
+                // The subquery's predicates have already been validated in their own translation scope.
                 return node;
             }
 
-            if (node is SqlExpression expression
-                && cache.TryGetValue(expression, out var analysis))
+            HasJsonResult |= node is SqlExpression
             {
-                HasJsonResult |= analysis.HasJsonResult;
-                HasValueConverter |= analysis.HasValueConverter && !IsNormalizedBoolean(node);
-                return node;
-            }
+                TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
+            } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
 
             if (IsNormalizedBoolean(node))
             {
-                // Keep JSON provenance, but not operand converters, for normalized Boolean values.
-                var hasValueConverter = HasValueConverter;
-                base.VisitExtension(node);
-                HasValueConverter = hasValueConverter;
+                if (node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse } binary)
+                {
+                    ValidateBooleanOperand(binary.Left);
+                    ValidateBooleanOperand(binary.Right);
+                }
+                else
+                {
+                    ValidateBooleanOperand((SqlExpression)node);
+                }
+
                 return node;
             }
 
-            if (node is SqlExpression { TypeMapping.Converter: not null })
+            if (node is SqlExpression { TypeMapping: { ElementTypeMapping: null } typeMapping }
+                && HasCustomConverter(typeMapping))
             {
                 HasValueConverter = true;
+            }
+
+            if (node is SqlFunctionExpression
+                {
+                    IsBuiltIn: true, Name: "JSON_VALUE" or "JSON_QUERY" or "JSON_PATH_EXISTS" or "JSON_CONTAINS" or "ISJSON"
+                })
+            {
+                return node;
             }
 
             if (node is ScalarSubqueryExpression subquery)
@@ -366,7 +375,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
             {
                 foreach (var clause in caseExpression.WhenClauses)
                 {
-                    var testVisitor = new JsonResultValueConverterFindingExpressionVisitor(clause.Test, cache, jsonResultMappings);
+                    var testVisitor = new JsonResultValueConverterFindingExpressionVisitor(clause.Test);
                     testVisitor.Visit(clause.Test);
                     if (testVisitor.HasJsonResult && testVisitor.HasValueConverter)
                     {
@@ -383,6 +392,19 @@ public class SqlServerSqlTranslatingExpressionVisitor(
 
             return HasJsonResult && HasValueConverter ? node : base.VisitExtension(node);
         }
+
+        private void ValidateBooleanOperand(SqlExpression operand)
+        {
+            var visitor = new JsonResultValueConverterFindingExpressionVisitor(operand);
+            visitor.Visit(operand);
+            HasJsonResult |= visitor.HasJsonResult;
+            HasValueConverter |= visitor.HasJsonResult && visitor.HasValueConverter;
+        }
+
+        private static bool HasCustomConverter(RelationalTypeMapping mapping)
+            => mapping.Converter is { } converter
+                && !(converter.GetType() is { IsGenericType: true } type
+                    && type.GetGenericTypeDefinition() == typeof(EnumToNumberConverter<,>));
 
         private bool IsNormalizedBoolean(Expression node)
             => node is SqlExpression { TypeMapping.Converter: null, Type: var type }
@@ -620,8 +642,6 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                     scalarResult
                         ? resultMapping
                         : _typeMappingSource.FindMapping(typeof(string), storeTypeName: nativeJsonResult ? "json" : "nvarchar(max)"));
-                _jsonResultAnalysis[function] = (HasJsonResult: true, HasValueConverter: false);
-
                 // JSON_QUERY's SQL return type depends on the document type, but the API always returns text.
                 return scalarResult ? function : _sqlExpressionFactory.Convert(function, typeof(string), resultMapping);
             }

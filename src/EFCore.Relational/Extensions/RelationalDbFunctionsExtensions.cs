@@ -55,9 +55,7 @@ public static class RelationalDbFunctionsExtensions
     /// </summary>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="json">The JSON value to check.</param>
-    /// <param name="path">
-    ///     The JSON path to look for. The SQL Server and SQLite providers do not translate paths derived from value-converted properties.
-    /// </param>
+    /// <param name="path">The JSON path to look for.</param>
     public static bool JsonPathExists(this DbFunctions _, object json, string path)
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonPathExists)));
 
@@ -85,11 +83,8 @@ public static class RelationalDbFunctionsExtensions
     /// </summary>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="json">The JSON value to search.</param>
-    /// <param name="path">
-    ///     The JSON path to the scalar value. The SQL Server provider does not translate paths derived from value-converted properties.
-    /// </param>
-    /// <returns>The scalar value, or <see langword="null" /> when no scalar value is found in lax mode.</returns>
-    /// <seealso href="https://learn.microsoft.com/sql/t-sql/functions/json-value-transact-sql">SQL Server documentation for <c>JSON_VALUE</c>.</seealso>
+    /// <param name="path">The JSON path to the scalar value.</param>
+    /// <returns>The scalar value, or <see langword="null" /> when no scalar value is found.</returns>
     public static string? JsonValue(this DbFunctions _, object json, string path)
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonValue)));
 
@@ -98,11 +93,8 @@ public static class RelationalDbFunctionsExtensions
     /// </summary>
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="json">The JSON value to search.</param>
-    /// <param name="path">
-    ///     The JSON path to the object or array. The SQL Server provider does not translate paths derived from value-converted properties.
-    /// </param>
-    /// <returns>The JSON fragment, or <see langword="null" /> when no object or array is found in lax mode.</returns>
-    /// <seealso href="https://learn.microsoft.com/sql/t-sql/functions/json-query-transact-sql">SQL Server documentation for <c>JSON_QUERY</c>.</seealso>
+    /// <param name="path">The JSON path to the object or array.</param>
+    /// <returns>The JSON fragment, or <see langword="null" /> when no object or array is found.</returns>
     public static string? JsonQuery(this DbFunctions _, object json, string path)
         => throw new InvalidOperationException(CoreStrings.FunctionOnClient(nameof(JsonQuery)));
 }

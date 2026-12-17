@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
@@ -24,10 +25,6 @@ public class SqliteSqlTranslatingExpressionVisitor(
     private readonly QueryCompilationContext _queryCompilationContext = queryCompilationContext;
     private readonly ISqlExpressionFactory _sqlExpressionFactory = dependencies.SqlExpressionFactory;
     private readonly IRelationalTypeMappingSource _typeMappingSource = dependencies.TypeMappingSource;
-    private readonly Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> _jsonResultAnalysis
-        = new(ReferenceEqualityComparer.Instance);
-    // Mapping identity preserves extraction provenance across pushdown without marking unrelated JSON columns.
-    private readonly HashSet<RelationalTypeMapping> _jsonResultMappings = new(ReferenceEqualityComparer.Instance);
 
     private static readonly MethodInfo StringStartsWithMethodInfoString
         = typeof(string).GetRuntimeMethod(nameof(string.StartsWith), [typeof(string)])!;
@@ -57,6 +54,18 @@ public class SqliteSqlTranslatingExpressionVisitor(
     public override Expression? Visit(Expression? node)
     {
         var translation = base.Visit(node);
+        // Binary operands have already been validated; don't rescan unchanged non-JSON subtrees.
+        if (node is BinaryExpression binary
+            && translation is SqlBinaryExpression sqlBinary
+            && sqlBinary.OperatorType == binary.NodeType
+            && sqlBinary.Left.Type == binary.Left.Type.UnwrapNullableType()
+            && sqlBinary.Right.Type == binary.Right.Type.UnwrapNullableType()
+            && sqlBinary.Left.TypeMapping?.IsJson != true
+            && sqlBinary.Right.TypeMapping?.IsJson != true)
+        {
+            return translation;
+        }
+
         return translation is SqlExpression sqlExpression
             ? ApplyJsonResultTypeMapping(sqlExpression) ?? QueryCompilationContext.NotTranslatedExpression
             : translation;
@@ -239,24 +248,20 @@ public class SqliteSqlTranslatingExpressionVisitor(
             return expression;
         }
 
-        if (!_jsonResultAnalysis.TryGetValue(expression, out var analysis))
-        {
-            var visitor = new ValueConverterFindingExpressionVisitor(expression, _jsonResultAnalysis, _jsonResultMappings);
-            visitor.Visit(expression);
-            analysis = (visitor.HasJsonResult, visitor.HasValueConverter);
-        }
+        var visitor = new ValueConverterFindingExpressionVisitor(expression);
+        visitor.Visit(expression);
 
-        if (analysis.HasJsonResult && analysis.HasValueConverter)
+        if (visitor.HasJsonResult && visitor.HasValueConverter)
         {
             return null;
         }
 
-        var result = !analysis.HasJsonResult
+        var result = !visitor.HasJsonResult
             ? expression
             : _sqlExpressionFactory.ApplyTypeMapping(
                 expression, _typeMappingSource.FindMapping(expression.Type)
                     ?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
-        if (analysis.HasJsonResult && result.TypeMapping is { } mapping
+        if (visitor.HasJsonResult && result.TypeMapping is { } mapping
             && (mapping.IsJson || result.Type != typeof(bool)))
         {
             if (!mapping.IsJson)
@@ -264,52 +269,53 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 mapping = mapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
                 result = new ClrTypeChangeExpression(result, result.Type, mapping);
             }
-
-            _jsonResultMappings.Add(mapping);
         }
 
-        _jsonResultAnalysis[expression] = analysis;
-        _jsonResultAnalysis[result] = analysis;
         return result;
     }
 
-    private sealed class ValueConverterFindingExpressionVisitor(
-        SqlExpression root,
-        Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> cache,
-        HashSet<RelationalTypeMapping> jsonResultMappings) : ExpressionVisitor
+    private sealed class ValueConverterFindingExpressionVisitor(SqlExpression root) : ExpressionVisitor
     {
         public bool HasJsonResult { get; private set; }
         public bool HasValueConverter { get; private set; }
 
         protected override Expression VisitExtension(Expression node)
         {
-            if (node is ColumnExpression column)
+            if (node is ExistsExpression)
             {
-                HasJsonResult |= column.TypeMapping is { } mapping && jsonResultMappings.Contains(mapping);
-                HasValueConverter |= column.TypeMapping?.Converter is not null;
+                // The subquery's predicates have already been validated in their own translation scope.
                 return node;
             }
 
-            if (node is SqlExpression expression
-                && cache.TryGetValue(expression, out var analysis))
+            HasJsonResult |= node is SqlExpression
             {
-                HasJsonResult |= analysis.HasJsonResult;
-                HasValueConverter |= analysis.HasValueConverter && !IsNormalizedBoolean(node);
-                return node;
-            }
+                TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
+            } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
 
             if (IsNormalizedBoolean(node))
             {
-                // Keep JSON provenance, but not operand converters, for normalized Boolean values.
-                var hasValueConverter = HasValueConverter;
-                base.VisitExtension(node);
-                HasValueConverter = hasValueConverter;
+                if (node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse } binary)
+                {
+                    ValidateBooleanOperand(binary.Left);
+                    ValidateBooleanOperand(binary.Right);
+                }
+                else
+                {
+                    ValidateBooleanOperand((SqlExpression)node);
+                }
+
                 return node;
             }
 
-            if (node is SqlExpression { TypeMapping.Converter: not null })
+            if (node is SqlExpression { TypeMapping: { ElementTypeMapping: null } typeMapping }
+                && HasCustomConverter(typeMapping))
             {
                 HasValueConverter = true;
+            }
+
+            if (node is SqlFunctionExpression { IsBuiltIn: true, Name: "json_extract" or "json_type" or "json_valid" })
+            {
+                return node;
             }
 
             if (node is ScalarSubqueryExpression subquery)
@@ -322,7 +328,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             {
                 foreach (var clause in caseExpression.WhenClauses)
                 {
-                    var testVisitor = new ValueConverterFindingExpressionVisitor(clause.Test, cache, jsonResultMappings);
+                    var testVisitor = new ValueConverterFindingExpressionVisitor(clause.Test);
                     testVisitor.Visit(clause.Test);
                     if (testVisitor.HasJsonResult && testVisitor.HasValueConverter)
                     {
@@ -340,6 +346,19 @@ public class SqliteSqlTranslatingExpressionVisitor(
             return HasJsonResult && HasValueConverter ? node : base.VisitExtension(node);
         }
 
+        private void ValidateBooleanOperand(SqlExpression operand)
+        {
+            var visitor = new ValueConverterFindingExpressionVisitor(operand);
+            visitor.Visit(operand);
+            HasJsonResult |= visitor.HasJsonResult;
+            HasValueConverter |= visitor.HasJsonResult && visitor.HasValueConverter;
+        }
+
+        private static bool HasCustomConverter(RelationalTypeMapping mapping)
+            => mapping.Converter is { } converter
+                && !(converter.GetType() is { IsGenericType: true } type
+                    && type.GetGenericTypeDefinition() == typeof(EnumToNumberConverter<,>));
+
         private bool IsNormalizedBoolean(Expression node)
             => node is SqlExpression { TypeMapping.Converter: null, Type: var type }
                 && type == typeof(bool)
@@ -355,7 +374,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             return null;
         }
 
-        var visitor = new ValueConverterFindingExpressionVisitor(translation, _jsonResultAnalysis, _jsonResultMappings);
+        var visitor = new ValueConverterFindingExpressionVisitor(translation);
         visitor.Visit(translation);
         return visitor.HasValueConverter
             ? null
@@ -466,11 +485,30 @@ public class SqliteSqlTranslatingExpressionVisitor(
                     argumentsPropagateNullability: new bool[functionArguments.Count],
                     resultType,
                     functionArguments.Count == 2 ? resultTypeMapping : jsonTypeMapping);
-                _jsonResultAnalysis[function] = (HasJsonResult: true, HasValueConverter: false);
-
-                return functionArguments.Count == 2
+                var extraction = functionArguments.Count == 2
                     ? _sqlExpressionFactory.Convert(function, resultType, jsonTypeMapping)
                     : function;
+                if (resultType == typeof(bool))
+                {
+                    // Normalize nonzero values to true while preserving missing paths and JSON null.
+                    return _sqlExpressionFactory.Case(
+                        [
+                            new CaseWhenClause(
+                                new SqlUnaryExpression(ExpressionType.Equal, extraction, typeof(bool), jsonTypeMapping),
+                                _sqlExpressionFactory.Constant(null, typeof(bool), jsonTypeMapping)),
+                            new CaseWhenClause(
+                                new SqlBinaryExpression(
+                                    ExpressionType.Equal,
+                                    extraction,
+                                    _sqlExpressionFactory.Constant(false, jsonTypeMapping),
+                                    typeof(bool),
+                                    jsonTypeMapping),
+                                _sqlExpressionFactory.Constant(false, jsonTypeMapping))
+                        ],
+                        _sqlExpressionFactory.Constant(true, jsonTypeMapping));
+                }
+
+                return extraction;
             }
 
             // We translate EF.Functions.JsonPathExists here and not in a method translator since we need to support JsonPathExists over
