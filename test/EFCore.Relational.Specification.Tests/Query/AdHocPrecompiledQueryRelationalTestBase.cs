@@ -791,6 +791,85 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
 #pragma warning restore CS0649
 #pragma warning restore CS0169
 
+    [Fact]
+    public virtual async Task Materialize_list_of_string_property()
+    {
+        var contextFactory = await InitializeNonSharedTest<ListOfStringContext>(
+            seed: async context =>
+            {
+                context.Add(new ListOfStringEntity { Id = 1, Tags = ["rush", "gift"] });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.ListOfStringContext(dbContextOptions);
+var entity = await context.Set<AdHocPrecompiledQueryRelationalTestBase.ListOfStringEntity>().SingleAsync();
+Assert.Equal(["rush", "gift"], entity.Tags);
+""",
+            typeof(ListOfStringContext),
+            contextFactory.GetOptions());
+    }
+
+    [Fact]
+    public virtual async Task Materialize_list_of_string_property_in_json_complex_type()
+    {
+        var contextFactory = await InitializeNonSharedTest<ListOfStringInJsonContext>(
+            seed: async context =>
+            {
+                context.Add(
+                    new ListOfStringJsonEntity
+                    {
+                        Id = 1, Details = new ListOfStringDetails { Customer = "Alice", Tags = ["rush", "gift"] }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.ListOfStringInJsonContext(dbContextOptions);
+var entity = await context.Set<AdHocPrecompiledQueryRelationalTestBase.ListOfStringJsonEntity>().SingleAsync();
+Assert.Equal("Alice", entity.Details.Customer);
+Assert.Equal(["rush", "gift"], entity.Details.Tags);
+""",
+            typeof(ListOfStringInJsonContext),
+            contextFactory.GetOptions());
+    }
+
+    public class ListOfStringContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ListOfStringEntity>().Property(e => e.Id).ValueGeneratedNever();
+    }
+
+    public class ListOfStringEntity
+    {
+        public int Id { get; set; }
+        public List<string> Tags { get; set; } = [];
+    }
+
+    public class ListOfStringInJsonContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ListOfStringJsonEntity>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Details, cb => cb.ToJson());
+            });
+    }
+
+    public class ListOfStringJsonEntity
+    {
+        public int Id { get; set; }
+        public ListOfStringDetails Details { get; set; } = new();
+    }
+
+    public class ListOfStringDetails
+    {
+        public string Customer { get; set; } = "";
+        public List<string> Tags { get; set; } = [];
+    }
+
     //     [Fact]
     //     public virtual Task JsonScalar()
     //         => Test(

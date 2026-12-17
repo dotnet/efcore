@@ -422,6 +422,28 @@ FROM [NonPublicEntities] AS [n]
 """);
     }
 
+    public override async Task Materialize_list_of_string_property()
+    {
+        await base.Materialize_list_of_string_property();
+
+        AssertSql(
+            """
+SELECT TOP(2) [l].[Id], [l].[Tags]
+FROM [ListOfStringEntity] AS [l]
+""");
+    }
+
+    public override async Task Materialize_list_of_string_property_in_json_complex_type()
+    {
+        await base.Materialize_list_of_string_property_in_json_complex_type();
+
+        AssertSql(
+            """
+SELECT TOP(2) [l].[Id], [l].[Details]
+FROM [ListOfStringJsonEntity] AS [l]
+""");
+    }
+
     public override async Task Context_value_converter_uses_executing_context_in_precompiled_queries()
     {
         await base.Context_value_converter_uses_executing_context_in_precompiled_queries();

@@ -1915,20 +1915,41 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         switch (member)
         {
+            case FieldInfo field when !forWrite:
+            {
+                // UnsafeAccessorKind.Field requires a ref return, but the get method needs to be used in expression trees, which don't
+                // support ref return. So the get method is an ordinary method which reads through the ref-returning unsafe accessor:
+                // private static int UnsafeAccessor_Foo_Bar_Get(Foo instance) { return UnsafeAccessor_Foo_Bar_Set(instance); }
+                var refUnsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(field, forWrite: true);
+
+                unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
+                    unsafeAccessorName + "_Get",
+                    accessibility: Accessibility.Private,
+                    modifiers: DeclarationModifiers.Static,
+                    returnType: Generate(field.FieldType),
+                    parameters: [_g.ParameterDeclaration("instance", Generate(member.DeclaringType))],
+                    statements:
+                    [
+                        _g.ReturnStatement(
+                            _g.InvocationExpression(
+                                _g.IdentifierName(refUnsafeAccessorDeclaration.Identifier.Text), _g.IdentifierName("instance")))
+                    ]);
+
+                _fieldUnsafeAccessors[(field, forWrite)] = unsafeAccessorDeclaration;
+
+                return unsafeAccessorDeclaration;
+            }
+
             case FieldInfo field:
             {
                 // Unsafe accessor for fields:
                 // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_bar")]
                 // private static extern ref int GetSetPrivateField(Foo f);
-                // Note that we generate two accessors for fields (get/set), since the get accessor needs to be used in expression trees,
-                // which don't support ref return
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
-                    unsafeAccessorName + (forWrite ? "_Set" : "_Get"),
+                    unsafeAccessorName + "_Set",
                     accessibility: Accessibility.Private,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
-                    returnType: forWrite
-                        ? RefType(Generate(field.FieldType))
-                        : Generate(field.FieldType),
+                    returnType: RefType(Generate(field.FieldType)),
                     parameters: [_g.ParameterDeclaration("instance", Generate(member.DeclaringType))]);
 
                 unsafeAccessorDeclaration =
