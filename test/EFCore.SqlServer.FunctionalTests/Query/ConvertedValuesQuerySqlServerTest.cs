@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.SqlClient;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 #nullable disable
@@ -1340,9 +1342,9 @@ WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) > @value
 
         AssertSql(
             """
-SELECT [c0].[Id], [c0].[Address], [c0].[AddressAsBytes], [c0].[AddressWithPlainConverter], [c0].[AliasedEnumAsString], [c0].[AmountAsCents], [c0].[BoolAsNeinJa], [c0].[BoolAsSevenAndThree], [c0].[BoolAsString], [c0].[BoolAsYN], [c0].[ByteEnumAsString], [c0].[DateOnlyAsString], [c0].[DateTimeAsBinary], [c0].[DateTimeAsTicks], [c0].[DateTimeOffsetAsBinary], [c0].[DateTimeOffsetAsString], [c0].[Day], [c0].[DecimalAsString], [c0].[DecimalAsStringPrecisionOnly], [c0].[DecimalAsStringWithoutPrecision], [c0].[DecimalKeyAsString], [c0].[DecimalWithoutFormat], [c0].[DoubleAsString], [c0].[EnumAsLong], [c0].[EnumAsNonUnicodeString], [c0].[EnumAsString], [c0].[EnumWithNoNamesAsString], [c0].[EnumWithUnnamedValuesAsString], [c0].[FlagsEnumAsString], [c0].[Group], [c0].[GuidAsBytes], [c0].[GuidAsString], [c0].[IntAsLong], [c0].[IntAsString], [c0].[Level], [c0].[LongAsString], [c0].[NullableBoolAsInt], [c0].[NullableDecimalAsString], [c0].[NullableEnumAsString], [c0].[OtherDecimalAsString], [c0].[OtherEnumAsString], [c0].[OtherPrefixedText], [c0].[PlainText], [c0].[PrefixedText], [c0].[SecondEnumAsString], [c0].[TimeOnlyAsTicks], [c0].[TimeSpanAsTicks], [c0].[UlongEnumAsString], [c0].[UnconvertedDateTime], [c0].[UnconvertedEnum], [c0].[UnconvertedTimeSpan], [c0].[UndeclaredIntAsString], [c0].[Details_Amount], [c0].[Details_Status], [c0].[c]
+SELECT [c0].[Id], [c0].[Address], [c0].[AddressAsBytes], [c0].[AddressWithPlainConverter], [c0].[AliasedEnumAsString], [c0].[AmountAsCents], [c0].[BoolAsNeinJa], [c0].[BoolAsSevenAndThree], [c0].[BoolAsString], [c0].[BoolAsYN], [c0].[ByteEnumAsString], [c0].[DateOnlyAsString], [c0].[DateTimeAsBinary], [c0].[DateTimeAsTicks], [c0].[DateTimeOffsetAsBinary], [c0].[DateTimeOffsetAsString], [c0].[Day], [c0].[DecimalAsString], [c0].[DecimalAsStringPrecisionOnly], [c0].[DecimalAsStringWithoutPrecision], [c0].[DecimalKeyAsString], [c0].[DecimalWithoutFormat], [c0].[DoubleAsString], [c0].[EnumAsLong], [c0].[EnumAsNonUnicodeString], [c0].[EnumAsString], [c0].[EnumWithNoNamesAsString], [c0].[EnumWithUnnamedValuesAsString], [c0].[FlagsEnumAsString], [c0].[Group], [c0].[GuidAsBytes], [c0].[GuidAsString], [c0].[IntAsLong], [c0].[IntAsString], [c0].[Level], [c0].[LongAsString], [c0].[NullableBoolAsInt], [c0].[NullableDecimalAsString], [c0].[NullableEnumAsString], [c0].[OtherDecimalAsString], [c0].[OtherEnumAsString], [c0].[OtherLevel], [c0].[OtherPrefixedText], [c0].[PlainText], [c0].[PrefixedText], [c0].[SecondEnumAsString], [c0].[TimeOnlyAsTicks], [c0].[TimeSpanAsTicks], [c0].[UlongEnumAsString], [c0].[UnconvertedDateTime], [c0].[UnconvertedEnum], [c0].[UnconvertedTimeSpan], [c0].[UndeclaredIntAsString], [c0].[Details_Amount], [c0].[Details_Status], [c0].[c], [c0].[c0]
 FROM (
-    SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails] AS [c], ROW_NUMBER() OVER(PARTITION BY [c].[Group] ORDER BY CASE [c].[EnumAsString]
+    SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherLevel], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails] AS [c], [c].[JsonItems] AS [c0], ROW_NUMBER() OVER(PARTITION BY [c].[Group] ORDER BY CASE [c].[EnumAsString]
         WHEN N'Zulu' THEN 0
         WHEN N'Alpha' THEN 1
         WHEN N'Mike' THEN 2
@@ -1361,9 +1363,9 @@ WHERE [c0].[row] <= 1
 
         AssertSql(
             """
-SELECT [c0].[Id], [c0].[Address], [c0].[AddressAsBytes], [c0].[AddressWithPlainConverter], [c0].[AliasedEnumAsString], [c0].[AmountAsCents], [c0].[BoolAsNeinJa], [c0].[BoolAsSevenAndThree], [c0].[BoolAsString], [c0].[BoolAsYN], [c0].[ByteEnumAsString], [c0].[DateOnlyAsString], [c0].[DateTimeAsBinary], [c0].[DateTimeAsTicks], [c0].[DateTimeOffsetAsBinary], [c0].[DateTimeOffsetAsString], [c0].[Day], [c0].[DecimalAsString], [c0].[DecimalAsStringPrecisionOnly], [c0].[DecimalAsStringWithoutPrecision], [c0].[DecimalKeyAsString], [c0].[DecimalWithoutFormat], [c0].[DoubleAsString], [c0].[EnumAsLong], [c0].[EnumAsNonUnicodeString], [c0].[EnumAsString], [c0].[EnumWithNoNamesAsString], [c0].[EnumWithUnnamedValuesAsString], [c0].[FlagsEnumAsString], [c0].[Group], [c0].[GuidAsBytes], [c0].[GuidAsString], [c0].[IntAsLong], [c0].[IntAsString], [c0].[Level], [c0].[LongAsString], [c0].[NullableBoolAsInt], [c0].[NullableDecimalAsString], [c0].[NullableEnumAsString], [c0].[OtherDecimalAsString], [c0].[OtherEnumAsString], [c0].[OtherPrefixedText], [c0].[PlainText], [c0].[PrefixedText], [c0].[SecondEnumAsString], [c0].[TimeOnlyAsTicks], [c0].[TimeSpanAsTicks], [c0].[UlongEnumAsString], [c0].[UnconvertedDateTime], [c0].[UnconvertedEnum], [c0].[UnconvertedTimeSpan], [c0].[UndeclaredIntAsString], [c0].[Details_Amount], [c0].[Details_Status], [c0].[c]
+SELECT [c0].[Id], [c0].[Address], [c0].[AddressAsBytes], [c0].[AddressWithPlainConverter], [c0].[AliasedEnumAsString], [c0].[AmountAsCents], [c0].[BoolAsNeinJa], [c0].[BoolAsSevenAndThree], [c0].[BoolAsString], [c0].[BoolAsYN], [c0].[ByteEnumAsString], [c0].[DateOnlyAsString], [c0].[DateTimeAsBinary], [c0].[DateTimeAsTicks], [c0].[DateTimeOffsetAsBinary], [c0].[DateTimeOffsetAsString], [c0].[Day], [c0].[DecimalAsString], [c0].[DecimalAsStringPrecisionOnly], [c0].[DecimalAsStringWithoutPrecision], [c0].[DecimalKeyAsString], [c0].[DecimalWithoutFormat], [c0].[DoubleAsString], [c0].[EnumAsLong], [c0].[EnumAsNonUnicodeString], [c0].[EnumAsString], [c0].[EnumWithNoNamesAsString], [c0].[EnumWithUnnamedValuesAsString], [c0].[FlagsEnumAsString], [c0].[Group], [c0].[GuidAsBytes], [c0].[GuidAsString], [c0].[IntAsLong], [c0].[IntAsString], [c0].[Level], [c0].[LongAsString], [c0].[NullableBoolAsInt], [c0].[NullableDecimalAsString], [c0].[NullableEnumAsString], [c0].[OtherDecimalAsString], [c0].[OtherEnumAsString], [c0].[OtherLevel], [c0].[OtherPrefixedText], [c0].[PlainText], [c0].[PrefixedText], [c0].[SecondEnumAsString], [c0].[TimeOnlyAsTicks], [c0].[TimeSpanAsTicks], [c0].[UlongEnumAsString], [c0].[UnconvertedDateTime], [c0].[UnconvertedEnum], [c0].[UnconvertedTimeSpan], [c0].[UndeclaredIntAsString], [c0].[Details_Amount], [c0].[Details_Status], [c0].[c], [c0].[c0]
 FROM (
-    SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails] AS [c], ROW_NUMBER() OVER(PARTITION BY [c].[Group] ORDER BY CASE [c].[EnumAsString]
+    SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherLevel], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails] AS [c], [c].[JsonItems] AS [c0], ROW_NUMBER() OVER(PARTITION BY [c].[Group] ORDER BY CASE [c].[EnumAsString]
         WHEN N'Zulu' THEN 0
         WHEN N'Alpha' THEN 1
         WHEN N'Mike' THEN 2
@@ -1383,65 +1385,67 @@ WHERE [c0].[row] <= 1
         AssertSql(
             """
 @p0='{"Amount":"1","Status":"Zulu"}' (Nullable = false) (Size = 4000)
-@p1='7'
-@p2='10.0.1.2' (Size = 45)
-@p3='0x0A000102' (Size = 16)
-@p4='10.0.1.2' (Size = 4000)
-@p5='Beta' (Nullable = false) (Size = 4000)
-@p6='875'
-@p7='ja' (Nullable = false) (Size = 4)
-@p8='7'
-@p9='Active' (Nullable = false) (Size = 6)
-@p10='Y' (Nullable = false) (Size = 1)
-@p11='Low' (Nullable = false) (Size = 4000)
-@p12='2023-08-01' (Nullable = false) (Size = 10)
-@p13='630877431670000000'
-@p14='630877431678641969'
-@p15='1304853774336000420'
-@p16='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 48)
-@p17='0001-01-01T00:00:00.0000000' (DbType = Date)
-@p18='1' (Nullable = false) (Size = 64)
+@p1='[{"Amount":"1","Status":"Zulu"},{"Amount":"1","Status":"Zulu"}]' (Nullable = false) (Size = 4000)
+@p2='7'
+@p3='10.0.1.2' (Size = 45)
+@p4='0x0A000102' (Size = 16)
+@p5='10.0.1.2' (Size = 4000)
+@p6='Beta' (Nullable = false) (Size = 4000)
+@p7='875'
+@p8='ja' (Nullable = false) (Size = 4)
+@p9='7'
+@p10='Active' (Nullable = false) (Size = 6)
+@p11='Y' (Nullable = false) (Size = 1)
+@p12='Low' (Nullable = false) (Size = 4000)
+@p13='2023-08-01' (Nullable = false) (Size = 10)
+@p14='630877431670000000'
+@p15='630877431678641969'
+@p16='1304853774336000420'
+@p17='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 48)
+@p18='0001-01-01T00:00:00.0000000' (DbType = Date)
 @p19='1' (Nullable = false) (Size = 64)
 @p20='1' (Nullable = false) (Size = 64)
-@p21='7.5' (Nullable = false) (Size = 64)
-@p22='1' (Nullable = false) (Size = 4000)
-@p23='NaN' (Nullable = false) (Size = 64)
-@p24='0'
-@p25='Zulu' (Nullable = false) (Size = 20) (DbType = AnsiString)
-@p26='Zulu' (Nullable = false) (Size = 4000)
-@p27='1' (Nullable = false) (Size = 4000)
-@p28='Zulu' (Nullable = false) (Size = 4000)
-@p29='Write, Read' (Nullable = false) (Size = 4000)
-@p30='2'
-@p31='0x07000000000000000000000000000000' (Nullable = false) (Size = 16)
-@p32='00000007-0000-0000-0000-000000000000' (Nullable = false) (Size = 36)
-@p33='1'
-@p34='1' (Nullable = false) (Size = 64)
-@p35='High' (Nullable = false) (Size = 4000)
-@p36='21' (Nullable = false) (Size = 64)
-@p37='1' (Nullable = true)
-@p38='1' (Size = 64)
-@p39=NULL (Size = 4000)
-@p40='2' (Nullable = false) (Size = 64)
-@p41='Zulu' (Nullable = false) (Size = 4000)
-@p42='x:T1' (Size = 4000)
-@p43='T7' (Size = 4000)
-@p44='x:T7' (Size = 4000)
-@p45='One' (Nullable = false) (Size = 4000)
-@p46='198000000000'
-@p47='4200000000'
-@p48='Apple' (Nullable = false) (Size = 4000)
-@p49='2000-03-04T05:06:07.8641970'
-@p50='0'
-@p51='00:00:00'
-@p52='1' (Nullable = false) (Size = 4000)
-@p53='1' (Size = 64)
-@p54='Zulu' (Size = 4000)
+@p21='1' (Nullable = false) (Size = 64)
+@p22='7.5' (Nullable = false) (Size = 64)
+@p23='1' (Nullable = false) (Size = 4000)
+@p24='NaN' (Nullable = false) (Size = 64)
+@p25='0'
+@p26='Zulu' (Nullable = false) (Size = 20) (DbType = AnsiString)
+@p27='Zulu' (Nullable = false) (Size = 4000)
+@p28='1' (Nullable = false) (Size = 4000)
+@p29='Zulu' (Nullable = false) (Size = 4000)
+@p30='Write, Read' (Nullable = false) (Size = 4000)
+@p31='2'
+@p32='0x07000000000000000000000000000000' (Nullable = false) (Size = 16)
+@p33='00000007-0000-0000-0000-000000000000' (Nullable = false) (Size = 36)
+@p34='1'
+@p35='1' (Nullable = false) (Size = 64)
+@p36='High' (Nullable = false) (Size = 4000)
+@p37='21' (Nullable = false) (Size = 64)
+@p38='1' (Nullable = true)
+@p39='1' (Size = 64)
+@p40=NULL (Size = 4000)
+@p41='2' (Nullable = false) (Size = 64)
+@p42='Zulu' (Nullable = false) (Size = 4000)
+@p43='High' (Nullable = false) (Size = 4000)
+@p44='x:T1' (Size = 4000)
+@p45='T7' (Size = 4000)
+@p46='x:T7' (Size = 4000)
+@p47='One' (Nullable = false) (Size = 4000)
+@p48='198000000000'
+@p49='4200000000'
+@p50='Apple' (Nullable = false) (Size = 4000)
+@p51='2000-03-04T05:06:07.8641970'
+@p52='0'
+@p53='00:00:00'
+@p54='1' (Nullable = false) (Size = 4000)
+@p55='1' (Size = 64)
+@p56='Zulu' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
 SET NOCOUNT ON;
-INSERT INTO [ConvertedValuesEntity] ([JsonDetails], [Id], [Address], [AddressAsBytes], [AddressWithPlainConverter], [AliasedEnumAsString], [AmountAsCents], [BoolAsNeinJa], [BoolAsSevenAndThree], [BoolAsString], [BoolAsYN], [ByteEnumAsString], [DateOnlyAsString], [DateTimeAsBinary], [DateTimeAsTicks], [DateTimeOffsetAsBinary], [DateTimeOffsetAsString], [Day], [DecimalAsString], [DecimalAsStringPrecisionOnly], [DecimalAsStringWithoutPrecision], [DecimalKeyAsString], [DecimalWithoutFormat], [DoubleAsString], [EnumAsLong], [EnumAsNonUnicodeString], [EnumAsString], [EnumWithNoNamesAsString], [EnumWithUnnamedValuesAsString], [FlagsEnumAsString], [Group], [GuidAsBytes], [GuidAsString], [IntAsLong], [IntAsString], [Level], [LongAsString], [NullableBoolAsInt], [NullableDecimalAsString], [NullableEnumAsString], [OtherDecimalAsString], [OtherEnumAsString], [OtherPrefixedText], [PlainText], [PrefixedText], [SecondEnumAsString], [TimeOnlyAsTicks], [TimeSpanAsTicks], [UlongEnumAsString], [UnconvertedDateTime], [UnconvertedEnum], [UnconvertedTimeSpan], [UndeclaredIntAsString], [Details_Amount], [Details_Status])
-VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49, @p50, @p51, @p52, @p53, @p54);
+INSERT INTO [ConvertedValuesEntity] ([JsonDetails], [JsonItems], [Id], [Address], [AddressAsBytes], [AddressWithPlainConverter], [AliasedEnumAsString], [AmountAsCents], [BoolAsNeinJa], [BoolAsSevenAndThree], [BoolAsString], [BoolAsYN], [ByteEnumAsString], [DateOnlyAsString], [DateTimeAsBinary], [DateTimeAsTicks], [DateTimeOffsetAsBinary], [DateTimeOffsetAsString], [Day], [DecimalAsString], [DecimalAsStringPrecisionOnly], [DecimalAsStringWithoutPrecision], [DecimalKeyAsString], [DecimalWithoutFormat], [DoubleAsString], [EnumAsLong], [EnumAsNonUnicodeString], [EnumAsString], [EnumWithNoNamesAsString], [EnumWithUnnamedValuesAsString], [FlagsEnumAsString], [Group], [GuidAsBytes], [GuidAsString], [IntAsLong], [IntAsString], [Level], [LongAsString], [NullableBoolAsInt], [NullableDecimalAsString], [NullableEnumAsString], [OtherDecimalAsString], [OtherEnumAsString], [OtherLevel], [OtherPrefixedText], [PlainText], [PrefixedText], [SecondEnumAsString], [TimeOnlyAsTicks], [TimeSpanAsTicks], [UlongEnumAsString], [UnconvertedDateTime], [UnconvertedEnum], [UnconvertedTimeSpan], [UndeclaredIntAsString], [Details_Amount], [Details_Status])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49, @p50, @p51, @p52, @p53, @p54, @p55, @p56);
 """,
             //
             """
@@ -1609,7 +1613,7 @@ WHERE [c0].[EnumAsString] IN (@value_gt1, @value_gt2, @value_gt3)
 
         AssertSql(
             """
-SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails], [c0].[Id], [c0].[ParentKey], [c0].[UnconvertedParentKey]
+SELECT [c].[Id], [c].[Address], [c].[AddressAsBytes], [c].[AddressWithPlainConverter], [c].[AliasedEnumAsString], [c].[AmountAsCents], [c].[BoolAsNeinJa], [c].[BoolAsSevenAndThree], [c].[BoolAsString], [c].[BoolAsYN], [c].[ByteEnumAsString], [c].[DateOnlyAsString], [c].[DateTimeAsBinary], [c].[DateTimeAsTicks], [c].[DateTimeOffsetAsBinary], [c].[DateTimeOffsetAsString], [c].[Day], [c].[DecimalAsString], [c].[DecimalAsStringPrecisionOnly], [c].[DecimalAsStringWithoutPrecision], [c].[DecimalKeyAsString], [c].[DecimalWithoutFormat], [c].[DoubleAsString], [c].[EnumAsLong], [c].[EnumAsNonUnicodeString], [c].[EnumAsString], [c].[EnumWithNoNamesAsString], [c].[EnumWithUnnamedValuesAsString], [c].[FlagsEnumAsString], [c].[Group], [c].[GuidAsBytes], [c].[GuidAsString], [c].[IntAsLong], [c].[IntAsString], [c].[Level], [c].[LongAsString], [c].[NullableBoolAsInt], [c].[NullableDecimalAsString], [c].[NullableEnumAsString], [c].[OtherDecimalAsString], [c].[OtherEnumAsString], [c].[OtherLevel], [c].[OtherPrefixedText], [c].[PlainText], [c].[PrefixedText], [c].[SecondEnumAsString], [c].[TimeOnlyAsTicks], [c].[TimeSpanAsTicks], [c].[UlongEnumAsString], [c].[UnconvertedDateTime], [c].[UnconvertedEnum], [c].[UnconvertedTimeSpan], [c].[UndeclaredIntAsString], [c].[Details_Amount], [c].[Details_Status], [c].[JsonDetails], [c].[JsonItems], [c0].[Id], [c0].[ParentKey], [c0].[UnconvertedParentKey]
 FROM [ConvertedValuesEntity] AS [c]
 LEFT JOIN [ConvertedValuesChild] AS [c0] ON [c].[DecimalKeyAsString] = [c0].[ParentKey]
 ORDER BY [c].[Id]
@@ -3017,65 +3021,67 @@ END, [c].[Id]
         AssertSql(
             """
 @p0='{"Amount":"1","Status":"Zulu"}' (Nullable = false) (Size = 4000)
-@p1='7'
-@p2='10.0.1.2' (Size = 45)
-@p3='0x0A000102' (Size = 16)
-@p4='10.0.1.2' (Size = 4000)
-@p5='Beta' (Nullable = false) (Size = 4000)
-@p6='875'
-@p7='ja' (Nullable = false) (Size = 4)
-@p8='7'
-@p9='Active' (Nullable = false) (Size = 6)
-@p10='Y' (Nullable = false) (Size = 1)
-@p11='Low' (Nullable = false) (Size = 4000)
-@p12='2023-08-01' (Nullable = false) (Size = 10)
-@p13='630877431670000000'
-@p14='630877431678641969'
-@p15='1304853774336000420'
-@p16='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 48)
-@p17='0001-01-01T00:00:00.0000000' (DbType = Date)
-@p18='1' (Nullable = false) (Size = 64)
+@p1='[{"Amount":"1","Status":"Zulu"},{"Amount":"1","Status":"Zulu"}]' (Nullable = false) (Size = 4000)
+@p2='7'
+@p3='10.0.1.2' (Size = 45)
+@p4='0x0A000102' (Size = 16)
+@p5='10.0.1.2' (Size = 4000)
+@p6='Beta' (Nullable = false) (Size = 4000)
+@p7='875'
+@p8='ja' (Nullable = false) (Size = 4)
+@p9='7'
+@p10='Active' (Nullable = false) (Size = 6)
+@p11='Y' (Nullable = false) (Size = 1)
+@p12='Low' (Nullable = false) (Size = 4000)
+@p13='2023-08-01' (Nullable = false) (Size = 10)
+@p14='630877431670000000'
+@p15='630877431678641969'
+@p16='1304853774336000420'
+@p17='2020-01-01 13:00:00+01:00' (Nullable = false) (Size = 48)
+@p18='0001-01-01T00:00:00.0000000' (DbType = Date)
 @p19='1' (Nullable = false) (Size = 64)
 @p20='1' (Nullable = false) (Size = 64)
-@p21='7.5' (Nullable = false) (Size = 64)
-@p22='1' (Nullable = false) (Size = 4000)
-@p23='NaN' (Nullable = false) (Size = 64)
-@p24='0'
-@p25='Zulu' (Nullable = false) (Size = 20) (DbType = AnsiString)
-@p26='Zulu' (Nullable = false) (Size = 4000)
-@p27='1' (Nullable = false) (Size = 4000)
-@p28='Zulu' (Nullable = false) (Size = 4000)
-@p29='Write, Read' (Nullable = false) (Size = 4000)
-@p30='2'
-@p31='0x07000000000000000000000000000000' (Nullable = false) (Size = 16)
-@p32='00000007-0000-0000-0000-000000000000' (Nullable = false) (Size = 36)
-@p33='1'
-@p34='1' (Nullable = false) (Size = 64)
-@p35='High' (Nullable = false) (Size = 4000)
-@p36='21' (Nullable = false) (Size = 64)
-@p37='1' (Nullable = true)
-@p38='1' (Size = 64)
-@p39=NULL (Size = 4000)
-@p40='2' (Nullable = false) (Size = 64)
-@p41='Zulu' (Nullable = false) (Size = 4000)
-@p42='x:T1' (Size = 4000)
-@p43='T7' (Size = 4000)
-@p44='x:T7' (Size = 4000)
-@p45='One' (Nullable = false) (Size = 4000)
-@p46='198000000000'
-@p47='4200000000'
-@p48='Apple' (Nullable = false) (Size = 4000)
-@p49='2000-03-04T05:06:07.8641970'
-@p50='0'
-@p51='00:00:00'
-@p52='1' (Nullable = false) (Size = 4000)
-@p53='1' (Size = 64)
-@p54='Zulu' (Size = 4000)
+@p21='1' (Nullable = false) (Size = 64)
+@p22='7.5' (Nullable = false) (Size = 64)
+@p23='1' (Nullable = false) (Size = 4000)
+@p24='NaN' (Nullable = false) (Size = 64)
+@p25='0'
+@p26='Zulu' (Nullable = false) (Size = 20) (DbType = AnsiString)
+@p27='Zulu' (Nullable = false) (Size = 4000)
+@p28='1' (Nullable = false) (Size = 4000)
+@p29='Zulu' (Nullable = false) (Size = 4000)
+@p30='Write, Read' (Nullable = false) (Size = 4000)
+@p31='2'
+@p32='0x07000000000000000000000000000000' (Nullable = false) (Size = 16)
+@p33='00000007-0000-0000-0000-000000000000' (Nullable = false) (Size = 36)
+@p34='1'
+@p35='1' (Nullable = false) (Size = 64)
+@p36='High' (Nullable = false) (Size = 4000)
+@p37='21' (Nullable = false) (Size = 64)
+@p38='1' (Nullable = true)
+@p39='1' (Size = 64)
+@p40=NULL (Size = 4000)
+@p41='2' (Nullable = false) (Size = 64)
+@p42='Zulu' (Nullable = false) (Size = 4000)
+@p43='High' (Nullable = false) (Size = 4000)
+@p44='x:T1' (Size = 4000)
+@p45='T7' (Size = 4000)
+@p46='x:T7' (Size = 4000)
+@p47='One' (Nullable = false) (Size = 4000)
+@p48='198000000000'
+@p49='4200000000'
+@p50='Apple' (Nullable = false) (Size = 4000)
+@p51='2000-03-04T05:06:07.8641970'
+@p52='0'
+@p53='00:00:00'
+@p54='1' (Nullable = false) (Size = 4000)
+@p55='1' (Size = 64)
+@p56='Zulu' (Size = 4000)
 
 SET IMPLICIT_TRANSACTIONS OFF;
 SET NOCOUNT ON;
-INSERT INTO [ConvertedValuesEntity] ([JsonDetails], [Id], [Address], [AddressAsBytes], [AddressWithPlainConverter], [AliasedEnumAsString], [AmountAsCents], [BoolAsNeinJa], [BoolAsSevenAndThree], [BoolAsString], [BoolAsYN], [ByteEnumAsString], [DateOnlyAsString], [DateTimeAsBinary], [DateTimeAsTicks], [DateTimeOffsetAsBinary], [DateTimeOffsetAsString], [Day], [DecimalAsString], [DecimalAsStringPrecisionOnly], [DecimalAsStringWithoutPrecision], [DecimalKeyAsString], [DecimalWithoutFormat], [DoubleAsString], [EnumAsLong], [EnumAsNonUnicodeString], [EnumAsString], [EnumWithNoNamesAsString], [EnumWithUnnamedValuesAsString], [FlagsEnumAsString], [Group], [GuidAsBytes], [GuidAsString], [IntAsLong], [IntAsString], [Level], [LongAsString], [NullableBoolAsInt], [NullableDecimalAsString], [NullableEnumAsString], [OtherDecimalAsString], [OtherEnumAsString], [OtherPrefixedText], [PlainText], [PrefixedText], [SecondEnumAsString], [TimeOnlyAsTicks], [TimeSpanAsTicks], [UlongEnumAsString], [UnconvertedDateTime], [UnconvertedEnum], [UnconvertedTimeSpan], [UndeclaredIntAsString], [Details_Amount], [Details_Status])
-VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49, @p50, @p51, @p52, @p53, @p54);
+INSERT INTO [ConvertedValuesEntity] ([JsonDetails], [JsonItems], [Id], [Address], [AddressAsBytes], [AddressWithPlainConverter], [AliasedEnumAsString], [AmountAsCents], [BoolAsNeinJa], [BoolAsSevenAndThree], [BoolAsString], [BoolAsYN], [ByteEnumAsString], [DateOnlyAsString], [DateTimeAsBinary], [DateTimeAsTicks], [DateTimeOffsetAsBinary], [DateTimeOffsetAsString], [Day], [DecimalAsString], [DecimalAsStringPrecisionOnly], [DecimalAsStringWithoutPrecision], [DecimalKeyAsString], [DecimalWithoutFormat], [DoubleAsString], [EnumAsLong], [EnumAsNonUnicodeString], [EnumAsString], [EnumWithNoNamesAsString], [EnumWithUnnamedValuesAsString], [FlagsEnumAsString], [Group], [GuidAsBytes], [GuidAsString], [IntAsLong], [IntAsString], [Level], [LongAsString], [NullableBoolAsInt], [NullableDecimalAsString], [NullableEnumAsString], [OtherDecimalAsString], [OtherEnumAsString], [OtherLevel], [OtherPrefixedText], [PlainText], [PrefixedText], [SecondEnumAsString], [TimeOnlyAsTicks], [TimeSpanAsTicks], [UlongEnumAsString], [UnconvertedDateTime], [UnconvertedEnum], [UnconvertedTimeSpan], [UndeclaredIntAsString], [Details_Amount], [Details_Status])
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, @p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, @p39, @p40, @p41, @p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49, @p50, @p51, @p52, @p53, @p54, @p55, @p56);
 """,
             //
             """
@@ -3338,6 +3344,238 @@ WHERE [c0].[Id] <= 5
 """);
     }
 
+    public override async Task Where_complex_type_equal_to_parameter()
+    {
+        await base.Where_complex_type_equal_to_parameter();
+
+        AssertSql(
+            """
+@entity_equality_details_Amount='10.000' (Size = 64)
+@entity_equality_details_Status='Zulu' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE TRY_CONVERT(decimal(30,5), [c].[Details_Amount]) = TRY_CONVERT(decimal(30,5), @entity_equality_details_Amount) AND [c].[Details_Status] = @entity_equality_details_Status
+""");
+    }
+
+    public override async Task Where_json_collection_has_enum_as_string_greater_than_parameter()
+    {
+        await base.Where_json_collection_has_enum_as_string_greater_than_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([c].[JsonItems], '$') WITH ([Status] nvarchar(max) '$.Status') AS [j]
+    WHERE [j].[Status] = @value_gt1)
+""");
+    }
+
+    public override async Task Where_json_collection_has_decimal_as_string_equal_to_parameter()
+    {
+        await base.Where_json_collection_has_decimal_as_string_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='10.000' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE EXISTS (
+    SELECT 1
+    FROM OPENJSON([c].[JsonItems], '$') WITH ([Amount] nvarchar(64) '$.Amount') AS [j]
+    WHERE TRY_CONVERT(decimal(30,5), [j].[Amount]) = @value)
+""");
+    }
+
+    public override async Task Select_first_of_json_collection_ordered_by_enum_as_string()
+    {
+        await base.Select_first_of_json_collection_ordered_by_enum_as_string();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [j].[Amount]
+    FROM OPENJSON([c].[JsonItems], '$') WITH (
+        [Amount] nvarchar(64) '$.Amount',
+        [Status] nvarchar(max) '$.Status'
+    ) AS [j]
+    ORDER BY CASE [j].[Status]
+        WHEN N'Zulu' THEN 0
+        WHEN N'Alpha' THEN 1
+        WHEN N'Mike' THEN 2
+        WHEN N'Bravo' THEN 10
+        ELSE TRY_CONVERT(int, [j].[Status])
+    END, TRY_CONVERT(decimal(30,5), [j].[Amount]))
+FROM [ConvertedValuesEntity] AS [c]
+""");
+    }
+
+    public override async Task Where_two_enums_as_string_greater_than_the_same_parameter()
+    {
+        await base.Where_two_enums_as_string_greater_than_the_same_parameter();
+
+        AssertSql(
+            """
+@value_gt1='Mike' (Size = 4000)
+@value_gt2='Bravo' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[EnumAsString] IN (@value_gt1, @value_gt2) AND [c].[OtherEnumAsString] IN (@value_gt1, @value_gt2)
+""");
+    }
+
+    public override async Task Where_two_values_with_equal_maps_greater_than_the_same_parameter()
+    {
+        await base.Where_two_values_with_equal_maps_greater_than_the_same_parameter();
+
+        AssertSql(
+            """
+@value_gt1='High' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Level] = @value_gt1 AND [c].[OtherLevel] = @value_gt1
+""");
+    }
+
+    public override async Task ExecuteUpdate_sets_unconverted_enum_to_enum_as_string()
+    {
+        // The text is not converted to the number that the column holds.
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.ExecuteUpdate_sets_unconverted_enum_to_enum_as_string());
+
+        Assert.Equal("Conversion failed when converting the nvarchar value 'Zulu' to data type int.", exception.Message);
+
+        AssertSql();
+    }
+
+    public override async Task ExecuteUpdate_sets_enum_as_string_to_unconverted_enum()
+    {
+        await base.ExecuteUpdate_sets_enum_as_string_to_unconverted_enum();
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+UPDATE [c]
+SET [c].[EnumAsString] = [c].[UnconvertedEnum]
+FROM [ConvertedValuesEntity] AS [c]
+WHERE [c].[Id] = 1
+""");
+    }
+
+    public override async Task ExecuteUpdate_sets_DateTime_as_ticks_to_unconverted_DateTime()
+    {
+        // The date and time is not converted to the ticks that the column holds.
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.ExecuteUpdate_sets_DateTime_as_ticks_to_unconverted_DateTime());
+
+        Assert.Equal("Operand type clash: datetime2 is incompatible with bigint", exception.Message);
+
+        AssertSql();
+    }
+
+    public override async Task Where_decimal_as_string_with_more_decimals_than_its_scale_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_with_more_decimals_than_its_scale_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='1.000001' (Precision = 30) (Scale = 5)
+
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) = @value
+ORDER BY [c].[Id]
+""");
+    }
+
+    public override async Task GroupBy_decimal_as_string_with_more_decimals_than_its_scale()
+    {
+        await base.GroupBy_decimal_as_string_with_more_decimals_than_its_scale();
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM (
+    SELECT TRY_CONVERT(decimal(30,5), [c].[DecimalAsString]) AS [Key]
+    FROM [ConvertedValuesEdge] AS [c]
+) AS [c0]
+GROUP BY [c0].[Key]
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_equal_to_unconverted_column_with_few_fraction_digits()
+    {
+        await base.Where_DateTime_as_ticks_equal_to_unconverted_column_with_few_fraction_digits();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE [c].[DateTimeAsTicks] = DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[UnconvertedDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[UnconvertedDateTime]) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_greater_than_or_equal_to_unconverted_column_with_few_fraction_digits()
+    {
+        await base.Where_DateTime_as_ticks_greater_than_or_equal_to_unconverted_column_with_few_fraction_digits();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE [c].[DateTimeAsTicks] >= DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[UnconvertedDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[UnconvertedDateTime]) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_equal_to_column_of_whole_milliseconds()
+    {
+        await base.Where_DateTime_as_ticks_equal_to_column_of_whole_milliseconds();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE [c].[DateTimeAsTicks] = DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[MillisecondDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[MillisecondDateTime]) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_equal_to_column_of_whole_minutes()
+    {
+        await base.Where_DateTime_as_ticks_equal_to_column_of_whole_minutes();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE [c].[DateTimeAsTicks] = DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[MinuteDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[MinuteDateTime]) % 1000) / 100
+""");
+    }
+
+    public override async Task Where_DateTime_as_ticks_equal_to_column_of_coarse_fractions()
+    {
+        await base.Where_DateTime_as_ticks_equal_to_column_of_coarse_fractions();
+
+        AssertSql(
+            """
+SELECT [c].[Id]
+FROM [ConvertedValuesEdge] AS [c]
+WHERE [c].[DateTimeAsTicks] = DATEDIFF_BIG(microsecond, CAST('0001-01-01' AS datetime2), [c].[CoarseDateTime]) * CAST(10 AS bigint) + (DATEPART(nanosecond, [c].[CoarseDateTime]) % 1000) / 100
+""");
+    }
+
+    // The text is converted to a decimal of the scale of the property, which rounds the sixth decimal away.
+    protected override int[] EdgeIdsWithDecimalAsStringEqualToOneAndAMillionth
+        => [1, 2, 3];
+
+    protected override int[] EdgeCountsByDecimalAsString
+        => [1, 3];
+
     protected override string OrdinalCollation
         => "Latin1_General_100_BIN2";
 
@@ -3415,6 +3653,13 @@ WHERE [c].[PrefixedText] = [c].[OtherPrefixedText] OR ([c].[PrefixedText] IS NUL
             modelBuilder.Entity<RowVersionEntity>().Property(e => e.Version).IsRowVersion().HasConversion<byte[]>();
             modelBuilder.Entity<DefaultRowVersionEntity>().Property(e => e.Version).IsRowVersion();
             modelBuilder.Entity<ConvertedValuesEntity>().Property<DateTime>("Day").HasColumnType("date");
+            modelBuilder.Entity<ConvertedValuesEdge>(
+                b =>
+                {
+                    b.Property(e => e.MillisecondDateTime).HasColumnType("datetime2(3)");
+                    b.Property(e => e.MinuteDateTime).HasColumnType("smalldatetime");
+                    b.Property(e => e.CoarseDateTime).HasColumnType("datetime");
+                });
         }
 
         protected override async Task SeedAsync(ConvertedValuesContext context)

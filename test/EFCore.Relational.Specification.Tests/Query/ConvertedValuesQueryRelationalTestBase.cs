@@ -231,6 +231,137 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         AssertProviderValueEvents(converted: false, usedAsStored: true);
     }
 
+    [Fact]
+    public virtual Task Where_complex_type_equal_to_parameter()
+    {
+        var details = new ConvertedValuesDetails { Status = ConvertedEnum.Zulu, Amount = 10.000m };
+
+        // The comparison of the complex type is one comparison for each of its properties, each in the form that compares.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Details == details).Select(e => e.Id),
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Where(e => e.Details.Status == details.Status && e.Details.Amount == details.Amount).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_json_collection_has_enum_as_string_greater_than_parameter()
+    {
+        var value = ConvertedEnum.Mike;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.JsonItems.Any(i => i.Status > value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_json_collection_has_decimal_as_string_equal_to_parameter()
+    {
+        var value = 10.000m;
+
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.JsonItems.Any(i => i.Amount == value)).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Select_first_of_json_collection_ordered_by_enum_as_string()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>()
+                .Select(e => e.JsonItems.OrderBy(i => i.Status).ThenBy(i => i.Amount).Select(i => i.Amount).First()));
+
+    [Fact]
+    public virtual Task Where_two_enums_as_string_greater_than_the_same_parameter()
+    {
+        var value = ConvertedEnum.Alpha;
+
+        // Both comparisons need the same names, which are found once.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.EnumAsString > value && e.OtherEnumAsString > value).Select(e => e.Id));
+    }
+
+    [Fact]
+    public virtual Task Where_two_values_with_equal_maps_greater_than_the_same_parameter()
+    {
+        var value = 1;
+
+        // The maps are two that were declared with the same entries, so the provider values are also found once.
+        return AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEntity>().Where(e => e.Level > value && e.OtherLevel > value).Select(e => e.Id));
+    }
+
+    // A value that is set is stored and not compared, so nothing converts it: the three tests that follow set a column to a
+    // value in another form. What the database does with it depends on the database.
+    [Fact]
+    public virtual Task ExecuteUpdate_sets_unconverted_enum_to_enum_as_string()
+        => ExecuteInTransactionAsync(
+            context => context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.UnconvertedEnum, e => e.EnumAsString)));
+
+    [Fact]
+    public virtual Task ExecuteUpdate_sets_enum_as_string_to_unconverted_enum()
+        => ExecuteInTransactionAsync(
+            context => context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.EnumAsString, e => e.UnconvertedEnum)));
+
+    [Fact]
+    public virtual Task ExecuteUpdate_sets_DateTime_as_ticks_to_unconverted_DateTime()
+        => ExecuteInTransactionAsync(
+            context => context.Set<ConvertedValuesEntity>().Where(e => e.Id == 1)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.DateTimeAsTicks, e => e.UnconvertedDateTime)));
+
+    [Fact]
+    public virtual async Task Where_decimal_as_string_with_more_decimals_than_its_scale_equal_to_parameter()
+    {
+        var value = 1.000001m;
+        using var context = Fixture.CreateContext();
+
+        var ids = await context.Set<ConvertedValuesEdge>().Where(e => e.DecimalAsString == value).OrderBy(e => e.Id)
+            .Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(EdgeIdsWithDecimalAsStringEqualToOneAndAMillionth, ids);
+    }
+
+    // The text has the decimals that the value had. A database that converts it to a number of the scale of the property
+    // rounds them away.
+    protected virtual int[] EdgeIdsWithDecimalAsStringEqualToOneAndAMillionth
+        => [1];
+
+    [Fact]
+    public virtual async Task GroupBy_decimal_as_string_with_more_decimals_than_its_scale()
+    {
+        using var context = Fixture.CreateContext();
+
+        var counts = await context.Set<ConvertedValuesEdge>().GroupBy(e => e.DecimalAsString).Select(g => g.Count()).ToListAsync();
+
+        Assert.Equal(EdgeCountsByDecimalAsString, counts.OrderBy(c => c));
+    }
+
+    protected virtual int[] EdgeCountsByDecimalAsString
+        => [1, 1, 1, 1];
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_equal_to_unconverted_column_with_few_fraction_digits()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEdge>().Where(e => e.DateTimeAsTicks == e.UnconvertedDateTime).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_greater_than_or_equal_to_unconverted_column_with_few_fraction_digits()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEdge>().Where(e => e.DateTimeAsTicks >= e.UnconvertedDateTime).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_equal_to_column_of_whole_milliseconds()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEdge>().Where(e => e.DateTimeAsTicks == e.MillisecondDateTime).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_equal_to_column_of_whole_minutes()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEdge>().Where(e => e.DateTimeAsTicks == e.MinuteDateTime).Select(e => e.Id));
+
+    [Fact]
+    public virtual Task Where_DateTime_as_ticks_equal_to_column_of_coarse_fractions()
+        => AssertQueryScalar(
+            ss => ss.Set<ConvertedValuesEdge>().Where(e => e.DateTimeAsTicks == e.CoarseDateTime).Select(e => e.Id));
+
     // The transaction is not committed, so the other tests find the rows as they were seeded.
     protected Task ExecuteInTransactionAsync(Func<ConvertedValuesContext, Task> operation)
         => TestHelpers.ExecuteWithStrategyInTransactionAsync(Fixture.CreateContext, UseTransaction, operation);
@@ -1999,6 +2130,33 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                             c.Property(d => d.Status).HasConversion<string>();
                             c.Property(d => d.Amount).HasConversion<string>().HasPrecision(30, 5);
                         });
+                    b.ComplexCollection(
+                        e => e.JsonItems, c =>
+                        {
+                            c.ToJson();
+                            c.Property(d => d.Status).HasConversion<string>();
+
+                            // The builder of a property of a complex collection has no method for the precision.
+                            var amount = c.Property(d => d.Amount).HasConversion<string>().Metadata;
+                            amount.SetPrecision(30);
+                            amount.SetScale(5);
+                        });
+                    b.Property(e => e.OtherLevel).HasConversion(
+                        v => v == 1 ? "Low" : "High",
+                        v => v == "Low" ? 1 : 2,
+                        new ProviderValueSemantics(
+                            preservesEquality: true,
+                            preservesOrder: false,
+                            new ProviderValueMapFormat(
+                                [new KeyValuePair<object, object>("Low", 1), new KeyValuePair<object, object>("High", 2)])));
+                });
+
+            modelBuilder.Entity<ConvertedValuesEdge>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
+                    b.Property(e => e.DateTimeAsTicks).HasConversion<DateTimeToTicksConverter>();
                 });
         }
 
@@ -2011,7 +2169,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         protected override Task SeedAsync(ConvertedValuesContext context)
         {
-            context.AddRange(new ConvertedValuesData().Entities);
+            var data = new ConvertedValuesData();
+            context.AddRange(data.Entities);
+            context.AddRange(data.Edges);
             return context.SaveChangesAsync();
         }
 
@@ -2107,6 +2267,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public TimeOnly TimeOnlyAsTicks { get; set; }
         public int UndeclaredIntAsString { get; set; }
         public int Level { get; set; }
+        public int OtherLevel { get; set; }
         public decimal DecimalAsStringPrecisionOnly { get; set; }
         public int IntAsLong { get; set; }
         public double DoubleAsString { get; set; }
@@ -2135,6 +2296,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public IPAddress AddressWithPlainConverter { get; set; }
         public ConvertedValuesDetails Details { get; set; }
         public ConvertedValuesDetails JsonDetails { get; set; }
+        public List<ConvertedValuesDetails> JsonItems { get; set; }
         public List<ConvertedValuesChild> Children { get; } = [];
     }
 
@@ -2144,6 +2306,18 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public decimal ParentKey { get; set; }
         public decimal UnconvertedParentKey { get; set; }
         public ConvertedValuesEntity Parent { get; set; }
+    }
+
+    // Rows for values at the edge of what a converted form holds.
+    public class ConvertedValuesEdge
+    {
+        public int Id { get; set; }
+        public decimal DecimalAsString { get; set; }
+        public DateTime DateTimeAsTicks { get; set; }
+        public DateTime UnconvertedDateTime { get; set; }
+        public DateTime MillisecondDateTime { get; set; }
+        public DateTime MinuteDateTime { get; set; }
+        public DateTime CoarseDateTime { get; set; }
     }
 
     public class ConvertedValuesTagged
@@ -2188,6 +2362,28 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
 
         public IReadOnlyList<ConvertedValuesChild> Children { get; }
 
+        // The first two decimals differ after the scale of the property. The dates have no fraction of a second, or one of few
+        // digits, and each of the other columns holds the same instant where its type can.
+        public IReadOnlyList<ConvertedValuesEdge> Edges { get; } =
+        [
+            CreateEdge(1, 1.000001m, new DateTime(2020, 1, 2, 3, 4, 0), unconvertedOffset: 0),
+            CreateEdge(2, 1.000002m, new DateTime(2020, 1, 2, 3, 4, 5).AddTicks(5_000_000), unconvertedOffset: 0),
+            CreateEdge(3, 1m, new DateTime(2020, 1, 2, 3, 4, 5), unconvertedOffset: 1),
+            CreateEdge(4, 2m, new DateTime(2020, 1, 2, 3, 4, 5).AddTicks(2_500_000), unconvertedOffset: 0)
+        ];
+
+        private static ConvertedValuesEdge CreateEdge(int id, decimal decimalValue, DateTime dateTime, int unconvertedOffset)
+            => new()
+            {
+                Id = id,
+                DecimalAsString = decimalValue,
+                DateTimeAsTicks = dateTime,
+                UnconvertedDateTime = dateTime.AddTicks(unconvertedOffset),
+                MillisecondDateTime = dateTime,
+                MinuteDateTime = new DateTime(2020, 1, 2, 3, 4, 0),
+                CoarseDateTime = dateTime
+            };
+
         public ConvertedValuesData()
         {
             // The parents are ones that no test deletes.
@@ -2215,7 +2411,9 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 ? (IQueryable<TEntity>)Entities.AsQueryable()
                 : typeof(TEntity) == typeof(ConvertedValuesChild)
                     ? (IQueryable<TEntity>)Children.AsQueryable()
-                    : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
+                    : typeof(TEntity) == typeof(ConvertedValuesEdge)
+                        ? (IQueryable<TEntity>)Edges.AsQueryable()
+                        : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
 
         public static ConvertedValuesEntity Create(
             int id,
@@ -2260,6 +2458,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 TimeOnlyAsTicks = new TimeOnly(12 - id, 30),
                 UndeclaredIntAsString = intValue,
                 Level = id % 2 + 1,
+                OtherLevel = id % 3 == 0 ? 1 : 2,
                 DecimalAsStringPrecisionOnly = decimalValue,
                 IntAsLong = intValue,
                 DoubleAsString = id switch { 1 => 9, 2 => 10, 3 => 1e300, 4 => -5.5, 5 => -0.0, _ => 100 },
@@ -2300,7 +2499,12 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 Address = IPAddress.Parse(id == 6 ? "10.0.0.10" : $"10.0.{id % 3}.{9 - id}"),
                 AddressWithPlainConverter = IPAddress.Parse($"10.0.{id % 3}.{9 - id}"),
                 Details = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
-                JsonDetails = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue }
+                JsonDetails = new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
+                JsonItems =
+                [
+                    new ConvertedValuesDetails { Status = enumValue, Amount = decimalValue },
+                    new ConvertedValuesDetails { Status = otherEnumValue, Amount = intValue }
+                ]
             };
     }
 }
