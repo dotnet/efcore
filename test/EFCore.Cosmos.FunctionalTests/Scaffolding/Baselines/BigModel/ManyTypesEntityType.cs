@@ -2142,11 +2142,11 @@ public partial class ManyTypesEntityType
         enumsToInt32ListConverterProperty.TypeMapping = CosmosTypeMapping<List<int>>.Default.Clone(
             comparer: ValueComparer<List<CompiledModelTestBase.Enum32>>.Default,
             providerValueComparer: ValueComparer<List<int>>.Default,
-            converter: new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList()),
+            converter: new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v, DbContext context) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v, DbContext context) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList()),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<List<CompiledModelTestBase.Enum32>, IEnumerable<int>>(
                 new JsonCollectionOfStructsReaderWriter<List<int>, int>(
                     JsonInt32ReaderWriter.Instance),
-                new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList())),
+                new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v, DbContext context) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v, DbContext context) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList())),
             elementMapping: CosmosTypeMapping<int>.Default);
 
         var @float = runtimeEntityType.AddProperty(

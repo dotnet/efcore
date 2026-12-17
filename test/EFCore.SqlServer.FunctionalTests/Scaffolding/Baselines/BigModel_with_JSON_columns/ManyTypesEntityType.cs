@@ -4379,12 +4379,12 @@ public partial class ManyTypesEntityType
                 storeTypeName: "nvarchar(max)",
                 unicode: true,
                 dbType: System.Data.DbType.String),
-            converter: new ValueConverter<List<CompiledModelTestBase.Enum32>, string>(string (List<CompiledModelTestBase.Enum32> v) => ((JsonValueReaderWriter)new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)).ToJsonString(((IEnumerable<int>)(v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList()))), List<CompiledModelTestBase.Enum32> (string v) => ((List<int>)(((IEnumerable<int>)(((JsonValueReaderWriter)new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)).FromJsonString(v, (object)(null)))))).Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList()),
+            converter: new ValueConverter<List<CompiledModelTestBase.Enum32>, string>(string (List<CompiledModelTestBase.Enum32> v, DbContext context) => ((JsonValueReaderWriter)new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)).ToJsonString(((IEnumerable<int>)(v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList())), context), List<CompiledModelTestBase.Enum32> (string v, DbContext context) => ((List<int>)(((IEnumerable<int>)(((JsonValueReaderWriter)new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)).FromJsonString(v, context, (object)(null)))))).Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList()),
             storeTypePostfix: StoreTypePostfix.None,
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<List<CompiledModelTestBase.Enum32>, IEnumerable<int>>(
                 new JsonCollectionOfStructsReaderWriter<List<int>, int>(
                     JsonInt32ReaderWriter.Instance),
-                new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList())),
+                new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v, DbContext context) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v, DbContext context) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList())),
             elementMapping: IntTypeMapping.Default);
         enumsToInt32ListConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
 
