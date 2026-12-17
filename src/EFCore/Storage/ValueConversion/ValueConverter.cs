@@ -86,6 +86,37 @@ public abstract class ValueConverter
     }
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter" /> class.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+    /// </remarks>
+    /// <param name="convertToProviderExpression">
+    ///     The expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
+    /// </param>
+    /// <param name="convertFromProviderExpression">
+    ///     The expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
+    /// </param>
+    /// <param name="mappingHints">
+    ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
+    ///     facets for the converted data.
+    /// </param>
+    /// <param name="providerValueSemantics">
+    ///     How the provider values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the provider values.
+    /// </param>
+    protected ValueConverter(
+        LambdaExpression convertToProviderExpression,
+        LambdaExpression convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : this(convertToProviderExpression, convertFromProviderExpression, convertsNulls: false, mappingHints, providerValueSemantics)
+    {
+    }
+
+    /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
