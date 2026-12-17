@@ -17,6 +17,9 @@ public class TableSplittingSqliteTest(NonSharedFixture fixture, ITestOutputHelpe
 SELECT "a"."Id", "a"."Note"
 FROM "Animals" AS "a"
 WHERE "a"."Discriminator" = 'Cat'
+""",
+            """
+SELECT Id, Note FROM Animals WHERE Discriminator = 'Cat'
 """);
     }
 

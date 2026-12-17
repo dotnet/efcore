@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.TestModels.TransportationModel;
 
 namespace Microsoft.EntityFrameworkCore;
@@ -84,7 +85,49 @@ FROM [Vehicles] AS [v]
 SELECT [a].[Id], [a].[Note]
 FROM [Animals] AS [a]
 WHERE [a].[Discriminator] = N'Cat'
+""",
+            """
+SELECT Id, Note FROM Animals WHERE Discriminator = 'Cat'
 """);
+    }
+
+    [Fact]
+    public async Task FromSql_does_not_compose_over_a_stored_procedure_for_an_optional_table_sharing_dependent()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextOptionalDependent>(
+            onConfiguring: o => o.ConfigureWarnings(w => w.Log(RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning)));
+        using var context = contextFactory.CreateDbContext();
+
+        // Composing over the SQL (e.g. to filter out the rows without the dependent) would throw, as it can't be composed
+        const string sql = "EXEC GetWidgetDetails";
+        var query = context.Set<WidgetDetails>().FromSqlRaw(sql);
+
+        Assert.Contains(sql, query.ToQueryString());
+    }
+
+    protected class ContextOptionalDependent(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Widget>(b =>
+            {
+                b.ToTable("Widgets");
+                b.HasOne(w => w.Details).WithOne().HasForeignKey<WidgetDetails>(d => d.Id);
+            });
+            modelBuilder.Entity<WidgetDetails>().ToTable("Widgets");
+        }
+    }
+
+    protected class Widget
+    {
+        public int Id { get; set; }
+        public WidgetDetails? Details { get; set; }
+    }
+
+    protected class WidgetDetails
+    {
+        public int Id { get; set; }
+        public string? Label { get; set; }
     }
 
     public override async Task Can_query_required_dependent_of_derived_type_mapped_to_view()

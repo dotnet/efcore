@@ -119,6 +119,13 @@ public abstract class TableSplittingTestBase : NonSharedModelTestBase, IClassFix
         var profiles = await context.Set<CatProfile>().ToListAsync();
 
         Assert.Equal("cat", Assert.Single(profiles).Note);
+
+        var profilesFromSql = await context.Set<CatProfile>()
+            .FromSqlRaw("SELECT Id, Note FROM Animals WHERE Discriminator = 'Cat'")
+            .AsNoTracking()
+            .ToListAsync();
+
+        Assert.Equal("cat", Assert.Single(profilesFromSql).Note);
     }
 
     [Fact]
