@@ -1640,6 +1640,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("JsonExecuteUpdateNotSupportedWithOwnedEntities");
 
         /// <summary>
+        ///     Comparing nested JSON objects or collections is not supported when JSON writer indentation is enabled. Compare individual scalar properties instead, or disable indentation.
+        /// </summary>
+        public static string JsonNestedStructuralComparisonWithIndentation
+            => GetString("JsonNestedStructuralComparisonWithIndentation");
+
+        /// <summary>
         ///     This node should be handled by provider-specific SQL generator.
         /// </summary>
         public static string JsonNodeMustBeHandledByProviderSpecificVisitor

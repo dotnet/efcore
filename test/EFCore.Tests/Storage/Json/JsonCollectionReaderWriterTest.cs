@@ -42,7 +42,7 @@ public class JsonCollectionReaderWriterTest
     [InlineData(true)]
     public void Collection_uses_context_aware_typed_methods(bool useContext)
     {
-        using var context = useContext ? new DbContext(new DbContextOptions<DbContext>()) : null;
+        using var context = useContext ? InMemoryTestHelpers.Instance.CreateContext() : null;
         var elementReaderWriter = new ContextAwareIntReaderWriter();
         var readerWriter = new JsonCollectionOfStructsReaderWriter<List<int>, int>(elementReaderWriter);
 
@@ -82,7 +82,7 @@ public class JsonCollectionReaderWriterTest
     [Theory, InlineData(false), InlineData(true)]
     public void Nullable_collection_uses_context_aware_typed_methods(bool castReader)
     {
-        using var context = new DbContext(new DbContextOptions<DbContext>());
+        using var context = InMemoryTestHelpers.Instance.CreateContext();
         var elementReaderWriter = new ContextAwareIntReaderWriter();
         var readerWriter = new JsonCollectionOfNullableStructsReaderWriter<List<int?>, int>(
             castReader ? new JsonCastValueReaderWriter<int>(elementReaderWriter) : elementReaderWriter);

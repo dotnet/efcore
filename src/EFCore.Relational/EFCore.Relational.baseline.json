@@ -16425,6 +16425,9 @@
           "Member": "static string JsonExecuteUpdateNotSupportedWithOwnedEntities { get; }"
         },
         {
+          "Member": "static string JsonNestedStructuralComparisonWithIndentation { get; }"
+        },
+        {
           "Member": "static string JsonNodeMustBeHandledByProviderSpecificVisitor { get; }"
         },
         {

@@ -33,7 +33,7 @@ LIMIT 2
             """
 @number='43' (Size = 2)
 @convertedNumber='70' (Size = 2)
-@text='"a\u0027b"' (Size = 10)
+@text='"a'b"' (Size = 5)
 @timestamp='"2026-01-01T00:00:00.123Z"' (Size = 26)
 
 UPDATE "Items" AS "i"
