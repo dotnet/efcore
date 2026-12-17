@@ -17793,6 +17793,9 @@
           "Member": "void ClearOrdering();"
         },
         {
+          "Member": "void ClearPredicate();"
+        },
+        {
           "Member": "Microsoft.EntityFrameworkCore.Query.SqlExpressions.ColumnExpression CreateColumnExpression(Microsoft.EntityFrameworkCore.Query.SqlExpressions.TableExpressionBase tableExpression, string columnName, System.Type type, Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? typeMapping, bool? columnNullable = null);"
         },
         {
