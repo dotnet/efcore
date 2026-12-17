@@ -131,6 +131,21 @@ FROM [RootEntity] AS [r]
         }
     }
 
+    public override async Task Update_property_inside_optional_associate_with_null_rows()
+    {
+        await base.Update_property_inside_optional_associate_with_null_rows();
+
+        AssertExecuteUpdateSql(
+            """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+""");
+    }
+
     public override async Task Update_property_on_projected_associate()
     {
         await base.Update_property_on_projected_associate();
@@ -651,7 +666,7 @@ SET NOCOUNT OFF;
 UPDATE [r]
 SET [r].[Name] = [r].[Name] + N'Modified',
     [RequiredAssociate].modify('$.String', JSON_VALUE([r].[OptionalAssociate], '$.String' RETURNING nvarchar(max))),
-    [OptionalAssociate].modify('$.RequiredNestedAssociate.String', @p)
+    [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.RequiredNestedAssociate.String', @p)
 FROM [RootEntity] AS [r]
 WHERE [r].[OptionalAssociate] IS NOT NULL
 """);
@@ -686,7 +701,7 @@ WHERE [r].[OptionalAssociate] IS NOT NULL
 SET NOCOUNT OFF;
 UPDATE [r]
 SET [RequiredAssociate].modify('$.String', JSON_VALUE([r].[OptionalAssociate], '$.String' RETURNING nvarchar(max))),
-    [OptionalAssociate].modify('$.String', @p)
+    [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
 FROM [RootEntity] AS [r]
 WHERE [r].[OptionalAssociate] IS NOT NULL
 """);

@@ -1113,7 +1113,9 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         // To work around this limitation, we do a first translation pass which may generate multiple modify invocations on the same JSON column (and
         // which would fail if sent to SQL Server); we then detect this case in TranslateExecuteUpdate, populate _columnsWithMultipleSetters with the
         // problematic columns, and then retranslate, using the less efficient JSON_MODIFY() instead for those columns.
+        // modify also fails on a NULL value, so nullable columns (e.g. optional complex properties) use JSON_MODIFY(), which returns NULL.
         if (jsonColumn.TypeMapping!.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
+            && !jsonColumn.IsNullable
             && (_columnsWithMultipleSetters is null || !_columnsWithMultipleSetters.Contains(jsonColumn)))
         {
             // UPDATE ... SET [x].modify('$.a.b', 'foo')
