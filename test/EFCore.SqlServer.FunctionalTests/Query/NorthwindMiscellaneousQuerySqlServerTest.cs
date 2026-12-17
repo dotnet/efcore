@@ -3534,7 +3534,7 @@ WHERE [o].[OrderDate] IS NOT NULL
 
         AssertSql(
             """
-SELECT DATEADD(minute, CAST(CAST([o].[OrderID] % 25 AS float) AS int), '1900-01-01T00:00:00.000') AS [Test]
+SELECT DATEADD(minute, CAST(CAST([o].[OrderID] % 25 AS float) AS int), CAST('1900-01-01T00:00:00.0000000' AS datetime2)) AS [Test]
 FROM [Orders] AS [o]
 WHERE [o].[OrderID] < 10500
 ORDER BY [o].[OrderID]
