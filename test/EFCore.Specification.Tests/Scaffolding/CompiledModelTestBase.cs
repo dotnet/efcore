@@ -1388,6 +1388,7 @@ namespace TestNamespace
         Assert.Equal(principalDerived, complexCollection.DeclaringType);
         Assert.Equal(PropertyAccessMode.Field, complexCollection.GetPropertyAccessMode());
         Assert.Equal("ber", complexCollection["goo"]);
+        AssertCollectionAccessorGenerated(complexCollection);
 
         var collectionComplexType = complexCollection.ComplexType;
         Assert.Equal("OwnedCollection", collectionComplexType.Name);
@@ -1442,6 +1443,16 @@ namespace TestNamespace
         Assert.Equal(
             [principalBase, principalDerived],
             model.GetEntityTypes().Where(e => e.ClrType.DeclaringType == typeof(CompiledModelTestBase)));
+    }
+
+    // An accessor missing from the compiled model is compiled at runtime, which isn't supported without dynamic code
+    protected static void AssertCollectionAccessorGenerated(IPropertyBase collection)
+    {
+        var accessor = collection.GetCollectionAccessor()!;
+        var getCollection = (Delegate)accessor.GetType()
+            .GetField("_getCollection", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(accessor)!;
+        Assert.Same(collection.DeclaringType.Model.GetType().Assembly, getCollection.Method.DeclaringType?.Assembly);
     }
 
     protected virtual int ExpectedComplexTypeProperties
