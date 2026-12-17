@@ -133,7 +133,8 @@ public class SqlServerStringTypeMapping : StringTypeMapping
                 parameters.Size,
                 parameters.FixedLength,
                 parameters.Precision,
-                parameters.Scale);
+                parameters.Scale,
+                parameters.IsJson);
         }
 
         return new SqlServerStringTypeMapping(parameters, _sqlDbType);

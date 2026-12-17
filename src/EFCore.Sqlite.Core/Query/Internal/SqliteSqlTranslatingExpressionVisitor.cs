@@ -26,6 +26,8 @@ public class SqliteSqlTranslatingExpressionVisitor(
     private readonly IRelationalTypeMappingSource _typeMappingSource = dependencies.TypeMappingSource;
     private readonly Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> _jsonResultAnalysis
         = new(ReferenceEqualityComparer.Instance);
+    // Mapping identity preserves extraction provenance across pushdown without marking unrelated JSON columns.
+    private readonly HashSet<RelationalTypeMapping> _jsonResultMappings = new(ReferenceEqualityComparer.Instance);
 
     private static readonly MethodInfo StringStartsWithMethodInfoString
         = typeof(string).GetRuntimeMethod(nameof(string.StartsWith), [typeof(string)])!;
@@ -239,7 +241,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
         if (!_jsonResultAnalysis.TryGetValue(expression, out var analysis))
         {
-            var visitor = new ValueConverterFindingExpressionVisitor(expression, _jsonResultAnalysis);
+            var visitor = new ValueConverterFindingExpressionVisitor(expression, _jsonResultAnalysis, _jsonResultMappings);
             visitor.Visit(expression);
             analysis = (visitor.HasJsonResult, visitor.HasValueConverter);
         }
@@ -251,7 +253,21 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
         var result = !analysis.HasJsonResult
             ? expression
-            : _sqlExpressionFactory.ApplyTypeMapping(expression, _typeMappingSource.FindMapping(expression.Type));
+            : _sqlExpressionFactory.ApplyTypeMapping(
+                expression, _typeMappingSource.FindMapping(expression.Type)
+                    ?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
+        if (analysis.HasJsonResult && result.TypeMapping is { } mapping
+            && (mapping.IsJson || result.Type != typeof(bool)))
+        {
+            if (!mapping.IsJson)
+            {
+                mapping = mapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
+                result = new ClrTypeChangeExpression(result, result.Type, mapping);
+            }
+
+            _jsonResultMappings.Add(mapping);
+        }
+
         _jsonResultAnalysis[expression] = analysis;
         _jsonResultAnalysis[result] = analysis;
         return result;
@@ -259,25 +275,26 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
     private sealed class ValueConverterFindingExpressionVisitor(
         SqlExpression root,
-        Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> cache) : ExpressionVisitor
+        Dictionary<SqlExpression, (bool HasJsonResult, bool HasValueConverter)> cache,
+        HashSet<RelationalTypeMapping> jsonResultMappings) : ExpressionVisitor
     {
         public bool HasJsonResult { get; private set; }
         public bool HasValueConverter { get; private set; }
 
         protected override Expression VisitExtension(Expression node)
         {
+            if (node is ColumnExpression column)
+            {
+                HasJsonResult |= column.TypeMapping is { } mapping && jsonResultMappings.Contains(mapping);
+                HasValueConverter |= column.TypeMapping?.Converter is not null;
+                return node;
+            }
+
             if (node is SqlExpression expression
-                && node != root
                 && cache.TryGetValue(expression, out var analysis))
             {
                 HasJsonResult |= analysis.HasJsonResult;
                 HasValueConverter |= analysis.HasValueConverter && !IsNormalizedBoolean(node);
-                return node;
-            }
-
-            if (node is SqlFunctionExpression { IsBuiltIn: true, Name: "json_extract" or "json_type" })
-            {
-                HasJsonResult = true;
                 return node;
             }
 
@@ -305,6 +322,14 @@ public class SqliteSqlTranslatingExpressionVisitor(
             {
                 foreach (var clause in caseExpression.WhenClauses)
                 {
+                    var testVisitor = new ValueConverterFindingExpressionVisitor(clause.Test, cache, jsonResultMappings);
+                    testVisitor.Visit(clause.Test);
+                    if (testVisitor.HasJsonResult && testVisitor.HasValueConverter)
+                    {
+                        HasJsonResult = HasValueConverter = true;
+                        return node;
+                    }
+
                     Visit(clause.Result);
                 }
 
@@ -330,7 +355,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
             return null;
         }
 
-        var visitor = new ValueConverterFindingExpressionVisitor(translation, _jsonResultAnalysis);
+        var visitor = new ValueConverterFindingExpressionVisitor(translation, _jsonResultAnalysis, _jsonResultMappings);
         visitor.Visit(translation);
         return visitor.HasValueConverter
             ? null
@@ -433,13 +458,19 @@ public class SqliteSqlTranslatingExpressionVisitor(
                     return QueryCompilationContext.NotTranslatedExpression;
                 }
 
-                return _sqlExpressionFactory.Function(
+                var jsonTypeMapping = resultTypeMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
+                var function = _sqlExpressionFactory.Function(
                     "json_extract",
                     functionArguments,
                     nullable: true,
                     argumentsPropagateNullability: new bool[functionArguments.Count],
                     resultType,
-                    resultTypeMapping);
+                    functionArguments.Count == 2 ? resultTypeMapping : jsonTypeMapping);
+                _jsonResultAnalysis[function] = (HasJsonResult: true, HasValueConverter: false);
+
+                return functionArguments.Count == 2
+                    ? _sqlExpressionFactory.Convert(function, resultType, jsonTypeMapping)
+                    : function;
             }
 
             // We translate EF.Functions.JsonPathExists here and not in a method translator since we need to support JsonPathExists over

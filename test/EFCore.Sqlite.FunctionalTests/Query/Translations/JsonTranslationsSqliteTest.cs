@@ -206,7 +206,7 @@ ORDER BY "j"."Id"
             """
 SELECT "j"."Id"
 FROM "JsonEntities" AS "j"
-WHERE CAST(json_extract("j"."JsonString", '$.OptionalInt') AS INTEGER) IS NULL
+WHERE json_extract("j"."JsonString", '$.OptionalInt') IS NULL
 ORDER BY "j"."Id"
 """);
     }
@@ -410,7 +410,7 @@ ORDER BY "j"."Id"
             """
 SELECT CASE
     WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
-    ELSE "j"."Id"
+    ELSE CAST("j"."Id" AS INTEGER)
 END
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -460,12 +460,12 @@ ORDER BY "j"."Id"
             """
 SELECT CASE
     WHEN "j"."Id" = 1 THEN COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS INTEGER), 8)
-    ELSE "j"."Id"
+    ELSE CAST("j"."Id" AS INTEGER)
 END AS "Coalesce", CASE
     WHEN "j"."Id" = 1 THEN CASE
         WHEN "j"."Id" = 1 THEN CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER)
     END
-    ELSE "j"."Id"
+    ELSE CAST("j"."Id" AS INTEGER)
 END AS "Nested"
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -509,7 +509,7 @@ LIMIT 2
             """
 SELECT COALESCE(CASE
     WHEN "j"."Id" = 1 THEN NULL
-    ELSE "j"."Id"
+    ELSE CAST("j"."Id" AS INTEGER)
 END, CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER))
 FROM "JsonEntities" AS "j"
 ORDER BY "j"."Id"
@@ -598,7 +598,7 @@ WHERE CAST(json_extract("j"."JsonString", '$.RequiredInt') AS INTEGER) = 8
             """
 @json='{"integer":8,"real":8.0,"text":"8","null":null}' (Size = 47)
 
-SELECT 8 = CAST(json_extract(@json, '$.integer') AS INTEGER) AND CAST(json_extract(@json, '$.integer') AS INTEGER) IS NOT NULL AS "Integer", CAST(json_extract(@json, '$.real') AS REAL) = 8.0 AND CAST(json_extract(@json, '$.real') AS REAL) IS NOT NULL AS "Real", CAST(json_extract(@json, '$.text') AS TEXT) = '8' AND CAST(json_extract(@json, '$.text') AS TEXT) IS NOT NULL AS "Text", CAST(json_extract(@json, '$.null') AS INTEGER) = 8 AND CAST(json_extract(@json, '$.null') AS INTEGER) IS NOT NULL AS "Null", (CAST(json_extract(@json, '$.null') AS INTEGER) = CAST(json_extract(@json, '$.missing') AS INTEGER) AND CAST(json_extract(@json, '$.null') AS INTEGER) IS NOT NULL AND CAST(json_extract(@json, '$.missing') AS INTEGER) IS NOT NULL) OR (CAST(json_extract(@json, '$.null') AS INTEGER) IS NULL AND CAST(json_extract(@json, '$.missing') AS INTEGER) IS NULL) AS "EqualNulls"
+SELECT 8 = CAST(json_extract(@json, '$.integer') AS INTEGER) AND json_extract(@json, '$.integer') IS NOT NULL AS "Integer", CAST(json_extract(@json, '$.real') AS REAL) = 8 AND json_extract(@json, '$.real') IS NOT NULL AS "Real", CAST(json_extract(@json, '$.text') AS TEXT) = '8' AND json_extract(@json, '$.text') IS NOT NULL AS "Text", CAST(json_extract(@json, '$.null') AS INTEGER) = 8 AND json_extract(@json, '$.null') IS NOT NULL AS "Null", (CAST(json_extract(@json, '$.null') AS INTEGER) = CAST(json_extract(@json, '$.missing') AS INTEGER) AND json_extract(@json, '$.null') IS NOT NULL AND json_extract(@json, '$.missing') IS NOT NULL) OR (json_extract(@json, '$.null') IS NULL AND json_extract(@json, '$.missing') IS NULL) AS "EqualNulls"
 FROM "JsonEntities" AS "j"
 WHERE "j"."Id" = 1
 LIMIT 2
@@ -762,6 +762,61 @@ LIMIT 2
         Assert.True(result.Reversed);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_compare_to_converted_property_preserves_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>().Select(e => new
+        {
+            Forward = e.ConvertedNumber.CompareTo(EF.Functions.JsonExtract<long>(e.JsonString, "$.number")),
+            Reverse = EF.Functions.JsonExtract<long>(e.JsonString, "$.number").CompareTo(e.ConvertedNumber)
+        });
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(0, result.Forward);
+        Assert.Equal(0, result.Reverse);
+        AssertSql(
+            """
+SELECT "j"."ConvertedNumber", CAST(json_extract("j"."JsonString", '$.number') AS INTEGER), CAST(json_extract("j"."JsonString", '$.number') AS INTEGER)
+FROM "JsonConvertedEntity" AS "j"
+LIMIT 2
+""");
+    }
+
+    [Fact]
+    public void JsonExtract_compare_to_converted_property_in_predicate_is_not_translated()
+    {
+        using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>().Where(e =>
+            e.ConvertedNumber.CompareTo(EF.Functions.JsonExtract<long>(e.JsonString, "$.number")) == e.Id - 1);
+
+        Assert.Throws<InvalidOperationException>(() => query.ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonExtract_converted_fallback_after_distinct_preserves_model_values(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Set<JsonConvertedEntity>()
+            .Select(e => new { Value = EF.Functions.JsonExtract<string>(e.JsonString, "$.missing"), e.ConvertedText })
+            .Distinct()
+            .Select(e => e.Value ?? e.ConvertedText);
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("fallback", result);
+        AssertSql(
+            """
+SELECT "j0"."Value", "j0"."ConvertedText"
+FROM (
+    SELECT DISTINCT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT) AS "Value", "j"."ConvertedText"
+    FROM "JsonConvertedEntity" AS "j"
+) AS "j0"
+LIMIT 2
+""");
+    }
+
     [Fact]
     public void JsonExtract_comparison_with_converted_property_is_not_translated()
     {
@@ -844,11 +899,11 @@ LIMIT 2
         Assert.Equal("converted", result.Nested);
         AssertSql(
             """
-SELECT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), "j"."ConvertedText", CAST(json_extract("j"."JsonString", '$.value') AS TEXT), CASE
+SELECT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), "j"."ConvertedText", CAST(json_extract("j"."JsonString", '$.value') AS TEXT), CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), CASE
     WHEN "j"."Id" = 1 THEN "j"."ConvertedText"
-END, CASE
+END, CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), CASE
     WHEN "j"."Id" <> 1 THEN "j"."ConvertedText"
-END, "j"."Id" <> 1, COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), CAST(json_extract("j"."JsonString", '$.value') AS TEXT))
+END, "j"."Id" <> 1, CAST(json_extract("j"."JsonString", '$.value') AS TEXT), COALESCE(CAST(json_extract("j"."JsonString", '$.missing') AS TEXT), CAST(json_extract("j"."JsonString", '$.value') AS TEXT))
 FROM "JsonConvertedEntity" AS "j"
 LIMIT 2
 """);
