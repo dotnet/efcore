@@ -16,7 +16,7 @@ public abstract class ComplexTypesTrackingRelationalTestBase<TFixture> : Complex
     protected override void UseTransaction(DatabaseFacade facade, IDbContextTransaction transaction)
         => facade.UseTransaction(transaction.GetDbTransaction());
 
-    [ConditionalFact]
+    [Fact]
     public virtual async Task Reload_recreates_null_json_complex_property_with_required_nested_complex_properties()
     {
         await ExecuteWithStrategyInTransactionAsync(async context =>
