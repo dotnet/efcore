@@ -527,37 +527,55 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // on the recreated table and raw SQL (which may reference it), are deferred with the drop and emitted
         // after it, so the drop stays after the rebuild while the drop-before-create dependency is preserved. See #39876.
         var deferredOperations = new List<MigrationOperation>();
+        var deferredTables = new HashSet<(string Name, string? Schema)>();
+        var hasActiveDeferredSqlDependency = false;
 
-        for (var j = firstDeferredDropIndex; j < operations.Count; j++)
-        {
-            if (operations[j] is CreateIndexOperation createIndex
-                && !createIndex.Table.StartsWith("ef_temp_", StringComparison.Ordinal))
-            {
-                dropDependencies.Add(((createIndex.Table, createIndex.Schema), j));
-            }
-        }
-
-        for (var i = operations.Count - 1; i >= 0; i--)
+        var remainingOperations = new List<MigrationOperation>(operations.Count);
+        for (var i = 0; i < operations.Count; i++)
         {
             var operation = operations[i];
+            foreach (var d in dropDependencies)
+            {
+                if (i >= d.BarrierIndex)
+                {
+                    deferredTables.Add(d.DroppedTable);
+                    hasActiveDeferredSqlDependency = true;
+                }
+            }
+
+            if (i >= firstDeferredDropIndex
+                && operation is CreateIndexOperation createIndex
+                && !createIndex.Table.StartsWith("ef_temp_", StringComparison.Ordinal))
+            {
+                deferredTables.Add((createIndex.Table, createIndex.Schema));
+            }
+
             if (operation is SqlOperation sqlOperation
                 && sqlOperation.Sql.Contains("\"ef_temp_", StringComparison.Ordinal))
             {
                 // The INSERT INTO "ef_temp_..." statements generated for the rebuilds above; they must stay
                 // in place, before the rebuilds' DROP TABLE/RENAME pairs.
+                remainingOperations.Add(operation);
                 continue;
             }
 
-            if (dropDependencies.Any(
-                    d => i >= d.BarrierIndex
-                        && (operation is SqlOperation || ReferencesTable(operation, d.DroppedTable))))
+            if ((hasActiveDeferredSqlDependency && operation is SqlOperation)
+                || deferredTables.Any(t => ReferencesTable(operation, t)))
             {
                 deferredOperations.Add(operation);
-                operations.RemoveAt(i);
+                if (operation is RenameTableOperation renameTableOperation
+                    && renameTableOperation.NewName != null)
+                {
+                    deferredTables.Add((renameTableOperation.NewName, renameTableOperation.NewSchema));
+                }
+            }
+            else
+            {
+                remainingOperations.Add(operation);
             }
         }
 
-        deferredOperations.Reverse();
+        operations = remainingOperations;
 
         var disableForeignKeys = rebuilds.Any() || deferredDropTables.Any();
         if (disableForeignKeys)
@@ -598,6 +616,14 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         foreach (var index in indexesToRebuild)
         {
+            if (deferredOperations.OfType<CreateIndexOperation>().Any(
+                    op => op.Name == index.Name
+                        && op.Table == index.Table.Name
+                        && op.Schema == index.Table.Schema))
+            {
+                continue;
+            }
+
             operations.Add(CreateIndexOperation.CreateFrom(index));
         }
 

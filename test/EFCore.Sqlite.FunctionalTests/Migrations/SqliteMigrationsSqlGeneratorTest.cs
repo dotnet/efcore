@@ -1366,7 +1366,14 @@ CREATE INDEX "IX_Lookup" ON "Other" ("Value");
             new DropTableOperation { Name = "Revisions" },
             new DropTableOperation { Name = "Owners" },
             new CreateIndexOperation { Table = "Other", Name = "IX_Lookup", Columns = ["Value"] },
-            new RenameTableOperation { Name = "Other", NewName = "RenamedOther" });
+            new RenameTableOperation { Name = "Other", NewName = "RenamedOther" },
+            new AddColumnOperation
+            {
+                Table = "RenamedOther",
+                Name = "Extra",
+                ClrType = typeof(string),
+                IsNullable = true
+            });
 
         AssertSql(
             """
@@ -1386,6 +1393,62 @@ CREATE INDEX "IX_Lookup" ON "Other" ("Value");
 GO
 
 ALTER TABLE "Other" RENAME TO "RenamedOther";
+GO
+
+ALTER TABLE "RenamedOther" ADD "Extra" TEXT NULL;
+""");
+    }
+
+    [Fact]
+    public virtual void DropForeignKey_and_drop_table_with_rebuilt_table_create_index_does_not_duplicate_index()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Posts",
+                x =>
+                {
+                    x.ToTable("Posts");
+                    x.Property<int>("Id");
+                    x.Property<string>("Title");
+                    x.HasKey("Id");
+                    x.HasIndex("Title").HasDatabaseName("IX_Posts_Title");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropForeignKey(name: "FK_Posts_Authors_AuthorId", table: "Posts");
+                migrationBuilder.DropTable(name: "Authors");
+                migrationBuilder.CreateIndex(name: "IX_Posts_Title", table: "Posts", column: "Title");
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Posts" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Posts" PRIMARY KEY AUTOINCREMENT,
+    "Title" TEXT NULL
+);
+GO
+
+INSERT INTO "ef_temp_Posts" ("Id", "Title")
+SELECT "Id", "Title"
+FROM "Posts";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Posts";
+GO
+
+ALTER TABLE "ef_temp_Posts" RENAME TO "Posts";
+GO
+
+DROP TABLE "Authors";
+GO
+
+PRAGMA foreign_keys = 1;
+GO
+
+CREATE INDEX "IX_Posts_Title" ON "Posts" ("Title");
 """);
     }
 
