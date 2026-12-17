@@ -482,6 +482,7 @@ public class CSharpSnapshotGenerator : ICSharpSnapshotGenerator
         if (isInComplexCollection)
         {
             annotations.Remove(RelationalAnnotationNames.Collation);
+            annotations.Remove(RelationalAnnotationNames.ColumnType);
         }
 
         GetAnnotationCalls(property, annotations, out var chainedCall, out var typeQualifiedCalls);
