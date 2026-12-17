@@ -1,80 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Dependencies>
-  <Source Uri="https://github.com/dotnet/dotnet" Mapping="efcore" Sha="4aad00411f7e199011394414a7d2c49cb8a1452a" BarId="345923" />
+  <Source Uri="https://github.com/dotnet/dotnet" Mapping="efcore" Sha="4ac4506da7e7db9facd8a4c9b5796e5658dbae32" BarId="346199" />
   <ProductDependencies>
     <Dependency Name="Microsoft.Extensions.Caching.Memory" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.Configuration.Json" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.Configuration" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.DependencyInjection" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.DependencyModel" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.Extensions.HostFactoryResolver.Sources" Version="11.0.2-servicing.26615.123">
+    <Dependency Name="Microsoft.Extensions.HostFactoryResolver.Sources" Version="11.0.2-servicing.26616.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.Extensions.Logging" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="Microsoft.NETCore.App.Ref" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.NETCore.Platforms" Version="11.0.2-servicing.26615.123">
+    <Dependency Name="Microsoft.NETCore.Platforms" Version="11.0.2-servicing.26616.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="System.Text.Json" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="System.Text.Encodings.Web" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="System.Formats.Asn1" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="System.Runtime.Caching" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
     <Dependency Name="System.Security.Cryptography.Pkcs" Version="11.0.2">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
   </ProductDependencies>
   <ToolsetDependencies>
-    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26615.123">
+    <Dependency Name="Microsoft.DotNet.Arcade.Sdk" Version="11.0.0-beta.26616.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Build.Tasks.Templating" Version="11.0.0-beta.26615.123">
+    <Dependency Name="Microsoft.DotNet.Build.Tasks.Templating" Version="11.0.0-beta.26616.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26615.123">
+    <Dependency Name="Microsoft.DotNet.Helix.Sdk" Version="11.0.0-beta.26616.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
-      <Sha>4aad00411f7e199011394414a7d2c49cb8a1452a</Sha>
+      <Sha>4ac4506da7e7db9facd8a4c9b5796e5658dbae32</Sha>
     </Dependency>
   </ToolsetDependencies>
 </Dependencies>
