@@ -68,7 +68,8 @@ public sealed class IncompatibleElementTypeMapping : RelationalTypeMapping
         string name,
         object? value,
         bool? nullable = null,
-        ParameterDirection direction = ParameterDirection.Input)
+        ParameterDirection direction = ParameterDirection.Input,
+        DbContext? context = null)
         => throw CreateException();
 
     /// <summary>
@@ -77,7 +78,7 @@ public sealed class IncompatibleElementTypeMapping : RelationalTypeMapping
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override string GenerateSqlLiteral(object? value)
+    public override string GenerateSqlLiteral(object? value, DbContext? context = null)
         => throw CreateException();
 
     /// <summary>
