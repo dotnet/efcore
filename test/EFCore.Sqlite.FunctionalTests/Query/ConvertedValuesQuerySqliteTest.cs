@@ -3722,6 +3722,50 @@ ORDER BY "c"."Id"
 """);
     }
 
+    public override async Task Where_decimal_as_string_key_of_TPC_hierarchy_equal_to_parameter()
+    {
+        await base.Where_decimal_as_string_key_of_TPC_hierarchy_equal_to_parameter();
+
+        AssertSql(
+            """
+@value='1.5'
+
+SELECT "u"."Group"
+FROM (
+    SELECT "c"."Key", "c"."Group"
+    FROM "ConvertedValuesTpcKeyRoot" AS "c"
+    UNION ALL
+    SELECT "c0"."Key", "c0"."Group"
+    FROM "ConvertedValuesTpcKeyLeaf" AS "c0"
+) AS "u"
+WHERE "u"."Key" COLLATE "EF_DECIMAL" = @value
+""");
+    }
+
+    public override async Task Join_TPC_hierarchy_on_decimal_as_string_key()
+    {
+        await base.Join_TPC_hierarchy_on_decimal_as_string_key();
+
+        AssertSql(
+            """
+SELECT "u"."Group" + "u0"."Group"
+FROM (
+    SELECT "c"."Key", "c"."Group"
+    FROM "ConvertedValuesTpcKeyRoot" AS "c"
+    UNION ALL
+    SELECT "c0"."Key", "c0"."Group"
+    FROM "ConvertedValuesTpcKeyLeaf" AS "c0"
+) AS "u"
+INNER JOIN (
+    SELECT "c1"."Key", "c1"."Group"
+    FROM "ConvertedValuesTpcKeyRoot" AS "c1"
+    UNION ALL
+    SELECT "c2"."Key", "c2"."Group"
+    FROM "ConvertedValuesTpcKeyLeaf" AS "c2"
+) AS "u0" ON "u"."Key" COLLATE "EF_DECIMAL" = "u0"."Key" COLLATE "EF_DECIMAL"
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
