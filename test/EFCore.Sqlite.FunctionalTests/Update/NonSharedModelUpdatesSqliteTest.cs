@@ -1329,6 +1329,61 @@ LIMIT 2
         }
     }
 
+    public override async Task Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(bool async)
+    {
+        await base.Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 26)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
+@p2='A' (Size = 1)
+
+INSERT INTO "RequiredNestedJsonParent" ("Outer", "Reference", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+UPDATE "RequiredNestedJsonParent" SET "Reference" = '{"Name":"R"}'
+""",
+            //
+            """
+UPDATE "RequiredNestedJsonParent" SET "Outer" = '[{"Name":"O1"}]'
+""",
+            //
+            """
+SELECT "r"."Id", "r"."Name", "r"."Outer", "r"."Reference"
+FROM "RequiredNestedJsonParent" AS "r"
+LIMIT 2
+""",
+            //
+            """
+@p1='1'
+@p0='B' (Size = 1)
+
+UPDATE "RequiredNestedJsonParent" SET "Name" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            //
+            """
+@p0='[{"Name":"I2"}]' (Nullable = false) (Size = 15)
+@p1='[{"Name":"I1"}]' (Nullable = false) (Size = 15)
+@p2='1'
+
+UPDATE "RequiredNestedJsonParent" SET "Outer" = json_set("Outer", '$[0].Inner', json(@p0)), "Reference" = json_set("Reference", '$.Items', json(@p1))
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "r"."Id", "r"."Name", "r"."Outer", "r"."Reference"
+FROM "RequiredNestedJsonParent" AS "r"
+LIMIT 2
+""");
+    }
+
     public override async Task Nullable_json_collection_projected_directly_is_loaded_as_null_or_empty(bool async, bool nested)
     {
         await base.Nullable_json_collection_projected_directly_is_loaded_as_null_or_empty(async, nested);
