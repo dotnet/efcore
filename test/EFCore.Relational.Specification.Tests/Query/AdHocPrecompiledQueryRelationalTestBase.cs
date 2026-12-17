@@ -737,6 +737,7 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
         {
             context.Entries.Add(new GenericEntry<string> { Value = "acme" });
             context.OrderEntries.Add(new OrderEntry { Value = 42 });
+            context.NestedEntries.Add(new GenericOuter<int>.Entry<string> { Value = "nested" });
             await context.SaveChangesAsync();
         });
 
@@ -751,6 +752,10 @@ Assert.Equal("acme", entry.Value);
 var order = await context.OrderEntries.SingleAsync();
 Assert.Equal(1, order.Id);
 Assert.Equal(42, order.Value);
+
+var nestedEntry = await context.NestedEntries.SingleAsync();
+Assert.Equal(1, nestedEntry.Id);
+Assert.Equal("nested", nestedEntry.Value);
 """,
             typeof(GenericEntityContext),
             contextFactory.GetOptions());
@@ -760,6 +765,7 @@ Assert.Equal(42, order.Value);
     {
         public DbSet<GenericEntry<string>> Entries => Set<GenericEntry<string>>();
         public DbSet<OrderEntry> OrderEntries => Set<OrderEntry>();
+        public DbSet<GenericOuter<int>.Entry<string>> NestedEntries => Set<GenericOuter<int>.Entry<string>>();
     }
 
     public class GenericEntry<T>
@@ -770,6 +776,18 @@ Assert.Equal(42, order.Value);
     }
 
     public class OrderEntry : GenericEntry<int>;
+
+#pragma warning disable CS0693
+    public class GenericOuter<T>
+    {
+        public class Entry<T>
+            where T : IComparable<T>
+        {
+            public int Id { get; set; }
+            public T Value { get; set; } = default!;
+        }
+    }
+#pragma warning restore CS0693
 
     public class NonPublicContext(DbContextOptions options) : DbContext(options)
     {

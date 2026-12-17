@@ -435,6 +435,11 @@ FROM [Entries] AS [e]
             """
 SELECT TOP(2) [o].[Id], [o].[Value]
 FROM [OrderEntries] AS [o]
+""",
+            //
+            """
+SELECT TOP(2) [n].[Id], [n].[Value]
+FROM [NestedEntries] AS [n]
 """);
     }
 

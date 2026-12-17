@@ -94,6 +94,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private Dictionary<Type, string>? _genericTypeParameterNames;
     private int _genericUnsafeAccessorCount;
     private bool _unsafeAccessorsFullyQualifyTypes;
 
@@ -1460,7 +1461,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         if (type.IsGenericParameter)
         {
-            result = IdentifierName("@" + type.Name);
+            result = IdentifierName(_genericTypeParameterNames?.GetValueOrDefault(type) ?? "@" + type.Name);
             return true;
         }
 
@@ -1930,6 +1931,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         var declaringType = member.DeclaringType!;
         var generic = declaringType.IsGenericTypeDefinition;
+        using var genericTypeParameterNamesScope = generic
+            ? new GenericTypeParameterNamesScope(this, declaringType.GetGenericArguments())
+            : null;
         using var scope = generic
             ? CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true })
             : null;
@@ -2049,7 +2053,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             var parameters = declaringType.GetGenericArguments();
             unsafeAccessorDeclaration = (MethodDeclarationSyntax)ClassDeclaration("GenericUnsafeAccessor" + _genericUnsafeAccessorCount++)
                 .WithModifiers(TokenList(Token(SyntaxKind.PrivateKeyword), Token(SyntaxKind.StaticKeyword)))
-                .WithTypeParameterList(TypeParameterList(SeparatedList(parameters.Select(p => TypeParameter("@" + p.Name)))))
+                .WithTypeParameterList(
+                    TypeParameterList(
+                        SeparatedList(parameters.Select(p => TypeParameter(_genericTypeParameterNames![p])))))
                 .WithConstraintClauses(List(parameters.Select(GenerateConstraintClause).OfType<TypeParameterConstraintClauseSyntax>()))
                 .AddMembers(unsafeAccessorDeclaration)
                 .Members[0];
@@ -2120,8 +2126,27 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
             return constraints.Count == 0
                 ? null
-                : TypeParameterConstraintClause(IdentifierName("@" + parameter.Name), SeparatedList(constraints));
+                : TypeParameterConstraintClause(
+                    IdentifierName(_genericTypeParameterNames![parameter]), SeparatedList(constraints));
         }
+    }
+
+    private sealed class GenericTypeParameterNamesScope : IDisposable
+    {
+        private readonly LinqToCSharpSyntaxTranslator _translator;
+        private readonly Dictionary<Type, string>? _previousNames;
+
+        public GenericTypeParameterNamesScope(LinqToCSharpSyntaxTranslator translator, Type[] parameters)
+        {
+            _translator = translator;
+            _previousNames = translator._genericTypeParameterNames;
+            translator._genericTypeParameterNames = parameters
+                .Select((parameter, index) => (parameter, name: "T" + index.ToString(CultureInfo.InvariantCulture)))
+                .ToDictionary(pair => pair.parameter, pair => pair.name);
+        }
+
+        public void Dispose()
+            => _translator._genericTypeParameterNames = _previousNames;
     }
 
     /// <inheritdoc />

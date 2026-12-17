@@ -24,6 +24,12 @@ LIMIT 2
 SELECT "o"."Id", "o"."Value"
 FROM "OrderEntries" AS "o"
 LIMIT 2
+""",
+            //
+            """
+SELECT "n"."Id", "n"."Value"
+FROM "NestedEntries" AS "n"
+LIMIT 2
 """);
     }
 
