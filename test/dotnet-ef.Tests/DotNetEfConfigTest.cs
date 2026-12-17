@@ -230,7 +230,11 @@ public class DotNetEfConfigTest
     [InlineData("database", "update", "--add", "InitialCreate")]
     [InlineData("Migrations", "Add", "InitialCreate")]
     [InlineData("Database", "Update", "--add", "InitialCreate")]
-    public void Resolve_output_dir_uses_config_for_commands_that_add_a_migration(params string[] args)
+    [InlineData("dbcontext", "scaffold", "conn", "provider")]
+    [InlineData("DbContext", "Scaffold", "conn", "provider")]
+    [InlineData("dbcontext", "optimize")]
+    [InlineData("DbContext", "Optimize", "--no-scaffold")]
+    public void Resolve_output_dir_uses_config_for_commands_with_an_output_dir(params string[] args)
     {
         Assert.Equal("Data/Migrations", RootCommand.ResolveOutputDir(args, "Data/Migrations", ProjectDir));
         Assert.Equal("../Shared/Migrations", RootCommand.ResolveOutputDir(args, "../Shared/Migrations", ProjectDir));
@@ -299,6 +303,10 @@ public class DotNetEfConfigTest
     [InlineData("migrations", "add", "InitialCreate", "-o:Other")]
     [InlineData("migrations", "remove", "-o", "Other")]
     [InlineData("database", "update", "--add", "InitialCreate", "--output-dir", "Other")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider", "-o", "Other")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider", "--output-dir=Other")]
+    [InlineData("dbcontext", "optimize", "-o", "Other")]
+    [InlineData("dbcontext", "optimize", "--output-dir", "Other")]
     public void Resolve_output_dir_does_not_apply_when_output_dir_is_explicit(params string[] args)
         => Assert.Null(RootCommand.ResolveOutputDir(args, "../Shared/Migrations", ProjectDir));
 
@@ -307,8 +315,8 @@ public class DotNetEfConfigTest
     [InlineData("database", "update", "InitialCreate")]
     [InlineData("migrations", "script")]
     [InlineData("migrations", "bundle")]
-    [InlineData("dbcontext", "scaffold", "conn", "provider")]
-    [InlineData("dbcontext", "optimize")]
+    [InlineData("dbcontext", "script")]
+    [InlineData("dbcontext", "info")]
     [InlineData("migrations")]
     public void Resolve_output_dir_does_not_apply_to_other_commands(params string[] args)
         => Assert.Null(RootCommand.ResolveOutputDir(args, "../Shared/Migrations", ProjectDir));
@@ -367,12 +375,14 @@ public class DotNetEfConfigTest
             "--output-dir",
             "Data/Migrations"
         ], args);
-        Assert.Equal([$"Using migrations output directory 'Data/Migrations' from '{ConfigPath}'."], messages);
+        Assert.Equal([$"Using output directory 'Data/Migrations' from '{ConfigPath}'."], messages);
     }
 
     [Theory]
     [InlineData("migrations", "add", "InitialCreate")]
     [InlineData("database", "update", "--add", "InitialCreate")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider")]
+    [InlineData("dbcontext", "optimize")]
     public void Create_remaining_arguments_adds_output_dir_without_context(params string[] args)
     {
         var messages = new List<string>();
@@ -381,7 +391,7 @@ public class DotNetEfConfigTest
             args, Config(outputDir: "Data/Migrations"), ProjectDir, messages.Add);
 
         Assert.Equal([.. args, "--output-dir", "Data/Migrations"], remainingArguments);
-        Assert.Equal([$"Using migrations output directory 'Data/Migrations' from '{ConfigPath}'."], messages);
+        Assert.Equal([$"Using output directory 'Data/Migrations' from '{ConfigPath}'."], messages);
     }
 
     [Theory]
@@ -400,9 +410,10 @@ public class DotNetEfConfigTest
     [Theory]
     [InlineData("migrations", "add", "InitialCreate", "-o", "Other")]
     [InlineData("migrations", "add", "InitialCreate", "--output-dir=Other")]
-    [InlineData("dbcontext", "scaffold", "conn", "provider")]
-    [InlineData("dbcontext", "optimize")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider", "-o", "Other")]
+    [InlineData("dbcontext", "optimize", "--output-dir", "Other")]
     [InlineData("database", "update")]
+    [InlineData("dbcontext", "script")]
     public void Create_remaining_arguments_does_not_add_output_dir_when_explicit_or_unsupported(params string[] args)
     {
         var messages = new List<string>();
@@ -433,6 +444,8 @@ public class DotNetEfConfigTest
     [InlineData("migrations", "add", "InitialCreate")]
     [InlineData("migrations", "remove")]
     [InlineData("database", "update", "--add", "InitialCreate")]
+    [InlineData("dbcontext", "scaffold", "conn", "provider")]
+    [InlineData("dbcontext", "optimize")]
     public void Arguments_added_from_config_are_valid_for_the_command(params string[] args)
     {
         var remainingArguments = RootCommand.CreateRemainingArguments(

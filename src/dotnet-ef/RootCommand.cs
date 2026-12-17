@@ -419,16 +419,17 @@ internal class RootCommand : CommandBase
                 ? configValue
                 : null;
 
-    // The configured output directory is the default --output-dir for the commands that add a migration. The command that
-    // removes one only needs it to find files outside the project directory: it searches the project directory anyway, and
-    // its --output-dir requires EF Core 12. The --output-dir of the dbcontext commands is a different directory, so it isn't
-    // applied to them.
+    // The configured output directory is the default --output-dir for every command that has one: the commands that add a
+    // migration and the dbcontext commands that generate code. The command that removes a migration only needs it to find
+    // files outside the project directory: it searches the project directory anyway, and its --output-dir requires EF Core 12.
     internal static string? ResolveOutputDir(IList<string> args, string? configValue, string projectDir)
         => configValue != null
             && args.Count >= 2
             && (IsCommand(args, "migrations", "add")
                 || (IsCommand(args, "migrations", "remove") && !IsInDirectory(projectDir, configValue))
-                || (IsCommand(args, "database", "update") && ContainsOption(args, "--add")))
+                || (IsCommand(args, "database", "update") && ContainsOption(args, "--add"))
+                || IsCommand(args, "dbcontext", "scaffold")
+                || IsCommand(args, "dbcontext", "optimize"))
             && !ContainsOption(args, "-o", "--output-dir")
                 ? configValue
                 : null;
@@ -464,7 +465,7 @@ internal class RootCommand : CommandBase
         var outputDir = ResolveOutputDir(args, config?.OutputDir, projectDir);
         if (outputDir != null)
         {
-            writeInformation(Resources.UsingMigrationsOutputDir(outputDir, config!.Path));
+            writeInformation(Resources.UsingOutputDir(outputDir, config!.Path));
             remainingArguments.Add("--output-dir");
             remainingArguments.Add(outputDir);
         }

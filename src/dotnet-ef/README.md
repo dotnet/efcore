@@ -29,18 +29,18 @@ The available commands are listed in the following table.
 | [dotnet ef migrations remove](https://learn.microsoft.com/ef/core/cli/dotnet#dotnet-ef-migrations-remove)                                       | Removes the last migration.                                                 |
 | [dotnet ef migrations script](https://learn.microsoft.com/ef/core/cli/dotnet#dotnet-ef-migrations-script)                                       | Generates a SQL script from the migrations.                                 |
 
-## Default migrations output directory
+## Default output directory
 
-Set `outputDir` in `.config/dotnet-ef.json` to use it as the `--output-dir` of `dotnet ef migrations add` and `dotnet ef database update --add` (this needs `dotnet ef` 12.0 or later; `dotnet ef` 11.0 fails on any command when the file contains it):
+Set `outputDir` in `.config/dotnet-ef.json` to use it as the default `--output-dir` of every command that has one: `dotnet ef migrations add`, `dotnet ef database update --add`, `dotnet ef dbcontext scaffold` and `dotnet ef dbcontext optimize` (this needs `dotnet ef` 12.0 or later; `dotnet ef` 11.0 fails on any command when the file contains it):
 
 ```json
 {
   "project": "src/App.Data",
-  "outputDir": "Data/Migrations"
+  "outputDir": "Data/Generated"
 }
 ```
 
-- Like `--output-dir`, a relative path is relative to each migrations project directory, not to the directory that contains `.config`; an absolute path is shared by every project. An explicit `-o`/`--output-dir` takes precedence.
+- Like `--output-dir`, a relative path is relative to each project directory, not to the directory that contains `.config`; an absolute path is shared by every project. An explicit `-o`/`--output-dir` takes precedence, for example to scaffold into a different directory than the migrations.
 - `dotnet ef migrations remove` searches the project directory anyway, so it only uses `outputDir` for a directory outside the project.
 - An existing model snapshot isn't moved: move it into the directory before adding a migration, or the project will have two snapshots.
 

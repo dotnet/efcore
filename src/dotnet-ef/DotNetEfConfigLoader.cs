@@ -100,7 +100,7 @@ internal static class DotNetEfConfigLoader
                         context = ValidateValue(fullPath, property);
                         break;
                     case "outputDir":
-                        // Not resolved here: like --output-dir, it is relative to the migrations project directory.
+                        // Not resolved here: like --output-dir, it is relative to the project directory.
                         outputDir = ValidateValue(fullPath, property);
                         break;
                     case "framework":
