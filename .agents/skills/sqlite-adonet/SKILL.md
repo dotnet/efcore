@@ -1,6 +1,6 @@
 ---
 name: sqlite-adonet
-description: 'Implementation details for the Microsoft.Data.Sqlite ADO.NET provider. Use when changing files under `src/Microsoft.Data.Sqlite.Core/`.'
+description: 'Implement, review, or diagnose Microsoft.Data.Sqlite ADO.NET behavior, including commit failures, rollback and disposal cleanup, busy retries, and code under src/Microsoft.Data.Sqlite.Core/.'
 user-invocable: false
 ---
 

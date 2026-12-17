@@ -10,7 +10,7 @@ public class BoolToZeroOneConverterTest
     [Fact]
     public void Can_convert_bools_to_zero_one()
     {
-        var converter = _boolToZeroOne.ConvertToProviderExpression.Compile();
+        var converter = _boolToZeroOne.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(1, converter(true));
         Assert.Equal(0, converter(false));
@@ -19,7 +19,7 @@ public class BoolToZeroOneConverterTest
     [Fact]
     public void Can_convert_bools_to_zero_one_object()
     {
-        var converter = _boolToZeroOne.ConvertToProvider;
+        var converter = _boolToZeroOne.ConvertToProvider.WithoutContext();
 
         Assert.Equal((decimal)1, converter(true));
         Assert.Equal((decimal)0, converter(false));
@@ -31,7 +31,7 @@ public class BoolToZeroOneConverterTest
     [Fact]
     public void Can_convert_zero_one_to_bool()
     {
-        var converter = _boolToZeroOne.ConvertFromProviderExpression.Compile();
+        var converter = _boolToZeroOne.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.False(converter(0));
         Assert.True(converter(1));
@@ -41,7 +41,7 @@ public class BoolToZeroOneConverterTest
     [Fact]
     public void Can_convert_zero_one_to_bool_object()
     {
-        var converter = _boolToZeroOne.ConvertFromProvider;
+        var converter = _boolToZeroOne.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(false, converter(0));
         Assert.Equal(true, converter(1));
@@ -75,11 +75,11 @@ public class BoolToZeroOneConverterTest
     {
         var converter = new BoolToZeroOneConverter<TProvider>();
 
-        var toProvider = converter.ConvertToProviderExpression.Compile();
+        var toProvider = converter.ConvertToProviderExpression.Compile().WithoutContext();
         Assert.Equal(one, toProvider(true));
         Assert.Equal(zero, toProvider(false));
 
-        var fromProvider = converter.ConvertFromProviderExpression.Compile();
+        var fromProvider = converter.ConvertFromProviderExpression.Compile().WithoutContext();
         Assert.True(fromProvider(one));
         Assert.False(fromProvider(zero));
     }

@@ -318,7 +318,7 @@ public class ColumnModification : IColumnModification
                 var converter = typeMapping.Converter;
                 if (converter != null)
                 {
-                    originalValue = converter.ConvertFromProvider(originalValue);
+                    originalValue = converter.ConvertFromProvider(originalValue, modification.Entry.Context);
                 }
 
                 modification.Entry.SetOriginalValue(modification.Property, originalValue);

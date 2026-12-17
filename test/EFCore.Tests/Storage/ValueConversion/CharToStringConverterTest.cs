@@ -10,7 +10,7 @@ public class CharToStringConverterTest
     [Fact]
     public void Can_convert_chars_to_strings()
     {
-        var converter = _charToString.ConvertToProviderExpression.Compile();
+        var converter = _charToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("A", converter('A'));
         Assert.Equal("!", converter('!'));
@@ -19,7 +19,7 @@ public class CharToStringConverterTest
     [Fact]
     public void Can_convert_chars_to_strings_object()
     {
-        var converter = _charToString.ConvertToProvider;
+        var converter = _charToString.ConvertToProvider.WithoutContext();
 
         Assert.Equal("A", converter('A'));
         Assert.Equal("!", converter('!'));
@@ -31,7 +31,7 @@ public class CharToStringConverterTest
     [Fact]
     public void Can_convert_strings_to_chars()
     {
-        var converter = _charToString.ConvertFromProviderExpression.Compile();
+        var converter = _charToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal('A', converter("A"));
         Assert.Equal('z', converter("z"));
@@ -44,7 +44,7 @@ public class CharToStringConverterTest
     [Fact]
     public void Can_convert_strings_to_chars_object()
     {
-        var converter = _charToString.ConvertFromProvider;
+        var converter = _charToString.ConvertFromProvider.WithoutContext();
 
         Assert.Equal('A', converter("A"));
         Assert.Equal('z', converter("z"));

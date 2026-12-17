@@ -13,7 +13,7 @@ public class PhysicalAddressToStringConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_physical_address_to_String(string physicalAddress)
     {
-        var converter = _physicalAddressToString.ConvertToProviderExpression.Compile();
+        var converter = _physicalAddressToString.ConvertToProviderExpression.Compile().WithoutContext();
 
         var alphaNumerics = new Regex("[^a-zA-Z0-9]");
 
@@ -25,7 +25,7 @@ public class PhysicalAddressToStringConverterTest
     [Theory, MemberData(nameof(Data))]
     public void Can_convert_String_to_physical_address(string physicalAddress)
     {
-        var converter = _physicalAddressToString.ConvertFromProviderExpression.Compile();
+        var converter = _physicalAddressToString.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             PhysicalAddress.Parse(physicalAddress),
@@ -38,7 +38,7 @@ public class PhysicalAddressToStringConverterTest
      InlineData(new byte[] { 75, 75, 75, 45, 53, 57, 45, 68, 48, 45, 57, 57, 45, 69, 49, 45, 56, 53 })]
     public void Can_convert_bytes_to_physical_address(byte[] bytesPhysicalAddressInvalid)
     {
-        var converter = new PhysicalAddressToStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = new PhysicalAddressToStringConverter().ConvertFromProviderExpression.Compile().WithoutContext();
         var physicalAddress = Encoding.UTF8.GetString(bytesPhysicalAddressInvalid);
 
         var exception = Assert.Throws<FormatException>(() =>

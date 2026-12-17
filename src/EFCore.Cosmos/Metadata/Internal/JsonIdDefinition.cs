@@ -78,7 +78,7 @@ public class JsonIdDefinition : IJsonIdDefinition
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string GenerateIdString(EntityEntry entry)
-        => GenerateIdString(Properties.Select(p => entry.Property(p).CurrentValue));
+        => GenerateIdString(Properties.Select(p => entry.Property(p).CurrentValue), entry.Context);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -86,7 +86,10 @@ public class JsonIdDefinition : IJsonIdDefinition
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual string GenerateIdString(IEnumerable<object?> values)
+    public virtual string GenerateIdString(IEnumerable<object?> values, DbContext? context = null)
+        => GenerateIdStringCore(values, context);
+
+    private string GenerateIdStringCore(IEnumerable<object?> values, DbContext? context)
     {
         var builder = new StringBuilder();
 
@@ -109,7 +112,7 @@ public class JsonIdDefinition : IJsonIdDefinition
         void AppendValue(IProperty property, object? value, bool singleValue)
         {
             var converter = property.GetTypeMapping().Converter;
-            AppendString(builder, converter == null ? value : converter.ConvertToProvider(value), singleValue);
+            AppendString(builder, converter == null ? value : converter.ConvertToProvider(value, context), singleValue);
             builder.Append('|');
         }
     }
