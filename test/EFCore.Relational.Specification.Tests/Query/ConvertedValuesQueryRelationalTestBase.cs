@@ -2097,6 +2097,23 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         return AssertQueryScalar(ss => ss.Set<ConvertedValuesTpcRoot>().Where(e => e.EnumAsString > value).Select(e => e.Id));
     }
 
+    // A key is compared as it is stored, which is how the database compares it. In a TPC hierarchy the key is read through
+    // the union of the tables, where it is not known to be a key, so it is compared like any other value.
+    [Fact]
+    public virtual Task Where_decimal_as_string_key_of_TPC_hierarchy_equal_to_parameter()
+    {
+        var value = 1.5m;
+
+        return AssertQueryScalar(ss => ss.Set<ConvertedValuesTpcKeyRoot>().Where(e => e.Key == value).Select(e => e.Group));
+    }
+
+    [Fact]
+    public virtual Task Join_TPC_hierarchy_on_decimal_as_string_key()
+        => AssertQueryScalar(
+            ss => from first in ss.Set<ConvertedValuesTpcKeyRoot>()
+                  join second in ss.Set<ConvertedValuesTpcKeyRoot>() on first.Key equals second.Key
+                  select first.Group + second.Group);
+
     [Fact]
     public virtual Task OrderBy_enum_as_string_of_owned_type()
         => AssertQueryScalar(
@@ -2335,6 +2352,15 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                 });
             modelBuilder.Entity<ConvertedValuesTpcLeaf>().Property(e => e.DecimalAsString).HasConversion<string>().HasPrecision(30, 5);
 
+            modelBuilder.Entity<ConvertedValuesTpcKeyRoot>(
+                b =>
+                {
+                    b.UseTpcMappingStrategy();
+                    b.HasKey(e => e.Key);
+                    b.Property(e => e.Key).HasConversion<string>().HasPrecision(10, 2);
+                });
+            modelBuilder.Entity<ConvertedValuesTpcKeyLeaf>();
+
             modelBuilder.Entity<ConvertedValuesOwner>(
                 b =>
                 {
@@ -2383,6 +2409,7 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             context.AddRange(data.TphRoots);
             context.AddRange(data.TptRoots);
             context.AddRange(data.TpcRoots);
+            context.AddRange(data.TpcKeyRoots);
             context.AddRange(data.Owners);
             return context.SaveChangesAsync();
         }
@@ -2565,6 +2592,14 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
         public decimal DecimalAsString { get; set; }
     }
 
+    public class ConvertedValuesTpcKeyRoot
+    {
+        public decimal Key { get; set; }
+        public int Group { get; set; }
+    }
+
+    public class ConvertedValuesTpcKeyLeaf : ConvertedValuesTpcKeyRoot;
+
     public class ConvertedValuesOwner
     {
         public int Id { get; set; }
@@ -2685,6 +2720,13 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
             new ConvertedValuesTpcLeaf { Id = 5, EnumAsString = ConvertedEnum.Zulu, DecimalAsString = 9m }
         ];
 
+        public IReadOnlyList<ConvertedValuesTpcKeyRoot> TpcKeyRoots { get; } =
+        [
+            new() { Key = 1.5m, Group = 1 },
+            new ConvertedValuesTpcKeyLeaf { Key = 2.5m, Group = 2 },
+            new ConvertedValuesTpcKeyLeaf { Key = 10.5m, Group = 3 }
+        ];
+
         public IReadOnlyList<ConvertedValuesOwner> Owners { get; } =
         [
             CreateOwner(1, ConvertedValuesRank.Low, ConvertedEnum.Zulu, 10.00m),
@@ -2753,6 +2795,8 @@ public abstract class ConvertedValuesQueryRelationalTestBase<TFixture>(TFixture 
                                 ? (IQueryable<TEntity>)TptRoots.AsQueryable()
                                 : typeof(TEntity) == typeof(ConvertedValuesTpcRoot)
                                     ? (IQueryable<TEntity>)TpcRoots.AsQueryable()
+                                    : typeof(TEntity) == typeof(ConvertedValuesTpcKeyRoot)
+                                        ? (IQueryable<TEntity>)TpcKeyRoots.AsQueryable()
                                     : typeof(TEntity) == typeof(ConvertedValuesOwner)
                                         ? (IQueryable<TEntity>)Owners.AsQueryable()
                         : throw new InvalidOperationException("Invalid entity type: " + typeof(TEntity));
