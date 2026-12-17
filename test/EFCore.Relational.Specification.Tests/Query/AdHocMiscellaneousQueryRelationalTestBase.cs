@@ -3942,6 +3942,54 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
         }
 
         #endregion
+
+        #region JsonWithoutTable
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_json_complex_property_of_entity_type_without_a_table(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextJsonWithoutTable>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            var sqlGenerationHelper = context.GetService<ISqlGenerationHelper>();
+            // FromSqlRaw formats the SQL, so the braces of the JSON are escaped
+            var sql = $"SELECT 1 AS {sqlGenerationHelper.DelimitIdentifier("Id")}, "
+                + $"'{{{{\"Value\":\"json\"}}}}' AS {sqlGenerationHelper.DelimitIdentifier("Payload")} "
+                + $"UNION ALL SELECT 2, NULL";
+            var query = context.Rows.FromSqlRaw(sql);
+
+            var rows = (async ? await query.ToListAsync() : query.ToList()).OrderBy(r => r.Id).ToList();
+
+            Assert.Equal(2, rows.Count);
+            Assert.Equal("json", rows[0].Payload!.Value);
+            Assert.Null(rows[1].Payload);
+        }
+
+        protected class ContextJsonWithoutTable(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable((string?)null);
+                    b.ComplexProperty(r => r.Payload, cb => cb.ToJson("Payload"));
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public Details? Payload { get; set; }
+            }
+
+            public class Details
+            {
+                public string Value { get; set; } = null!;
+            }
+        }
+
+        #endregion
     }
 }
 

@@ -2954,6 +2954,19 @@ FROM (
 """);
     }
 
+    public override async Task FromSql_reads_json_complex_property_of_entity_type_without_a_table(bool async)
+    {
+        await base.FromSql_reads_json_complex_property_of_entity_type_without_a_table(async);
+
+        AssertSql(
+            """
+SELECT [m].[Id], [m].[Payload]
+FROM (
+    SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+) AS [m]
+""");
+    }
+
     public override async Task Like_on_value_converted_string_column_does_not_produce_cast(bool async)
     {
         await base.Like_on_value_converted_string_column_does_not_produce_cast(async);
