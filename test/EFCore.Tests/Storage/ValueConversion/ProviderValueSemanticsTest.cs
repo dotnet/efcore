@@ -146,8 +146,8 @@ public class ProviderValueSemanticsTest
         {
             foreach (var right in values)
             {
-                var providerLeft = converter.ConvertToProvider(left)!;
-                var providerRight = converter.ConvertToProvider(right)!;
+                var providerLeft = converter.ConvertToProvider(left, null)!;
+                var providerRight = converter.ConvertToProvider(right, null)!;
                 var equalityAgrees = ModelEquals(left, right) == (CompareProvider(providerLeft, providerRight) == 0);
                 var orderAgrees = !ordered
                     || Math.Sign(((IComparable)left).CompareTo(right)) == Math.Sign(CompareProvider(providerLeft, providerRight));
@@ -179,12 +179,12 @@ public class ProviderValueSemanticsTest
 
         foreach (var (provider, model) in table.Entries)
         {
-            Assert.Equal(model, converter.ConvertFromProvider(provider));
+            Assert.Equal(model, converter.ConvertFromProvider(provider, null));
         }
 
         foreach (var value in sampleValues)
         {
-            Assert.Contains(table.Entries, e => Equals(e.Key, converter.ConvertToProvider(value)) && Equals(e.Value, value));
+            Assert.Contains(table.Entries, e => Equals(e.Key, converter.ConvertToProvider(value, null)) && Equals(e.Value, value));
         }
     }
 
@@ -194,12 +194,12 @@ public class ProviderValueSemanticsTest
         var enumTable = Assert.IsType<ProviderValueMapFormat>(new EnumToStringConverter<DayOfWeek>().ProviderValueSemantics!.Format);
         Assert.Same(ProviderValueFormat.InvariantText, enumTable.OtherValuesFormat);
         Assert.Null(enumTable.OtherValuesModelValue);
-        Assert.Equal((DayOfWeek)42, new EnumToStringConverter<DayOfWeek>().ConvertFromProvider("42"));
+        Assert.Equal((DayOfWeek)42, new EnumToStringConverter<DayOfWeek>().ConvertFromProvider("42", null));
 
         var boolTable = Assert.IsType<ProviderValueMapFormat>(new BoolToStringConverter("N", "Y").ProviderValueSemantics!.Format);
         Assert.Null(boolTable.OtherValuesFormat);
         Assert.Equal(false, boolTable.OtherValuesModelValue);
-        Assert.Equal(false, new BoolToStringConverter("N", "Y").ConvertFromProvider("?"));
+        Assert.Equal(false, new BoolToStringConverter("N", "Y").ConvertFromProvider("?", null));
     }
 
     [Theory]
@@ -236,16 +236,16 @@ public class ProviderValueSemanticsTest
         var dateTimeConverter = new DateTimeToBinaryConverter();
         Assert.True(dateTimeConverter.ProviderValueSemantics!.PreservesEquality);
         Assert.Equal(DateTimes[0], DateTimes[1]);
-        Assert.NotEqual(dateTimeConverter.ConvertToProvider(DateTimes[0]), dateTimeConverter.ConvertToProvider(DateTimes[1]));
+        Assert.NotEqual(dateTimeConverter.ConvertToProvider(DateTimes[0], null), dateTimeConverter.ConvertToProvider(DateTimes[1], null));
 
         var binaryConverter = new DateTimeOffsetToBinaryConverter();
         Assert.True(binaryConverter.ProviderValueSemantics!.PreservesEquality);
         Assert.Equal(DateTimeOffsets[0], DateTimeOffsets[1]);
-        Assert.NotEqual(binaryConverter.ConvertToProvider(DateTimeOffsets[0]), binaryConverter.ConvertToProvider(DateTimeOffsets[1]));
+        Assert.NotEqual(binaryConverter.ConvertToProvider(DateTimeOffsets[0], null), binaryConverter.ConvertToProvider(DateTimeOffsets[1], null));
 
         var bytesConverter = new DateTimeOffsetToBytesConverter();
         Assert.True(bytesConverter.ProviderValueSemantics!.PreservesEquality);
-        Assert.NotEqual(bytesConverter.ConvertToProvider(DateTimeOffsets[0]), bytesConverter.ConvertToProvider(DateTimeOffsets[1]));
+        Assert.NotEqual(bytesConverter.ConvertToProvider(DateTimeOffsets[0], null), bytesConverter.ConvertToProvider(DateTimeOffsets[1], null));
     }
 
     [Fact]

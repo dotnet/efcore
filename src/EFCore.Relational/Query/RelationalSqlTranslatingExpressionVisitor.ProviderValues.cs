@@ -623,7 +623,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor
     private static bool IsStoredAsItsNumber(SqlExpression expression)
         => ProviderFormClrType(expression).IsNumeric()
             && (expression.TypeMapping?.Converter is not { } converter
-                || converter.ConvertToProviderExpression is { Parameters: [var parameter], Body: var body }
+                || converter.ConvertToProviderExpression is { Parameters: [var parameter, ..], Body: var body }
                 && RemoveConverts(body) == parameter);
 
     private static Expression RemoveConverts(Expression expression)

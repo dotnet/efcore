@@ -94,7 +94,7 @@ ORDER BY CASE "c"."EnumAsString"
     WHEN 'Bravo' THEN 10
     ELSE CAST("c"."EnumAsString" AS INTEGER)
 END, "c"."Id"
-LIMIT @p1 OFFSET @p
+LIMIT max(@p1, 0) OFFSET @p
 """);
     }
 

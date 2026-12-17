@@ -26,8 +26,8 @@ public class CompositeValueConverter<TModel, TMiddle, TProvider> : ValueConverte
                 (Expression<Func<TModel, DbContext?, TMiddle>>)converter1.ConvertToProviderExpression,
                 (Expression<Func<TMiddle, DbContext?, TProvider>>)converter2.ConvertToProviderExpression),
             Compose(
-                (Expression<Func<TProvider, TMiddle>>)converter2.ConvertFromProviderExpression,
-                (Expression<Func<TMiddle, TModel>>)converter1.ConvertFromProviderExpression),
+                (Expression<Func<TProvider, DbContext?, TMiddle>>)converter2.ConvertFromProviderExpression,
+                (Expression<Func<TMiddle, DbContext?, TModel>>)converter1.ConvertFromProviderExpression),
             mappingHints,
             ProviderValueSemantics.Compose(converter1.ProviderValueSemantics, converter2.ProviderValueSemantics))
     {
