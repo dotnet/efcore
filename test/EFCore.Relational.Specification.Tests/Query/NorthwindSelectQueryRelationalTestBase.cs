@@ -12,4 +12,8 @@ public abstract class NorthwindSelectQueryRelationalTestBase<TFixture>(TFixture 
     public override Task Reverse_without_explicit_ordering(bool async)
         => AssertTranslationFailedWithDetails(
             () => base.Reverse_without_explicit_ordering(async), RelationalStrings.MissingOrderingInSelectExpression);
+
+    public override Task TakeLast_without_explicit_ordering(bool async)
+        => AssertTranslationFailedWithDetails(
+            () => base.TakeLast_without_explicit_ordering(async), RelationalStrings.MissingOrderingInSelectExpression);
 }
