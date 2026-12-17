@@ -322,8 +322,9 @@ public class SqlServerQuerySqlGenerator(
                     {
                         Name: "modify",
                         IsBuiltIn: true,
-                        Instance: ColumnExpression { TypeMapping.StoreType: "json" } instance
-                    })
+                        Instance: ColumnExpression { TypeMapping.StoreType: var storeType } instance
+                    }
+                    && storeType.Equals("json", StringComparison.OrdinalIgnoreCase))
                 {
                     Visit(value);
                     continue;
@@ -480,9 +481,9 @@ public class SqlServerQuerySqlGenerator(
             {
                 Name: "modify",
                 IsBuiltIn: true,
-                Instance: ColumnExpression { TypeMapping.StoreType: "json" } jsonColumn,
+                Instance: ColumnExpression { TypeMapping.StoreType: var storeType } jsonColumn,
                 Arguments: [SqlConstantExpression { Value: IReadOnlyList<PathSegment> jsonPath }, var item]
-            }:
+            } when storeType.Equals("json", StringComparison.OrdinalIgnoreCase):
             {
                 Sql
                     .Append(_sqlGenerationHelper.DelimitIdentifier(jsonColumn.Name))
@@ -788,7 +789,7 @@ public class SqlServerQuerySqlGenerator(
         // Note that RETURNING is only (currently) supported over the json type (not nvarchar(max)).
         // Note that we don't need to check the compatibility level - if the json type is being used, then RETURNING is supported.
         var useJsonValueReturningClause = !jsonQuery
-            && jsonScalarExpression.Json.TypeMapping?.StoreType is "json"
+            && string.Equals(jsonScalarExpression.Json.TypeMapping?.StoreType, "json", StringComparison.OrdinalIgnoreCase)
             // The following types aren't supported by the JSON_VALUE() RETURNING clause (#36627).
             // Note that for varbinary we already transform the JSON_VALUE() into OPENJSON() earlier, in SqlServerJsonPostprocessor.
             && jsonScalarExpression.TypeMapping?.StoreType.ToLower(CultureInfo.InvariantCulture)
@@ -957,7 +958,7 @@ public class SqlServerQuerySqlGenerator(
                 // type in OPENJSON (i.e. Azure SQL). SQL Server 2025 (17.x) added native support for json in OPENJSON WITH.
                 // See: https://learn.microsoft.com/sql/t-sql/data-types/json-data-type#limitations
                 if (columnInfo.AsJson
-                    && columnInfo.TypeMapping.StoreType == "json"
+                    && columnInfo.TypeMapping.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
                     && (_sqlServerSingletonOptions.EngineType != SqlServerEngineType.SqlServer
                         || _sqlServerSingletonOptions.SqlServerCompatibilityLevel < 170))
                 {

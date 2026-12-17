@@ -2927,6 +2927,251 @@ WHERE [b0].[Id] IN (@entity_equality_details_Id1, @entity_equality_details_Id2)
 """);
     }
 
+    #region 32735
+
+    public override async Task Contains_does_not_match_string_values_that_do_not_fit(ParameterTranslationMode mode)
+    {
+        await base.Contains_does_not_match_string_values_that_do_not_fit(mode);
+
+        if (mode == ParameterTranslationMode.Parameter)
+        {
+            AssertSql(
+                """
+@codes='["INVALID","AB"]' (Size = 4000)
+
+SELECT [s].[Id], [s].[Code], [s].[Value]
+FROM [SampleItems] AS [s]
+WHERE [s].[Code] IN (
+    SELECT [c].[value]
+    FROM OPENJSON(@codes) WITH ([value] nvarchar(max) '$') AS [c]
+)
+""");
+        }
+    }
+
+    public override async Task Contains_does_not_match_filtered_string_values_that_do_not_fit(bool async)
+    {
+        await base.Contains_does_not_match_filtered_string_values_that_do_not_fit(async);
+
+        AssertSql(
+            """
+@codes='["INVALID","AB"]' (Size = 4000)
+
+SELECT [s].[Id], [s].[Code], [s].[Value]
+FROM [SampleItems] AS [s]
+WHERE [s].[Code] IN (
+    SELECT [c].[value]
+    FROM OPENJSON(@codes) WITH ([value] nvarchar(max) '$') AS [c]
+    WHERE [c].[value] = [s].[Code]
+)
+""");
+    }
+
+    [Fact]
+    public async Task Contains_does_not_match_string_values_that_exceed_the_maximum_column_size()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735Strings>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var unicodeCodes = new[] { new string('a', 4001) };
+        var unicodeItems = await context.SampleItems.Where(x => unicodeCodes.Contains(x.UnicodeCode)).ToListAsync();
+        Assert.Empty(unicodeItems);
+
+        var ansiCodes = new[] { new string('b', 8001) };
+        var ansiItems = await context.SampleItems.Where(x => ansiCodes.Contains(x.AnsiCode)).ToListAsync();
+        Assert.Empty(ansiItems);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Parameter_collection_IndexOf_projection_preserves_int_result(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = new[] { "INVALID" };
+        var query = context.SampleItems
+            .OrderBy(e => e.Id)
+            .Select(e => EF.Parameter(codes).Select(v => v.IndexOf(e.Code)).First());
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([0, -1], results);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Compiled_Contains_over_filtered_Take_keeps_extraction_consistent(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        Expression<Func<Context32735, string[], IQueryable<int>>> query
+            = (c, codes) => c.SampleItems.Where(x => codes.Where(code => code == x.Code).Take(1).Contains(x.Code))
+                .OrderBy(x => x.Id).Select(x => x.Id);
+        var compiledQuery = EF.CompileQuery(query);
+        var compiledAsyncQuery = EF.CompileAsyncQuery(query);
+
+        Assert.Equal([1], await Execute(["INVALID", "IN"]));
+        Assert.Equal([1, 2], await Execute(["AB", "INVALID", "IN"]));
+        Assert.Empty(await Execute(["ZZ"]));
+
+        Assert.All(
+            TestSqlLoggerFactory.SqlStatements,
+            sql =>
+            {
+                Assert.Contains("SELECT TOP(1) CAST(", sql, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("WHERE CAST(", sql, StringComparison.OrdinalIgnoreCase);
+            });
+
+        async Task<List<int>> Execute(string[] codes)
+            => async
+                ? await compiledAsyncQuery(context, codes).ToListAsync()
+                : compiledQuery(context, codes).ToList();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Multiple_parameter_string_collection_does_not_match_values_that_do_not_fit_when_over_limit(bool filtered)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.MultipleParameters),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("AB").ToArray();
+        var query = filtered
+            ? context.SampleItems.Where(x => codes.Where(code => code == x.Code).Contains(x.Code))
+            : context.SampleItems.Where(x => codes.Contains(x.Code));
+        var items = await query.Select(x => x.Id).ToListAsync();
+
+        Assert.Equal([2], items);
+        Assert.Contains(
+            "WITH ([Value] nvarchar(max) '$')",
+            TestSqlLoggerFactory.SqlStatements.Single(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_sized_store_types(
+        string storeType,
+        string expectedStoreType,
+        ParameterTranslationMode mode)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onModelCreating: b => b.Entity<Context32735.SampleItem>().Property(e => e.Code).HasColumnType(storeType),
+            onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = mode == ParameterTranslationMode.MultipleParameters
+            ? Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("AB").ToArray()
+            : new[] { "INVALID", "AB" };
+        var items = await context.SampleItems.Where(x => codes.Contains(x.Code)).Select(x => x.Id).ToListAsync();
+
+        Assert.Equal([2], items);
+
+        var sql = TestSqlLoggerFactory.SqlStatements.Single();
+        Assert.Contains("FROM OPENJSON(@codes) WITH", sql, StringComparison.Ordinal);
+        Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_unsized_store_types(
+        string storeType,
+        string expectedStoreType,
+        ParameterTranslationMode mode)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<Context32735.SampleItem>();
+                entity.Ignore(e => e.Value);
+                entity.Property(e => e.Code).HasColumnType(storeType);
+            },
+            onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+            seed: async c =>
+            {
+                c.AddRange(
+                    new Context32735.SampleItem { Code = "I" },
+                    new Context32735.SampleItem { Code = "A" });
+                await c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = mode == ParameterTranslationMode.MultipleParameters
+            ? Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("A").ToArray()
+            : new[] { "INVALID", "A" };
+        var items = await context.Set<Context32735.SampleItem>()
+            .Where(x => codes.Contains(x.Code))
+            .Select(x => x.Code)
+            .ToListAsync();
+
+        Assert.Equal(["A"], items);
+
+        var sql = TestSqlLoggerFactory.SqlStatements.Single();
+        Assert.Contains("FROM OPENJSON(@codes) WITH", sql, StringComparison.Ordinal);
+        Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
+    }
+
+    protected class Context32735Strings(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<SampleItem> SampleItems { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<SampleItem>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property(e => e.UnicodeCode).HasMaxLength(4000);
+                b.Property(e => e.AnsiCode).HasMaxLength(8000).IsUnicode(false);
+            });
+
+        public Task SeedAsync()
+        {
+            SampleItems.Add(
+                new SampleItem
+                {
+                    Id = 1,
+                    UnicodeCode = new string('a', 4000),
+                    AnsiCode = new string('b', 8000)
+                });
+            return SaveChangesAsync();
+        }
+
+        public class SampleItem
+        {
+            public int Id { get; set; }
+            public string UnicodeCode { get; set; } = null!;
+            public string AnsiCode { get; set; } = null!;
+        }
+    }
+
+    #endregion
+
     #region 30915
 
     public override async Task Anon_whole_object_GroupJoin_DefaultIfEmpty()
@@ -4558,10 +4803,26 @@ GROUP BY [e].[GroupKey]
 
     #region 35436
 
-    [Fact]
-    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types(bool upperCase)
     {
-        var contextFactory = await InitializeNonSharedTest<Context35436>(seed: c => c.SeedAsync());
+        var contextFactory = await InitializeNonSharedTest<Context35436>(
+            onModelCreating: b =>
+            {
+                if (upperCase)
+                {
+                    foreach (var property in b.Entity<Dates35436>().Metadata.GetProperties())
+                    {
+                        if (property.GetColumnType() is { } storeType)
+                        {
+                            property.SetColumnType(storeType.ToUpperInvariant());
+                        }
+                    }
+                }
+            },
+            seed: c => c.SeedAsync());
         using var context = contextFactory.CreateDbContext();
 
         var expected = context.Dates.AsNoTracking().OrderBy(d => d.Id).ToList()
