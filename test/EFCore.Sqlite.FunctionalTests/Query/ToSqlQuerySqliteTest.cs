@@ -26,6 +26,20 @@ LEFT JOIN (
 """);
     }
 
+    public override async Task FromSql_uses_the_same_owner_key_for_projection_and_owned_navigation_join(bool async)
+    {
+        await base.FromSql_uses_the_same_owner_key_for_projection_and_owned_navigation_join(async);
+
+        AssertSql(
+            """
+SELECT "m"."Id", "o"."StoredId", "o"."Details_Value"
+FROM (
+    SELECT StoredId AS Id FROM OwnedRows
+) AS "m"
+LEFT JOIN "OwnedRows" AS "o" ON "m"."Id" = "o"."StoredId"
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => TestSqlLoggerFactory.AssertBaseline(expected);
 }

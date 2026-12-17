@@ -197,6 +197,51 @@ public abstract class WarningsTestBase<TFixture> : IClassFixture<TFixture>
     }
 
     [Fact]
+    public virtual void FirstOrDefault_without_orderby_doesnt_issue_warning_subquery_correlated_by_foreign_key_over_raw_sql()
+    {
+        using var context = CreateContext();
+
+        // The raw SQL can filter the rows, so the correlation isn't the only filter, whether the raw SQL is the source of the
+        // subquery (directly, through a subquery or through a set operation) or of the outer query
+        var orders = context.Orders.FromSqlRaw("SELECT * FROM Orders WHERE OrderID = 10248");
+        var query = context.Customers
+            .Where(c => c.CustomerID == "VINET")
+            .Select(c => new
+            {
+                Direct = orders.Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).FirstOrDefault(),
+                PushedDown = orders.Take(10).Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).FirstOrDefault(),
+                SetOperation = orders.Concat(orders).Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).FirstOrDefault()
+            })
+            .Single();
+
+        Assert.Equal((10248, 10248, 10248), (query.Direct, query.PushedDown, query.SetOperation));
+
+        var customers = context.Customers.FromSqlRaw("SELECT * FROM Customers WHERE CustomerID = 'VINET'");
+        var customerId = customers
+            .Select(c => context.Orders.Where(o => o.CustomerID == c.CustomerID).Select(o => o.CustomerID).FirstOrDefault())
+            .Single();
+
+        Assert.Equal("VINET", customerId);
+        Assert.DoesNotContain(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.FirstWithoutOrderByAndFilterWarning);
+    }
+
+    [Fact]
+    public virtual void FirstOrDefault_without_orderby_issues_warning_subquery_correlated_by_foreign_key_over_set_operation_with_raw_sql()
+    {
+        using var context = CreateContext();
+
+        // The raw SQL doesn't filter the rows of the first source
+        var orders = context.Orders.Concat(context.Orders.FromSqlRaw("SELECT * FROM Orders WHERE OrderID = 10248"));
+        var customerId = context.Customers
+            .Where(c => c.CustomerID == "VINET")
+            .Select(c => orders.Where(o => o.CustomerID == c.CustomerID).Select(o => o.CustomerID).FirstOrDefault())
+            .Single();
+
+        Assert.Equal("VINET", customerId);
+        Assert.Contains(Fixture.ListLoggerFactory.Log, l => l.Id == CoreEventId.FirstWithoutOrderByAndFilterWarning);
+    }
+
+    [Fact]
     public virtual void FirstOrDefault_without_orderby_but_with_filter_doesnt_issue_warning()
     {
         using var context = CreateContext();

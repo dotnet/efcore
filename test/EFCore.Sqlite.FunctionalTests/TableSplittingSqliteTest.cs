@@ -14,9 +14,12 @@ public class TableSplittingSqliteTest(NonSharedFixture fixture, ITestOutputHelpe
 
         AssertSql(
             """
-SELECT "a"."Id", "a"."Note"
+SELECT "a"."Id", "a"."ProfileNote"
 FROM "Animals" AS "a"
 WHERE "a"."Discriminator" = 'Cat'
+""",
+            """
+SELECT Id, ProfileNote FROM Animals WHERE Discriminator = 'Cat'
 """);
     }
 

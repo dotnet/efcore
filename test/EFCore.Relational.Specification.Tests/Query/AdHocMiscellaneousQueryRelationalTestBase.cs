@@ -3709,6 +3709,422 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region 39980
+
+        // SELECT the columns (or all of them) FROM the table
+        private static string SelectFrom(DbContext context, string table, params string[] columns)
+        {
+            var sqlGenerationHelper = context.GetService<ISqlGenerationHelper>();
+            var columnList = columns.Length == 0 ? "*" : string.Join(", ", columns.Select(c => sqlGenerationHelper.DelimitIdentifier(c)));
+            return $"SELECT {columnList} FROM {sqlGenerationHelper.DelimitIdentifier(table)}";
+        }
+
+        // SELECT a row of SQL literals, each with the name of its column
+        private static string SelectValues(DbContext context, params (string Value, string Column)[] columns)
+        {
+            var sqlGenerationHelper = context.GetService<ISqlGenerationHelper>();
+            return "SELECT " + string.Join(", ", columns.Select(c => $"{c.Value} AS {sqlGenerationHelper.DelimitIdentifier(c.Column)}"));
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_complex_type_columns_with_the_table_column_names(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980>();
+            using var context = contextFactory.CreateDbContext();
+
+            context.Shipments.Add(
+                new Context39980.Shipment
+                {
+                    CustomerDetails = new Context39980.Details { Code = "customer code", Name = "customer name" },
+                    ConfiguredDetails = new Context39980.Details { Code = "configured code", Name = "configured name" },
+                    SerializedCustomerDetails = new Context39980.Details { Code = "json code", Name = "json name" }
+                });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            ClearLog();
+
+            var query = context.Shipments.FromSqlRaw(SelectFrom(context, "Shipments"));
+
+            var shipment = async ? await query.SingleAsync() : query.Single();
+
+            Assert.Equal("customer code", shipment.CustomerDetails.Code);
+            Assert.Equal("customer name", shipment.CustomerDetails.Name);
+            Assert.Equal("configured code", shipment.ConfiguredDetails.Code);
+            Assert.Equal("configured name", shipment.ConfiguredDetails.Name);
+            Assert.Equal("json code", shipment.SerializedCustomerDetails.Code);
+            Assert.Equal("json name", shipment.SerializedCustomerDetails.Name);
+        }
+
+        protected class Context39980(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Shipment> Shipments => Set<Shipment>();
+
+            // With this max identifier length the column names of CustomerDetails.Code and CustomerDetails.Name are truncated to
+            // "CustomerDetails_C~" and "CustomerDetails_N~", and the JSON column name of SerializedCustomerDetails to
+            // "SerializedCustome~". The configured column names of ConfiguredDetails, longer than it, aren't truncated.
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Model.SetMaxIdentifierLength(18);
+                modelBuilder.Entity<Shipment>(b =>
+                {
+                    b.ComplexProperty(s => s.CustomerDetails);
+                    b.ComplexProperty(
+                        s => s.ConfiguredDetails, cb =>
+                        {
+                            cb.Property(d => d.Code).HasColumnName("ConfiguredDetails_Code");
+                            cb.Property(d => d.Name).HasColumnName("ConfiguredDetails_Name");
+                        });
+                    b.ComplexProperty(s => s.SerializedCustomerDetails, cb => cb.ToJson());
+                });
+            }
+
+            public class Shipment
+            {
+                public int Id { get; set; }
+                public Details CustomerDetails { get; set; } = null!;
+                public Details ConfiguredDetails { get; set; } = null!;
+                public Details SerializedCustomerDetails { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Code { get; set; } = null!;
+                public string Name { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_properties_with_table_specific_column_names(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980Swapped>();
+            using var context = contextFactory.CreateDbContext();
+
+            context.Rows.Add(
+                new Context39980Swapped.Row
+                {
+                    Note = "flat", Details = new Context39980Swapped.Details { Value = "complex", Other = "separate" }
+                });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            ClearLog();
+
+            // The table column of Note is OtherNote and the table column of Details.Value is Note. The query isn't composed over, so
+            // the columns are read by name from the SQL's result, in another order than the table's.
+            var sql = SelectFrom(context, "Rows", "Note", "Details_Other", "OtherNote", "Id");
+            var query = context.Rows.FromSqlRaw(sql).AsNoTracking();
+
+            var rows = async ? await query.ToListAsync() : query.ToList();
+
+            var row = Assert.Single(rows);
+            Assert.Equal(("flat", "complex", "separate"), (row.Note, row.Details.Value, row.Details.Other));
+        }
+
+        protected class Context39980Swapped(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable("Rows", t => t.Property(r => r.Note).HasColumnName("OtherNote"));
+                    b.ComplexProperty(r => r.Details).Property(d => d.Value).Metadata
+                        .SetColumnName("Note", StoreObjectIdentifier.Table("Rows"));
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public string Note { get; set; } = null!;
+                public Details Details { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Value { get; set; } = null!;
+                public string Other { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_complex_type_columns_of_a_derived_type_with_nested_owned_types_in_its_table(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980Hierarchy>(
+                seed: async c =>
+                {
+                    c.Add(
+                        new Context39980Hierarchy.DerivedRow
+                        {
+                            Details = new Context39980Hierarchy.Details { Code = "derived" },
+                            Outer = new Context39980Hierarchy.Outer
+                            {
+                                Value = "outer", Inner = new Context39980Hierarchy.Inner { Value = "inner" }
+                            }
+                        });
+                    await c.SaveChangesAsync();
+                });
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The hierarchy and the owned types (including an owned type of an owned type) share the table, so the column of
+            // Details.Code of the derived type is read with its table name, DerivedCode
+            var query = context.Set<Context39980Hierarchy.BaseRow>().FromSqlRaw(SelectFrom(context, "Rows"));
+
+            var row = Assert.IsType<Context39980Hierarchy.DerivedRow>(async ? await query.SingleAsync() : query.Single());
+
+            Assert.Equal(("derived", "outer", "inner"), (row.Details.Code, row.Outer.Value, row.Outer.Inner.Value));
+        }
+
+        protected class Context39980Hierarchy(DbContextOptions options) : DbContext(options)
+        {
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<BaseRow>().ToTable("Rows");
+                modelBuilder.Entity<DerivedRow>(b =>
+                {
+                    b.ComplexProperty(r => r.Details).Property(d => d.Code).HasColumnName("DerivedCode");
+                    b.OwnsOne(r => r.Outer, ob => ob.OwnsOne(o => o.Inner));
+                });
+            }
+
+            public class BaseRow
+            {
+                public int Id { get; set; }
+            }
+
+            public class DerivedRow : BaseRow
+            {
+                public Details Details { get; set; } = null!;
+                public Outer Outer { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Code { get; set; } = null!;
+            }
+
+            public class Outer
+            {
+                public string? Value { get; set; }
+                public Inner Inner { get; set; } = null!;
+            }
+
+            public class Inner
+            {
+                public string? Value { get; set; }
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_properties_whose_table_column_names_differ_only_by_case(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980CaseOnly>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The table columns of Code and Details.Code differ only by case, and FromSql reads the columns by name ignoring case, so
+            // they're read with the default mapping's names, Code and Details_Code
+            var sql = SelectValues(context, ("1", "Id"), ("'scalar'", "Code"), ("'complex'", "Details_Code"));
+            var query = context.Rows.FromSqlRaw(sql);
+
+            var rows = async ? await query.ToListAsync() : query.ToList();
+
+            var row = Assert.Single(rows);
+            Assert.Equal(("scalar", "complex"), (row.Code, row.Details.Code));
+        }
+
+        protected class Context39980CaseOnly(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            // The table isn't created, as its columns differ only by case
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable("CaseRows", t => t.ExcludeFromMigrations());
+                    b.ComplexProperty(r => r.Details).Property(d => d.Code).Metadata
+                        .SetColumnName("code", StoreObjectIdentifier.Table("CaseRows"));
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public string Code { get; set; } = null!;
+                public Details Details { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Code { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_complex_type_columns_of_an_entity_type_mapped_to_a_view(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980View>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The view column of Details.Code is ViewCode
+            var query = context.Rows.FromSqlRaw(SelectValues(context, ("1", "Id"), ("'view'", "ViewCode")));
+
+            var row = async ? await query.SingleAsync() : query.Single();
+
+            Assert.Equal("view", row.Details.Code);
+        }
+
+        protected class Context39980View(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToView("RowsView");
+                    b.ComplexProperty(r => r.Details).Property(d => d.Code).HasColumnName("ViewCode");
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public Details Details { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Code { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_table_columns_when_the_entity_also_maps_to_a_view(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<TableAndViewContext>();
+            using var context = contextFactory.CreateDbContext();
+
+            await context.Database.ExecuteSqlRawAsync("CREATE VIEW EntriesView AS SELECT Id, Note AS ViewNote FROM Entries");
+            context.Rows.Add(new TableAndViewContext.Row { Note = "table value" });
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var viewRows = async ? await context.Rows.ToListAsync() : context.Rows.ToList();
+            Assert.Equal("table value", Assert.Single(viewRows).Note);
+
+            ClearLog();
+            var query = context.Rows.FromSqlRaw("SELECT Id, Note FROM Entries").AsNoTracking();
+            var tableRows = async ? await query.ToListAsync() : query.ToList();
+            Assert.Equal("table value", Assert.Single(tableRows).Note);
+        }
+
+        protected class TableAndViewContext(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>().ToTable("Entries")
+                    .ToView("EntriesView", v => v.Property(r => r.Note).HasColumnName("ViewNote"));
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public string Note { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_an_entity_type_split_across_tables_with_the_default_mapping_column_names(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980Fragment>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // The entity type isn't mapped to a single table, so the columns are read with the names of the default mapping
+            var sql = SelectValues(context, ("1", "Id"), ("'detail'", "Details_Value"), ("'note'", "Note"), ("'main'", "MainValue"));
+            var query = context.Rows.FromSqlRaw(sql);
+
+            var row = async ? await query.SingleAsync() : query.Single();
+
+            Assert.Equal("detail", row.Details.Value);
+            Assert.Equal("note", row.Note);
+        }
+
+        protected class Context39980Fragment(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable("Rows");
+                    b.SplitToTable("Extra", t => t.Property(r => r.Note));
+                    b.Property<string>("MainValue");
+                    b.ComplexProperty(r => r.Details).Property(d => d.Value).HasColumnName("base_value").Metadata
+                        .SetColumnName("Details_Value", StoreObjectIdentifier.Table("Extra"));
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public string Note { get; set; } = null!;
+                public Details Details { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public string Value { get; set; } = null!;
+            }
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_null_of_a_column_shared_with_a_required_property(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context39980SharedColumn>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // Details.Value shares its table column with a required property of the owned type, and its column in the default mapping
+            // with another required property, so neither column is nullable. The SQL can still return null for Details.Value.
+            var rows = context.Rows.FromSqlRaw(SelectValues(context, ("1", "Id"), ("NULL", "Shared"), ("2", "Other")));
+
+            var query = rows.Where(r => r.Details.Value == null).Select(r => r.Details.Value);
+
+            Assert.Null(Assert.Single(async ? await query.ToListAsync() : query.ToList()));
+        }
+
+        protected class Context39980SharedColumn(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable("Rows", t => t.Property(r => r.Other).HasColumnName("Other"));
+                    b.Property(r => r.Other).HasColumnName("Shared");
+                    b.ComplexProperty(r => r.Details).Property(d => d.Value).HasColumnName("Shared");
+                    b.OwnsOne(r => r.Owned, ob => ob.Property(o => o.Shared).HasColumnName("Shared"));
+                    b.Navigation(r => r.Owned).IsRequired();
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public int Other { get; set; }
+                public Details Details { get; set; } = null!;
+                public Owned Owned { get; set; } = null!;
+            }
+
+            public class Details
+            {
+                public int? Value { get; set; }
+            }
+
+            public class Owned
+            {
+                public int Shared { get; set; }
+            }
+        }
+
+        #endregion
     }
 }
 

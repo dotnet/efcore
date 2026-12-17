@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -114,6 +115,65 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             .ParameterizedCollectionMode;
     }
 
+    // FromSql uses the default mapping of an entity type, but if all the entity types in it (the hierarchy and the owned types that
+    // share it) are queried through the same single table (or view), the columns are read with the names of the columns of the
+    // table, which is what reading the table (e.g. "SELECT * FROM ...") returns. The default mapping is still used if:
+    // - an entity type is queried through a defining query or a function, as owned types are joined through it
+    // - an entity type is mapped to both a table and a view, as the SQL could read either
+    // - the names of two columns of the table differ only by case, as FromSql reads the columns by name ignoring case
+    //
+    // This is only a workaround until the default mappings are replaced by raw SQL mappings, see issue #21627.
+    private static ITableBase GetFromSqlTable(ITableBase defaultTable)
+    {
+        ITableBase? table = null;
+        foreach (var entityTypeMapping in defaultTable.EntityTypeMappings)
+        {
+            var mappedEntityType = (IEntityType)entityTypeMapping.TypeBase;
+            var mappedTables = mappedEntityType.GetQueryMappings().Select(m => m.Table).Distinct().Take(2).ToList();
+            if (mappedTables is not [ITable or IView]
+                || (mappedTables[0] is IView && mappedEntityType.GetTableMappings().Any())
+                || (table != null && table != mappedTables[0]))
+            {
+                return defaultTable;
+            }
+
+            table = mappedTables[0];
+        }
+
+        if (table == null)
+        {
+            return defaultTable;
+        }
+
+        var columnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in table.Columns)
+        {
+            if (!columnNames.Add(column.Name))
+            {
+                return defaultTable;
+            }
+        }
+
+        return table;
+    }
+
+    // The SQL is always mapped to the default table, as it isn't the table: it can return other rows and nulls, and doesn't have the
+    // constraints of the table. Only the names of the columns are taken from the given table, which is the default table unless
+    // GetFromSqlTable chose the table (or view) that the entity type is queried through.
+    private ShapedQueryExpression CreateFromSqlShapedQueryExpression(
+        IEntityType entityType,
+        ITableBase defaultTable,
+        ITableBase table,
+        string sql,
+        Expression argument)
+    {
+        var alias = _sqlAliasManager.GenerateTableAlias(defaultTable);
+
+        return CreateShapedQueryExpression(
+            entityType,
+            CreateSelect(entityType, new FromSqlExpression(alias, defaultTable, sql, argument), columnNameTable: table));
+    }
+
     /// <inheritdoc />
     protected override Expression VisitExtension(Expression node)
     {
@@ -121,14 +181,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         {
             case FromSqlQueryRootExpression fromSqlQueryRootExpression:
             {
-                var table = fromSqlQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
-                var alias = _sqlAliasManager.GenerateTableAlias(table);
+                var defaultTable = fromSqlQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
 
-                return CreateShapedQueryExpression(
+                return CreateFromSqlShapedQueryExpression(
                     fromSqlQueryRootExpression.EntityType,
-                    CreateSelect(
-                        fromSqlQueryRootExpression.EntityType,
-                        new FromSqlExpression(alias, table, fromSqlQueryRootExpression.Sql, fromSqlQueryRootExpression.Argument)));
+                    defaultTable,
+                    GetFromSqlTable(defaultTable),
+                    fromSqlQueryRootExpression.Sql,
+                    fromSqlQueryRootExpression.Argument);
             }
 
             case TableValuedFunctionQueryRootExpression tableValuedFunctionQueryRootExpression:
@@ -181,14 +241,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             {
                 // TODO: Use the SqlQuery directly instead of the default mapping once hierarchy support is implemented.
                 // Issue #21660
-                var table = entityQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
-                var alias = _sqlAliasManager.GenerateTableAlias(table);
+                var defaultTable = entityQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
 
-                return CreateShapedQueryExpression(
+                return CreateFromSqlShapedQueryExpression(
                     entityQueryRootExpression.EntityType,
-                    CreateSelect(
-                        entityQueryRootExpression.EntityType,
-                        new FromSqlExpression(alias, table, sqlQuery.Sql, Expression.Constant(Array.Empty<object>(), typeof(object[])))));
+                    defaultTable,
+                    defaultTable,
+                    sqlQuery.Sql,
+                    Expression.Constant(Array.Empty<object>(), typeof(object[])));
             }
 
             case GroupByShaperExpression groupByShaperExpression:

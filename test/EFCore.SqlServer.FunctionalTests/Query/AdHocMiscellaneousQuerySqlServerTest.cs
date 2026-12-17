@@ -3212,6 +3212,100 @@ ORDER BY [p0].[Id]
 """);
     }
 
+    public override async Task FromSql_reads_complex_type_columns_with_the_table_column_names(bool async)
+    {
+        await base.FromSql_reads_complex_type_columns_with_the_table_column_names(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [m].[Id], [m].[ConfiguredDetails_Code], [m].[ConfiguredDetails_Name], [m].[CustomerDetails_C~], [m].[CustomerDetails_N~], [m].[SerializedCustome~]
+FROM (
+    SELECT * FROM [Shipments]
+) AS [m]
+""");
+    }
+
+    public override async Task FromSql_reads_properties_with_table_specific_column_names(bool async)
+    {
+        await base.FromSql_reads_properties_with_table_specific_column_names(async);
+
+        AssertSql(
+            """
+SELECT [Note], [Details_Other], [OtherNote], [Id] FROM [Rows]
+""");
+    }
+
+    public override async Task FromSql_reads_complex_type_columns_of_a_derived_type_with_nested_owned_types_in_its_table(bool async)
+    {
+        await base.FromSql_reads_complex_type_columns_of_a_derived_type_with_nested_owned_types_in_its_table(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [m].[Id], [m].[Discriminator], [m].[DerivedCode], [r].[Id], [r].[Outer_Value], [r].[Outer_Inner_Value]
+FROM (
+    SELECT * FROM [Rows]
+) AS [m]
+LEFT JOIN [Rows] AS [r] ON [m].[Id] = [r].[Id]
+""");
+    }
+
+    public override async Task FromSql_reads_properties_whose_table_column_names_differ_only_by_case(bool async)
+    {
+        await base.FromSql_reads_properties_whose_table_column_names_differ_only_by_case(async);
+
+        AssertSql(
+            """
+SELECT 1 AS [Id], 'scalar' AS [Code], 'complex' AS [Details_Code]
+""");
+    }
+
+    public override async Task FromSql_reads_complex_type_columns_of_an_entity_type_mapped_to_a_view(bool async)
+    {
+        await base.FromSql_reads_complex_type_columns_of_an_entity_type_mapped_to_a_view(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [m].[Id], [m].[ViewCode]
+FROM (
+    SELECT 1 AS [Id], 'view' AS [ViewCode]
+) AS [m]
+""");
+    }
+
+    public override async Task FromSql_reads_table_columns_when_the_entity_also_maps_to_a_view(bool async)
+    {
+        await base.FromSql_reads_table_columns_when_the_entity_also_maps_to_a_view(async);
+
+        AssertSql("SELECT Id, Note FROM Entries");
+    }
+
+    public override async Task FromSql_reads_an_entity_type_split_across_tables_with_the_default_mapping_column_names(bool async)
+    {
+        await base.FromSql_reads_an_entity_type_split_across_tables_with_the_default_mapping_column_names(async);
+
+        AssertSql(
+            """
+SELECT TOP(2) [m].[Id], [m].[MainValue], [m].[Note], [m].[Details_Value]
+FROM (
+    SELECT 1 AS [Id], 'detail' AS [Details_Value], 'note' AS [Note], 'main' AS [MainValue]
+) AS [m]
+""");
+    }
+
+    public override async Task FromSql_reads_null_of_a_column_shared_with_a_required_property(bool async)
+    {
+        await base.FromSql_reads_null_of_a_column_shared_with_a_required_property(async);
+
+        AssertSql(
+            """
+SELECT [m].[Shared]
+FROM (
+    SELECT 1 AS [Id], NULL AS [Shared], 2 AS [Other]
+) AS [m]
+WHERE [m].[Shared] IS NULL
+""");
+    }
+
     public override async Task Like_on_value_converted_string_column_does_not_produce_cast(bool async)
     {
         await base.Like_on_value_converted_string_column_does_not_produce_cast(async);
