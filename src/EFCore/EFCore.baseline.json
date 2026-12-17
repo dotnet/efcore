@@ -24022,6 +24022,9 @@
           "Member": "ValueConverter(System.Linq.Expressions.LambdaExpression convertToProviderExpression, System.Linq.Expressions.LambdaExpression convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints = null);"
         },
         {
+          "Member": "ValueConverter(System.Linq.Expressions.LambdaExpression convertToProviderExpression, System.Linq.Expressions.LambdaExpression convertFromProviderExpression, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ConverterMappingHints? mappingHints, Microsoft.EntityFrameworkCore.Storage.ValueConversion.ProviderValueSemantics? providerValueSemantics);"
+        },
+        {
           "Member": "static System.Type CheckTypeSupported(System.Type type, System.Type converterType, params System.Type[] supportedTypes);"
         },
         {
