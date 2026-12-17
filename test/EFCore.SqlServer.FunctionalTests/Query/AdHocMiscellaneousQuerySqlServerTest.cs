@@ -3306,6 +3306,58 @@ WHERE [m].[Shared] IS NULL
 """);
     }
 
+    public override async Task FromSql_reads_json_complex_property_of_entity_type_without_a_table(bool async)
+    {
+        await base.FromSql_reads_json_complex_property_of_entity_type_without_a_table(async);
+
+        AssertSql(
+            """
+SELECT [m].[Id], [m].[Payload]
+FROM (
+    SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+) AS [m]
+""",
+            //
+            """
+SELECT [m].[Id], [m].[Payload]
+FROM (
+    SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+) AS [m]
+""",
+            //
+            """
+@p1='2'
+
+SELECT [m0].[Id], [m0].[c]
+FROM (
+    SELECT TOP(@p1) [m].[Id], [m].[Payload] AS [c]
+    FROM (
+        SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+    ) AS [m]
+    ORDER BY [m].[Id]
+) AS [m0]
+WHERE [m0].[Id] > 0
+ORDER BY [m0].[Id]
+""",
+            //
+            """
+SELECT [u].[Id], [u].[Payload]
+FROM (
+    SELECT [m].[Id], [m].[Payload] AS [Payload]
+    FROM (
+        SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+    ) AS [m]
+    WHERE [m].[Id] = 1
+    UNION ALL
+    SELECT [m0].[Id], [m0].[Payload] AS [Payload]
+    FROM (
+        SELECT 1 AS [Id], '{"Value":"json"}' AS [Payload] UNION ALL SELECT 2, NULL
+    ) AS [m0]
+    WHERE [m0].[Id] = 2
+) AS [u]
+""");
+    }
+
     public override async Task Like_on_value_converted_string_column_does_not_produce_cast(bool async)
     {
         await base.Like_on_value_converted_string_column_does_not_produce_cast(async);

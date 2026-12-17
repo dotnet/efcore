@@ -4125,6 +4125,68 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
         }
 
         #endregion
+
+        #region JsonWithoutTable
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_reads_json_complex_property_of_entity_type_without_a_table(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<ContextJsonWithoutTable>();
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            // FromSqlRaw formats the SQL, so the braces of the JSON are escaped
+            var sql = SelectValues(context, ("1", "Id"), ("'{{\"Value\":\"json\"}}'", "Payload")) + " UNION ALL SELECT 2, NULL";
+            var query = context.Rows.FromSqlRaw(sql);
+
+            // The JSON is read with the type mapping of its projection, for the entity type, for the complex property projected
+            // directly, and for the complex property projected out of a subquery or a set operation
+            AssertPayloads((async ? await query.ToListAsync() : query.ToList()).Select(r => (r.Id, r.Payload)));
+
+            var projected = query.Select(r => new { r.Id, r.Payload });
+            AssertPayloads((async ? await projected.ToListAsync() : projected.ToList()).Select(r => (r.Id, r.Payload)));
+
+            var pushedDown = query.OrderBy(r => r.Id).Take(2).Where(r => r.Id > 0).Select(r => new { r.Id, r.Payload });
+            AssertPayloads((async ? await pushedDown.ToListAsync() : pushedDown.ToList()).Select(r => (r.Id, r.Payload)));
+
+            var concatenated = query.Where(r => r.Id == 1).Concat(query.Where(r => r.Id == 2)).Select(r => new { r.Id, r.Payload });
+            AssertPayloads((async ? await concatenated.ToListAsync() : concatenated.ToList()).Select(r => (r.Id, r.Payload)));
+
+            static void AssertPayloads(IEnumerable<(int Id, ContextJsonWithoutTable.Details? Payload)> rows)
+                => Assert.Collection(
+                    rows.OrderBy(r => r.Id),
+                    r => Assert.Equal((1, "json"), (r.Id, r.Payload!.Value)),
+                    r =>
+                    {
+                        Assert.Equal(2, r.Id);
+                        Assert.Null(r.Payload);
+                    });
+        }
+
+        protected class ContextJsonWithoutTable(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Row> Rows => Set<Row>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Row>(b =>
+                {
+                    b.ToTable((string?)null);
+                    b.ComplexProperty(r => r.Payload, cb => cb.ToJson("Payload"));
+                });
+
+            public class Row
+            {
+                public int Id { get; set; }
+                public Details? Payload { get; set; }
+            }
+
+            public class Details
+            {
+                public string Value { get; set; } = null!;
+            }
+        }
+
+        #endregion
     }
 }
 
