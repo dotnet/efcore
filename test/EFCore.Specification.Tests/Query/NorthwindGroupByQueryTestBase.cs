@@ -4473,6 +4473,403 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
                 .Select(g => new { g.Key, A = g.Where(o => o.OrderID > g.Min(o2 => o2.OrderID)).Count() }),
             elementSorter: e => e.Key);
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_subquery_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Any = ss.Set<Customer>().Any((Customer c) => c.CompanyName.Length * 300 > g.Min(int (Order o) => o.OrderID)),
+                    First = ss.Set<Customer>()
+                        .Where((Customer c) => c.CustomerID == g.Max(string? (Order o) => o.CustomerID))
+                        .Select((Customer c) => c.City)
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_subquery_aggregate_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key, Sum = ss.Set<Customer>().Sum(int (Customer c) => c.CompanyName.Length + g.Max(int (Order o) => o.OrderID))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_subquery_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    First = ss.Set<Customer>()
+                        .OrderBy((Customer c) => c.CustomerID)
+                        .Select((Customer c) => c.CompanyName.Length + g.Max(int (Order o) => o.OrderID))
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_Contains_over_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key, Contains = ss.Set<Customer>().Select((Customer c) => c.Region).Contains(g.Max(string? (Order o) => o.CustomerID))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_aggregate_Where_with_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Min = g.Min(o => o.OrderID), Count = g.Count() })
+                .Where(x => ss.Set<Customer>().Any(c => c.CompanyName.Length * 285 > x.Min)),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_aggregate_Where_with_subquery_after_having_with_paging(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Where(g => g.Count() > 50)
+                .Select(g => new { g.Key, Min = g.Min(o => o.OrderID), Count = g.Count() })
+                .Where(x => ss.Set<Customer>().Any(c => c.CompanyName.Length * 300 > x.Min))
+                .OrderByDescending(x => x.Count)
+                .Skip(1)
+                .Take(2),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_aggregate_OrderBy_with_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Min = g.Min(o => o.OrderID) })
+                .OrderBy(x => ss.Set<Customer>().Count(c => c.CompanyName.Length * 400 > x.Min))
+                .ThenBy(x => x.Key),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_computed_key_Select_aggregate_with_subquery_over_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.OrderDate!.Value.Year)
+                .Select(g => new { g.Key, Max = g.Max(o => o.OrderID) })
+                .Select(x => new
+                {
+                    x.Key,
+                    x.Max,
+                    Count = ss.Set<Order>().Count(o => o.OrderID <= x.Max && o.OrderDate!.Value.Year == x.Key)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    Longer = ss.Set<Customer>().Count(c => c.CompanyName.Length * 4 > x.Count),
+                    Nested = ss.Set<Customer>().Count(c => c.Orders.Any(o => o.OrderID > 10900 + x.Count))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    Bare = ss.Set<Customer>().Where(c => c.CustomerID == "ALFKI").Select(c => x.Count).FirstOrDefault(),
+                    WithColumn = ss.Set<Customer>()
+                        .Where(c => c.CustomerID == "ALFKI")
+                        .Select(c => c.CompanyName.Length + x.Count)
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_over_other_grouping(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    Count = ss.Set<Order>()
+                        .GroupBy(o => o.CustomerID)
+                        .Select(g => new { g.Key, Count = g.Count() })
+                        .Count(y => y.Count * 5 > x.Count)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_constant_key_Select_Count_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => 1)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key, Count = ss.Set<Customer>().Where(c => c.CustomerID == "ALFKI").Select(c => x.Count).FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_after_Take_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Double = g.Count() * 2 })
+                .OrderBy(x => x.Key)
+                .Take(4)
+                .Where(x => ss.Set<Customer>().Any(c => c.CompanyName.Length * 8 > x.Double)),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Sum_of_constant_in_subquery_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Sum = g.Sum(o => 2) })
+                .Select(x => new
+                {
+                    x.Key, Sum = ss.Set<Customer>().Where(c => c.CustomerID == "ALFKI").Select(c => x.Sum).FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_subquery_All_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    All = ss.Set<Customer>().All((Customer c) => c.CompanyName.Length * 300 <= g.Min(int (Order o) => o.OrderID)),
+                    AllOverEmpty = ss.Set<Customer>()
+                        .Where((Customer c) => c.City == "Nowhere")
+                        .All((Customer c) => c.CompanyName.Length * 300 <= g.Min(int (Order o) => o.OrderID))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_through_navigation_in_subquery_predicate(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Max = g.Max(o => o.OrderID), MaxLength = g.Max(o => o.Customer!.CompanyName.Length) })
+                .Select(x => new
+                {
+                    x.Key,
+                    Any = ss.Set<Customer>().Any(c => c.CompanyName.Length > x.MaxLength),
+                    Count = ss.Set<Order>().Count(o => o.OrderID > x.Max && o.Customer!.CompanyName.Length < x.MaxLength)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_aggregate_in_subquery_join_and_doubly_nested_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Max = g.Max(o => o.OrderID) })
+                .Select(x => new
+                {
+                    x.Key,
+                    Join = ss.Set<Order>()
+                        .Join(ss.Set<OrderDetail>(), o => o.OrderID + x.Max, od => od.OrderID * 2, (o, od) => od.ProductID)
+                        .Count(),
+                    Nested = ss.Set<Customer>().Any(c => ss.Set<Order>().Any(o => o.CustomerID == c.CustomerID && o.OrderID > x.Max))
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_aggregate_in_subquery_aggregate_selector(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Sum = g.Sum(o => o.OrderID % 10) })
+                .Select(x => new { x.Key, x.Sum, Total = ss.Set<Customer>().Sum(c => c.CompanyName.Length + x.Sum) }),
+            elementSorter: e => e.Key);
+
+    // The minimum is null for some groups, and so is ReportsTo for one employee.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_nullable_aggregate_in_Contains_over_nullable_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Contains = ss.Set<Employee>().Select(e => e.ReportsTo)
+                        .Contains(g.Min<Order, uint?>(o => o.EmployeeID < 5 ? null : o.EmployeeID)),
+                    NotContains = !ss.Set<Employee>().Select(e => e.ReportsTo)
+                        .Contains(g.Min<Order, uint?>(o => o.EmployeeID < 5 ? null : o.EmployeeID))
+                }),
+            elementSorter: e => e.Key);
+
+    // The rows of an inline collection are a query of their own, so COUNT(*) would count them there.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_inline_collection_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    Max = ss.Set<Customer>()
+                        .Where(c => c.CustomerID == "ALFKI")
+                        .Select(c => new[] { x.Count, 100 }.Max())
+                        .FirstOrDefault(),
+                    Contains = ss.Set<Customer>()
+                        .Where(c => c.CustomerID == "ALFKI")
+                        .Select(c => new[] { x.Count, 5 }.Contains(c.CompanyName.Length + 105))
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_paging(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    Skip = ss.Set<Customer>().OrderBy(c => c.CustomerID).Skip(x.Count % 10).Select(c => c.CustomerID).FirstOrDefault(),
+                    Take = ss.Set<Customer>().OrderBy(c => c.CustomerID).Take(x.Count % 10).Count()
+                }),
+            elementSorter: e => e.Key);
+
+    // Both queries are grouped by the same column, so the grouping keys don't tell which one a COUNT(*) belongs to.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_over_grouping_by_outer_key(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .Select(x => new
+                {
+                    x.Key,
+                    x.Count,
+                    Predicate = ss.Set<Customer>().GroupBy(c => x.Key)
+                        .Select(g => new { Count = g.Count() })
+                        .Select(y => ss.Set<Customer>().Count(c => c.CompanyName.Length * 5 > y.Count))
+                        .FirstOrDefault(),
+                    Projection = ss.Set<Customer>().GroupBy(c => x.Key)
+                        .Select(g => new { Count = g.Count() })
+                        .Select(y => ss.Set<Customer>().Where(c => c.CustomerID == "ALFKI").Select(c => y.Count).FirstOrDefault())
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
+    // The inner grouping key has no column of its own (Constant), or only some (Mixed).
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_inline_collection_over_grouping_by_outer_column(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Select(e => new
+                {
+                    e.EmployeeID,
+                    Constant = ss.Set<Customer>().GroupBy(c => e.EmployeeID)
+                        .Select(g => new { Count = g.Count() })
+                        .Select(x => new[] { x.Count, 5 }.Contains(91))
+                        .FirstOrDefault(),
+                    Mixed = ss.Set<Customer>().Where(c => c.City == "London").GroupBy(c => new { e.EmployeeID, c.City })
+                        .Select(g => new { Count = g.Count() })
+                        .Select(x => new[] { x.Count, 5 }.Max())
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.EmployeeID);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_in_projection_of_subquery_of_Contains(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Max = g.Max(o => o.OrderID) })
+                .Select(x => new
+                {
+                    x.Key,
+                    Contains = ss.Set<Employee>().Select(e => e.ReportsTo + (uint)x.Max).Contains(x.Key + 11072),
+                    NotContains = !ss.Set<Employee>().Select(e => e.ReportsTo + (uint)x.Max).Contains(x.Key + 11072)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_with_aggregate_over_subquery_in_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key, Total = g.Count() + g.Sum(int (Order o) => ss.Set<Customer>().Count((Customer c) => c.CustomerID == o.CustomerID))
+                })
+                .Select(x => new { x.Key, Count = ss.Set<Customer>().Count(c => c.CompanyName.Length * 8 > x.Total) }),
+            elementSorter: e => e.Key);
+
+    // Reading an element of the outer grouping clones its query, along with the inner grouped query and the Count over it.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_subquery_of_element_of_other_grouping(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10260)
+                .Select(o => new
+                {
+                    o.CustomerID,
+                    o.OrderID,
+                    Count = ss.Set<Order>().GroupBy(o2 => o2.EmployeeID)
+                        .Select(g => new { g.Key, Count = g.Count() })
+                        .Where(x => x.Key == o.EmployeeID)
+                        .Select(x => ss.Set<Customer>().Where(c => c.CustomerID == "ALFKI").Select(c => x.Count).FirstOrDefault())
+                        .FirstOrDefault()
+                })
+                .GroupBy(x => x.CustomerID)
+                .Select(g => new { g.Key, Count = g.OrderBy(x => x.OrderID).Select(x => x.Count).FirstOrDefault() }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_collection_projection(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .OrderBy(x => x.Key)
+                .Select(x => new
+                {
+                    x.Key,
+                    Customers = ss.Set<Customer>()
+                        .Where(c => c.CompanyName.Length * 4 > x.Count)
+                        .OrderBy(c => c.CustomerID)
+                        .Select(c => new { c.CustomerID, x.Count })
+                        .ToList()
+                }),
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                AssertEqual(e.Key, a.Key);
+                AssertCollection(e.Customers, a.Customers, ordered: true);
+            });
+
     // The subquery in the selector is lifted to an APPLY on the grouped query itself, so the aggregate stays folded in.
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_aggregate_with_subquery_selector(bool async)

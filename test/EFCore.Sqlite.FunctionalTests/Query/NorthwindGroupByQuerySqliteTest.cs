@@ -16,6 +16,631 @@ public class NorthwindGroupByQuerySqliteTest : NorthwindGroupByQueryRelationalTe
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
     
+    public override async Task GroupBy_string_aggregate_over_outer_grouping_as_element_of_inline_collection_Contains_from_inner_query(
+        bool async)
+    {
+        await base.GroupBy_string_aggregate_over_outer_grouping_as_element_of_inline_collection_Contains_from_inner_query(async);
+
+        AssertSql(
+            """
+SELECT "o0"."CustomerID" AS "Key", COALESCE((
+    SELECT 'VINET' IN ('') OR ('VINET' = "o0"."c" AND "o0"."c" IS NOT NULL)
+    FROM "Employees" AS "e"
+    WHERE "e"."City" = 'Seattle'
+    GROUP BY "e"."City"
+    LIMIT 1), 0) AS "Contains"
+FROM (
+    SELECT "o"."CustomerID", COALESCE(group_concat(COALESCE("o"."CustomerID", ''), '|'), '') AS "c"
+    FROM "Orders" AS "o"
+    WHERE "o"."OrderID" < 10250
+    GROUP BY "o"."CustomerID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_in_subquery_All_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_in_subquery_All_predicate(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", NOT EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE CASE
+        WHEN length("c"."CompanyName") * 300 <= "o0"."c" THEN 0
+        ELSE 1
+    END) AS "All", NOT EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c0"
+    WHERE "c0"."City" = 'Nowhere' AND CASE
+        WHEN length("c0"."CompanyName") * 300 <= "o0"."c" THEN 0
+        ELSE 1
+    END) AS "AllOverEmpty"
+FROM (
+    SELECT "o"."EmployeeID", MIN("o"."OrderID") AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_through_navigation_in_subquery_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_subquery_predicate(async);
+
+        AssertSql(
+            """
+SELECT "s"."EmployeeID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c0"
+    WHERE length("c0"."CompanyName") > "s"."c") AS "Any", (
+    SELECT COUNT(*)
+    FROM "Orders" AS "o0"
+    LEFT JOIN "Customers" AS "c1" ON "o0"."CustomerID" = "c1"."CustomerID"
+    WHERE "o0"."OrderID" > "s"."c0" AND length("c1"."CompanyName") < "s"."c") AS "Count"
+FROM (
+    SELECT "o"."EmployeeID", MAX(length("c"."CompanyName")) AS "c", MAX("o"."OrderID") AS "c0"
+    FROM "Orders" AS "o"
+    LEFT JOIN "Customers" AS "c" ON "o"."CustomerID" = "c"."CustomerID"
+    GROUP BY "o"."EmployeeID"
+) AS "s"
+""");
+    }
+
+    public override async Task GroupBy_Select_aggregate_in_subquery_join_and_doubly_nested_subquery(bool async)
+    {
+        await base.GroupBy_Select_aggregate_in_subquery_join_and_doubly_nested_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o3"."EmployeeID" AS "Key", (
+    SELECT COUNT(*)
+    FROM "Orders" AS "o0"
+    INNER JOIN "Order Details" AS "o1" ON "o0"."OrderID" + "o3"."c" = "o1"."OrderID" * 2) AS "Join", EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE EXISTS (
+        SELECT 1
+        FROM "Orders" AS "o2"
+        WHERE "o2"."CustomerID" = "c"."CustomerID" AND "o2"."OrderID" > "o3"."c")) AS "Nested"
+FROM (
+    SELECT "o"."EmployeeID", MAX("o"."OrderID") AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o3"
+""");
+    }
+
+    public override async Task GroupBy_Select_aggregate_in_subquery_aggregate_selector(bool async)
+    {
+        await base.GroupBy_Select_aggregate_in_subquery_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", "o0"."Sum", (
+    SELECT COALESCE(SUM(length("c"."CompanyName") + "o0"."Sum"), 0)
+    FROM "Customers" AS "c") AS "Total"
+FROM (
+    SELECT "o"."EmployeeID", COALESCE(SUM("o"."OrderID" % 10), 0) AS "Sum"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_nullable_aggregate_in_Contains_over_nullable_subquery(bool async)
+    {
+        await base.GroupBy_nullable_aggregate_in_Contains_over_nullable_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."CustomerID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e"
+    WHERE "e"."ReportsTo" = "o0"."c" OR ("e"."ReportsTo" IS NULL AND "o0"."c" IS NULL)) AS "Contains", NOT EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e0"
+    WHERE "e0"."ReportsTo" = "o0"."c" OR ("e0"."ReportsTo" IS NULL AND "o0"."c" IS NULL)) AS "NotContains"
+FROM (
+    SELECT "o"."CustomerID", MIN(CASE
+        WHEN "o"."EmployeeID" < 5 THEN NULL
+        ELSE "o"."EmployeeID"
+    END) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."CustomerID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_inline_collection_in_subquery(bool async)
+    {
+        await base.GroupBy_Select_Count_in_inline_collection_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", COALESCE((
+    SELECT max("o0"."c", 100)
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "Max", COALESCE((
+    SELECT length("c0"."CompanyName") + 105 IN ("o0"."c", 5)
+    FROM "Customers" AS "c0"
+    WHERE "c0"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "Contains"
+FROM (
+    SELECT "o"."EmployeeID", COUNT(*) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    // SQLite doesn't allow LIMIT and OFFSET to reference a column of an outer query.
+    public override Task GroupBy_Select_Count_in_subquery_paging(bool async)
+        => Assert.ThrowsAsync<SqliteException>(() => base.GroupBy_Select_Count_in_subquery_paging(async));
+
+    public override async Task GroupBy_Select_ordered_string_aggregate_Where_with_subquery(bool async)
+    {
+        await base.GroupBy_Select_ordered_string_aggregate_Where_with_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", COALESCE("o0"."c", '') AS "Customers", "o0"."Max"
+FROM (
+    SELECT group_concat(COALESCE("o"."CustomerID", ''), ',' ORDER BY "o"."OrderID") AS "c", MAX("o"."OrderID") AS "Max", "o"."EmployeeID"
+    FROM "Orders" AS "o"
+    WHERE "o"."OrderID" < 10260
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = COALESCE("o0"."c", '') AND length("c"."CompanyName") < "o0"."Max")
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_subquery_over_grouping_by_outer_key(bool async)
+    {
+        await base.GroupBy_Select_Count_in_subquery_over_grouping_by_outer_key(async);
+
+        AssertSql(
+            """
+SELECT "o"."EmployeeID" AS "Key", COUNT(*) AS "Count", COALESCE((
+    SELECT (
+        SELECT COUNT(*)
+        FROM "Customers" AS "c0"
+        WHERE length("c0"."CompanyName") * 5 > "c3"."c")
+    FROM (
+        SELECT COUNT(*) AS "c"
+        FROM "Customers" AS "c"
+        GROUP BY "o"."EmployeeID"
+    ) AS "c3"
+    LIMIT 1), 0) AS "Predicate", COALESCE((
+    SELECT COALESCE((
+        SELECT "c4"."c"
+        FROM "Customers" AS "c2"
+        WHERE "c2"."CustomerID" = 'ALFKI'
+        LIMIT 1), 0)
+    FROM (
+        SELECT COUNT(*) AS "c"
+        FROM "Customers" AS "c1"
+        GROUP BY "o"."EmployeeID"
+    ) AS "c4"
+    LIMIT 1), 0) AS "Projection"
+FROM "Orders" AS "o"
+GROUP BY "o"."EmployeeID"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_inline_collection_over_grouping_by_outer_column(bool async)
+    {
+        await base.GroupBy_Select_Count_in_inline_collection_over_grouping_by_outer_column(async);
+
+        AssertSql(
+            """
+SELECT "e"."EmployeeID", COALESCE((
+    SELECT 91 IN (COUNT(*), 5)
+    FROM "Customers" AS "c"
+    GROUP BY "e"."EmployeeID"
+    LIMIT 1), 0) AS "Constant", COALESCE((
+    SELECT max(COUNT(*), 5)
+    FROM "Customers" AS "c0"
+    WHERE "c0"."City" = 'London'
+    GROUP BY "e"."EmployeeID", "c0"."City"
+    LIMIT 1), 0) AS "Mixed"
+FROM "Employees" AS "e"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_in_projection_of_subquery_of_Contains(bool async)
+    {
+        await base.GroupBy_aggregate_in_projection_of_subquery_of_Contains(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e"
+    WHERE "e"."ReportsTo" + "o0"."c" = "o0"."EmployeeID" + 11072 OR (("e"."ReportsTo" IS NULL OR "o0"."c" IS NULL) AND "o0"."EmployeeID" IS NULL)) AS "Contains", NOT EXISTS (
+    SELECT 1
+    FROM "Employees" AS "e0"
+    WHERE "e0"."ReportsTo" + "o0"."c" = "o0"."EmployeeID" + 11072 OR (("e0"."ReportsTo" IS NULL OR "o0"."c" IS NULL) AND "o0"."EmployeeID" IS NULL)) AS "NotContains"
+FROM (
+    SELECT "o"."EmployeeID", MAX("o"."OrderID") AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_with_aggregate_over_subquery_in_subquery(bool async)
+    {
+        await base.GroupBy_Select_Count_with_aggregate_over_subquery_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", (
+    SELECT COUNT(*)
+    FROM "Customers" AS "c0"
+    WHERE length("c0"."CompanyName") * 8 > "o0"."c") AS "Count"
+FROM (
+    SELECT "o"."EmployeeID", COUNT(*) + COALESCE(SUM((
+        SELECT COUNT(*)
+        FROM "Customers" AS "c"
+        WHERE "c"."CustomerID" = "o"."CustomerID")), 0) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_subquery_of_element_of_other_grouping(bool async)
+    {
+        await base.GroupBy_Select_Count_in_subquery_of_element_of_other_grouping(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", COALESCE((
+    SELECT COALESCE((
+        SELECT COALESCE((
+            SELECT "o2"."c"
+            FROM "Customers" AS "c"
+            WHERE "c"."CustomerID" = 'ALFKI'
+            LIMIT 1), 0)
+        FROM (
+            SELECT COUNT(*) AS "c"
+            FROM "Orders" AS "o1"
+            GROUP BY "o1"."EmployeeID"
+            HAVING "o1"."EmployeeID" = "o0"."EmployeeID" OR ("o1"."EmployeeID" IS NULL AND "o0"."EmployeeID" IS NULL)
+        ) AS "o2"
+        LIMIT 1), 0)
+    FROM "Orders" AS "o0"
+    WHERE "o0"."OrderID" < 10260 AND ("o"."CustomerID" = "o0"."CustomerID" OR ("o"."CustomerID" IS NULL AND "o0"."CustomerID" IS NULL))
+    ORDER BY "o0"."OrderID"
+    LIMIT 1), 0) AS "Count"
+FROM "Orders" AS "o"
+WHERE "o"."OrderID" < 10260
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    public override async Task GroupBy_Select_Sum_of_constant_in_subquery_projection(bool async)
+    {
+        await base.GroupBy_Select_Sum_of_constant_in_subquery_projection(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", COALESCE((
+    SELECT "o0"."c"
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "Sum"
+FROM (
+    SELECT "o"."EmployeeID", COALESCE(SUM(2), 0) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override Task GroupBy_Select_Count_in_collection_projection(bool async)
+        => AssertApplyNotSupported(() => base.GroupBy_Select_Count_in_collection_projection(async));
+
+    public override Task GroupBy_Select_Count_in_collection_projection_split(bool async)
+        => AssertApplyNotSupported(() => base.GroupBy_Select_Count_in_collection_projection_split(async));
+
+    public override async Task GroupBy_aggregate_in_subquery_predicate(bool async)
+    {
+        await base.GroupBy_aggregate_in_subquery_predicate(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 300 > "o0"."c") AS "Any", (
+    SELECT "c0"."City"
+    FROM "Customers" AS "c0"
+    WHERE "c0"."CustomerID" = "o0"."c0"
+    LIMIT 1) AS "First"
+FROM (
+    SELECT "o"."EmployeeID", MIN("o"."OrderID") AS "c", MAX("o"."CustomerID") AS "c0"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_in_subquery_aggregate_selector(bool async)
+    {
+        await base.GroupBy_aggregate_in_subquery_aggregate_selector(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", (
+    SELECT COALESCE(SUM(length("c"."CompanyName") + "o0"."c"), 0)
+    FROM "Customers" AS "c") AS "Sum"
+FROM (
+    SELECT "o"."EmployeeID", MAX("o"."OrderID") AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_in_subquery_projection(bool async)
+    {
+        await base.GroupBy_aggregate_in_subquery_projection(async);
+
+        AssertSql(
+            """
+SELECT "o"."EmployeeID" AS "Key", COALESCE((
+    SELECT length("c"."CompanyName") + MAX("o"."OrderID")
+    FROM "Customers" AS "c"
+    ORDER BY "c"."CustomerID"
+    LIMIT 1), 0) AS "First"
+FROM "Orders" AS "o"
+GROUP BY "o"."EmployeeID"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_in_Contains_over_subquery(bool async)
+    {
+        await base.GroupBy_aggregate_in_Contains_over_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE "c"."Region" = "o0"."c" OR ("c"."Region" IS NULL AND "o0"."c" IS NULL)) AS "Contains"
+FROM (
+    SELECT "o"."EmployeeID", MAX("o"."CustomerID") AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_Select_aggregate_Where_with_subquery(bool async)
+    {
+        await base.GroupBy_Select_aggregate_Where_with_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", "o0"."Min", "o0"."Count"
+FROM (
+    SELECT MIN("o"."OrderID") AS "Min", "o"."EmployeeID", COUNT(*) AS "Count"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 285 > "o0"."Min")
+""");
+    }
+
+    public override async Task GroupBy_Select_aggregate_Where_with_subquery_after_having_with_paging(bool async)
+    {
+        await base.GroupBy_Select_aggregate_Where_with_subquery_after_having_with_paging(async);
+
+        AssertSql(
+            """
+@p2='2'
+@p='1'
+
+SELECT "o0"."EmployeeID" AS "Key", "o0"."Min", "o0"."Count"
+FROM (
+    SELECT COUNT(*) AS "c", MIN("o"."OrderID") AS "Min", "o"."EmployeeID", COUNT(*) AS "Count"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+WHERE "o0"."c" > 50 AND EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 300 > "o0"."Min")
+ORDER BY "o0"."Count" DESC
+LIMIT max(@p2, 0) OFFSET @p
+""");
+    }
+
+    public override async Task GroupBy_Select_aggregate_OrderBy_with_subquery(bool async)
+    {
+        await base.GroupBy_Select_aggregate_OrderBy_with_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", "o0"."Min"
+FROM (
+    SELECT "o"."EmployeeID", MIN("o"."OrderID") AS "Min"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+ORDER BY (
+    SELECT COUNT(*)
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 400 > "o0"."Min"), "o0"."EmployeeID"
+""");
+    }
+
+    public override async Task GroupBy_computed_key_Select_aggregate_with_subquery_over_key(bool async)
+    {
+        await base.GroupBy_computed_key_Select_aggregate_with_subquery_over_key(async);
+
+        AssertSql(
+            """
+SELECT "o2"."Key", "o2"."Max", (
+    SELECT COUNT(*)
+    FROM "Orders" AS "o1"
+    WHERE "o1"."OrderID" <= "o2"."Max" AND (CAST(strftime('%Y', "o1"."OrderDate") AS INTEGER) = "o2"."Key" OR ("o1"."OrderDate" IS NULL AND "o2"."Key" IS NULL))) AS "Count"
+FROM (
+    SELECT "o0"."Key", MAX("o0"."OrderID") AS "Max"
+    FROM (
+        SELECT "o"."OrderID", CAST(strftime('%Y', "o"."OrderDate") AS INTEGER) AS "Key"
+        FROM "Orders" AS "o"
+    ) AS "o0"
+    GROUP BY "o0"."Key"
+) AS "o2"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_subquery_predicate(bool async)
+    {
+        await base.GroupBy_Select_Count_in_subquery_predicate(async);
+
+        AssertSql(
+            """
+SELECT "o1"."EmployeeID" AS "Key", (
+    SELECT COUNT(*)
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 4 > "o1"."c") AS "Longer", (
+    SELECT COUNT(*)
+    FROM "Customers" AS "c0"
+    WHERE EXISTS (
+        SELECT 1
+        FROM "Orders" AS "o0"
+        WHERE "c0"."CustomerID" = "o0"."CustomerID" AND "o0"."OrderID" > 10900 + "o1"."c")) AS "Nested"
+FROM (
+    SELECT "o"."EmployeeID", COUNT(*) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o1"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_subquery_projection(bool async)
+    {
+        await base.GroupBy_Select_Count_in_subquery_projection(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", COALESCE((
+    SELECT "o0"."c"
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "Bare", COALESCE((
+    SELECT length("c0"."CompanyName") + "o0"."c"
+    FROM "Customers" AS "c0"
+    WHERE "c0"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "WithColumn"
+FROM (
+    SELECT "o"."EmployeeID", COUNT(*) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_in_subquery_over_other_grouping(bool async)
+    {
+        await base.GroupBy_Select_Count_in_subquery_over_other_grouping(async);
+
+        AssertSql(
+            """
+SELECT "o2"."EmployeeID" AS "Key", (
+    SELECT COUNT(*)
+    FROM (
+        SELECT 1
+        FROM "Orders" AS "o0"
+        GROUP BY "o0"."CustomerID"
+        HAVING COUNT(*) * 5 > "o2"."c"
+    ) AS "o1") AS "Count"
+FROM (
+    SELECT "o"."EmployeeID", COUNT(*) AS "c"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+) AS "o2"
+""");
+    }
+
+    public override async Task GroupBy_constant_key_Select_Count_in_subquery(bool async)
+    {
+        await base.GroupBy_constant_key_Select_Count_in_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o1"."Key", COALESCE((
+    SELECT "o1"."c"
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = 'ALFKI'
+    LIMIT 1), 0) AS "Count"
+FROM (
+    SELECT "o0"."Key", COUNT(*) AS "c"
+    FROM (
+        SELECT 1 AS "Key"
+        FROM "Orders" AS "o"
+    ) AS "o0"
+    GROUP BY "o0"."Key"
+) AS "o1"
+""");
+    }
+
+    public override async Task GroupBy_Select_Count_after_Take_in_subquery(bool async)
+    {
+        await base.GroupBy_Select_Count_after_Take_in_subquery(async);
+
+        AssertSql(
+            """
+@p='4'
+
+SELECT "o0"."Key", "o0"."Double"
+FROM (
+    SELECT "o"."EmployeeID" AS "Key", COUNT(*) * 2 AS "Double"
+    FROM "Orders" AS "o"
+    GROUP BY "o"."EmployeeID"
+    ORDER BY "o"."EmployeeID"
+    LIMIT max(@p, 0)
+) AS "o0"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE length("c"."CompanyName") * 8 > "o0"."Double")
+ORDER BY "o0"."Key"
+""");
+    }
+
+    public override async Task GroupBy_Select_string_aggregate_Where_with_subquery(bool async)
+    {
+        await base.GroupBy_Select_string_aggregate_Where_with_subquery(async);
+
+        AssertSql(
+            """
+SELECT "o0"."EmployeeID" AS "Key", COALESCE("o0"."c", '') AS "Customers"
+FROM (
+    SELECT group_concat(COALESCE("o"."CustomerID", ''), ',') AS "c", "o"."EmployeeID"
+    FROM "Orders" AS "o"
+    WHERE "o"."OrderID" < 10260
+    GROUP BY "o"."EmployeeID"
+) AS "o0"
+WHERE EXISTS (
+    SELECT 1
+    FROM "Customers" AS "c"
+    WHERE "c"."CustomerID" = COALESCE("o0"."c", ''))
+""");
+    }
+
     public override async Task SelectMany_DefaultIfEmpty_over_GroupBy(bool async)
     {
         await base.SelectMany_DefaultIfEmpty_over_GroupBy(async);
@@ -246,11 +871,39 @@ GROUP BY "o"."CustomerID"
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 
-    // The COUNT subquery repeats the FirstOrDefault() subquery, which reads the outer MAX() two levels down. SQLite
-    // doesn't allow an outer aggregate that deep.
-    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
-        => Assert.ThrowsAsync<SqliteException>(
-            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+    public override async Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+    {
+        await base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM "Orders" AS "o0"
+    WHERE (
+        SELECT "c0"."CustomerID"
+        FROM "Customers" AS "c0"
+        WHERE ("c0"."City" = "s"."City" OR ("c0"."City" IS NULL AND "s"."City" IS NULL)) AND "c0"."CompanyName" = "s"."c"
+        ORDER BY "c0"."CustomerID"
+        LIMIT 1) IS NOT NULL AND ((
+        SELECT "c1"."CustomerID"
+        FROM "Customers" AS "c1"
+        WHERE ("c1"."City" = "s"."City" OR ("c1"."City" IS NULL AND "s"."City" IS NULL)) AND "c1"."CompanyName" = "s"."c"
+        ORDER BY "c1"."CustomerID"
+        LIMIT 1) = "o0"."CustomerID" OR ((
+        SELECT "c1"."CustomerID"
+        FROM "Customers" AS "c1"
+        WHERE ("c1"."City" = "s"."City" OR ("c1"."City" IS NULL AND "s"."City" IS NULL)) AND "c1"."CompanyName" = "s"."c"
+        ORDER BY "c1"."CustomerID"
+        LIMIT 1) IS NULL AND "o0"."CustomerID" IS NULL)))
+FROM (
+    SELECT "c"."City", MAX("c"."CompanyName") AS "c"
+    FROM "Orders" AS "o"
+    LEFT JOIN "Customers" AS "c" ON "o"."CustomerID" = "c"."CustomerID"
+    GROUP BY "c"."City"
+) AS "s"
+""");
+    }
 
     public override Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
         => AssertApplyNotSupported(

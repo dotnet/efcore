@@ -412,6 +412,17 @@ public sealed partial class SelectExpression
                     when mappings.TryGetValue(sqlExpression, out var outer):
                     return outer;
 
+                // An aggregate naming no columns (COUNT(*)) that a nested query reads from this one. No column shows the correlation, but
+                // the aggregate keeps track of the query it belongs to.
+                case GroupingAggregateFallbackExpression { Fallback: null } aggregate
+                    when aggregate.IsOwnedBy(subquery)
+                    && GroupingAggregateFoldingExpressionVisitor.ContainsAggregateWithoutColumns(aggregate.FoldedAggregate)
+                    && RelationalSqlTranslatingExpressionVisitor.ReferencedTableAliasCollector.Collect(aggregate.FoldedAggregate)
+                        .All(alias => subquery.Tables.Any(t => t.UnwrapJoin().Alias == alias)):
+                    var aggregateColumn = subquery.GenerateOuterColumn(tableAlias, aggregate.FoldedAggregate);
+                    mappings[aggregate] = aggregateColumn;
+                    return aggregateColumn;
+
                 case ColumnExpression columnExpression
                     when _groupByDiscovery && subquery.ContainsReferencedTable(columnExpression):
                     _correlatedTerms.Add(columnExpression);
@@ -616,6 +627,10 @@ public sealed partial class SelectExpression
                 case ColumnExpression column when _tableAliasMap.TryGetValue(column.TableAlias, out var newTableAlias):
                     return new ColumnExpression(
                         column.Name, newTableAlias, column.Column, column.Type, column.TypeMapping, column.IsNullable);
+
+                case GroupingAggregateFallbackExpression { OwnerAlias: { } ownerAlias } aggregate
+                    when _tableAliasMap.TryGetValue(ownerAlias, out var newOwnerAlias):
+                    return base.Visit(aggregate.WithOwnerAlias(newOwnerAlias));
 
                 default:
                     return base.Visit(node);

@@ -172,6 +172,67 @@ public abstract class NorthwindGroupByQueryRelationalTestBase<TFixture>(TFixture
                 }),
             elementSorter: e => e.Key);
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_Count_in_collection_projection_split(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .OrderBy(x => x.Key)
+                .Select(x => new
+                {
+                    x.Key,
+                    Customers = ss.Set<Customer>()
+                        .Where(c => c.CompanyName.Length * 4 > x.Count)
+                        .OrderBy(c => c.CustomerID)
+                        .Select(c => new { c.CustomerID, x.Count })
+                        .ToList()
+                })
+                .AsSplitQuery(),
+            assertOrder: true,
+            elementAsserter: (e, a) =>
+            {
+                AssertEqual(e.Key, a.Key);
+                AssertCollection(e.Customers, a.Customers, ordered: true);
+            });
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_string_aggregate_Where_with_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10260).GroupBy(o => o.EmployeeID)
+                .Select(g => new { g.Key, Customers = string.Join(",", g.Select(o => o.CustomerID)) })
+                .Where(x => ss.Set<Customer>().Any(c => c.CustomerID == x.Customers)),
+            elementSorter: e => e.Key);
+
+    // The aggregate has no subquery to fall back to, but names only the outer query's columns, so the outer query computes it.
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_Select_ordered_string_aggregate_Where_with_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10260).GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key, Customers = string.Join(",", g.OrderBy(o => o.OrderID).Select(o => o.CustomerID)), Max = g.Max(o => o.OrderID)
+                })
+                .Where(x => ss.Set<Customer>().Any(c => c.CustomerID == x.Customers && c.CompanyName.Length < x.Max)),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_string_aggregate_over_outer_grouping_as_element_of_inline_collection_Contains_from_inner_query(
+        bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderID < 10250).GroupBy(o => o.CustomerID)
+                .Select(g => new
+                {
+                    g.Key,
+                    Contains = ss.Set<Employee>().Where(e => e.City == "Seattle").GroupBy(e => e.City)
+                        .Select(g2 => new[] { string.Join("|", g.Select(o => o.CustomerID)), "" }.Contains("VINET"))
+                        .FirstOrDefault()
+                }),
+            elementSorter: e => e.Key);
+
     // Folded into the inner query, an aggregate over the outer grouping that also names the inner query's columns would be evaluated
     // over the inner query's rows; with no subquery to fall back to, it can't be translated.
     [Theory, MemberData(nameof(IsAsyncData))]
