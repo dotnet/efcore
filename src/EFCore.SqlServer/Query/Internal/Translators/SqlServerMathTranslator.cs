@@ -13,8 +13,14 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory) : IMethodCallTranslator
+public class SqlServerMathTranslator(
+    ISqlExpressionFactory sqlExpressionFactory,
+    IRelationalTypeMappingSource typeMappingSource) : IMethodCallTranslator
 {
+    // The T-SQL mathematical functions return float (double) for real (float) arguments, while the CLR methods over float
+    // return float. This maps a CLR float to the float store type, so that the result is read as a double and then converted.
+    private readonly RelationalTypeMapping? _floatFunctionTypeMapping = typeMappingSource.FindMapping(typeof(float), "float");
+
     // Note: Math.Max/Min are handled in RelationalSqlTranslatingExpressionVisitor
 
     /// <summary>
@@ -155,7 +161,7 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 nullable: true,
                 argumentsPropagateNullability: Statics.TrueArrays[1],
                 method.ReturnType,
-                typeMapping);
+                GetResultTypeMapping(typeMapping));
         }
 
         SqlExpression TranslateBinaryFunction(string sqlFunctionName, SqlExpression arg1, SqlExpression arg2)
@@ -170,8 +176,13 @@ public class SqlServerMathTranslator(ISqlExpressionFactory sqlExpressionFactory)
                 nullable: true,
                 argumentsPropagateNullability: Statics.TrueArrays[2],
                 method.ReturnType,
-                typeMapping);
+                GetResultTypeMapping(typeMapping));
         }
+
+        RelationalTypeMapping? GetResultTypeMapping(RelationalTypeMapping? argumentTypeMapping)
+            => method.ReturnType == typeof(float) && _floatFunctionTypeMapping is not null
+                ? _floatFunctionTypeMapping
+                : argumentTypeMapping;
 
         SqlExpression TranslateTruncate(SqlExpression argument)
         {
