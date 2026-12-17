@@ -469,14 +469,9 @@ public class SqliteQuerySqlGenerator(QuerySqlGeneratorDependencies dependencies)
     /// </summary>
     protected override Expression VisitCollate(CollateExpression collateExpression)
     {
-        // COLLATE binds more tightly than the JSON operators, so it would apply to the last segment of the path.
-        var operand = collateExpression.Operand;
-        while (operand is ClrTypeChangeExpression clrTypeChangeExpression)
-        {
-            operand = clrTypeChangeExpression.Operand;
-        }
-
-        if (operand is JsonScalarExpression { Path.Count: > 0 })
+        // COLLATE binds more tightly than most operators, so without parentheses it would apply to the last operand only: to the
+        // last segment of a JSON path, for example.
+        if (RequiresParentheses(collateExpression, collateExpression.Operand))
         {
             Sql.Append("(");
             Visit(collateExpression.Operand);
