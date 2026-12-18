@@ -268,12 +268,26 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         var skippedRebuilds = new List<(string Table, string? Schema)>();
         var indexesToRebuild = new List<ITableIndex>();
+        var hasIgnoredDropForeignKey = false;
         foreach (var (key, rebuildContext) in rebuilds)
         {
             var table = model?.GetRelationalModel().FindTable(key.Table, key.Schema);
             if (table == null)
             {
                 skippedRebuilds.Add(key);
+
+                if (operations.OfType<DropTableOperation>().Any(d => d.Name == key.Table && d.Schema == key.Schema))
+                {
+                    foreach (var operationToReplace in rebuildContext.OperationsToReplace)
+                    {
+                        if (operationToReplace is DropForeignKeyOperation)
+                        {
+                            hasIgnoredDropForeignKey = true;
+                        }
+
+                        operations.Remove(operationToReplace);
+                    }
+                }
 
                 continue;
             }
@@ -464,64 +478,107 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
         // where the drop is safe regardless of which foreign key was removed. A drop is not deferred if the
         // table is rebuilt in the same migration (the rebuild renames the new table to its name).
         var deferredDropTables = new List<DropTableOperation>();
-        if (rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
+        var dropDependencies = new List<((string Name, string? Schema) DroppedTable, int BarrierIndex)>();
+        var firstDeferredDropIndex = int.MaxValue;
+        if (hasIgnoredDropForeignKey
+            || rebuilds.Values.Any(rebuild => rebuild.OperationsToReplace.OfType<DropForeignKeyOperation>().Any()))
         {
+            var deferredDropIndices = new List<(DropTableOperation Operation, int Index)>();
             for (var i = operations.Count - 1; i >= 0; i--)
             {
                 if (operations[i] is DropTableOperation dropTableOperation
                     && !rebuilds.ContainsKey((dropTableOperation.Name, dropTableOperation.Schema)))
                 {
-                    deferredDropTables.Add(dropTableOperation);
-                    operations.RemoveAt(i);
+                    deferredDropIndices.Add((dropTableOperation, i));
                 }
+            }
+
+            var barrierOperations = new List<((string Name, string? Schema) DroppedTable, MigrationOperation BarrierOperation)>();
+            foreach (var (dropTableOperation, dropIndex) in deferredDropIndices)
+            {
+                var droppedTable = (dropTableOperation.Name, dropTableOperation.Schema);
+                var barrierIndex = operations.FindIndex(
+                    dropIndex + 1,
+                    o => o is CreateTableOperation createTableOperation
+                        && (createTableOperation.Name, createTableOperation.Schema) == droppedTable
+                        || o is RenameTableOperation renameTableOperation
+                        && (renameTableOperation.NewName, renameTableOperation.NewSchema) == droppedTable);
+                if (barrierIndex >= 0)
+                {
+                    barrierOperations.Add((droppedTable, operations[barrierIndex]));
+                }
+
+                firstDeferredDropIndex = Math.Min(firstDeferredDropIndex, dropIndex);
+                deferredDropTables.Add(dropTableOperation);
+                operations.RemoveAt(dropIndex);
+            }
+
+            foreach (var (droppedTable, barrierOperation) in barrierOperations)
+            {
+                dropDependencies.Add((droppedTable, operations.IndexOf(barrierOperation)));
             }
 
             deferredDropTables.Reverse();
         }
 
         // A deferred drop must still run before any operation that depends on the table being gone, such as
-        // recreating the table under the same name or renaming another table to that name. Those operations,
-        // along with operations on the recreated table and raw SQL (which may reference it), are deferred
-        // with the drop and emitted after it, so the drop stays after the rebuild while the
-        // drop-before-create dependency is preserved. See #39876.
+        // recreating the table under the same name, renaming another table to that name, or creating an index
+        // that may reuse a database-wide index name from a dropped table. Those operations, along with operations
+        // on the recreated table and raw SQL (which may reference it), are deferred with the drop and emitted
+        // after it, so the drop stays after the rebuild while the drop-before-create dependency is preserved. See #39876.
         var deferredOperations = new List<MigrationOperation>();
-        var dropDependencies = deferredDropTables
-            .Select(
-                dropTableOperation =>
-                {
-                    var droppedTable = (dropTableOperation.Name, dropTableOperation.Schema);
-                    return (DroppedTable: droppedTable, BarrierIndex: operations.FindIndex(
-                        o => o is CreateTableOperation createTableOperation
-                            && (createTableOperation.Name, createTableOperation.Schema) == droppedTable
-                            || o is RenameTableOperation renameTableOperation
-                            && (renameTableOperation.NewName, renameTableOperation.NewSchema) == droppedTable));
-                })
-            .Where(d => d.BarrierIndex >= 0)
-            .ToList();
+        var deferredTables = new HashSet<(string Name, string? Schema)>();
+        var hasActiveDeferredSqlDependency = false;
 
-        for (var i = operations.Count - 1; i >= 0; i--)
+        var remainingOperations = new List<MigrationOperation>(operations.Count);
+        for (var i = 0; i < operations.Count; i++)
         {
             var operation = operations[i];
+            foreach (var d in dropDependencies)
+            {
+                if (i >= d.BarrierIndex)
+                {
+                    deferredTables.Add(d.DroppedTable);
+                    hasActiveDeferredSqlDependency = true;
+                }
+            }
+
+            if (i >= firstDeferredDropIndex
+                && operation is CreateIndexOperation createIndex
+                && !createIndex.Table.StartsWith("ef_temp_", StringComparison.Ordinal))
+            {
+                deferredTables.Add((createIndex.Table, createIndex.Schema));
+            }
+
             if (operation is SqlOperation sqlOperation
                 && sqlOperation.Sql.Contains("\"ef_temp_", StringComparison.Ordinal))
             {
                 // The INSERT INTO "ef_temp_..." statements generated for the rebuilds above; they must stay
                 // in place, before the rebuilds' DROP TABLE/RENAME pairs.
+                remainingOperations.Add(operation);
                 continue;
             }
 
-            if (dropDependencies.Any(
-                    d => i >= d.BarrierIndex
-                        && (operation is SqlOperation || ReferencesTable(operation, d.DroppedTable))))
+            if ((hasActiveDeferredSqlDependency && operation is SqlOperation)
+                || deferredTables.Any(t => ReferencesTable(operation, t)))
             {
                 deferredOperations.Add(operation);
-                operations.RemoveAt(i);
+                if (operation is RenameTableOperation renameTableOperation
+                    && renameTableOperation.NewName != null)
+                {
+                    deferredTables.Add((renameTableOperation.NewName, renameTableOperation.NewSchema));
+                }
+            }
+            else
+            {
+                remainingOperations.Add(operation);
             }
         }
 
-        deferredOperations.Reverse();
+        operations = remainingOperations;
 
-        if (rebuilds.Any())
+        var disableForeignKeys = rebuilds.Any() || deferredDropTables.Any();
+        if (disableForeignKeys)
         {
             operations.Add(
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 0;", SuppressTransaction = true });
@@ -546,7 +603,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             operations.Add(dropTableOperation);
         }
 
-        if (rebuilds.Any())
+        if (disableForeignKeys)
         {
             operations.Add(
                 new SqlOperation { Sql = "PRAGMA foreign_keys = 1;", SuppressTransaction = true });
@@ -559,6 +616,14 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
         foreach (var index in indexesToRebuild)
         {
+            if (deferredOperations.OfType<CreateIndexOperation>().Any(
+                    op => op.Name == index.Name
+                        && op.Table == index.Table.Name
+                        && op.Schema == index.Table.Schema))
+            {
+                continue;
+            }
+
             operations.Add(CreateIndexOperation.CreateFrom(index));
         }
 
