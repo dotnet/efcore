@@ -57,7 +57,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
     // The queries the SQL being translated may end up in, outermost first; see RelationalQueryCompilationContext.TranslationScopes.
     private readonly List<SelectExpression?> _translationScopes;
 
-    // The scope a caller of the internal scoped overloads passes on to the public virtual entry point they dispatch through.
+    // The scope a caller of the scoped overloads passes on to the public virtual entry point they dispatch through.
     private SelectExpression? _pendingTranslationScope;
 
     private bool _throwForNotTranslatedEfProperty;

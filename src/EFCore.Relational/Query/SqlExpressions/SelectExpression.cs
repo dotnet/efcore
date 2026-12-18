@@ -3582,9 +3582,18 @@ public sealed partial class SelectExpression : TableExpressionBase
     // synthesized internal columns such as "empty"). Decoupled from the PascalCase NullabilityMarkerHolder.Marker field name.
     private const string NullabilityMarkerAlias = "marker";
 
-    // Shared with RelationalProjectionBindingExpressionVisitor so the outer-projection re-binding of the marker keys off the same
-    // synthetic member, ensuring GetProjectionAlias forces the lowercase alias for the marker on the outer SELECT too.
-    internal static readonly MemberInfo NullabilityMarkerMemberInfo
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Shared with RelationalProjectionBindingExpressionVisitor so the outer-projection re-binding of the marker keys off the same
+    ///     synthetic member, ensuring GetProjectionAlias forces the lowercase alias for the marker on the outer SELECT too.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public static readonly MemberInfo NullabilityMarkerMemberInfo
         = typeof(NullabilityMarkerHolder).GetField(nameof(NullabilityMarkerHolder.Marker))!;
 
     // A synthetic projection member used as the key for the #30915 nullability marker in the nullable side's _projectionMapping.
