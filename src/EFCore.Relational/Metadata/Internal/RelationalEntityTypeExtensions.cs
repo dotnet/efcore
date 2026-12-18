@@ -132,8 +132,7 @@ public static class RelationalEntityTypeExtensions
     /// </summary>
     public static List<IPropertyBase> GetNonPrincipalSharedNonPkProperties(this IEntityType entityType, ITableBase table)
     {
-        var principalEntityTypes = new HashSet<IEntityType>();
-        PopulatePrincipalEntityTypes(table, entityType, principalEntityTypes);
+        var principalEntityTypes = GetPrincipalEntityTypes(table, entityType);
         var properties = new List<IPropertyBase>();
         foreach (var property in entityType.GetProperties())
         {
@@ -143,14 +142,8 @@ public static class RelationalEntityTypeExtensions
             }
 
             var column = table.FindColumn(property);
-            if (column == null)
-            {
-                continue;
-            }
-
-            var propertyMappings = column.PropertyMappings;
-            if (propertyMappings.Count() > 1
-                && propertyMappings.Any(pm => principalEntityTypes.Contains(pm.TableMapping.TypeBase)))
+            if (column == null
+                || IsSharedWithPrincipal(column, principalEntityTypes))
             {
                 continue;
             }
@@ -164,15 +157,50 @@ public static class RelationalEntityTypeExtensions
             && table.FindColumn(p) != null));
 
         return properties;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    // Whether another instance in the row can populate the property's column when the entity type's instance is absent, because the
+    // column is also mapped for a type that isn't the entity type or one of its dependents in the row (e.g. its principal, a type in its
+    // principal's hierarchy, or a sibling dependent).
+    public static bool IsSharedWithIndependentType(this IEntityType entityType, IProperty property, ITableBase table)
+        => table.FindColumn(property) is { } column
+            && column.PropertyMappings.Count() > 1
+            && column.PropertyMappings.Any(pm => !IsSameOrDependent(table, pm.TableMapping.TypeBase.ContainingEntityType, entityType));
+
+    // A type that isn't mapped to the table, such as a TPC base type declaring a complex property, has no row-internal foreign keys in it
+    private static bool IsSameOrDependent(ITableBase table, IEntityType type, IEntityType entityType)
+        => entityType.IsAssignableFrom(type)
+            || type.IsAssignableFrom(entityType)
+            || (table.EntityTypeMappings.Any(m => m.TypeBase == type)
+                && table.GetRowInternalForeignKeys(type).Any(fk => IsSameOrDependent(table, fk.PrincipalEntityType, entityType)));
+
+    // A principal's column can be mapped through one of its base or derived types, or through a complex property, whose mapping is for
+    // the complex type. A sibling of the principal in its hierarchy can't populate the column in the principal's rows.
+    private static bool IsSharedWithPrincipal(IColumnBase column, HashSet<IEntityType> principalEntityTypes)
+        => column.PropertyMappings.Count() > 1
+            && column.PropertyMappings.Any(pm => principalEntityTypes.Contains(pm.TableMapping.TypeBase.ContainingEntityType));
+
+    private static HashSet<IEntityType> GetPrincipalEntityTypes(ITableBase table, IEntityType entityType)
+    {
+        var principalEntityTypes = new HashSet<IEntityType>();
+        PopulatePrincipalEntityTypes(table, entityType, principalEntityTypes);
+        return principalEntityTypes;
 
         static void PopulatePrincipalEntityTypes(ITableBase table, IEntityType entityType, HashSet<IEntityType> entityTypes)
         {
             foreach (var linkingFk in table.GetRowInternalForeignKeys(entityType))
             {
-                entityTypes.Add(linkingFk.PrincipalEntityType);
-                PopulatePrincipalEntityTypes(table, linkingFk.PrincipalEntityType, entityTypes);
+                var principalEntityType = linkingFk.PrincipalEntityType;
+                entityTypes.UnionWith(principalEntityType.GetAllBaseTypesInclusive());
+                entityTypes.UnionWith(principalEntityType.GetDerivedTypes());
+                PopulatePrincipalEntityTypes(table, principalEntityType, entityTypes);
             }
         }
-
     }
 }

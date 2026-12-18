@@ -1,11 +1,45 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.ComplexTypeModel;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public abstract class ComplexTypeQueryRelationalTestBase<TFixture>(TFixture fixture) : ComplexTypeQueryTestBase<TFixture>(fixture)
     where TFixture : ComplexTypeQueryRelationalFixtureBase, new()
 {
+    // FirstOrDefault over an empty source returns the default of a non-nullable struct, not null, so a type test on it is true
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_empty_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<ValuedCustomer>().Where(c => (object)ss.Set<ValuedCustomer>()
+                .Where(other => other.Id == c.Id && other.Id < 0)
+                .Select(other => other.ShippingAddress)
+                .FirstOrDefault() is AddressStruct));
+
+    // DefaultIfEmpty over an empty source returns the default of a non-nullable struct, not null, so a type test on it is true
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_DefaultIfEmpty(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<ValuedCustomer>()
+                .Where(c => c.Id < 0)
+                .Select(c => c.ShippingAddress)
+                .DefaultIfEmpty()
+                .Select(a => (object)a is AddressStruct));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<ValuedCustomer>().Where(c => (object)ss.Set<ValuedCustomer>()
+                .Where(other => other.Id == c.Id && other.Id < 0)
+                .Select(other => other.ShippingAddress)
+                .DefaultIfEmpty()
+                .OrderBy(a => a.ZipCode)
+                .FirstOrDefault() is AddressStruct));
+
     public override async Task Subquery_over_complex_type(bool async)
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => base.Subquery_over_complex_type(async));

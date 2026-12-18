@@ -1803,6 +1803,46 @@ WHERE [p].[Id_Id] = @entity_equality_people_Id1
 """);
     }
 
+    public override async Task Type_test_on_default_complex_struct_from_empty_subquery(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_empty_subquery(async);
+
+        AssertSql(
+            """
+SELECT [v].[Id], [v].[Name], [v].[BillingAddress_AddressLine1], [v].[BillingAddress_AddressLine2], [v].[BillingAddress_ZipCode], [v].[BillingAddress_Country_Code], [v].[BillingAddress_Country_FullName], [v].[ShippingAddress_AddressLine1], [v].[ShippingAddress_AddressLine2], [v].[ShippingAddress_ZipCode], [v].[ShippingAddress_Country_Code], [v].[ShippingAddress_Country_FullName]
+FROM [ValuedCustomer] AS [v]
+""");
+    }
+
+    public override async Task Type_test_on_default_complex_struct_from_DefaultIfEmpty(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_DefaultIfEmpty(async);
+
+        AssertSql(
+            """
+SELECT CAST(1 AS bit)
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN (
+    SELECT 1 AS empty
+    FROM [ValuedCustomer] AS [v]
+    WHERE [v].[Id] < 0
+) AS [v0] ON 1 = 1
+""");
+    }
+
+    public override async Task Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(bool async)
+    {
+        await base.Type_test_on_default_complex_struct_from_DefaultIfEmpty_subquery(async);
+
+        AssertSql(
+            """
+SELECT [v].[Id], [v].[Name], [v].[BillingAddress_AddressLine1], [v].[BillingAddress_AddressLine2], [v].[BillingAddress_ZipCode], [v].[BillingAddress_Country_Code], [v].[BillingAddress_Country_FullName], [v].[ShippingAddress_AddressLine1], [v].[ShippingAddress_AddressLine2], [v].[ShippingAddress_ZipCode], [v].[ShippingAddress_Country_Code], [v].[ShippingAddress_Country_FullName]
+FROM [ValuedCustomer] AS [v]
+""");
+    }
+
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());

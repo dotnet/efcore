@@ -19,6 +19,15 @@ public abstract class ComplexTableSplittingMiscellaneousRelationalTestBase<TFixt
     public virtual Task FromSql_on_root()
         => RelationalAssociationsTests.FromSql_on_root(this, Fixture);
 
+    // Checking whether a table-split complex property on the row of a single-result subquery is present would duplicate the subquery
+    public override async Task Where_type_test_on_optional_associate_on_GroupBy_First()
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(base.Where_type_test_on_optional_associate_on_GroupBy_First);
+
+        Assert.Equal(
+            RelationalStrings.SubqueryOverComplexTypesNotSupported("RootEntity.OptionalAssociate#AssociateType"), exception.Message);
+    }
+
     protected void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 }

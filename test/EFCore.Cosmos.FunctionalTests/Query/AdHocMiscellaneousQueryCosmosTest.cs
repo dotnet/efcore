@@ -149,6 +149,94 @@ public class AdHocMiscellaneousQueryCosmosTest(NonSharedFixture fixture) : NonSh
 
     #endregion
 
+    #region MissingOptionalMember
+
+    // A type test on an optional member is false when the member is null or missing from the document
+    [Fact]
+    public virtual async Task Type_test_on_optional_complex_property_and_owned_navigation_missing_from_document()
+    {
+        var contextFactory = await InitializeNonSharedTest<MissingOptionalMemberContext>(
+            onModelCreating: b => b.Entity<MissingOptionalMemberContext.Entity>(e =>
+            {
+                e.Property(x => x.Id).ValueGeneratedNever();
+                e.ToContainer("Entities");
+                e.ComplexProperty(x => x.OptionalComplex);
+                e.OwnsOne(x => x.OptionalOwned);
+            }),
+            seed: SeedMissingOptionalMember);
+
+        await using var context = contextFactory.CreateDbContext();
+
+        var complexFlags = await context.Entities
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, IsComplex = e.OptionalComplex is MissingOptionalMemberContext.ComplexInfo })
+            .ToListAsync();
+        Assert.Equal([false, false, true], complexFlags.Select(e => e.IsComplex));
+
+        var ownedFlags = await context.Entities
+            .OrderBy(e => e.Id)
+            .Select(e => new { e.Id, IsOwned = e.OptionalOwned is MissingOptionalMemberContext.OwnedInfo })
+            .ToListAsync();
+        Assert.Equal([false, false, true], ownedFlags.Select(e => e.IsOwned));
+
+        var withoutComplex = await context.Entities
+            .Where(e => !(e.OptionalComplex is MissingOptionalMemberContext.ComplexInfo))
+            .OrderBy(e => e.Id)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1, 2], withoutComplex);
+
+        var withoutOwned = await context.Entities
+            .Where(e => !(e.OptionalOwned is MissingOptionalMemberContext.OwnedInfo))
+            .OrderBy(e => e.Id)
+            .Select(e => e.Id)
+            .ToListAsync();
+        Assert.Equal([1, 2], withoutOwned);
+    }
+
+    protected async Task SeedMissingOptionalMember(MissingOptionalMemberContext context)
+    {
+        var container = context.GetService<ISingletonCosmosClientWrapper>().Client
+            .GetContainer(context.Database.GetCosmosDatabaseId(), containerId: "Entities");
+
+        string[] documents =
+        [
+            """{ "id": "1", "Id": 1, "$type": "Entity" }""",
+            """{ "id": "2", "Id": 2, "$type": "Entity", "OptionalComplex": null, "OptionalOwned": null }""",
+            """{ "id": "3", "Id": 3, "$type": "Entity", "OptionalComplex": { "Name": "c" }, "OptionalOwned": { "Name": "o" } }"""
+        ];
+
+        foreach (var document in documents)
+        {
+            await AdHocCosmosTestHelpers.CreateCustomEntityHelperAsync(container, document, CancellationToken.None);
+        }
+    }
+
+    protected class MissingOptionalMemberContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Entity> Entities
+            => Set<Entity>();
+
+        public class Entity
+        {
+            public int Id { get; set; }
+            public ComplexInfo? OptionalComplex { get; set; }
+            public OwnedInfo? OptionalOwned { get; set; }
+        }
+
+        public class ComplexInfo
+        {
+            public string? Name { get; set; }
+        }
+
+        public class OwnedInfo
+        {
+            public string? Name { get; set; }
+        }
+    }
+
+    #endregion
+
     #region 34911
 
     [Fact]
