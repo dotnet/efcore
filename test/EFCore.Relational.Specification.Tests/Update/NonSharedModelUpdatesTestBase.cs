@@ -1761,6 +1761,179 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             });
     }
 
+    public static readonly IEnumerable<object[]> IsAsyncAndQueryTrackingBehaviorData =
+        from a in new[] { false, true }
+        from trackingBehavior in Enum.GetValues<QueryTrackingBehavior>()
+        select new object[] { a, trackingBehavior };
+
+    [Theory, MemberData(nameof(IsAsyncAndQueryTrackingBehaviorData))] // Issue #39060
+    public virtual async Task Required_json_collection_missing_from_the_stored_json_is_loaded_as_empty(
+        bool async,
+        QueryTrackingBehavior trackingBehavior)
+    {
+        var contextFactory = await InitializeRequiredNestedJsonCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                await AddRequiredNestedJsonParent(context);
+
+                // Written as if before the collections were added to the model. The second element has the property, so this also covers
+                // the collection of one element not carrying over to the next one.
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Reference", """'{"Name":"R"}'""");
+                await SetColumnValueAsync(
+                    context, "RequiredNestedJsonParent", "Outer",
+                    """'[{"Name":"O1"},{"Name":"O2","Inner":[{"Name":"I"}]},{"Name":"O3"}]'""");
+            },
+            async context => AssertRequiredNestedJsonParent(
+                context,
+                await QuerySingle(context.Set<RequiredNestedJsonParent>().AsTracking(trackingBehavior), async),
+                trackingBehavior));
+    }
+
+    [Theory, MemberData(nameof(IsAsyncAndQueryTrackingBehaviorData))] // Issue #39060
+    public virtual async Task Required_json_collection_stored_as_null_is_loaded_as_null(
+        bool async,
+        QueryTrackingBehavior trackingBehavior)
+    {
+        var contextFactory = await InitializeRequiredNestedJsonCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                await AddRequiredNestedJsonParent(context);
+
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Reference", """'{"Name":"R","Items":null}'""");
+                await SetColumnValueAsync(
+                    context, "RequiredNestedJsonParent", "Outer",
+                    """'[{"Name":"O1","Inner":null},{"Name":"O2","Inner":[{"Name":"I"}]},{"Name":"O3","Inner":null}]'""");
+            },
+            async context =>
+            {
+                var parent = await QuerySingle(context.Set<RequiredNestedJsonParent>().AsTracking(trackingBehavior), async);
+
+                // Unlike a missing property, null is a value that was stored, so it's kept
+                Assert.Equal("R", parent.Reference.Name);
+                Assert.Null(parent.Reference.Items);
+                Assert.Equal(["O1", "O2", "O3"], parent.Outer.Select(o => o.Name));
+                Assert.Null(parent.Outer[0].Inner);
+                Assert.Equal("I", Assert.Single(parent.Outer[1].Inner).Name);
+                Assert.Null(parent.Outer[2].Inner);
+            });
+    }
+
+    [Theory, InlineData(false), InlineData(true)] // Issue #39060
+    public virtual async Task Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(bool async)
+    {
+        var contextFactory = await InitializeRequiredNestedJsonCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                await AddRequiredNestedJsonParent(context);
+
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Reference", """'{"Name":"R"}'""");
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Outer", """'[{"Name":"O1"}]'""");
+            },
+            async context =>
+            {
+                var parent = await QuerySingle(context.Set<RequiredNestedJsonParent>(), async);
+
+                // An unrelated change doesn't rewrite the columns that contain the missing collections
+                parent.Name = "B";
+                await SaveChanges(context, async);
+
+                parent.Reference.Items.Add(new JsonChild { Name = "I1" });
+                parent.Outer[0].Inner.Add(new JsonChild { Name = "I2" });
+                await SaveChanges(context, async);
+            },
+            async context =>
+            {
+                var parent = await QuerySingle(context.Set<RequiredNestedJsonParent>(), async);
+
+                Assert.Equal("B", parent.Name);
+                Assert.Equal("I1", Assert.Single(parent.Reference.Items).Name);
+                Assert.Equal("I2", Assert.Single(Assert.Single(parent.Outer).Inner).Name);
+            });
+    }
+
+    [Theory, InlineData(false), InlineData(true)] // Issue #39060
+    public virtual async Task Querying_again_keeps_items_added_to_required_json_collection_missing_from_the_stored_json(bool async)
+    {
+        var contextFactory = await InitializeRequiredNestedJsonCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                await AddRequiredNestedJsonParent(context);
+
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Reference", """'{"Name":"R"}'""");
+                await SetColumnValueAsync(context, "RequiredNestedJsonParent", "Outer", """'[{"Name":"O1"}]'""");
+            },
+            async context =>
+            {
+                var parent = await QuerySingle(context.Set<RequiredNestedJsonParent>(), async);
+                parent.Reference.Items.Add(new JsonChild { Name = "I1" });
+                parent.Outer[0].Inner.Add(new JsonChild { Name = "I2" });
+
+                // The property is still missing from the document, but the owners are already tracked
+                Assert.Same(parent, await QuerySingle(context.Set<RequiredNestedJsonParent>(), async));
+                Assert.Equal("I1", Assert.Single(parent.Reference.Items).Name);
+                Assert.Equal("I2", Assert.Single(Assert.Single(parent.Outer).Inner).Name);
+
+                await SaveChanges(context, async);
+            },
+            async context =>
+            {
+                var parent = await QuerySingle(context.Set<RequiredNestedJsonParent>(), async);
+
+                Assert.Equal("I1", Assert.Single(parent.Reference.Items).Name);
+                Assert.Equal("I2", Assert.Single(Assert.Single(parent.Outer).Inner).Name);
+            });
+    }
+
+    private static async Task AddRequiredNestedJsonParent(DbContext context)
+    {
+        context.Add(
+            new RequiredNestedJsonParent
+            {
+                Name = "A",
+                Reference = new RequiredJsonReference { Name = "R", Items = [] },
+                Outer = [new RequiredJsonOuterItem { Name = "O1", Inner = [] }]
+            });
+        await context.SaveChangesAsync();
+    }
+
+    private static void AssertRequiredNestedJsonParent(
+        DbContext context,
+        RequiredNestedJsonParent parent,
+        QueryTrackingBehavior trackingBehavior)
+    {
+        Assert.Equal("R", parent.Reference.Name);
+        Assert.NotNull(parent.Reference.Items);
+        Assert.Empty(parent.Reference.Items);
+
+        Assert.Equal(["O1", "O2", "O3"], parent.Outer.Select(o => o.Name));
+        Assert.NotNull(parent.Outer[0].Inner);
+        Assert.Empty(parent.Outer[0].Inner);
+        Assert.Equal("I", Assert.Single(parent.Outer[1].Inner).Name);
+        Assert.NotNull(parent.Outer[2].Inner);
+        Assert.Empty(parent.Outer[2].Inner);
+
+        if (trackingBehavior == QueryTrackingBehavior.TrackAll)
+        {
+            Assert.False(context.ChangeTracker.HasChanges());
+        }
+        else
+        {
+            Assert.Empty(context.ChangeTracker.Entries());
+        }
+    }
+
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)] // Issue #33452
     public virtual async Task Nullable_json_collection_projected_directly_is_loaded_as_null_or_empty(bool async, bool nested)
     {
@@ -2762,6 +2935,25 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
             },
             onConfiguring: IgnoreOwnedEntityMappedToJsonCollectionWarning);
 
+    protected virtual Task<ContextFactory<DbContext>> InitializeRequiredNestedJsonCollectionTest()
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<RequiredNestedJsonParent>(b =>
+            {
+                b.OwnsOne(
+                    p => p.Reference, r =>
+                    {
+                        r.ToJson();
+                        r.OwnsMany(x => x.Items);
+                    });
+                b.OwnsMany(
+                    p => p.Outer, o =>
+                    {
+                        o.ToJson();
+                        o.OwnsMany(x => x.Inner);
+                    });
+            }),
+            onConfiguring: IgnoreOwnedEntityMappedToJsonCollectionWarning);
+
     /// <summary>
     ///     The model shared by the tests of JSON collections that aren't nullable (issue #33452): one that isn't annotated as nullable,
     ///     one that is opted out with <c>IsRequired()</c>, and one that is opted out with <see cref="RequiredAttribute" />.
@@ -2855,6 +3047,26 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
     private class JsonChild
     {
         public string? Name { get; set; }
+    }
+
+    private class RequiredNestedJsonParent
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public RequiredJsonReference Reference { get; set; } = null!;
+        public List<RequiredJsonOuterItem> Outer { get; set; } = null!;
+    }
+
+    private class RequiredJsonReference
+    {
+        public string? Name { get; set; }
+        public List<JsonChild> Items { get; set; } = null!;
+    }
+
+    private class RequiredJsonOuterItem
+    {
+        public string? Name { get; set; }
+        public ICollection<JsonChild> Inner { get; set; } = null!;
     }
 
     private class NotNullableJsonParent

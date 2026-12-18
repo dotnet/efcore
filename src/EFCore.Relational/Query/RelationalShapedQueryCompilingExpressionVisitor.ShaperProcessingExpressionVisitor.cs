@@ -1757,9 +1757,11 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                     innerFixupMap[navigationJsonPropertyName] = fixup;
 
-                    // A required complex collection absent from the document (e.g. added to the type after the row was persisted) must
-                    // materialize as empty rather than null; an explicit JSON null is still materialized as null. See #38625.
+                    // A required collection absent from the document (e.g. added to the type after the row was persisted) must
+                    // materialize as empty rather than null. A null that is stored explicitly is kept for an owned collection, since it
+                    // can be saved. See #38625 and #39060.
                     if (nestedStructuralProperty is IComplexProperty { IsNullable: false }
+                            or INavigation { ForeignKey.IsRequiredDependent: true }
                         && !nestedStructuralProperty.IsShadowProperty())
                     {
                         innerAbsentPropertyFixupMap[navigationJsonPropertyName] =
@@ -1972,6 +1974,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // which happens at the end (after we read everything to guarantee that we can instantiate the entity
             private readonly Dictionary<string, ParameterExpression> _navigationVariableMap = [];
 
+            // for the navigations that have an absent-property fixup, the variable tracking whether the property was in the document
+            private readonly Dictionary<string, ParameterExpression> _navigationReadVariableMap = [];
 
             public BlockExpression Rewrite(BlockExpression jsonEntityShaperMaterializer)
                 => (BlockExpression)VisitBlock(jsonEntityShaperMaterializer);
@@ -2183,15 +2187,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     && absentFixupParameter.Type == jsonStructuralTypeVariable.Type,
                                     "The absent-property fixup must take only the instance being materialized");
 
-                                // An explicit null in the document already materializes as the empty collection, so a variable that is
-                                // still null after the read loop means the key was absent
                                 var absentPropertyFixupExpression = isValueType
                                     ? ReplacingExpressionVisitor.Replace(
                                         absentPropertyFixup.Parameters[0], jsonStructuralTypeVariable, absentPropertyFixup.Body)
                                     : Invoke(absentPropertyFixup, jsonStructuralTypeVariable);
 
                                 fixupExpression = IfThenElse(
-                                    NotEqual(navigationVariable, Constant(null, navigationVariable.Type)),
+                                    _navigationReadVariableMap[fixup.Key],
                                     fixupExpression,
                                     absentPropertyFixupExpression);
                             }
@@ -2315,7 +2317,18 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 jsonReaderDataParameter,
                                 MakeMemberAccess(QueryCompilationContext.QueryContextParameter, QueryContextQueryLoggerProperty)));
 
-                        readExpressions.Add(Block(moveNext, captureState, assignment, managerRecreation, Empty()));
+                        var readBlockExpressions = new List<Expression> { moveNext, captureState, assignment, managerRecreation };
+
+                        if (innerAbsentPropertyFixupMap.ContainsKey(innerShaperMapElementKey))
+                        {
+                            var readVariable = Variable(typeof(bool));
+                            finalBlockVariables.Add(readVariable);
+                            _navigationReadVariableMap[innerShaperMapElementKey] = readVariable;
+                            readBlockExpressions.Add(Assign(readVariable, Constant(true)));
+                        }
+
+                        readBlockExpressions.Add(Empty());
+                        readExpressions.Add(Block(readBlockExpressions));
                     }
 
                     var switchCases = new List<SwitchCase>();
