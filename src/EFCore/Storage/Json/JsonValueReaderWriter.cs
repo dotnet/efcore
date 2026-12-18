@@ -29,10 +29,37 @@ public abstract class JsonValueReaderWriter
     private static readonly ConditionalWeakTable<Type, JsonValueReaderWriter?> Instances = new();
     private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
 
-    internal static JsonWriterOptions DefaultWriterOptions { get; } = new()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonWriterOptions DefaultWriterOptions { get; } = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonReaderOptions GetReaderOptions(DbContext? context)
+        => context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static JsonWriterOptions GetWriterOptions(DbContext? context)
+        => context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions;
 
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
@@ -147,7 +174,7 @@ public abstract class JsonValueReaderWriter
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
     public object FromJsonString(string json, DbContext? context = null, object? existingObject = null)
-        => FromJsonString(json, context, existingObject, context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default);
+        => FromJsonString(json, context, existingObject, GetReaderOptions(context));
 
     /// <summary>
     ///     Reads the value from JSON in a string using the given reader options.
@@ -188,7 +215,7 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of the given value.</returns>
     public string ToJsonString(object? value, DbContext? context = null)
-        => ToJsonString(value, context, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions);
+        => ToJsonString(value, context, GetWriterOptions(context));
 
     /// <summary>
     ///     Writes the value to a JSON string using the given writer options.
@@ -236,8 +263,7 @@ public abstract class JsonValueReaderWriter
     /// <param name="context">The current context, or <see langword="null" />.</param>
     /// <returns>The JSON representation of a JSON object with the specified property and value.</returns>
     public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context = null)
-        => ToJsonObjectString(
-            propertyName, value, context, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? DefaultWriterOptions);
+        => ToJsonObjectString(propertyName, value, context, GetWriterOptions(context));
 
     /// <summary>
     ///     Writes a JSON object with the specified property and value using the given writer options.

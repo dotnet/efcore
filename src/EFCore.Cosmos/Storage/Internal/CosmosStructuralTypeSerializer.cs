@@ -59,7 +59,7 @@ public class CosmosStructuralTypeSerializer
         ICosmosStructuralTypeSerializerProvider provider, ITypeBase structuralType, JsonWriterOptions? writerOptions = null)
     {
         _structuralType = structuralType;
-        _writerOptions = writerOptions ?? CosmosClientWrapper.JsonWriterOptions;
+        _writerOptions = writerOptions ?? JsonValueReaderWriter.DefaultWriterOptions;
 
         _discriminatorProperty = structuralType.FindDiscriminatorProperty() is { } dp
             ? (dp, dp.GetJsonPropertyName(),

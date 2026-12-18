@@ -10,16 +10,6 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
 public partial class CosmosShapedQueryCompilingExpressionVisitor
 {
-    /// <summary>
-    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-    ///     any release. You should only use it directly in your code with extreme caution and knowing that
-    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-    /// </summary>
-    [EntityFrameworkInternal]
-    public static JsonReaderData CreateJsonReaderData(ReadOnlyMemory<byte> data, DbContext context)
-        => new(data, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(context));
-
     private sealed partial class ShaperProcessingExpressionVisitor
     {
         private static readonly MethodInfo CreateUnableToDiscriminateExceptionMethod
@@ -28,9 +18,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private static readonly byte[] WhiteSpaceBytes = Encoding.UTF8.GetBytes(" \t\r\n");
         private static readonly byte EndArrayByte = Encoding.UTF8.GetBytes("]")[0];
         private static readonly byte NextItemByte = Encoding.UTF8.GetBytes(",")[0];
-
-        public static JsonReaderOptions GetJsonReaderOptions(DbContext context)
-            => context.GetService<ICoreSingletonOptions>().JsonReaderOptions;
 
         public static ReadOnlyMemory<byte> ExtractDocuments(ReadOnlyMemory<byte> data, JsonReaderOptions readerOptions)
         {
@@ -84,7 +71,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // The shaper might be a constant expression, in which case it won't consume any bytes. In that case, we need to skip the next token.
             if (shaperBytesConsumed == 0)
             {
-                var reader = new Utf8JsonReader(data.Span, GetJsonReaderOptions(queryContext.Context));
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                var reader = new Utf8JsonReader(data.Span, JsonValueReaderWriter.GetReaderOptions(queryContext.Context));
+#pragma warning restore EF1001
                 reader.Read();
                 reader.Skip();
                 shaperBytesConsumed = (int)reader.BytesConsumed;
@@ -113,7 +102,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             // TODO: throw a better exception for non ICollection navigations
             var collection = (ICollection<TElement>)creator();
 
-            var reader = new Utf8JsonReader(data.Span, GetJsonReaderOptions(queryContext.Context));
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            var reader = new Utf8JsonReader(data.Span, JsonValueReaderWriter.GetReaderOptions(queryContext.Context));
+#pragma warning restore EF1001
             reader.Read();
             data = data[(int)reader.BytesConsumed..];
             bytesConsumed = (int)reader.BytesConsumed;

@@ -79,8 +79,9 @@ public static class RelationalJsonUtilities
         }
 
         using var stream = new MemoryStream();
-        var options = context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? new CoreOptionsExtension().JsonWriterOptions;
-        using var writer = new Utf8JsonWriter(stream, options);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        using var writer = new Utf8JsonWriter(stream, JsonValueReaderWriter.GetWriterOptions(context));
+#pragma warning restore EF1001
 
         WriteJson(writer, complexType, value, collection);
 
