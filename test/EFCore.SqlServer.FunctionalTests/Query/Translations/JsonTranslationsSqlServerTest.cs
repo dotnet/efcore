@@ -122,6 +122,21 @@ WHERE ISJSON([j].[JsonOwnedType]) = 1
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public override async Task IsJson_document_from_client_extension_helper(bool async)
+    {
+        await base.IsJson_document_from_client_extension_helper(async);
+
+        AssertSql(
+            """
+@GetJsonDocument='{"value":8}' (Size = 4000)
+
+SELECT [j].[Id]
+FROM [JsonEntities] AS [j]
+WHERE ISJSON(@GetJsonDocument) = 1
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task JsonValue_scalar_and_parameterized_path(bool async)
     {
         await using var context = CreateContext();

@@ -43,11 +43,7 @@ public class RelationalEvaluatableExpressionFilter : EvaluatableExpressionFilter
                 return false;
             }
 
-            // Keep DbFunctions extension calls server-side even when all arguments are evaluatable.
-            if (method.IsStatic
-                && method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), inherit: false)
-                && method.GetParameters() is [{ ParameterType: var parameterType }, ..]
-                && parameterType == typeof(DbFunctions))
+            if (method.DeclaringType == typeof(RelationalDbFunctionsExtensions))
             {
                 return false;
             }

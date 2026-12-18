@@ -71,6 +71,15 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
             // EF always writes valid JSON out to an owned JSON column, so every row is expected back.
             ss => ss.Set<JsonTranslationsEntity>());
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task IsJson_document_from_client_extension_helper(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<JsonTranslationsEntity>()
+                .Where(e => EF.Functions.IsJson(EF.Functions.GetJsonDocument()))
+                .Select(e => e.Id),
+            ss => ss.Set<JsonTranslationsEntity>().Select(e => e.Id));
+
     // Deliberately stricter than RFC 8259: SQL Server's single-argument ISJSON() only considers objects and arrays to be valid JSON,
     // while SQLite's json_valid() also accepts bare scalars such as 8. The seeded data contains no bare scalars, so this check matches
     // both providers.
@@ -309,4 +318,10 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
 
     protected JsonTranslationsQueryContext CreateContext()
         => Fixture.CreateContext();
+}
+
+public static class JsonTranslationsDbFunctionsExtensions
+{
+    public static string GetJsonDocument(this DbFunctions _)
+        => """{"value":8}""";
 }

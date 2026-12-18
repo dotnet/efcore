@@ -107,6 +107,21 @@ WHERE json_valid("j"."JsonOwnedType") = 1
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public override async Task IsJson_document_from_client_extension_helper(bool async)
+    {
+        await base.IsJson_document_from_client_extension_helper(async);
+
+        AssertSql(
+            """
+@GetJsonDocument='{"value":8}' (Size = 11)
+
+SELECT "j"."Id"
+FROM "JsonEntities" AS "j"
+WHERE json_valid(@GetJsonDocument) = 1
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public async Task JsonExtract_single_path(bool async)
     {
         await using var context = CreateContext();
