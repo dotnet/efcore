@@ -67,6 +67,22 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
     {
         var operations = new List<MigrationOperation>();
         var rebuilds = new Dictionary<(string Table, string? Schema), RebuildContext>();
+
+        // The current names of the columns added in this migration, by table
+        var addedColumns = new Dictionary<(string Table, string? Schema), HashSet<string>>();
+
+        void AddCreateIndex(CreateIndexOperation createIndexOperation)
+        {
+            if (rebuilds.TryGetValue((createIndexOperation.Table, createIndexOperation.Schema), out var rebuild)
+                && rebuild.RequiresRebuild(createIndexOperation))
+            {
+                rebuild.OperationsToReplace.Add(createIndexOperation);
+                rebuild.CreateIndexesDeferred.Add(createIndexOperation.Name);
+            }
+
+            operations.Add(createIndexOperation);
+        }
+
         foreach (var operation in migrationOperations)
         {
             switch (operation)
@@ -94,6 +110,19 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                     var rebuild = rebuilds.GetOrAddNew((dropColumnOperation.Table, dropColumnOperation.Schema));
                     rebuild.OperationsToReplace.Add(dropColumnOperation);
                     rebuild.DropColumnsDeferred.Add(dropColumnOperation.Name);
+
+                    // The dropped column's pending operations mustn't apply to a column that later takes its name
+                    if (rebuild.AddColumnsDeferred.Remove(dropColumnOperation.Name, out var droppedAddColumnOperation))
+                    {
+                        rebuild.PendingComputedColumns.Remove(droppedAddColumnOperation);
+                    }
+
+                    rebuild.RenameColumnsDeferred.Remove(dropColumnOperation.Name);
+                    rebuild.AlterColumnsDeferred.Remove(dropColumnOperation.Name);
+                    rebuild.ColumnsWithUnsupportedAlterations.Remove(dropColumnOperation.Name);
+                    rebuild.ColumnAffinityChanges.Remove(dropColumnOperation.Name);
+                    addedColumns.GetValueOrDefault((dropColumnOperation.Table, dropColumnOperation.Schema))
+                        ?.Remove(dropColumnOperation.Name);
 
                     operations.Add(dropColumnOperation);
 
@@ -125,7 +154,60 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 {
                     var rebuild = rebuilds.GetOrAddNew((alterColumnOperation.Table, alterColumnOperation.Schema));
                     rebuild.OperationsToReplace.Add(alterColumnOperation);
-                    rebuild.AlterColumnsDeferred.Add(alterColumnOperation.Name, alterColumnOperation);
+
+                    // The rebuild copies a column's values from the original table, which computes them with the original SQL
+                    if (alterColumnOperation.ComputedColumnSql != null
+                        && alterColumnOperation.ComputedColumnSql != alterColumnOperation.OldColumn.ComputedColumnSql)
+                    {
+                        rebuild.ColumnsWithUnsupportedAlterations.Add(alterColumnOperation.Name);
+                    }
+
+                    // Changing a column's type affinity converts its values. The rebuild converts the original values to the final
+                    // affinity, which only gives the same values as the alterations if the affinity changes at most once.
+                    rebuild.ColumnAffinityChanges.TryGetValue(alterColumnOperation.Name, out var affinityChanges);
+                    if (GetAffinity(alterColumnOperation.OldColumn) is { } oldAffinity
+                        && GetAffinity(alterColumnOperation) is { } newAffinity
+                        && oldAffinity != newAffinity)
+                    {
+                        affinityChanges++;
+                    }
+
+                    rebuild.ColumnAffinityChanges[alterColumnOperation.Name] = affinityChanges;
+                    if (affinityChanges > 1)
+                    {
+                        rebuild.ColumnsWithUnsupportedAlterations.Add(alterColumnOperation.Name);
+                    }
+
+                    // A computed column added in the rebuild that's made an ordinary column keeps the values computed at this
+                    // point, which later operations don't change. Any other alteration may change the values or type of a column
+                    // that the SQL of the computed columns added in the rebuild refers to, before they're made ordinary columns.
+                    var alteredAddColumnOperation = rebuild.FindAddColumnDeferred(alterColumnOperation.Name);
+                    var computedColumnMadeOrdinary = alterColumnOperation.ComputedColumnSql == null
+                        && alteredAddColumnOperation != null
+                        && rebuild.PendingComputedColumns.Remove(alteredAddColumnOperation);
+                    if (!computedColumnMadeOrdinary)
+                    {
+                        rebuild.InvalidatePendingComputedColumns(except: alteredAddColumnOperation);
+                    }
+
+                    // A computed column of the original table that's made an ordinary column is copied from the original table,
+                    // which computes its values from the original values of the columns that its SQL may refer to. That's only
+                    // correct if those columns have the same names and values there as they have now.
+                    if (alteredAddColumnOperation == null
+                        && alterColumnOperation.ComputedColumnSql == null
+                        && alterColumnOperation.OldColumn.ComputedColumnSql != null
+                        && rebuild.HasPendingValueChanges(except: alterColumnOperation.Name))
+                    {
+                        rebuild.ColumnsWithUnsupportedAlterations.Add(alterColumnOperation.Name);
+                    }
+
+                    // When a column is altered more than once, the rebuild creates it from the target model, so only the backfill
+                    // of NULL values matters. The first alteration that makes the column required is the one that backfills them.
+                    if (!rebuild.AlterColumnsDeferred.TryGetValue(alterColumnOperation.Name, out var previousAlterColumnOperation)
+                        || !RequiresBackfill(previousAlterColumnOperation))
+                    {
+                        rebuild.AlterColumnsDeferred[alterColumnOperation.Name] = alterColumnOperation;
+                    }
 
                     operations.Add(alterColumnOperation);
 
@@ -134,21 +216,26 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
                 case CreateIndexOperation createIndexOperation:
                 {
-                    if (rebuilds.TryGetValue((createIndexOperation.Table, createIndexOperation.Schema), out var rebuild)
-                        && (rebuild.AddColumnsDeferred.Keys.Intersect(createIndexOperation.Columns).Any()
-                            || rebuild.RenameColumnsDeferred.Keys.Intersect(createIndexOperation.Columns).Any()))
-                    {
-                        rebuild.OperationsToReplace.Add(createIndexOperation);
-                        rebuild.CreateIndexesDeferred.Add(createIndexOperation.Name);
-                    }
-
-                    operations.Add(createIndexOperation);
+                    AddCreateIndex(createIndexOperation);
 
                     break;
                 }
 
                 case RenameIndexOperation renameIndexOperation:
                 {
+                    // Index names are unique in a SQLite database, which ignores schemas, so the index is found by its name
+                    var rebuild = rebuilds.Values.FirstOrDefault(r => r.CreateIndexesDeferred.Contains(renameIndexOperation.Name));
+                    if (rebuild != null
+                        && rebuild.CreateIndexesDeferred.Remove(renameIndexOperation.Name))
+                    {
+                        // The index is only created in the rebuild, which creates it from the target model with its new name
+                        rebuild.OperationsToReplace.Add(renameIndexOperation);
+                        rebuild.CreateIndexesDeferred.Add(renameIndexOperation.NewName);
+                        operations.Add(renameIndexOperation);
+
+                        break;
+                    }
+
                     var index = renameIndexOperation.Table != null
                         ? model?.GetRelationalModel().FindTable(renameIndexOperation.Table, renameIndexOperation.Schema)
                             ?.Indexes.FirstOrDefault(i => i.Name == renameIndexOperation.NewName)
@@ -163,7 +250,8 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                                 Name = renameIndexOperation.Name
                             });
 
-                        operations.Add(CreateIndexOperation.CreateFrom(index));
+                        // The index may refer to columns that only get their names in the rebuild
+                        AddCreateIndex(CreateIndexOperation.CreateFrom(index));
                     }
                     else
                     {
@@ -175,11 +263,43 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
                 case AddColumnOperation addColumnOperation:
                 {
+                    if (!addedColumns.TryGetValue((addColumnOperation.Table, addColumnOperation.Schema), out var tableAddedColumns))
+                    {
+                        tableAddedColumns = new HashSet<string>(SqliteIdentifierComparer.Instance);
+                        addedColumns.Add((addColumnOperation.Table, addColumnOperation.Schema), tableAddedColumns);
+                    }
+
+                    tableAddedColumns.Add(addColumnOperation.Name);
+
+                    // The column's name may still be taken by a column that's only dropped in the rebuild. A computed column's SQL may
+                    // refer to columns by names that they only get in the rebuild, and SQLite can't add a stored computed column.
                     if (rebuilds.TryGetValue((addColumnOperation.Table, addColumnOperation.Schema), out var rebuild)
-                        && rebuild.DropColumnsDeferred.Contains(addColumnOperation.Name))
+                        && (rebuild.DropColumnsDeferred.Contains(addColumnOperation.Name)
+                            || (addColumnOperation.ComputedColumnSql != null
+                                && (addColumnOperation.IsStored == true
+                                    || rebuild.AddColumnsDeferred.Count > 0
+                                    || rebuild.RenameColumnsDeferred.Count > 0))))
                     {
                         rebuild.OperationsToReplace.Add(addColumnOperation);
-                        rebuild.AddColumnsDeferred.Add(addColumnOperation.Name, addColumnOperation);
+
+                        // The added column takes the place of a column that the SQL of the computed columns added in the rebuild
+                        // may refer to
+                        rebuild.InvalidatePendingComputedColumns();
+
+                        if (addColumnOperation.ComputedColumnSql != null)
+                        {
+                            // The rebuild evaluates the computed column's SQL against the original table. That's only correct if the
+                            // columns it may refer to have the same names and values there as they have now.
+                            rebuild.PendingComputedColumns.Add(addColumnOperation);
+                            if (rebuild.RenameColumnsDeferred.Count > 0
+                                || rebuild.AddColumnsDeferred.Count > 0
+                                || rebuild.AlterColumnsDeferred.Count > 0)
+                            {
+                                rebuild.UnsupportedComputedColumns.Add(addColumnOperation);
+                            }
+                        }
+
+                        rebuild.AddColumnsDeferred[addColumnOperation.Name] = addColumnOperation;
                     }
                     else if (addColumnOperation.Comment != null)
                     {
@@ -193,13 +313,51 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
                 case RenameColumnOperation renameColumnOperation:
                 {
+                    if (addedColumns.TryGetValue((renameColumnOperation.Table, renameColumnOperation.Schema), out var tableAddedColumns)
+                        && tableAddedColumns.Remove(renameColumnOperation.Name))
+                    {
+                        tableAddedColumns.Add(renameColumnOperation.NewName);
+                    }
+
                     if (rebuilds.TryGetValue((renameColumnOperation.Table, renameColumnOperation.Schema), out var rebuild))
                     {
-                        if (rebuild.DropColumnsDeferred.Contains(renameColumnOperation.NewName))
+                        if (rebuild.ColumnsWithUnsupportedAlterations.Remove(renameColumnOperation.Name))
                         {
+                            rebuild.ColumnsWithUnsupportedAlterations.Add(renameColumnOperation.NewName);
+                        }
+
+                        if (rebuild.ColumnAffinityChanges.Remove(renameColumnOperation.Name, out var affinityChanges))
+                        {
+                            rebuild.ColumnAffinityChanges[renameColumnOperation.NewName] = affinityChanges;
+                        }
+
+                        // Pending alterations move with the column
+                        if (rebuild.AlterColumnsDeferred.Remove(renameColumnOperation.Name, out var alterColumnOperation))
+                        {
+                            rebuild.AlterColumnsDeferred[renameColumnOperation.NewName] = alterColumnOperation;
+                        }
+
+                        if (rebuild.RenameColumnsDeferred.Remove(renameColumnOperation.Name, out var sourceColumn))
+                        {
+                            // The column only gets its current name in the rebuild, so it must be renamed again there
+                            rebuild.OperationsToReplace.Add(renameColumnOperation);
+                            rebuild.RenameColumnsDeferred[renameColumnOperation.NewName] = sourceColumn;
+                        }
+                        else if (rebuild.AddColumnsDeferred.Remove(renameColumnOperation.Name, out var addColumnOperation))
+                        {
+                            // The column is only added in the rebuild, so it must be added there with its new name
+                            rebuild.OperationsToReplace.Add(renameColumnOperation);
+                            rebuild.AddColumnsDeferred[renameColumnOperation.NewName] = addColumnOperation;
+                        }
+                        else if (rebuild.DropColumnsDeferred.Contains(renameColumnOperation.NewName)
+                                 || rebuild.AddColumnsDeferred.Values.Any(c => c.ComputedColumnSql != null))
+                        {
+                            // The new name is still taken by a column that is only dropped in the rebuild, or the SQL of a computed
+                            // column added in the rebuild, which is evaluated against the original table, may refer to the column by
+                            // its old name
                             rebuild.OperationsToReplace.Add(renameColumnOperation);
                             rebuild.DropColumnsDeferred.Add(renameColumnOperation.Name);
-                            rebuild.RenameColumnsDeferred.Add(renameColumnOperation.NewName, renameColumnOperation);
+                            rebuild.RenameColumnsDeferred[renameColumnOperation.NewName] = renameColumnOperation.Name;
                         }
                     }
 
@@ -216,7 +374,29 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                             (renameTableOperation.NewName ?? renameTableOperation.Name, renameTableOperation.NewSchema), rebuild);
                     }
 
+                    if (addedColumns.Remove((renameTableOperation.Name, renameTableOperation.Schema), out var tableAddedColumns))
+                    {
+                        addedColumns[(renameTableOperation.NewName ?? renameTableOperation.Name, renameTableOperation.NewSchema)] =
+                            tableAddedColumns;
+                    }
+
                     operations.Add(renameTableOperation);
+
+                    break;
+                }
+
+                case DropIndexOperation dropIndexOperation:
+                {
+                    // Index names are unique in a SQLite database, which ignores schemas, so the index is found by its name
+                    var rebuild = rebuilds.Values.FirstOrDefault(r => r.CreateIndexesDeferred.Contains(dropIndexOperation.Name));
+                    if (rebuild != null
+                        && rebuild.CreateIndexesDeferred.Remove(dropIndexOperation.Name))
+                    {
+                        // The index is only created in the rebuild, so there's no index to drop
+                        rebuild.OperationsToReplace.Add(dropIndexOperation);
+                    }
+
+                    operations.Add(dropIndexOperation);
 
                     break;
                 }
@@ -224,7 +404,6 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                 case AlterSequenceOperation:
                 case CreateSequenceOperation:
                 case CreateTableOperation:
-                case DropIndexOperation:
                 case DropSchemaOperation:
                 case DropSequenceOperation:
                 case DropTableOperation:
@@ -330,10 +509,7 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
                     Name = column.Name,
                     ColumnType = column.StoreType,
                     IsNullable = column.IsNullable,
-                    DefaultValue = rebuildContext.AddColumnsDeferred.TryGetValue(column.Name, out var originalOperation)
-                        && !originalOperation.IsNullable
-                            ? originalOperation.DefaultValue
-                            : defaultValue,
+                    DefaultValue = defaultValue,
                     DefaultValueSql = column.DefaultValueSql,
                     ComputedColumnSql = column.ComputedColumnSql,
                     IsStored = column.IsStored,
@@ -382,25 +558,75 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
             var first = true;
             foreach (var column in table.Columns)
             {
-                if (column.ComputedColumnSql != null
-                    || rebuildContext.AddColumnsDeferred.ContainsKey(column.Name))
+                if (column.ComputedColumnSql != null)
                 {
                     continue;
                 }
 
-                // Skip autoincrement primary key columns that are being added in this migration
-                var isAutoincrement = (column.FindAnnotation(SqliteAnnotationNames.Autoincrement)?.Value as bool?) == true;
-                var isPrimaryKey = column.Table.PrimaryKey?.Columns.Contains(column) == true;
-
-                if (isAutoincrement && isPrimaryKey)
+                if (rebuildContext.ColumnsWithUnsupportedAlterations.Contains(column.Name))
                 {
-                    // Check if this column is being added in the current migration
-                    var isNewColumn = migrationOperations.OfType<AddColumnOperation>()
-                        .Any(op => op.Table == key.Table && op.Schema == key.Schema && op.Name == column.Name);
+                    // The alterations changed the column's values in a way that copying them from the original table doesn't
+                    throw new NotSupportedException(SqliteStrings.InvalidMigrationOperation(nameof(AlterColumnOperation)));
+                }
 
-                    if (isNewColumn)
+                // Skip autoincrement primary key columns that are being added in this migration, so that they're generated
+                if ((column.FindAnnotation(SqliteAnnotationNames.Autoincrement)?.Value as bool?) == true
+                    && column.Table.PrimaryKey?.Columns.Contains(column) == true
+                    && addedColumns.TryGetValue(key, out var tableAddedColumns)
+                    && tableAddedColumns.Contains(column.Name))
+                {
+                    continue;
+                }
+
+                var backfillValue = rebuildContext.AlterColumnsDeferred.TryGetValue(column.Name, out var alterColumnOperation)
+                    && RequiresBackfill(alterColumnOperation)
+                        ? alterColumnOperation.DefaultValue
+                        : null;
+
+                // A column that's only added in the rebuild has no values to copy. The existing rows get the values they would have
+                // gotten from adding the column and then altering it: the column's computed values if it's no longer computed, or
+                // else its default, and the backfill value instead of NULL if it's made required.
+                string? addedColumnSql = null;
+                if (rebuildContext.AddColumnsDeferred.TryGetValue(column.Name, out var addColumnOperation))
+                {
+                    if (addColumnOperation.ComputedColumnSql != null
+                        && rebuildContext.UnsupportedComputedColumns.Contains(addColumnOperation))
                     {
-                        continue; // Skip newly added autoincrement columns
+                        throw new NotSupportedException(SqliteStrings.InvalidMigrationOperation(nameof(AlterColumnOperation)));
+                    }
+
+                    var addedValueSql = addColumnOperation.ComputedColumnSql != null
+                        ? "(" + addColumnOperation.ComputedColumnSql + ")"
+                        : addColumnOperation.DefaultValueSql != null
+                            ? "(" + addColumnOperation.DefaultValueSql + ")"
+                            : addColumnOperation.DefaultValue != null
+                                ? GenerateSqlLiteral(column, addColumnOperation.DefaultValue)
+                                : null;
+
+                    // SQLite converts the values to the column's type affinity when the column is added. Inserting them into the
+                    // rebuilt column converts them to its final affinity instead, which may give different values.
+                    if (addedValueSql != null
+                        && rebuildContext.ColumnAffinityChanges.TryGetValue(column.Name, out var affinityChanges)
+                        && affinityChanges > 0)
+                    {
+                        throw new NotSupportedException(SqliteStrings.InvalidMigrationOperation(nameof(AlterColumnOperation)));
+                    }
+
+                    if (addedValueSql == null)
+                    {
+                        if (backfillValue == null)
+                        {
+                            continue;
+                        }
+
+                        addedColumnSql = GenerateSqlLiteral(column, backfillValue);
+                    }
+                    else
+                    {
+                        addedColumnSql = backfillValue == null
+                            || (addColumnOperation.ComputedColumnSql == null && addColumnOperation.DefaultValueSql == null)
+                                ? addedValueSql
+                                : "IFNULL(" + addedValueSql + ", " + GenerateSqlLiteral(column, backfillValue) + ")";
                     }
                 }
 
@@ -416,31 +642,29 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
                 intoBuilder.Append(Dependencies.SqlGenerationHelper.DelimitIdentifier(column.Name));
 
-                var defaultValue = rebuildContext.AlterColumnsDeferred.TryGetValue(column.Name, out var alterColumnOperation)
-                    && alterColumnOperation is { IsNullable: false, OldColumn.IsNullable: true }
-                        ? alterColumnOperation.DefaultValue
-                        : null;
-                if (defaultValue != null)
+                if (addedColumnSql != null)
+                {
+                    selectBuilder.Append(addedColumnSql);
+
+                    continue;
+                }
+
+                if (backfillValue != null)
                 {
                     selectBuilder.Append("IFNULL(");
                 }
 
                 selectBuilder.Append(
                     Dependencies.SqlGenerationHelper.DelimitIdentifier(
-                        rebuildContext.RenameColumnsDeferred.TryGetValue(column.Name, out var renameColumnOperation)
-                            ? renameColumnOperation.Name
+                        rebuildContext.RenameColumnsDeferred.TryGetValue(column.Name, out var sourceColumn)
+                            ? sourceColumn
                             : column.Name));
 
-                if (defaultValue != null)
+                if (backfillValue != null)
                 {
-                    var defaultValueTypeMapping = (column.StoreType == null
-                            ? null
-                            : Dependencies.TypeMappingSource.FindMapping(defaultValue.GetType(), column.StoreType))
-                        ?? Dependencies.TypeMappingSource.GetMappingForValue(defaultValue);
-
                     selectBuilder
                         .Append(", ")
-                        .Append(defaultValueTypeMapping.GenerateSqlLiteral(defaultValue))
+                        .Append(GenerateSqlLiteral(column, backfillValue))
                         .Append(')');
                 }
             }
@@ -1306,17 +1530,166 @@ public class SqliteMigrationsSqlGenerator : MigrationsSqlGenerator
 
     #endregion
 
+    private static bool RequiresBackfill(AlterColumnOperation operation)
+        => operation is { IsNullable: false, OldColumn.IsNullable: true };
+
+    // See https://www.sqlite.org/datatype3.html#determination_of_column_affinity
+    private SqliteAffinity? GetAffinity(ColumnOperation column)
+    {
+        var storeType = column.ColumnType ?? Dependencies.TypeMappingSource.FindMapping(column.ClrType)?.StoreType;
+        if (storeType == null)
+        {
+            return null;
+        }
+
+        return storeType.Contains("INT", StringComparison.OrdinalIgnoreCase)
+            ? SqliteAffinity.Integer
+            : storeType.Contains("CHAR", StringComparison.OrdinalIgnoreCase)
+            || storeType.Contains("CLOB", StringComparison.OrdinalIgnoreCase)
+            || storeType.Contains("TEXT", StringComparison.OrdinalIgnoreCase)
+                ? SqliteAffinity.Text
+                : storeType.Contains("BLOB", StringComparison.OrdinalIgnoreCase)
+                || storeType.Length == 0
+                    ? SqliteAffinity.Blob
+                    : storeType.Contains("REAL", StringComparison.OrdinalIgnoreCase)
+                    || storeType.Contains("FLOA", StringComparison.OrdinalIgnoreCase)
+                    || storeType.Contains("DOUB", StringComparison.OrdinalIgnoreCase)
+                        ? SqliteAffinity.Real
+                        : SqliteAffinity.Numeric;
+    }
+
+    private enum SqliteAffinity
+    {
+        Integer,
+        Text,
+        Blob,
+        Real,
+        Numeric
+    }
+
+    private string GenerateSqlLiteral(IColumn column, object value)
+        => ((column.StoreType == null
+                    ? null
+                    : Dependencies.TypeMappingSource.FindMapping(value.GetType(), column.StoreType))
+                ?? Dependencies.TypeMappingSource.GetMappingForValue(value))
+            .GenerateSqlLiteral(value);
+
     private sealed class RebuildContext
     {
+        // SQLite compares column and index names case-insensitively, so the names tracked here are compared the same way
+        private static readonly IEqualityComparer<string> NameComparer = SqliteIdentifierComparer.Instance;
+
         public ICollection<MigrationOperation> OperationsToReplace { get; } = [];
-        public IDictionary<string, AddColumnOperation> AddColumnsDeferred { get; } = new Dictionary<string, AddColumnOperation>();
-        public ICollection<string> DropColumnsDeferred { get; } = new HashSet<string>();
-        public readonly IDictionary<string, AlterColumnOperation> AlterColumnsDeferred = new Dictionary<string, AlterColumnOperation>();
 
-        public readonly IDictionary<string, RenameColumnOperation> RenameColumnsDeferred =
-            new Dictionary<string, RenameColumnOperation>();
+        public IDictionary<string, AddColumnOperation> AddColumnsDeferred { get; } =
+            new Dictionary<string, AddColumnOperation>(NameComparer);
 
-        public ICollection<string> CreateIndexesDeferred { get; } = new HashSet<string>();
+        public ICollection<string> DropColumnsDeferred { get; } = new HashSet<string>(NameComparer);
+
+        public readonly IDictionary<string, AlterColumnOperation> AlterColumnsDeferred =
+            new Dictionary<string, AlterColumnOperation>(NameComparer);
+
+        // Maps the name of a column after the rebuild to the name of the column in the original table that it's copied from
+        public readonly IDictionary<string, string> RenameColumnsDeferred = new Dictionary<string, string>(NameComparer);
+
+        public ICollection<string> CreateIndexesDeferred { get; } = new HashSet<string>(NameComparer);
+
+        // Columns whose values the rebuild can't produce by copying them from the original table: columns made computed, or whose
+        // computed SQL changed, and columns whose type affinity changed more than once
+        public ISet<string> ColumnsWithUnsupportedAlterations { get; } = new HashSet<string>(NameComparer);
+
+        // The number of times each altered column's type affinity changed
+        public IDictionary<string, int> ColumnAffinityChanges { get; } = new Dictionary<string, int>(NameComparer);
+
+        // Computed columns added in the rebuild that haven't been made ordinary columns yet
+        public ISet<AddColumnOperation> PendingComputedColumns { get; } = new HashSet<AddColumnOperation>();
+
+        // Computed columns added in the rebuild whose SQL can't be evaluated against the original table, because a column it may
+        // refer to has a different name or different values there than when the computed column was made an ordinary column
+        public ISet<AddColumnOperation> UnsupportedComputedColumns { get; } = new HashSet<AddColumnOperation>();
         public ICollection<MigrationOperation> OperationsToWarnFor { get; } = [];
+
+        public static bool Intersects(IEnumerable<string> left, IEnumerable<string> right)
+            => left.Intersect(right, NameComparer).Any();
+
+        // Whether the index refers to a column that only gets its name in the rebuild. The index's filter may refer to any column.
+        public bool RequiresRebuild(CreateIndexOperation createIndexOperation)
+            => Intersects(AddColumnsDeferred.Keys, createIndexOperation.Columns)
+                || Intersects(RenameColumnsDeferred.Keys, createIndexOperation.Columns)
+                || (createIndexOperation.Filter != null && (AddColumnsDeferred.Count > 0 || RenameColumnsDeferred.Count > 0));
+
+        // Whether a column other than the given one has a different name or different values in the original table than it has
+        // at this point of the migration
+        public bool HasPendingValueChanges(string except)
+            => AddColumnsDeferred.Keys.Any(c => !NameComparer.Equals(c, except))
+                || RenameColumnsDeferred.Keys.Any(c => !NameComparer.Equals(c, except))
+                || AlterColumnsDeferred.Any(a => !NameComparer.Equals(a.Key, except) && RequiresBackfill(a.Value))
+                || ColumnAffinityChanges.Any(c => !NameComparer.Equals(c.Key, except) && c.Value > 0)
+                || ColumnsWithUnsupportedAlterations.Any(c => !NameComparer.Equals(c, except));
+
+        public AddColumnOperation? FindAddColumnDeferred(string name)
+            => AddColumnsDeferred.TryGetValue(name, out var addColumnOperation) ? addColumnOperation : null;
+
+        public void InvalidatePendingComputedColumns(AddColumnOperation? except = null)
+        {
+            foreach (var pendingComputedColumn in PendingComputedColumns)
+            {
+                if (pendingComputedColumn != except)
+                {
+                    UnsupportedComputedColumns.Add(pendingComputedColumn);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Compares identifiers the way SQLite does: case-insensitively for ASCII letters only
+    /// </summary>
+    private sealed class SqliteIdentifierComparer : IEqualityComparer<string>
+    {
+        public static readonly SqliteIdentifierComparer Instance = new();
+
+        private SqliteIdentifierComparer()
+        {
+        }
+
+        public bool Equals(string? x, string? y)
+        {
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
+            if (x is null
+                || y is null
+                || x.Length != y.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < x.Length; i++)
+            {
+                if (ToLowerAscii(x[i]) != ToLowerAscii(y[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHashCode(string obj)
+        {
+            var hash = new HashCode();
+            foreach (var c in obj)
+            {
+                hash.Add(ToLowerAscii(c));
+            }
+
+            return hash.ToHashCode();
+        }
+
+        private static char ToLowerAscii(char c)
+            => char.IsAsciiLetterUpper(c) ? (char)(c | 0x20) : c;
     }
 }

@@ -1591,6 +1591,95 @@ PRAGMA foreign_keys = 1;
     }
 
     [Fact]
+    public virtual void DropColumn_defers_subsequent_RenameColumn_to_name_in_other_case()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity("Blog").Property<string>("Title").HasColumnName("name"),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropColumn(
+                    name: "Name",
+                    table: "Blog");
+                migrationBuilder.RenameColumn(
+                    name: "Title",
+                    table: "Blog",
+                    newName: "name");
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Blog" (
+    "name" TEXT NULL
+);
+GO
+
+INSERT INTO "ef_temp_Blog" ("name")
+SELECT "Title"
+FROM "Blog";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Blog";
+GO
+
+ALTER TABLE "ef_temp_Blog" RENAME TO "Blog";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
+    public virtual void DropColumn_defers_subsequent_AddColumn_with_name_in_other_case()
+    {
+        Generate(
+            modelBuilder => modelBuilder.Entity(
+                "Blog",
+                x =>
+                {
+                    x.Property<int>("Id");
+                    x.Property<string>("name");
+                }),
+            migrationBuilder =>
+            {
+                migrationBuilder.DropColumn(
+                    name: "Name",
+                    table: "Blog");
+                migrationBuilder.AddColumn<string>(
+                    name: "name",
+                    table: "Blog",
+                    nullable: true);
+            });
+
+        AssertSql(
+            """
+CREATE TABLE "ef_temp_Blog" (
+    "Id" INTEGER NOT NULL CONSTRAINT "PK_Blog" PRIMARY KEY AUTOINCREMENT,
+    "name" TEXT NULL
+);
+GO
+
+INSERT INTO "ef_temp_Blog" ("Id")
+SELECT "Id"
+FROM "Blog";
+GO
+
+PRAGMA foreign_keys = 0;
+GO
+
+DROP TABLE "Blog";
+GO
+
+ALTER TABLE "ef_temp_Blog" RENAME TO "Blog";
+GO
+
+PRAGMA foreign_keys = 1;
+""");
+    }
+
+    [Fact]
     public virtual void Deferred_RenameColumn_defers_subsequent_AddColumn()
     {
         Generate(
@@ -1722,12 +1811,12 @@ PRAGMA foreign_keys = 1;
             """
 CREATE TABLE "ef_temp_Blog" (
     "Id" INTEGER NOT NULL CONSTRAINT "PK_Blog" PRIMARY KEY AUTOINCREMENT,
-    "Name" TEXT NOT NULL DEFAULT 'Overridden'
+    "Name" TEXT NOT NULL
 );
 GO
 
-INSERT INTO "ef_temp_Blog" ("Id")
-SELECT "Id"
+INSERT INTO "ef_temp_Blog" ("Id", "Name")
+SELECT "Id", 'Overridden'
 FROM "Blog";
 GO
 
