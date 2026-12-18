@@ -471,6 +471,48 @@ public class ForeignKeyPropertyDiscoveryConventionTest
         ValidateModel();
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void Matches_complex_dependent_PK_for_unique_FK_only_when_compatible(bool composite, bool compatible)
+    {
+        var dependentBuilder = _model.Entity(typeof(ComplexKeyDependent), ConfigurationSource.Explicit)!;
+        var outer = dependentBuilder.ComplexProperty(
+            typeof(ComplexKeyDependent).GetProperty(nameof(ComplexKeyDependent.Key))!,
+            complexTypeName: null, collection: false, ConfigurationSource.Explicit)!.ComplexTypeBuilder;
+        var inner = outer.ComplexProperty(
+            typeof(OuterKey).GetProperty(nameof(OuterKey.Inner))!,
+            complexTypeName: null, collection: false, ConfigurationSource.Explicit)!.ComplexTypeBuilder;
+        var value = inner.Property(typeof(InnerKey).GetProperty(nameof(InnerKey.Value))!, ConfigurationSource.Explicit)!.Metadata;
+        var name = dependentBuilder.Property(
+            typeof(ComplexKeyDependent).GetProperty(nameof(ComplexKeyDependent.Name))!, ConfigurationSource.Explicit)!.Metadata;
+        name.Builder.IsRequired(true, ConfigurationSource.Explicit);
+        var keyProperties = composite
+            ? compatible ? new[] { value, name } : [name, value]
+            : new[] { value };
+        dependentBuilder.PrimaryKey(keyProperties, ConfigurationSource.Explicit);
+
+        var principal = composite ? PrincipalTypeWithCompositeKey : PrincipalType;
+        var relationshipBuilder = dependentBuilder.HasRelationship(principal, ConfigurationSource.Convention)!
+            .IsUnique(true, ConfigurationSource.DataAnnotation)!
+            .DependentEntityType(dependentBuilder.Metadata, ConfigurationSource.DataAnnotation)!;
+
+        var foreignKey = RunConvention(relationshipBuilder).Metadata;
+        Assert.Same(principal.FindPrimaryKey(), foreignKey.PrincipalKey);
+        if (compatible)
+        {
+            Assert.Equal(keyProperties, foreignKey.Properties);
+        }
+        else
+        {
+            Assert.DoesNotContain(value, foreignKey.Properties);
+            Assert.DoesNotContain(name, foreignKey.Properties);
+        }
+
+        ValidateModel();
+    }
+
     [Fact]
     public void Does_not_match_principal_type_plus_PK_name_property_of_different_type()
     {
@@ -1225,6 +1267,22 @@ public class ForeignKeyPropertyDiscoveryConventionTest
     }
 
     private class DerivedPrincipalEntity : PrincipalEntity;
+
+    private class ComplexKeyDependent
+    {
+        public OuterKey Key { get; set; } = null!;
+        public string Name { get; set; } = null!;
+    }
+
+    private class OuterKey
+    {
+        public InnerKey Inner { get; set; } = null!;
+    }
+
+    private class InnerKey
+    {
+        public int Value { get; set; }
+    }
 
     private class DependentEntity
     {

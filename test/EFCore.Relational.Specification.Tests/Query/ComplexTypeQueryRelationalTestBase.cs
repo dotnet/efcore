@@ -71,6 +71,97 @@ public abstract class ComplexTypeQueryRelationalTestBase<TFixture>(TFixture fixt
 
     #region Non-shared test resources
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public virtual async Task Foreign_key_on_complex_property_with_entity_clr_type(bool async, bool explicitLoading)
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextForeignKeyWithSameClrType>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new ContextForeignKeyWithSameClrType.Principal { Id = 11 },
+                    new ContextForeignKeyWithSameClrType.Principal { Id = 22 },
+                    new ContextForeignKeyWithSameClrType.Dependent
+                    {
+                        Id = 1,
+                        Link = new ContextForeignKeyWithSameClrType.Dependent { Id = 11 }
+                    },
+                    new ContextForeignKeyWithSameClrType.Dependent
+                    {
+                        Id = 11,
+                        Link = new ContextForeignKeyWithSameClrType.Dependent { Id = 22 }
+                    });
+                return context.SaveChangesAsync();
+            });
+
+        await using var context = contextFactory.CreateDbContext();
+
+        ContextForeignKeyWithSameClrType.Dependent dependent;
+        if (explicitLoading)
+        {
+            var principal = async
+                ? await context.Set<ContextForeignKeyWithSameClrType.Principal>().SingleAsync(p => p.Id == 11)
+                : context.Set<ContextForeignKeyWithSameClrType.Principal>().Single(p => p.Id == 11);
+            var collection = context.Entry(principal).Collection(p => p.Dependents);
+            if (async)
+            {
+                await collection.LoadAsync();
+            }
+            else
+            {
+                collection.Load();
+            }
+
+            dependent = Assert.Single(principal.Dependents);
+            Assert.Same(principal, dependent.Principal);
+        }
+        else
+        {
+            var query = context.Set<ContextForeignKeyWithSameClrType.Dependent>().Include(d => d.Principal);
+            dependent = async ? await query.SingleAsync(d => d.Id == 1) : query.Single(d => d.Id == 1);
+            Assert.Equal(11, dependent.Principal.Id);
+        }
+
+        Assert.Equal(1, dependent.Id);
+        Assert.Equal(11, dependent.Link.Id);
+    }
+
+    private class ContextForeignKeyWithSameClrType(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Principal>().Property(p => p.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Dependent>(b =>
+            {
+                b.Property(d => d.Id).ValueGeneratedNever();
+                b.ComplexProperty(
+                    d => d.Link,
+                    cb =>
+                    {
+                        cb.Ignore(d => d.Link);
+                        cb.Ignore(d => d.Principal);
+                    });
+                b.HasOne(d => d.Principal).WithMany(p => p.Dependents).HasForeignKey("Link.Id");
+            });
+        }
+
+        public class Principal
+        {
+            public int Id { get; set; }
+            public List<Dependent> Dependents { get; set; } = [];
+        }
+
+        public class Dependent
+        {
+            public int Id { get; set; }
+            public Dependent Link { get; set; } = null!;
+            public Principal Principal { get; set; } = null!;
+        }
+    }
+
     #region 37205
 
     [Fact]

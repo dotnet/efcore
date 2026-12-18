@@ -318,6 +318,24 @@ public static class ExpressionExtensions
                             typeof(object))));
 
     /// <summary>
+    ///     Creates an expression tree representing access to the given property from its containing entity, including all containing complex properties.
+    /// </summary>
+    /// <param name="target">The expression for the containing entity where property access starts.</param>
+    /// <param name="property">The property to access.</param>
+    /// <param name="makeNullable">A value indicating whether the property value should be nullable.</param>
+    /// <returns>An expression to access the property.</returns>
+    public static Expression CreateEFPropertyExpression(this Expression target, IReadOnlyProperty property, bool makeNullable)
+        => InternalExpressionExtensions.CreateEFPropertyExpression(target, property, makeNullable, useComplexPropertyChain: true);
+
+    /// <inheritdoc cref="CreateEFPropertyExpression(Expression, IPropertyBase, bool)" />
+    /// <remarks>
+    ///     This overload accesses the property directly on <paramref name="target" />. To include containing complex properties,
+    ///     use the overload accepting <see cref="IReadOnlyProperty" />.
+    /// </remarks>
+    public static Expression CreateEFPropertyExpression(this Expression target, IProperty property, bool makeNullable)
+        => CreateEFPropertyExpression(target, (IPropertyBase)property, makeNullable);
+
+    /// <summary>
     ///     <para>
     ///         Creates an <see cref="Expression" /> tree representing EF property access on given expression.
     ///     </para>
