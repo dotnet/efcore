@@ -132,6 +132,17 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             var innerSource = AccessField(transparentIdentifierType, transparentIdentifierParameter, "Inner");
             var innerEntity = ReplacingExpressionVisitor.Replace(firstPropertyLambdaExpression.Parameters[0], innerSource, entitySource);
 
+            // Match the entity itself so different upcasts in the selectors still refer to the same target.
+            while (innerEntity is UnaryExpression
+                   {
+                       NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs,
+                       Method: null
+                   } conversion
+                   && conversion.Type.IsAssignableFrom(conversion.Operand.Type))
+            {
+                innerEntity = conversion.Operand;
+            }
+
             // Read the updated entity from the target row in both selectors. Reading it from the joined subquery
             // can lose concurrent updates. Other projected values (e.g. aggregates) still come from the subquery.
             var targetReplacer = new UpdateTargetReplacingExpressionVisitor(innerEntity, outerEntity);
