@@ -349,6 +349,40 @@ public sealed partial class SelectExpression
         }
     }
 
+    private sealed class ClientProjectionReadFindingExpressionVisitor(SelectExpression selectExpression) : ExpressionVisitor
+    {
+        public HashSet<int> Indexes { get; } = [];
+
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+        {
+            if (node is ProjectionBindingExpression { Index: { } index } projectionBindingExpression
+                && ReferenceEquals(projectionBindingExpression.QueryExpression, selectExpression))
+            {
+                Indexes.Add(index);
+
+                return node;
+            }
+
+            return base.Visit(node);
+        }
+    }
+
+    // Rebinds a shaper over rebuilt client projections: each binding is either the new index of the client projection, as a
+    // constant, or the shaper that replaces it.
+    private sealed class ClientProjectionRebindingExpressionVisitor(SelectExpression selectExpression, Expression[] bindings)
+        : ExpressionVisitor
+    {
+        [return: NotNullIfNotNull(nameof(node))]
+        public override Expression? Visit(Expression? node)
+            => node is ProjectionBindingExpression { Index: { } index } projectionBindingExpression
+                && ReferenceEquals(projectionBindingExpression.QueryExpression, selectExpression)
+                    ? bindings[index] is ConstantExpression { Value: int newIndex }
+                        ? new ProjectionBindingExpression(selectExpression, newIndex, projectionBindingExpression.Type)
+                        : bindings[index]
+                    : base.Visit(node);
+    }
+
     private sealed class ProjectionIndexRemappingExpressionVisitor(
         SelectExpression oldSelectExpression,
         SelectExpression newSelectExpression,

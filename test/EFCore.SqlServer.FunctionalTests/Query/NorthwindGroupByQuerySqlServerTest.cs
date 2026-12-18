@@ -3057,22 +3057,21 @@ GROUP BY [o].[EmployeeID]
 SELECT (
     SELECT COUNT(*)
     FROM [Orders] AS [o0]
-    WHERE (
-        SELECT TOP(1) [c0].[CustomerID]
+    WHERE [c2].[CustomerID] IS NOT NULL AND [c2].[CustomerID] = [o0].[CustomerID])
+FROM (
+    SELECT [c].[City], MAX([c].[CompanyName]) AS [c]
+    FROM [Orders] AS [o]
+    LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
+    GROUP BY [c].[City]
+) AS [s]
+LEFT JOIN (
+    SELECT [c1].[CustomerID], [c1].[City], [c1].[CompanyName]
+    FROM (
+        SELECT [c0].[CustomerID], [c0].[City], [c0].[CompanyName], ROW_NUMBER() OVER(PARTITION BY [c0].[City], [c0].[CompanyName] ORDER BY [c0].[CustomerID]) AS [row]
         FROM [Customers] AS [c0]
-        WHERE ([c0].[City] = [c].[City] OR ([c0].[City] IS NULL AND [c].[City] IS NULL)) AND [c0].[CompanyName] = MAX([c].[CompanyName])
-        ORDER BY [c0].[CustomerID]) IS NOT NULL AND ((
-        SELECT TOP(1) [c1].[CustomerID]
-        FROM [Customers] AS [c1]
-        WHERE ([c1].[City] = [c].[City] OR ([c1].[City] IS NULL AND [c].[City] IS NULL)) AND [c1].[CompanyName] = MAX([c].[CompanyName])
-        ORDER BY [c1].[CustomerID]) = [o0].[CustomerID] OR ((
-        SELECT TOP(1) [c1].[CustomerID]
-        FROM [Customers] AS [c1]
-        WHERE ([c1].[City] = [c].[City] OR ([c1].[City] IS NULL AND [c].[City] IS NULL)) AND [c1].[CompanyName] = MAX([c].[CompanyName])
-        ORDER BY [c1].[CustomerID]) IS NULL AND [o0].[CustomerID] IS NULL)))
-FROM [Orders] AS [o]
-LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
-GROUP BY [c].[City]
+    ) AS [c1]
+    WHERE [c1].[row] <= 1
+) AS [c2] ON ([s].[City] = [c2].[City] OR ([s].[City] IS NULL AND [c2].[City] IS NULL)) AND [s].[c] = [c2].[CompanyName]
 """);
     }
 
@@ -3172,20 +3171,25 @@ GROUP BY [c].[City]
 
         AssertSql(
             """
-SELECT [o0].[CustomerID]
+SELECT [o2].[CustomerID]
 FROM (
     SELECT MAX([c].[City]) AS [c]
     FROM [Orders] AS [o]
     LEFT JOIN [Customers] AS [c] ON [o].[CustomerID] = [c].[CustomerID]
     GROUP BY [o].[CustomerID]
 ) AS [s]
-LEFT JOIN [Orders] AS [o0] ON (
-    SELECT TOP(1) [o1].[OrderID]
-    FROM [Order Details] AS [o1]
-    INNER JOIN [Orders] AS [o2] ON [o1].[OrderID] = [o2].[OrderID]
-    LEFT JOIN [Customers] AS [c0] ON [o2].[CustomerID] = [c0].[CustomerID]
-    WHERE [o1].[Quantity] > CAST(100 AS smallint) AND ([c0].[City] = [s].[c] OR ([c0].[City] IS NULL AND [s].[c] IS NULL))
-    ORDER BY [o1].[OrderID], [o1].[ProductID]) = [o0].[OrderID]
+LEFT JOIN (
+    SELECT [s0].[OrderID], [s0].[City]
+    FROM (
+        SELECT [o0].[OrderID], [c0].[City], ROW_NUMBER() OVER(PARTITION BY [c0].[City] ORDER BY [o0].[OrderID], [o0].[ProductID]) AS [row]
+        FROM [Order Details] AS [o0]
+        INNER JOIN [Orders] AS [o1] ON [o0].[OrderID] = [o1].[OrderID]
+        LEFT JOIN [Customers] AS [c0] ON [o1].[CustomerID] = [c0].[CustomerID]
+        WHERE [o0].[Quantity] > CAST(100 AS smallint)
+    ) AS [s0]
+    WHERE [s0].[row] <= 1
+) AS [s1] ON [s].[c] = [s1].[City] OR ([s].[c] IS NULL AND [s1].[City] IS NULL)
+LEFT JOIN [Orders] AS [o2] ON [s1].[OrderID] = [o2].[OrderID]
 """);
     }
 
@@ -3195,17 +3199,22 @@ LEFT JOIN [Orders] AS [o0] ON (
 
         AssertSql(
             """
-SELECT [o0].[CustomerID]
+SELECT [o4].[CustomerID]
 FROM (
     SELECT [o].[ProductID]
     FROM [Order Details] AS [o]
     GROUP BY [o].[ProductID]
-) AS [o2]
-LEFT JOIN [Orders] AS [o0] ON (
-    SELECT TOP(1) [o1].[OrderID]
-    FROM [Order Details] AS [o1]
-    WHERE [o2].[ProductID] = [o1].[ProductID] AND [o1].[Quantity] > CAST(100 AS smallint)
-    ORDER BY [o1].[OrderID]) = [o0].[OrderID]
+) AS [o1]
+LEFT JOIN (
+    SELECT [o2].[OrderID], [o2].[ProductID]
+    FROM (
+        SELECT [o0].[OrderID], [o0].[ProductID], ROW_NUMBER() OVER(PARTITION BY [o0].[ProductID] ORDER BY [o0].[OrderID]) AS [row]
+        FROM [Order Details] AS [o0]
+        WHERE [o0].[Quantity] > CAST(100 AS smallint)
+    ) AS [o2]
+    WHERE [o2].[row] <= 1
+) AS [o3] ON [o1].[ProductID] = [o3].[ProductID]
+LEFT JOIN [Orders] AS [o4] ON [o3].[OrderID] = [o4].[OrderID]
 """);
     }
 
