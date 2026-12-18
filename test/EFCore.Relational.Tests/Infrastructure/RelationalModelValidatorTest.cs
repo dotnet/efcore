@@ -467,6 +467,63 @@ public partial class RelationalModelValidatorTest : ModelValidatorTest
     }
 
     [Fact]
+    public virtual void Detects_json_path_index_on_abstract_TPC_base_type_spanning_nested_json_columns_with_default_names()
+    {
+        // The default names of the nested JSON columns are prefixed in the tables of the derived type, but not without a table
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<AbstractTpcBaseWithNestedJsonCollections>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.ComplexProperty(e => e.Left, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.ComplexProperty(e => e.Right, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.HasIndex("Left.Items[].Value", "Right.Items[].Other");
+        });
+        modelBuilder.Entity<ConcreteTpcWithNestedJsonCollections>();
+
+        VerifyError(
+            RelationalStrings.JsonPathIndexPropertiesInDifferentJsonColumns(
+                "{'Value', 'Other'}", nameof(AbstractTpcBaseWithNestedJsonCollections), "Left_Items", "Right_Items"),
+            modelBuilder);
+    }
+
+    [Fact]
+    public virtual void Passes_for_json_path_index_on_abstract_TPC_base_type_in_one_nested_json_column_with_default_name()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<AbstractTpcBaseWithNestedJsonCollections>(b =>
+        {
+            b.UseTpcMappingStrategy();
+            b.ComplexProperty(e => e.Left, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.ComplexProperty(e => e.Right, cb => cb.ComplexCollection(e => e.Items).ToJson());
+            b.HasIndex("Left.Items[].Value", "Left.Items[].Other");
+        });
+        modelBuilder.Entity<ConcreteTpcWithNestedJsonCollections>();
+
+        Validate(modelBuilder);
+    }
+
+    private abstract class AbstractTpcBaseWithNestedJsonCollections
+    {
+        public int Id { get; set; }
+        public NestedJsonCollectionsHolder Left { get; set; } = null!;
+        public NestedJsonCollectionsHolder Right { get; set; } = null!;
+    }
+
+    private sealed class ConcreteTpcWithNestedJsonCollections : AbstractTpcBaseWithNestedJsonCollections;
+
+    private sealed class NestedJsonCollectionsHolder
+    {
+        public string Label { get; set; } = null!;
+        public List<TwoValueItem> Items { get; set; } = [];
+    }
+
+    private sealed class TwoValueItem
+    {
+        public int Value { get; set; }
+        public int Other { get; set; }
+    }
+
+    [Fact]
     public virtual void GetNullableValueFactory_throws_for_index_containing_complex_property()
     {
         var modelBuilder = CreateConventionModelBuilder();
