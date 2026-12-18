@@ -14816,6 +14816,9 @@
           "Member": "virtual bool IsNaturallyOrdered(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SelectExpression selectExpression);"
         },
         {
+          "Member": "virtual bool IsNullExcludingFilter(Microsoft.EntityFrameworkCore.Metadata.ITableIndex index);"
+        },
+        {
           "Member": "virtual bool IsOrdered(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SelectExpression selectExpression);"
         },
         {

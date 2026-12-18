@@ -3407,7 +3407,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
     // Expanding a collection navigation produces a subquery filtered only by the correlation to the outer query, i.e. an equality
     // between the foreign key columns and the principal key columns, optionally with a null check on the principal key. That doesn't
     // determine which of the related rows is returned.
-    private static bool IsFilteredOnlyByForeignKeyCorrelation(SelectExpression selectExpression)
+    private bool IsFilteredOnlyByForeignKeyCorrelation(SelectExpression selectExpression)
     {
         var tableAliases = new HashSet<string>();
         foreach (var table in selectExpression.Tables)
@@ -3432,10 +3432,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         // A unique foreign key matches at most one row, so there is nothing arbitrary about the row returned.
         // That doesn't hold for a TPC hierarchy, as its rows come from several tables.
+        // A filtered unique index only applies to the rows that satisfy its filter, so it is only taken into account when the rows
+        // it excludes can't match the correlation.
         return dependentTable.ForeignKeyConstraints.Any(IsCompared)
             && (keyComparisons.Any(c => c.Inner.Column is null)
                 || (!dependentTable.UniqueConstraints.Any(c => c.Columns.All(IsComparedColumn))
-                    && !dependentTable.Indexes.Any(i => i.IsUnique && i.Columns.All(IsComparedColumn))));
+                    && !dependentTable.Indexes.Any(i => i.IsUnique
+                        && i.Columns.All(IsComparedColumn)
+                        && (i.Filter is null || IsNullExcludingFilter(i)))));
 
         // The columns projected out of the UNION of a TPC hierarchy aren't mapped to a single table, so the first column that a
         // concrete table projects under the same name is used instead. All the tables project the same property under a given name,
@@ -3530,6 +3534,29 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         bool IsComparedColumn(IColumn column)
             => keyComparisons.Any(c => c.InnerColumn == column);
     }
+
+    /// <summary>
+    ///     Determines whether the filter of the given unique index only excludes rows in which at least one of the index columns is
+    ///     <see langword="null" />.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Such an index still guarantees that a correlation comparing all of its columns to the principal key columns
+    ///         matches at most one row, as the rows that the filter excludes can't match. This is used to avoid logging
+    ///         <see cref="CoreEventId.FirstWithoutOrderByAndFilterWarning" /> when <c>First</c> or <c>FirstOrDefault</c> is applied
+    ///         to such a correlated subquery.
+    ///     </para>
+    ///     <para>
+    ///         The filter is in the provider's SQL, so the default implementation returns <see langword="false" />, assuming that
+    ///         the filter might exclude rows that match the correlation.
+    ///     </para>
+    /// </remarks>
+    /// <param name="index">The filtered unique index.</param>
+    /// <returns>
+    ///     Whether the filter of <paramref name="index" /> only excludes rows that contain <see langword="null" /> in an index column.
+    /// </returns>
+    protected virtual bool IsNullExcludingFilter(ITableIndex index)
+        => false;
 
     /// <summary>
     ///     Determines whether the given <see cref="SelectExpression" /> is ordered, typically because orderings have been added to it.
