@@ -67,6 +67,7 @@ public partial class LazyConstructorEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyConstructorEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var _loader = runtimeEntityType.AddServiceProperty(
             "_loader",

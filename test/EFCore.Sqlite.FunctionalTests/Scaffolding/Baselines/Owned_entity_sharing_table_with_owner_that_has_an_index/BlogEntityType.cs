@@ -66,6 +66,7 @@ public partial class BlogEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("BlogUnsafeAccessors.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

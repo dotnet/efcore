@@ -69,6 +69,7 @@ public partial class LazyPropertyEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var lazyConstructorEntityId = runtimeEntityType.AddProperty(
             "LazyConstructorEntityId",
@@ -105,6 +106,7 @@ public partial class LazyPropertyEntityEntityType
         lazyConstructorEntityId.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         lazyConstructorEntityId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(lazyConstructorEntityId));
+        lazyConstructorEntityId.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyEntityUnsafeAccessors.LazyConstructorEntityId", "TestNamespace") });
 
         var loader = runtimeEntityType.AddServiceProperty(
             "Loader",
@@ -167,6 +169,7 @@ public partial class LazyPropertyEntityEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        lazyConstructorEntity.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyEntityUnsafeAccessors.LazyConstructorEntity", "TestNamespace") });
         var lazyPropertyEntity = principalEntityType.AddNavigation("LazyPropertyEntity",
             runtimeForeignKey,
             onDependent: false,
@@ -201,6 +204,7 @@ public partial class LazyPropertyEntityEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        lazyPropertyEntity.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyConstructorEntityUnsafeAccessors.LazyPropertyEntity", "TestNamespace") });
         return runtimeForeignKey;
     }
 

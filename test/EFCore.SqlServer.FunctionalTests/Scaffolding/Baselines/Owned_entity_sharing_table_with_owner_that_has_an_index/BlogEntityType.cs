@@ -65,6 +65,7 @@ public partial class BlogEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("BlogUnsafeAccessors.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

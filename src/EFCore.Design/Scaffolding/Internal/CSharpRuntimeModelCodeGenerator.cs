@@ -77,6 +77,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         var memberAccessReplacements = new Dictionary<MemberInfo, QualifiedName>();
         if (options.ForNativeAot)
         {
+            model.RemoveRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors);
+
             var unsafeAccessorClassNames = new BidirectionalDictionary<Type, string>();
             var unsafeAccessorTypes = new Dictionary<Type, HashSet<MemberInfo>>();
             foreach (var entityType in model.GetEntityTypes())
@@ -1865,7 +1867,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 }
             }
 
-            property.AddRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
+            property.SetRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
         }
 
         return memberAccessReplacements;
@@ -1922,6 +1924,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         var methodName = LinqToCSharpSyntaxTranslator.GetUnsafeAccessorName(member);
 
+        QualifiedName qualifiedName;
         var declaringType = member.DeclaringType!;
         if (declaringType.IsGenericType
             && !declaringType.IsGenericTypeDefinition)
@@ -1937,9 +1940,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 unsafeAccessorClassNames[declaringType] = className;
             }
 
-            var qualifiedName = new QualifiedName($"{className}<{genericArguments}>.{methodName}", @namespace);
-            memberAccessReplacements.Add(member, qualifiedName);
-            member = declaringType.GetMemberWithSameMetadataDefinitionAs(member);
+            qualifiedName = new QualifiedName($"{className}<{genericArguments}>.{methodName}", @namespace);
         }
         else
         {
@@ -1950,13 +1951,14 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 unsafeAccessorClassNames[declaringType] = className;
             }
 
-            var qualifiedName = new QualifiedName(className + "." + methodName, @namespace);
-            memberAccessReplacements.Add(member, qualifiedName);
+            qualifiedName = new QualifiedName(className + "." + methodName, @namespace);
         }
 
-        unsafeAccessorTypes.GetOrAddNew(declaringType).Add(member);
+        memberAccessReplacements.Add(member, qualifiedName);
+        unsafeAccessorTypes.GetOrAddNew(declaringType).Add(
+            declaringType == member.DeclaringType ? member : declaringType.GetMemberWithSameMetadataDefinitionAs(member));
 
-        return null;
+        return qualifiedName;
     }
 
     private void GeneratePrivateAccessor(

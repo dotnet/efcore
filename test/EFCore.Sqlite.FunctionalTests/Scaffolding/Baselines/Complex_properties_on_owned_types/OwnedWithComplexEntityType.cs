@@ -150,6 +150,7 @@ public partial class OwnedWithComplexEntityType
             city.TypeMapping = SqliteStringTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
                     json: true));
+            city.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LocationComplexUnsafeAccessors.City", "TestNamespace") });
 
             CoordinatesComplexProperty.Create(complexType);
             complexType.AddAnnotation("Relational:FunctionName", null);
@@ -158,6 +159,7 @@ public partial class OwnedWithComplexEntityType
             complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedWithComplexUnsafeAccessors.Location", "TestNamespace") });
             return complexProperty;
         }
 
@@ -261,6 +263,7 @@ public partial class OwnedWithComplexEntityType
                 latitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
                     mappingInfo: new RelationalTypeMappingInfo(
                         json: true));
+                latitude.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CoordinatesComplexUnsafeAccessors.Latitude", "TestNamespace") });
 
                 var longitude = complexType.AddProperty(
                     "Longitude",
@@ -311,6 +314,7 @@ public partial class OwnedWithComplexEntityType
                 longitude.TypeMapping = SqliteDecimalTypeMapping.Default.Clone(
                     mappingInfo: new RelationalTypeMappingInfo(
                         json: true));
+                longitude.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CoordinatesComplexUnsafeAccessors.Longitude", "TestNamespace") });
 
                 complexType.AddAnnotation("Relational:FunctionName", null);
                 complexType.AddAnnotation("Relational:Schema", null);
@@ -318,6 +322,7 @@ public partial class OwnedWithComplexEntityType
                 complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
                 complexType.AddAnnotation("Relational:ViewName", null);
                 complexType.AddAnnotation("Relational:ViewSchema", null);
+                complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LocationComplexUnsafeAccessors.Coordinates", "TestNamespace") });
                 return complexProperty;
             }
         }
@@ -424,6 +429,7 @@ public partial class OwnedWithComplexEntityType
             text.TypeMapping = SqliteStringTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
                     json: true));
+            text.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TagComplexUnsafeAccessors.Text", "TestNamespace") });
 
             complexType.SetOriginalValuesFactory(
                 ISnapshot (IInternalEntry source) =>
@@ -461,6 +467,7 @@ public partial class OwnedWithComplexEntityType
             complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedWithComplexUnsafeAccessors.Tags", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -510,6 +517,7 @@ public partial class OwnedWithComplexEntityType
             shadowIndex: -1,
             relationshipIndex: 1,
             storeGenerationIndex: -1);
+        jsonOwned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnerWithComplexUnsafeAccessors.JsonOwned", "TestNamespace") });
         return runtimeForeignKey;
     }
 

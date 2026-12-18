@@ -88,6 +88,7 @@ public partial class AuthorEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         name.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("AuthorUnsafeAccessors.Name", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { postId });
@@ -141,6 +142,7 @@ public partial class AuthorEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        author.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PostUnsafeAccessors.Author", "TestNamespace") });
         return runtimeForeignKey;
     }
 

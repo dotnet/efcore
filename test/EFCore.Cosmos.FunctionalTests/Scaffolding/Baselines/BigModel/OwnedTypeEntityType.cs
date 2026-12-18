@@ -114,6 +114,7 @@ public partial class OwnedTypeEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         details.TypeMapping = CosmosTypeMapping<string>.Default;
+        details.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._details", "TestNamespace") });
 
         var number = runtimeEntityType.AddProperty(
             "Number",
@@ -149,6 +150,7 @@ public partial class OwnedTypeEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         number.TypeMapping = CosmosTypeMapping<int>.Default;
+        number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
         var refTypeEnumerable = runtimeEntityType.AddProperty(
             "RefTypeEnumerable",
@@ -191,6 +193,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<string>.Default);
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
+        refTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeEnumerable", "TestNamespace") });
 
         var refTypeIList = runtimeEntityType.AddProperty(
             "RefTypeIList",
@@ -233,6 +236,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<string>.Default);
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
+        refTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeIList", "TestNamespace") });
 
         var valueTypeArray = runtimeEntityType.AddProperty(
             "ValueTypeArray",
@@ -275,6 +279,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<DateTime>.Default);
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
+        valueTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeArray", "TestNamespace") });
 
         var valueTypeEnumerable = runtimeEntityType.AddProperty(
             "ValueTypeEnumerable",
@@ -317,6 +322,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<byte>.Default);
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
+        valueTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeEnumerable", "TestNamespace") });
 
         var valueTypeIList = runtimeEntityType.AddProperty(
             "ValueTypeIList",
@@ -359,6 +365,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<byte>.Default);
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
+        valueTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.ValueTypeIList", "TestNamespace") });
 
         var valueTypeList = runtimeEntityType.AddProperty(
             "ValueTypeList",
@@ -401,6 +408,7 @@ public partial class OwnedTypeEntityType
             elementMapping: CosmosTypeMapping<short>.Default);
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
+        valueTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeList", "TestNamespace") });
 
         var context = runtimeEntityType.AddServiceProperty(
             "Context",
@@ -466,6 +474,7 @@ public partial class OwnedTypeEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        owned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors._ownedField", "TestNamespace") });
         return runtimeForeignKey;
     }
 

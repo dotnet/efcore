@@ -63,6 +63,7 @@ public partial class VersionEntityType
         id.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("VersionUnsafeAccessors.Id", "TestNamespace") });
 
         var duration = runtimeEntityType.AddProperty(
             "Duration",
@@ -98,6 +99,7 @@ public partial class VersionEntityType
             storeGenerationIndex: -1);
         duration.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<global::System.TimeSpan>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonTimeSpanReaderWriter.Instance);
+        duration.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("VersionUnsafeAccessors.Duration", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

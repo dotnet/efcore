@@ -64,6 +64,7 @@ public partial class DataEntityType
                 storeTypeName: "varbinary(max)"),
             storeTypePostfix: StoreTypePostfix.None);
         blob.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        blob.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DataUnsafeAccessors.Blob", "TestNamespace") });
 
         return runtimeEntityType;
     }
