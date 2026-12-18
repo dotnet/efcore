@@ -2808,15 +2808,15 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             return currentAlias;
         }
-
-        static bool IsNullableProjection(ProjectionExpression projectionExpression)
-            => projectionExpression.Expression switch
-            {
-                ColumnExpression columnExpression => columnExpression.IsNullable,
-                SqlConstantExpression sqlConstantExpression => sqlConstantExpression.Value == null,
-                _ => true
-            };
     }
+
+    private static bool IsNullableProjection(ProjectionExpression projectionExpression)
+        => projectionExpression.Expression switch
+        {
+            ColumnExpression columnExpression => columnExpression.IsNullable,
+            SqlConstantExpression sqlConstantExpression => sqlConstantExpression.Value == null,
+            _ => true
+        };
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
