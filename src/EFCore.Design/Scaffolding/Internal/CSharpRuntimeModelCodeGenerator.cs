@@ -77,6 +77,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         var memberAccessReplacements = new Dictionary<MemberInfo, QualifiedName>();
         if (options.ForNativeAot)
         {
+            model.RemoveRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors);
+
             var unsafeAccessorClassNames = new BidirectionalDictionary<Type, string>();
             var unsafeAccessorTypes = new Dictionary<Type, HashSet<MemberInfo>>();
             foreach (var entityType in model.GetEntityTypes())
@@ -1865,7 +1867,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                 }
             }
 
-            property.AddRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
+            property.SetRuntimeAnnotation(CoreAnnotationNames.UnsafeAccessors, accessors.Take(i).ToArray());
         }
 
         return memberAccessReplacements;

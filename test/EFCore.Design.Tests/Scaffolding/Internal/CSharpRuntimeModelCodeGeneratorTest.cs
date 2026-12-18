@@ -104,6 +104,48 @@ public class CSharpRuntimeModelCodeGeneratorTest
         }
     }
 
+    [Fact]
+    public void Compiled_model_can_be_generated_multiple_times_for_the_same_model()
+    {
+        var modelBuilder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<PrivateSetterEntity>();
+        var model = modelBuilder.FinalizeModel(designTime: true);
+        var runtimeModel = (IRuntimeModel)model;
+
+        using var designServices = (ServiceProvider)SqliteTestHelpers.Instance
+            .CreateDesignServiceProvider("Microsoft.EntityFrameworkCore.Sqlite");
+        var generator = designServices.GetRequiredService<ICompiledModelCodeGeneratorSelector>();
+        var firstOptions = new CompiledModelCodeGenerationOptions
+        {
+            ContextType = typeof(DbContext),
+            ModelNamespace = "FirstNamespace",
+            ProviderName = "Microsoft.EntityFrameworkCore.Sqlite",
+            ForNativeAot = true
+        };
+
+        generator.Select(firstOptions).GenerateModel(model, firstOptions);
+
+        var firstAccessors = runtimeModel.GetUnsafeAccessors();
+        Assert.NotEmpty(firstAccessors);
+        Assert.All(firstAccessors.Values, accessor => Assert.Equal("FirstNamespace", accessor.Namespace));
+
+        var secondOptions = new CompiledModelCodeGenerationOptions
+        {
+            ContextType = typeof(DbContext),
+            ModelNamespace = "SecondNamespace",
+            ProviderName = "Microsoft.EntityFrameworkCore.Sqlite",
+            ForNativeAot = true
+        };
+        var secondFiles = generator.Select(secondOptions).GenerateModel(model, secondOptions);
+
+        Assert.All(
+            runtimeModel.GetUnsafeAccessors().Values,
+            accessor => Assert.Equal("SecondNamespace", accessor.Namespace));
+        Assert.Contains(
+            "namespace SecondNamespace",
+            secondFiles.Single(f => f.Path == "DbContextModel.cs").Code);
+    }
+
     private static Type CompileModel(IModel model, bool nativeAot)
     {
         var options = new CompiledModelCodeGenerationOptions
@@ -136,6 +178,12 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         public int Id { get; set; }
         public List<int> Values { get; set; } = [];
+    }
+
+    public class PrivateSetterEntity
+    {
+        public int Id { get; set; }
+        public string Value { get; private set; } = null!;
     }
 
     public sealed class Int32AsStringReaderWriter : JsonValueReaderWriter<int>
