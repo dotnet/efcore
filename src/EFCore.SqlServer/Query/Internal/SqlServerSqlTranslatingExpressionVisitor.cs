@@ -4,10 +4,10 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
@@ -63,26 +63,12 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+#pragma warning disable EF1001 // Internal EF Core API usage.
     [return: NotNullIfNotNull(nameof(node))]
     public override Expression? Visit(Expression? node)
-    {
-        var translation = base.Visit(node);
-        // Binary operands have already been validated; don't rescan unchanged non-JSON subtrees.
-        if (node is BinaryExpression binary
-            && translation is SqlBinaryExpression sqlBinary
-            && sqlBinary.OperatorType == binary.NodeType
-            && sqlBinary.Left.Type == binary.Left.Type.UnwrapNullableType()
-            && sqlBinary.Right.Type == binary.Right.Type.UnwrapNullableType()
-            && sqlBinary.Left.TypeMapping?.IsJson != true
-            && sqlBinary.Right.TypeMapping?.IsJson != true)
-        {
-            return translation;
-        }
-
-        return translation is SqlExpression sqlExpression
-            ? ApplyJsonResultTypeMapping(sqlExpression) ?? QueryCompilationContext.NotTranslatedExpression
-            : translation;
-    }
+        => RelationalJsonUtilities.ApplyJsonResultTypeMapping(
+            node, base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
+#pragma warning restore EF1001
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -270,148 +256,21 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         return QueryCompilationContext.NotTranslatedExpression;
     }
 
-    private SqlExpression? ApplyJsonResultTypeMapping(SqlExpression expression)
-    {
-        if (expression is SqlConstantExpression or SqlParameterExpression or SqlFragmentExpression or ColumnExpression)
-        {
-            return expression;
-        }
-
-        var visitor = new JsonResultValueConverterFindingExpressionVisitor(expression);
-        visitor.Visit(expression);
-
-        if (visitor.HasJsonResult && visitor.HasValueConverter)
-        {
-            return null;
-        }
-
-        var result = !visitor.HasJsonResult
-            ? expression
-            : _sqlExpressionFactory.ApplyTypeMapping(
-                expression, _typeMappingSource.FindMapping(expression.Type)
-                    ?.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true)));
-        if (visitor.HasJsonResult && result.TypeMapping is { } mapping
-            && (mapping.IsJson || result.Type != typeof(bool)))
-        {
-            if (!mapping.IsJson)
-            {
-                mapping = mapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
-                result = new ClrTypeChangeExpression(result, result.Type, mapping);
-            }
-        }
-
-        return result;
-    }
-
     private SqlExpression? TranslateJsonPath(Expression path)
     {
         var translation = Translate(path, applyDefaultTypeMapping: false);
-        if (translation is null)
-        {
-            return null;
-        }
-
-        var visitor = new JsonResultValueConverterFindingExpressionVisitor(translation);
-        visitor.Visit(translation);
-        return visitor.HasValueConverter
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        return translation is null || RelationalJsonUtilities.ContainsCustomValueConverter(translation, IsJsonFunction)
             ? null
             : _sqlExpressionFactory.ApplyTypeMapping(translation, _typeMappingSource.FindMapping(typeof(string)));
+#pragma warning restore EF1001
     }
 
-    private sealed class JsonResultValueConverterFindingExpressionVisitor(SqlExpression root) : ExpressionVisitor
-    {
-        public bool HasJsonResult { get; private set; }
-        public bool HasValueConverter { get; private set; }
-
-        protected override Expression VisitExtension(Expression node)
+    private static bool IsJsonFunction(SqlFunctionExpression expression)
+        => expression is
         {
-            if (node is ExistsExpression)
-            {
-                // The subquery's predicates have already been validated in their own translation scope.
-                return node;
-            }
-
-            HasJsonResult |= node is SqlExpression
-            {
-                TypeMapping: { IsJson: true, ElementTypeMapping: null } mapping
-            } && mapping is not StructuralJsonTypeMapping && !HasCustomConverter(mapping);
-
-            if (IsNormalizedBoolean(node))
-            {
-                if (node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse } binary)
-                {
-                    ValidateBooleanOperand(binary.Left);
-                    ValidateBooleanOperand(binary.Right);
-                }
-                else
-                {
-                    ValidateBooleanOperand((SqlExpression)node);
-                }
-
-                return node;
-            }
-
-            if (node is SqlExpression { TypeMapping: { ElementTypeMapping: null } typeMapping }
-                && HasCustomConverter(typeMapping))
-            {
-                HasValueConverter = true;
-            }
-
-            if (node is SqlFunctionExpression
-                {
-                    IsBuiltIn: true, Name: "JSON_VALUE" or "JSON_QUERY" or "JSON_PATH_EXISTS" or "JSON_CONTAINS" or "ISJSON"
-                })
-            {
-                return node;
-            }
-
-            if (node is ScalarSubqueryExpression subquery)
-            {
-                Visit(subquery.Subquery.Projection[0].Expression);
-                return node;
-            }
-
-            if (node is CaseExpression caseExpression)
-            {
-                foreach (var clause in caseExpression.WhenClauses)
-                {
-                    var testVisitor = new JsonResultValueConverterFindingExpressionVisitor(clause.Test);
-                    testVisitor.Visit(clause.Test);
-                    if (testVisitor.HasJsonResult && testVisitor.HasValueConverter)
-                    {
-                        HasJsonResult = HasValueConverter = true;
-                        return node;
-                    }
-
-                    Visit(clause.Result);
-                }
-
-                Visit(caseExpression.ElseResult);
-                return node;
-            }
-
-            return HasJsonResult && HasValueConverter ? node : base.VisitExtension(node);
-        }
-
-        private void ValidateBooleanOperand(SqlExpression operand)
-        {
-            var visitor = new JsonResultValueConverterFindingExpressionVisitor(operand);
-            visitor.Visit(operand);
-            HasJsonResult |= visitor.HasJsonResult;
-            HasValueConverter |= visitor.HasJsonResult && visitor.HasValueConverter;
-        }
-
-        private static bool HasCustomConverter(RelationalTypeMapping mapping)
-            => mapping.Converter is { } converter
-                && !(converter.GetType() is { IsGenericType: true } type
-                    && type.GetGenericTypeDefinition() == typeof(EnumToNumberConverter<,>));
-
-        private bool IsNormalizedBoolean(Expression node)
-            => node is SqlExpression { TypeMapping.Converter: null, Type: var type }
-                && type == typeof(bool)
-                && (node is SqlBinaryExpression or SqlUnaryExpression)
-                && (node != root || node is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso or ExpressionType.OrElse });
-    }
+            IsBuiltIn: true, Name: "JSON_VALUE" or "JSON_QUERY" or "JSON_PATH_EXISTS" or "JSON_CONTAINS" or "ISJSON"
+        };
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -561,16 +420,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    // The JSON argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The JSON argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 if (translatedJson is null)
@@ -612,15 +462,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    SqlExpression scalar => scalar,
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression j }
-                        => j.Path.Count == 0
-                            ? j.JsonColumn
-                            : new JsonScalarExpression(j.JsonColumn, j.Path, j.JsonColumn.Type, j.JsonColumn.TypeMapping, j.IsNullable),
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 if (translatedJson is null)
@@ -659,16 +501,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    // The JSON argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The JSON argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 return translatedJson is null
@@ -703,16 +536,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }:
             {
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedValue = TranslateProjection(value) switch
-                {
-                    // The value argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The value argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedValue = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(value));
 #pragma warning restore EF1001
 
                 return translatedValue is null

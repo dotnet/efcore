@@ -124,17 +124,8 @@ public class SqlServerStringTypeMapping : StringTypeMapping
     {
         if (parameters.Unicode)
         {
-            parameters = new RelationalTypeMappingParameters(
-                parameters.CoreParameters,
-                parameters.StoreType,
-                parameters.StoreTypePostfix,
-                GetDbType(parameters.Unicode, parameters.FixedLength),
-                parameters.Unicode,
-                parameters.Size,
-                parameters.FixedLength,
-                parameters.Precision,
-                parameters.Scale,
-                parameters.IsJson);
+            parameters = parameters.WithTypeMappingInfo(
+                new RelationalTypeMappingInfo(dbType: GetDbType(parameters.Unicode, parameters.FixedLength)));
         }
 
         return new SqlServerStringTypeMapping(parameters, _sqlDbType);

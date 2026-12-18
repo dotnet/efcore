@@ -251,7 +251,6 @@ public static class SqlServerServiceCollectionExtensions
             .TryAdd<IModelValidator, SqlServerModelValidator>()
             .TryAdd<IProviderConventionSetBuilder, SqlServerConventionSetBuilder>()
             .TryAdd<IUpdateSqlGenerator>(p => p.GetRequiredService<ISqlServerUpdateSqlGenerator>())
-            .TryAdd<IEvaluatableExpressionFilter, SqlServerEvaluatableExpressionFilter>()
             .TryAdd<IRelationalTransactionFactory, SqlServerTransactionFactory>()
             .TryAdd<IModificationCommandBatchFactory, SqlServerModificationCommandBatchFactory>()
             .TryAdd<IModificationCommandFactory, SqlServerModificationCommandFactory>()
