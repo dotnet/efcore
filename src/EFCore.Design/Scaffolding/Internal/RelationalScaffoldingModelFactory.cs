@@ -18,8 +18,21 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 /// </summary>
 public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 {
-    internal const string NavigationNameUniquifyingPattern = "{0}Navigation";
-    internal const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public const string NavigationNameUniquifyingPattern = "{0}Navigation";
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
 
     private readonly IOperationReporter _reporter;
     private readonly ICandidateNamingService _candidateNamingService;

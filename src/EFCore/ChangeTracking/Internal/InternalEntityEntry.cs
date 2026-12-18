@@ -629,7 +629,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    internal override void MarkFromQuery(EntityState entityState)
+    public override void MarkFromQuery(EntityState entityState)
     {
         Check.DebugAssert(entityState is EntityState.Unchanged or EntityState.Deleted, "Unexpected query tracking state.");
 

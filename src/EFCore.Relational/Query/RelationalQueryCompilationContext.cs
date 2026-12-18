@@ -1,7 +1,8 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -56,14 +57,28 @@ public class RelationalQueryCompilationContext : QueryCompilationContext
         SqlAliasManager = relationalDependencies.SqlAliasManagerFactory.Create();
     }
 
-    internal bool? IsMinMaxBy { get; set; }
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual bool? IsMinMaxBy { get; set; }
 
     /// <summary>
     ///     Relational provider-specific dependencies for this service.
     /// </summary>
     protected virtual RelationalQueryCompilationContextDependencies RelationalDependencies { get; }
 
-    internal DbContext Context
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual DbContext Context
         => Dependencies.Context;
 
     /// <summary>
@@ -87,8 +102,17 @@ public class RelationalQueryCompilationContext : QueryCompilationContext
     /// </summary>
     public virtual SqlAliasManager SqlAliasManager { get; }
 
-    // The SelectExpressions that SQL currently being translated may be placed into, outermost first, or null where the caller
-    // translating didn't say which query its result goes into. Shared by the SQL translators of the query and all its subqueries,
-    // so that an aggregate over a grouping can tell which query SQL will evaluate it in (#27130).
-    internal List<SelectExpression?> TranslationScopes { get; } = [];
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The SelectExpressions that SQL currently being translated may be placed into, outermost first, or null where the caller
+    ///     translating didn't say which query its result goes into. Shared by the SQL translators of the query and all its subqueries,
+    ///     so that an aggregate over a grouping can tell which query SQL will evaluate it in (#27130).
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual List<SelectExpression?> TranslationScopes { get; } = [];
 }

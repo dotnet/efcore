@@ -1,6 +1,7 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -60,10 +61,19 @@ public class EnumerableExpression : Expression, IPrintableExpression
     /// </summary>
     public virtual IReadOnlyList<OrderingExpression> Orderings { get; }
 
-    // The SelectExpression whose GROUP BY produced the grouping this enumerable was built from, when it was built from one.
-    // Carried through the Apply* chain so that TranslateAggregateMethod can tell an aggregate over the current query's own
-    // grouping apart from one over a grouping belonging to an enclosing query.
-    internal SelectExpression? GroupingOwner { get; init; }
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     The SelectExpression whose GROUP BY produced the grouping this enumerable was built from, when it was built from one.
+    ///     Carried through the Apply* chain so that TranslateAggregateMethod can tell an aggregate over the current query's own
+    ///     grouping apart from one over a grouping belonging to an enclosing query.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public virtual SelectExpression? GroupingOwner { get; init; }
 
     /// <summary>
     ///     Applies new selector to the <see cref="EnumerableExpression" />.

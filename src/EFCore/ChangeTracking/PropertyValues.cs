@@ -4,6 +4,7 @@
 using System.Collections;
 using System.ComponentModel;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -250,7 +251,7 @@ public abstract class PropertyValues
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     [EntityFrameworkInternal]
-    internal virtual IComplexProperty CheckCollection(IComplexProperty complexProperty)
+    public virtual IComplexProperty CheckCollection(IComplexProperty complexProperty)
     {
         Check.NotNull(complexProperty);
 
