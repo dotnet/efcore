@@ -14,6 +14,7 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 public class SqlServerQueryableMethodTranslatingExpressionVisitorFactory : IQueryableMethodTranslatingExpressionVisitorFactory
 {
     private readonly ISqlServerSingletonOptions _sqlServerSingletonOptions;
+    private readonly ISqlGenerationHelper _sqlGenerationHelper;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -24,11 +25,13 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitorFactory : IQuer
     public SqlServerQueryableMethodTranslatingExpressionVisitorFactory(
         QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
         RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
-        ISqlServerSingletonOptions sqlServerSingletonOptions)
+        ISqlServerSingletonOptions sqlServerSingletonOptions,
+        ISqlGenerationHelper sqlGenerationHelper)
     {
         Dependencies = dependencies;
         RelationalDependencies = relationalDependencies;
         _sqlServerSingletonOptions = sqlServerSingletonOptions;
+        _sqlGenerationHelper = sqlGenerationHelper;
     }
 
     /// <summary>
@@ -50,5 +53,9 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitorFactory : IQuer
     [DebuggerStepThrough]
     public virtual QueryableMethodTranslatingExpressionVisitor Create(QueryCompilationContext queryCompilationContext)
         => new SqlServerQueryableMethodTranslatingExpressionVisitor(
-            Dependencies, RelationalDependencies, (SqlServerQueryCompilationContext)queryCompilationContext, _sqlServerSingletonOptions);
+            Dependencies,
+            RelationalDependencies,
+            (SqlServerQueryCompilationContext)queryCompilationContext,
+            _sqlServerSingletonOptions,
+            _sqlGenerationHelper);
 }
