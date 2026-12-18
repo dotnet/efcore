@@ -471,6 +471,23 @@ var posts = await context.Posts.GroupBy(p => p.Title)
     .ToListAsync();
 """);
 
+    [Fact]
+    public virtual Task GroupBy_let_where_with_captured_variable()
+        => Test(
+            """
+var threshold = 2;
+var groups = await context.Posts
+    .GroupBy(p => p.Id / 10)
+    .Select(g => new { Group = g, count = g.Count() })
+    .Where(x => x.count > threshold)
+    .Select(x => new { x.Group.Key, Count = x.count })
+    .ToListAsync();
+
+var group = Assert.Single(groups);
+Assert.Equal(2, group.Key);
+Assert.Equal(3, group.Count);
+""");
+
     #endregion Regular operators
 
     #region Terminating operators
