@@ -188,9 +188,10 @@ WHERE (c["$type"] = "Basic")
                         Assert.Equal(EntityState.Unchanged, context.Entry(result.Owner).State);
                         Assert.Equal(i + 1, context.Entry(result.IndependentLeaf).Property("OwnerId").CurrentValue);
                         Assert.Equal((i + 1) * 11, context.Entry(result.IndependentLeaf).Property("MiddleId").CurrentValue);
-                        for (var j = 0; j < result.Items.Count; j++)
+                        var items = result.Items.ToArray();
+                        for (var j = 0; j < items.Length; j++)
                         {
-                            var entry = context.Entry(result.Items[j]);
+                            var entry = context.Entry(items[j]);
                             var ordinal = entry.Metadata.FindPrimaryKey()!.Properties.Single(p => !p.IsForeignKey());
                             Assert.Equal(j + 1, entry.Property(ordinal.Name).CurrentValue);
                             Assert.Equal(i + 1, entry.Property("OwnerId").CurrentValue);
@@ -6562,11 +6563,17 @@ WHERE (c["Id"] = 4)
 
     private class OwnedProjectionMiddle
     {
+        private List<OwnedProjectionItem> _items = [];
+
         public OwnedProjectionOwner Owner { get; set; } = null!;
         public int MiddleId { get; set; }
         public OwnedProjectionLeaf? Leaf { get; set; }
         public OwnedProjectionLeaf? IndependentLeaf { get; set; }
-        public List<OwnedProjectionItem> Items { get; set; } = [];
+        public ICollection<OwnedProjectionItem> Items
+        {
+            get => _items;
+            set => _items = [.. value];
+        }
     }
 
     private class OwnedProjectionLeaf
@@ -6630,6 +6637,9 @@ WHERE (c["Id"] = 4)
                         middle.OwnsMany(
                             entity => entity.Items,
                             item => item.WithOwner(entity => entity.Parent).HasForeignKey("OwnerId", "MiddleId"));
+                        middle.Navigation(entity => entity.Items)
+                            .HasField("_items")
+                            .UsePropertyAccessMode(PropertyAccessMode.PreferField);
                     });
             });
         }

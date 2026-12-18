@@ -443,10 +443,9 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
 
         public void PrepareOwnedEntityTracking(Expression expression, IEnumerable<IEntityType>? implicitEntityTypes = null)
         {
-            var visitor = new StructuralTypeShaperFindingExpressionVisitor();
-            visitor.Visit(expression);
+            new StructuralTypeShaperFindingExpressionVisitor(_visitedEntityTypes).Visit(expression);
 
-            foreach (var entityType in visitor.EntityTypes.Concat(implicitEntityTypes ?? []))
+            foreach (var entityType in implicitEntityTypes ?? [])
             {
                 _visitedEntityTypes.Add(entityType.GetRootType());
             }
@@ -749,15 +748,13 @@ public abstract class ShapedQueryCompilingExpressionVisitor : ExpressionVisitor
                 expressions);
         }
 
-        private sealed class StructuralTypeShaperFindingExpressionVisitor : ExpressionVisitor
+        private sealed class StructuralTypeShaperFindingExpressionVisitor(ISet<IEntityType> entityTypes) : ExpressionVisitor
         {
-            public HashSet<IEntityType> EntityTypes { get; } = [];
-
             protected override Expression VisitExtension(Expression node)
             {
                 if (node is StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
                 {
-                    EntityTypes.Add(entityType);
+                    entityTypes.Add(entityType.GetRootType());
                 }
 
                 return base.VisitExtension(node);

@@ -403,6 +403,79 @@ FROM root c
             }
         }
 
+        [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+        public async Task Overlapping_ordinal_owned_collections_resolve_only_preserved_positions(bool skip, bool projectOwner)
+        {
+            // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
+            CosmosTestEnvironment.SkipOnLinuxEmulator();
+
+            var contextFactory = await InitializeNonSharedTest<ValidationContext>(
+                seed: async context =>
+                {
+                    for (var i = 0; i < 2; i++)
+                    {
+                        context.Add(new Owner
+                        {
+                            OrdinalOwnedCollection =
+                            [
+                                new() { Name = "First" },
+                                new() { Name = "Second" }
+                            ]
+                        });
+                    }
+
+                    await context.SaveChangesAsync();
+                });
+
+            using var context = contextFactory.CreateDbContext();
+            var owners = context.Owners.AsNoTrackingWithIdentityResolution();
+            var query = skip
+                ? owners.Select(owner => new
+                {
+                    owner.Id,
+                    All = owner.OrdinalOwnedCollection,
+                    Window = owner.OrdinalOwnedCollection.Skip(1).ToList(),
+                    Owner = owner
+                })
+                : owners.Select(owner => new
+                {
+                    owner.Id,
+                    All = owner.OrdinalOwnedCollection,
+                    Window = owner.OrdinalOwnedCollection.Take(1).ToList(),
+                    Owner = owner
+                });
+            if (!projectOwner)
+            {
+                query = query.Select(result => new { result.Id, result.All, result.Window, Owner = (Owner)null! });
+            }
+
+            var results = await query.ToListAsync();
+
+            Assert.Equal(2, results.Count);
+            foreach (var result in results)
+            {
+                Assert.Equal(new[] { "First", "Second" }, result.All.Select(item => item.Name));
+                if (projectOwner)
+                {
+                    Assert.Same(result.Owner.OrdinalOwnedCollection, result.All);
+                }
+
+                var item = Assert.Single(result.Window);
+                Assert.Equal(skip ? "Second" : "First", item.Name);
+                if (skip)
+                {
+                    Assert.NotSame(result.All[1], item);
+                }
+                else
+                {
+                    Assert.Same(result.All[0], item);
+                }
+            }
+
+            Assert.NotSame(results[0].All[0], results[1].All[0]);
+            Assert.Empty(context.ChangeTracker.Entries());
+        }
+
         [Fact(Skip = "Fails on main, and also: #37954")]
         public async Task Ordinal_owned_collection_concat_returns_same()
         {

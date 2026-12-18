@@ -2004,72 +2004,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     var valueBufferTryReadValueMethodsToProcess =
                         new ValueBufferTryReadValueMethodsFinder(structuralType).FindValueBufferTryReadValueMethods(body);
 
-                    BlockExpression jsonEntityTypeInitializerBlock;
-                    //sometimes we have shadow snapshot and sometimes not, but type initializer always comes last
-                    switch (body.Expressions[^1])
-                    {
-                        case UnaryExpression
-                        {
-                            Operand: BlockExpression innerBlock,
-                            NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked
-                        } jsonEntityTypeInitializerUnary:
-                        {
-                            // in case of proxies, the entity initializer block is wrapped around Convert node
-                            // that converts from the proxy type to the actual entity type.
-                            // We normalize that into a block by pushing the convert inside the inner block. Rather than:
-                            //
-                            // return (MyEntity)
-                            // {
-                            //     ProxyEntity instance;
-                            //     (...)
-                            //     return instance;
-                            // }
-                            //
-                            // we produce:
-                            // return
-                            // {
-                            //     ProxyEntity instance;
-                            //     MyEntity actualInstance;
-                            //     (...)
-                            //     actualInstance = (MyEntity)instance;
-                            //     return actualInstance;
-                            // }
-                            var newVariables = innerBlock.Variables.ToList();
-                            var proxyConversionVariable = Variable(jsonEntityTypeInitializerUnary.Type);
-                            newVariables.Add(proxyConversionVariable);
-                            var newExpressions = innerBlock.Expressions.ToList()[..^1];
-                            newExpressions.Add(
-                                Assign(proxyConversionVariable, jsonEntityTypeInitializerUnary.Update(innerBlock.Expressions[^1])));
-                            newExpressions.Add(proxyConversionVariable);
-                            jsonEntityTypeInitializerBlock = Block(newVariables, newExpressions);
-                            break;
-                        }
-
-                        case BlockExpression b:
-                            jsonEntityTypeInitializerBlock = b;
-                            break;
-                        // case where we don't use block but rather return construction directly, as in:
-                        // return new MyEntity(...)
-                        //
-                        // rather than:
-                        // return
-                        // {
-                        //    MyEntity instance;
-                        //    instance = new MyEntity(...)
-                        //    (...)
-                        // }
-                        // we normalize this into block, since we are going to be adding extra statements (i.e. loop extracting JSON
-                        // property values) there anyway
-                        case NewExpression jsonEntityTypeInitializerCtor:
-                            var newInstanceVariable = Variable(jsonEntityTypeInitializerCtor.Type, "instance");
-                            jsonEntityTypeInitializerBlock = Block(
-                                [newInstanceVariable],
-                                Assign(newInstanceVariable, jsonEntityTypeInitializerCtor),
-                                newInstanceVariable);
-                            break;
-                        default:
-                            throw new UnreachableException();
-                    }
+                    var jsonEntityTypeInitializerBlock = body.Expressions[^1].NormalizeStructuralTypeInitializerBlock();
 
                     var managerVariable = Variable(typeof(Utf8JsonReaderManager), "jsonReaderManager");
                     var tokenTypeVariable = Variable(typeof(JsonTokenType), "tokenType");

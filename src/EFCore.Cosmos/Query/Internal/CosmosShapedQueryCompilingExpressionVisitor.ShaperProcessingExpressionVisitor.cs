@@ -103,7 +103,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
         private static readonly PropertyInfo QueryContextQueryLoggerProperty =
             typeof(QueryContext).GetProperty(nameof(QueryContext.QueryLogger)) ?? throw new UnreachableException();
 
-        private readonly Dictionary<ITypeBase, LambdaExpression>
+        private readonly Dictionary<(ITypeBase StructuralType, bool OrdinalKeyAvailable), LambdaExpression>
             _structuralTypeJsonShaperLambdaMapping = [];
 
         private readonly Dictionary<ITypeBase, LambdaExpression>
@@ -114,6 +114,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         private readonly Dictionary<IProperty, ParameterExpression> _projectedKeyValues = [];
         private bool _collectingKeyValues;
+        private bool _ordinalKeyAvailable;
 
         private readonly Dictionary<IEntityType, (
             ParameterExpression InstanceVariable,
@@ -369,7 +370,28 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 case CollectionShaperExpression collectionShaperExpression:
                 {
-                    var innerShaper = Visit(collectionShaperExpression.InnerShaper);
+                    var projectionBinding = (ProjectionBindingExpression)collectionShaperExpression.Projection;
+                    var projection = GetProjection(projectionBinding).Expression;
+                    if (projection is StructuralTypeProjectionExpression structuralProjection)
+                    {
+                        projection = structuralProjection.Object;
+                    }
+
+                    var previousOrdinalKeyAvailable = _ordinalKeyAvailable;
+                    _ordinalKeyAvailable = projection is ObjectArrayAccessExpression or ObjectFunctionExpression
+                    {
+                        Name: "ARRAY_SLICE",
+                        Arguments: [ObjectArrayAccessExpression, SqlConstantExpression { Value: 0 }, ..]
+                    };
+                    Expression innerShaper;
+                    try
+                    {
+                        innerShaper = Visit(collectionShaperExpression.InnerShaper);
+                    }
+                    finally
+                    {
+                        _ordinalKeyAvailable = previousOrdinalKeyAvailable;
+                    }
 
                     var innerResultVariable = Variable(innerShaper.Type, "innerResult");
                     innerShaper = Block(
@@ -407,7 +429,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                 collectionBytesConsumedVariable)),
                         Assign(_innerShaperBytesConsumedVariable, collectionBytesConsumedVariable), resultVariable);
 
-                    var projectionBinding = (ProjectionBindingExpression)collectionShaperExpression.Projection;
                     return CheckDeferProjectionBinding(projectionBinding, shaper);
                 }
 
@@ -481,7 +502,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         private LambdaExpression StructuralTypeJsonShaperLambda(StructuralTypeShaperExpression shaper)
         {
-            if (_structuralTypeJsonShaperLambdaMapping.TryGetValue(shaper.StructuralType, out var lambda))
+            var ordinalKeyAvailable = !shaper.StructuralType.TryGetOrdinalKey(out _) || _ordinalKeyAvailable;
+            var shaperKey = (shaper.StructuralType, ordinalKeyAvailable);
+            if (_structuralTypeJsonShaperLambdaMapping.TryGetValue(shaperKey, out var lambda))
             {
                 return lambda;
             }
@@ -493,7 +516,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             {
                 var identityResolution = _parentVisitor.QueryCompilationContext.QueryTrackingBehavior
                     == QueryTrackingBehavior.NoTrackingWithIdentityResolution;
-                foreach (var property in projectedEntityType.GetProperties().Where(p => !p.IsPersisted() && (p.IsKey() || p.IsForeignKey())))
+                foreach (var property in projectedEntityType.GetProperties()
+                             .Where(p => !p.IsPersisted()
+                                 && (p.IsKey() || p.IsForeignKey())
+                                 && !(ordinalKeyAvailable && p.IsOrdinalKeyProperty())))
                 {
                     var principal = property.GetPrincipals().FirstOrDefault(_projectedKeyValues.ContainsKey);
                     if (principal == null)
@@ -516,7 +542,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     lambda = new ShaperProcessingExpressionVisitor(
                             _parentVisitor, _selectExpression, _dataParameter, _bytesConsumedParameter, tracking: false)
                         .StructuralTypeJsonMaterializerLambda(shaper.StructuralType, shaper.IsNullable);
-                    _structuralTypeJsonShaperLambdaMapping.Add(shaper.StructuralType, lambda);
+                    _structuralTypeJsonShaperLambdaMapping.Add(shaperKey, lambda);
                     return lambda;
                 }
             }
@@ -628,7 +654,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     instanceVariable),
                 entityType.Name + "_Shaper",
                 GetParametersForLambda());
-            _structuralTypeJsonShaperLambdaMapping.Add(entityType, lambda);
+            _structuralTypeJsonShaperLambdaMapping.Add(shaperKey, lambda);
 
             return lambda;
         }
@@ -698,14 +724,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             var trackingActions = Variable(typeof(List<Action>), "trackingActions");
             var trackedEntityType = IsTracking(structuralType, out var entityType) ? entityType : null;
             var entryVariable = materializerBlock.Variables.SingleOrDefault(x => x.Type == typeof(InternalEntityEntry));
+            ParameterExpression? shadowSnapshotVariable = null;
             if (entryVariable != null)
             {
-                if (trackedEntityType != null)
-                {
-                    materializerVariables.Add(trackingActions);
-                    materializerExpressions.Add(Assign(trackingActions, New(typeof(List<Action>))));
-                }
-
                 // We can't do tracking till after the entity is materialized
                 // So we remove the generated tracking expressions from the materializer block and store it for later use
                 var hasNullKeyVariable = materializerBlock.Variables.Single(x => x.Type == typeof(bool));
@@ -718,10 +739,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 var entryNotNullCheck = (ConditionalExpression)hasNullKeyCheck.IfTrue;
                 var readValuesBlock = (BlockExpression)entryNotNullCheck.IfFalse;
 
-                var shadowSnapshotVariable = readValuesBlock.Variables.SingleOrDefault(x => x.Type == typeof(ISnapshot));
+                shadowSnapshotVariable = readValuesBlock.Variables.SingleOrDefault(x => x.Type == typeof(ISnapshot));
 
                 if (trackedEntityType != null)
                 {
+                    materializerVariables.Add(trackingActions);
+                    materializerExpressions.Add(Assign(trackingActions, New(typeof(List<Action>))));
                     _entityTypeMaterializerExpressionsMapping[trackedEntityType] = (
                         instanceVariable,
                         shadowSnapshotVariable,
@@ -736,49 +759,32 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 // Rewrite the materialization block to a json deserializer
                 materializerBlock = (BlockExpression)Visit(readValuesBlock);
-
-                materializerVariables.AddRange(materializerBlock.Variables);
-                materializerExpressions.AddRange(materializerBlock.Expressions);
-
-                // Because of tracking, this returns (IEntityType, RootEntity, ISnapshot, List<Action>)
-                // Else this only returns RootEntity (clrType)
-                if (trackedEntityType != null)
-                {
-                    materializerExpressions.Add(
-                        New(
-                            typeof(ValueTuple<,,,>).MakeGenericType(
-                                    typeof(IEntityType), trackedEntityType.ClrType, typeof(ISnapshot), typeof(List<Action>))
-                                .GetConstructor([typeof(IEntityType), trackedEntityType.ClrType, typeof(ISnapshot), typeof(List<Action>)])!,
-                            entityTypeVariable,
-                            instanceVariable,
-                            (Expression?)shadowSnapshotVariable ?? Default(typeof(ISnapshot)),
-                            trackingActions));
-                }
             }
             else
             {
                 // For non tracking, we simply find the materialization block and rewrite it to a json deserializer.
-                if (structuralType is IEntityType et && et.FindPrimaryKey() != null)
-                {
-                    if (materializerBlock.Expressions.OfType<ConditionalExpression>().SingleOrDefault() is { } nullKeyCheck)
-                    {
-                        var readValuesBlock = (BlockExpression)nullKeyCheck.IfTrue;
-                        materializerBlock = (BlockExpression)Visit(readValuesBlock);
-                    }
-                    else
-                    {
-                        materializerBlock = materializerBlock.Expressions.OfType<BlockExpression>().Single();
-                        materializerBlock = (BlockExpression)Visit(materializerBlock);
-                    }
-                }
-                else
-                {
-                    materializerBlock = materializerBlock.Expressions.OfType<BlockExpression>().Single();
-                    materializerBlock = (BlockExpression)Visit(materializerBlock);
-                }
+                var readValuesBlock = structuralType is IEntityType et
+                    && et.FindPrimaryKey() != null
+                    && materializerBlock.Expressions.OfType<ConditionalExpression>().SingleOrDefault() is { } nullKeyCheck
+                        ? (BlockExpression)nullKeyCheck.IfTrue
+                        : materializerBlock.Expressions.OfType<BlockExpression>().Single();
+                materializerBlock = (BlockExpression)Visit(readValuesBlock);
+            }
 
-                materializerVariables.AddRange(materializerBlock.Variables);
-                materializerExpressions.AddRange(materializerBlock.Expressions);
+            materializerVariables.AddRange(materializerBlock.Variables);
+            materializerExpressions.AddRange(materializerBlock.Expressions);
+
+            if (trackedEntityType != null)
+            {
+                materializerExpressions.Add(
+                    New(
+                        typeof(ValueTuple<,,,>).MakeGenericType(
+                                typeof(IEntityType), trackedEntityType.ClrType, typeof(ISnapshot), typeof(List<Action>))
+                            .GetConstructor([typeof(IEntityType), trackedEntityType.ClrType, typeof(ISnapshot), typeof(List<Action>)])!,
+                        entityTypeVariable,
+                        instanceVariable,
+                        (Expression?)shadowSnapshotVariable ?? Default(typeof(ISnapshot)),
+                        trackingActions));
             }
 
             materializerBlock = Block(materializerVariables, materializerExpressions);
@@ -929,7 +935,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             var valueBufferTryReadValueMethodsToProcess =
                 new ValueBufferTryReadValueMethodsFinder(structuralType).FindValueBufferTryReadValueMethods(body);
 
-            var jsonEntityTypeInitializerBlock = NormalizeStructuralTypeInitializerBlock(body.Expressions[^1]);
+            var jsonEntityTypeInitializerBlock = body.Expressions[^1].NormalizeStructuralTypeInitializerBlock();
 
             var tokenTypeVariable = Variable(typeof(JsonTokenType), "tokenType");
             var instanceVariable = (ParameterExpression)jsonEntityTypeInitializerBlock.Expressions[^1];
@@ -1032,10 +1038,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
             foreach (var (property, variable) in navigationVariableMap)
             {
+                var memberAccess = MakeMemberAccess(
+                    ConvertIfNotMatch(instanceVariable, property.DeclaringType.ClrType), property.GetMemberInfo(true, true));
                 finalBlockExpressions.Add(
-                    MakeMemberAccess(
-                            ConvertIfNotMatch(instanceVariable, property.DeclaringType.ClrType), property.GetMemberInfo(true, true))
-                        .Assign(variable));
+                    memberAccess.Assign(ConvertIfNotMatch(variable, memberAccess.Type)));
             }
 
             if (structuralType is IEntityType fixupEntityType)
@@ -1441,47 +1447,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         switchCases.ToArray()));
 
                 return (Loop(loopBody, breakLabel), propertyAssignmentMap);
-            }
-        }
-
-        private static BlockExpression NormalizeStructuralTypeInitializerBlock(Expression initializerExpression)
-        {
-            // Sometimes we have shadow snapshot and sometimes not, but type initializer always comes last.
-            switch (initializerExpression)
-            {
-                case UnaryExpression
-                {
-                    Operand: BlockExpression innerBlock,
-                    NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked
-                } jsonEntityTypeInitializerUnary:
-                {
-                    // In case of proxies, the entity initializer block is wrapped around a Convert node.
-                    // Normalize that by pushing the convert inside the block.
-                    var newVariables = innerBlock.Variables.ToList();
-                    var proxyConversionVariable = Variable(jsonEntityTypeInitializerUnary.Type);
-                    newVariables.Add(proxyConversionVariable);
-
-                    var newExpressions = innerBlock.Expressions.ToList()[..^1];
-                    newExpressions.Add(
-                        Assign(proxyConversionVariable, jsonEntityTypeInitializerUnary.Update(innerBlock.Expressions[^1])));
-                    newExpressions.Add(proxyConversionVariable);
-
-                    return Block(newVariables, newExpressions);
-                }
-
-                case BlockExpression block:
-                    return block;
-
-                case NewExpression jsonEntityTypeInitializerCtor:
-                    var newInstanceVariable = Variable(jsonEntityTypeInitializerCtor.Type, "instance");
-
-                    return Block(
-                        [newInstanceVariable],
-                        Assign(newInstanceVariable, jsonEntityTypeInitializerCtor),
-                        newInstanceVariable);
-
-                default:
-                    throw new UnreachableException();
             }
         }
 

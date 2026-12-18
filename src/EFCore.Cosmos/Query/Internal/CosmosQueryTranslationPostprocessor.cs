@@ -128,9 +128,8 @@ public class CosmosQueryTranslationPostprocessor(
                     InnerShaper: StructuralTypeShaperExpression
                 } collection
                     when binding.QueryExpression == selectExpression
-                    && ReadFromOwner(GetProjection(binding).Expression) is { } ownedCollection
-                    && collection.Type.IsAssignableFrom(ownedCollection.Type):
-                    return ownedCollection.Type == collection.Type ? ownedCollection : Convert(ownedCollection, collection.Type);
+                    && ReadFromOwner(GetProjection(binding).Expression, collection.Type) is { } ownedCollection:
+                    return ownedCollection;
 
                 case ProjectionBindingExpression binding when binding.QueryExpression == selectExpression:
                     var boundProjection = GetProjection(binding);
@@ -153,7 +152,7 @@ public class CosmosQueryTranslationPostprocessor(
             return base.VisitExtension(node);
         }
 
-        private Expression? ReadFromOwner(Expression projection)
+        private Expression? ReadFromOwner(Expression projection, Type? projectedType = null)
         {
             if (projection is StructuralTypeProjectionExpression structuralProjection)
             {
@@ -184,10 +183,17 @@ public class CosmosQueryTranslationPostprocessor(
                 ownerExpression = TypeAs(ownerExpression, declaringType);
             }
 
+            var memberAccess = ownerExpression.MakeMemberAccess(property.GetMemberInfo(forMaterialization: true, forSet: false));
+            if (projectedType != null && !projectedType.IsAssignableFrom(memberAccess.Type))
+            {
+                return null;
+            }
+
+            var resultType = projectedType ?? property.ClrType;
             return Condition(
                 Equal(ownerExpression, Default(ownerExpression.Type)),
-                Default(property.ClrType),
-                ownerExpression.MakeMemberAccess(property.GetMemberInfo(forMaterialization: true, forSet: false)));
+                Default(resultType),
+                Convert(memberAccess, resultType));
         }
 
         private ProjectionExpression GetProjection(ProjectionBindingExpression binding)
