@@ -2094,6 +2094,175 @@ WHERE [n].[Id] = @p
         }
     }
 
+    public override async Task Database_values_keep_the_nullness_of_an_optional_json_complex_property(bool async, JsonDocumentState state)
+    {
+        await base.Database_values_keep_the_nullness_of_an_optional_json_complex_property(async, state);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [o].[Id], JSON_VALUE([o].[Document], '$.Title'), CASE
+    WHEN [o].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [OptionalJsonDocumentOwner] AS [o]
+WHERE [o].[Id] = @p
+""");
+    }
+
+    public override async Task Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(
+        bool async,
+        JsonDocumentState state,
+        bool removeDocument)
+    {
+        await base.Reloading_an_entity_keeps_the_nullness_of_an_optional_json_complex_property(async, state, removeDocument);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [o].[Id], JSON_VALUE([o].[Document], '$.Title'), CASE
+    WHEN [o].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [OptionalJsonDocumentOwner] AS [o]
+WHERE [o].[Id] = @p
+""");
+    }
+
+    public override async Task Database_values_create_json_complex_objects_like_a_query(bool async, bool useDelegatingMaterializer)
+    {
+        await base.Database_values_create_json_complex_objects_like_a_query(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [j].[Id], JSON_VALUE([j].[Document], '$.Title'), JSON_VALUE([j].[Payload], '$.Title'), CASE
+    WHEN [j].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonComplexObjectsOwner] AS [j]
+WHERE [j].[Id] = @p
+""");
+    }
+
+    public override async Task Database_values_create_complex_objects_only_when_converted_to_an_object(bool async)
+    {
+        await base.Database_values_create_complex_objects_only_when_converted_to_an_object(async);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [c].[Id], JSON_VALUE([c].[Document], '$.Title'), CASE
+    WHEN [c].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [CountedJsonDocumentOwner] AS [c]
+WHERE [c].[Id] = @p
+""");
+    }
+
+    public override async Task Tracking_query_loads_the_discriminators_of_optional_complex_properties(
+        bool async,
+        bool useDelegatingMaterializer)
+    {
+        await base.Tracking_query_loads_the_discriminators_of_optional_complex_properties(async, useDelegatingMaterializer);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='TableSplitDetail' (Size = 4000)
+@p2='Stored' (Size = 4000)
+@p3='TableSplitDetail' (Size = 4000)
+@p4='Stored payload' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [DiscriminatedComplexOwner] ([Id], [OptionalDetail_Discriminator], [OptionalDetail_Value], [Payload_Detail_Discriminator], [Payload_Detail_Value])
+VALUES (@p0, @p1, @p2, @p3, @p4);
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], [d].[Payload_Detail_Discriminator], [d].[Payload_Detail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""",
+            //
+            """
+@p2='1'
+@p0=NULL (Size = 4000)
+@p1=NULL (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [DiscriminatedComplexOwner] SET [OptionalDetail_Discriminator] = @p0, [OptionalDetail_Value] = @p1
+OUTPUT 1
+WHERE [Id] = @p2;
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], [d].[Payload_Detail_Discriminator], [d].[Payload_Detail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""");
+    }
+
+    public override async Task Property_values_keep_the_complex_objects_created_by_the_materializer(bool async)
+    {
+        await base.Property_values_keep_the_complex_objects_created_by_the_materializer(async);
+
+        AssertSql(TableSplitComplexOwnerDatabaseValuesSql);
+    }
+
+    private const string TableSplitComplexOwnerDatabaseValuesSql = """
+@p='1'
+
+SELECT TOP(1) [t].[Id], [t].[ClearedDetail_Discriminator], [t].[ClearedDetail_Value], [t].[Detail_Value], [t].[OptionalDetail_Discriminator], [t].[OptionalDetail_Value], [t].[Payload_Detail_Discriminator], [t].[Payload_Detail_Value], CASE
+    WHEN [t].[ClearedDetail_Discriminator] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [t].[OptionalDetail_Discriminator] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [t].[Payload_Detail_Discriminator] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [TableSplitComplexOwner] AS [t]
+WHERE [t].[Id] = @p
+""";
+
+    public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+        bool async, bool useValueTypeDiscriminator)
+    {
+        await base.Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
+            async, useValueTypeDiscriminator);
+
+        AssertSql(
+            """
+@p='1'
+
+SELECT TOP(1) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value], CASE
+    WHEN [d].[OptionalDetail_Discriminator] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [DiscriminatedComplexOwner] AS [d]
+WHERE [d].[Id] = @p
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id], [d].[OptionalDetail_Discriminator], [d].[OptionalDetail_Value]
+FROM [DiscriminatedComplexOwner] AS [d]
+""");
+    }
+
+    public override async Task Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(bool async)
+    {
+        await base.Database_values_keep_the_complex_objects_created_by_a_delegating_materializer_source(async);
+
+        AssertSql(TableSplitComplexOwnerDatabaseValuesSql);
+    }
+
     public override async Task Json_collection_that_is_not_nullable_or_opted_out_stored_as_null_is_loaded_as_empty_with_initializer(
         bool async)
     {
@@ -2597,6 +2766,77 @@ UPDATE [NotifyingNullableJsonParent] SET [InitializedChildren] = NULL
             """
 SELECT TOP(2) [n].[Id], [n].[Name], [n].[Children], [n].[InitializedChildren], [n].[Outer]
 FROM [NotifyingNullableJsonParent] AS [n]
+""");
+    }
+
+    public override async Task Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(bool async)
+    {
+        await base.Optional_json_complex_property_with_an_initializer_stored_as_null_is_loaded_as_null(async);
+
+        AssertSql(
+            """
+@p0=NULL (Nullable = false) (Size = 4000)
+@p1=NULL (Nullable = false) (Size = 4000)
+@p2='Null' (Size = 4000)
+@p3='{"Title":"Stored","Inner":null}' (Nullable = false) (Size = 4000)
+@p4='{"Title":"Stored"}' (Nullable = false) (Size = 4000)
+@p5='Stored' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+MERGE [InitializedJsonDocumentParent] USING (
+VALUES (@p0, @p1, @p2, 0),
+(@p3, @p4, @p5, 1)) AS i ([Document], [StructDocument], [Name], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([Document], [StructDocument], [Name])
+VALUES (i.[Document], i.[StructDocument], i.[Name])
+OUTPUT INSERTED.[Id], i._Position;
+""",
+            //
+            """
+SELECT [i].[Id], [i].[Name], [i].[Document], [i].[StructDocument]
+FROM [InitializedJsonDocumentParent] AS [i]
+ORDER BY [i].[Name]
+""",
+            //
+            """
+@p='1'
+
+SELECT TOP(1) [i].[Id], [i].[Name], JSON_VALUE([i].[Document], '$.Title'), JSON_VALUE([i].[Document], '$.Inner.Value'), JSON_VALUE([i].[StructDocument], '$.Title'), CASE
+    WHEN [i].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[Document], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [i].[StructDocument] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [InitializedJsonDocumentParent] AS [i]
+WHERE [i].[Id] = @p
+""",
+            //
+            """
+@p='2'
+
+SELECT TOP(1) [i].[Id], [i].[Name], JSON_VALUE([i].[Document], '$.Title'), JSON_VALUE([i].[Document], '$.Inner.Value'), JSON_VALUE([i].[StructDocument], '$.Title'), CASE
+    WHEN [i].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN JSON_QUERY([i].[Document], '$.Inner') IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, CASE
+    WHEN [i].[StructDocument] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [InitializedJsonDocumentParent] AS [i]
+WHERE [i].[Id] = @p
+""",
+            //
+            """
+SELECT [i].[Id], [i].[Name], [i].[Document], [i].[StructDocument]
+FROM [InitializedJsonDocumentParent] AS [i]
+ORDER BY [i].[Name]
 """);
     }
 

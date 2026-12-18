@@ -597,12 +597,7 @@ public class EntityEntry : IInfrastructure<InternalEntityEntry>
     /// </remarks>
     /// <returns>The store values, or <see langword="null" /> if the entity does not exist in the database.</returns>
     public virtual PropertyValues? GetDatabaseValues()
-    {
-        var values = Finder.GetDatabaseValues(InternalEntry);
-
-        // ArrayPropertyValues will compute null-complex-property flags from the returned value buffer.
-        return values == null ? null : new ArrayPropertyValues(InternalEntry, values);
-    }
+        => Finder.GetDatabaseValues(InternalEntry);
 
     /// <summary>
     ///     Queries the database for copies of the values of the tracked entity as they currently
@@ -629,12 +624,7 @@ public class EntityEntry : IInfrastructure<InternalEntityEntry>
     /// </returns>
     /// <exception cref="OperationCanceledException">If the <see cref="CancellationToken" /> is canceled.</exception>
     public virtual async Task<PropertyValues?> GetDatabaseValuesAsync(CancellationToken cancellationToken = default)
-    {
-        var values = await Finder.GetDatabaseValuesAsync(InternalEntry, cancellationToken).ConfigureAwait(false);
-
-        // ArrayPropertyValues will compute null-complex-property flags from the returned value buffer.
-        return values == null ? null : new ArrayPropertyValues(InternalEntry, values);
-    }
+        => await Finder.GetDatabaseValuesAsync(InternalEntry, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     ///     Reloads the entity from the database overwriting any property values with values from the database.

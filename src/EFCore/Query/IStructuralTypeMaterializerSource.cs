@@ -91,6 +91,20 @@ public interface IStructuralTypeMaterializerSource
     /// <param name="complexType">The entity type being materialized.</param>
     /// <returns>A delegate to create instances.</returns>
     Func<MaterializationContext, object> GetEmptyMaterializer(IComplexType complexType);
+
+    /// <summary>
+    ///     <para>
+    ///         Returns whether instances of the given complex type are created by the materializer of the type containing it, reading
+    ///         their values directly (e.g. using DbDataReader.GetFieldValue), rather than separately (e.g. relational JSON).
+    ///     </para>
+    ///     <para>
+    ///         This method is typically used by database providers (and other extensions). It is generally
+    ///         not used in application code.
+    ///     </para>
+    /// </summary>
+    /// <param name="complexType">The complex type.</param>
+    /// <returns><see langword="true" /> if the instances are created by the materializer of the type containing them.</returns>
+    bool ReadComplexTypeDirectly(IComplexType complexType);
 }
 
 /// <summary>

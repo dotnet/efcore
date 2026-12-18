@@ -8,6 +8,54 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 public class PropertyValuesTest
 {
+    [Theory, InlineData(false), InlineData(true)]
+    public void ToObject_does_not_read_a_present_optional_complex_property_after_materialization(bool hasNestedComplexProperty)
+    {
+        var stateManager = CreateStateManager(mb => mb.Entity<ComplexGetterOwner>(b =>
+        {
+            b.Ignore(e => e.DetailGetterCalls);
+            b.ComplexProperty(
+                e => e.Detail, cb =>
+                {
+                    cb.UsePropertyAccessMode(PropertyAccessMode.FieldDuringConstruction);
+                    if (hasNestedComplexProperty)
+                    {
+                        // The nested optional complex property makes ToObject() read the detail to complete it
+                        cb.ComplexProperty(d => d.Nested);
+                    }
+                    else
+                    {
+                        cb.Ignore(d => d.Nested);
+                    }
+                });
+        }));
+        var entity = new ComplexGetterOwner
+        {
+            Id = 1,
+            Detail = new ComplexGetterDetail { Value = 7, Nested = hasNestedComplexProperty ? new ComplexGetterNested { Value = 8 } : null }
+        };
+        var entry = new EntityEntry<ComplexGetterOwner>(stateManager.GetOrCreateEntry(entity));
+
+        var copy = Assert.IsType<ComplexGetterOwner>(entry.CurrentValues.ToObject());
+
+        Assert.Equal(0, copy.DetailGetterCalls);
+        Assert.Equal(7, copy.Detail!.Value);
+        Assert.Equal(hasNestedComplexProperty ? 8 : null, copy.Detail.Nested?.Value);
+    }
+
+    [Fact]
+    public async Task GetDatabaseValuesAsync_returns_a_faulted_task_for_a_disposed_context()
+    {
+        var stateManager = CreateStateManager(mb => mb.Entity<SimpleEntity>());
+        var context = stateManager.Context;
+        var entry = context.Entry(new SimpleEntity { Id = 1 });
+        await context.DisposeAsync();
+
+        var task = entry.GetDatabaseValuesAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => task);
+    }
+
     [Fact]
     public void Can_safely_get_originalvalue_and_currentvalue_with_TryGetValue()
     {
@@ -687,6 +735,35 @@ public class PropertyValuesTest
         public SimpleEntity? SimpleEntity { get; set; }
 
         public string? Name { get; set; }
+    }
+
+    private class ComplexGetterOwner
+    {
+        private ComplexGetterDetail? _detail;
+
+        public int Id { get; set; }
+        public int DetailGetterCalls { get; private set; }
+
+        public ComplexGetterDetail? Detail
+        {
+            get
+            {
+                DetailGetterCalls++;
+                return _detail;
+            }
+            set => _detail = value;
+        }
+    }
+
+    private class ComplexGetterDetail
+    {
+        public int Value { get; set; }
+        public ComplexGetterNested? Nested { get; set; }
+    }
+
+    private class ComplexGetterNested
+    {
+        public int Value { get; set; }
     }
 
     #endregion
