@@ -460,9 +460,11 @@ public class CosmosTypeMappingSourceTest
     [Fact]
     public void Query_parameters_and_literals_use_context_for_converted_values()
     {
+        using var serviceProvider = new ServiceCollection().AddEntityFrameworkCosmos().BuildServiceProvider();
         using var context = new DbContext(
             new DbContextOptionsBuilder()
                 .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "test")
+                .UseInternalServiceProvider(serviceProvider)
                 .UseJsonWriterOptions(new JsonWriterOptions { Encoder = JavaScriptEncoder.Default })
                 .Options);
         var converter = new ValueConverter<string, string>(
@@ -508,9 +510,11 @@ public class CosmosTypeMappingSourceTest
     [Fact]
     public void Dictionary_readers_and_writers_pass_context_to_converted_values()
     {
+        using var serviceProvider = new ServiceCollection().AddEntityFrameworkCosmos().BuildServiceProvider();
         using var context = new DbContext(
             new DbContextOptionsBuilder()
                 .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "test")
+                .UseInternalServiceProvider(serviceProvider)
                 .Options);
         var intReader = new JsonConvertedValueReaderWriter<int, int>(
             JsonInt32ReaderWriter.Instance,
