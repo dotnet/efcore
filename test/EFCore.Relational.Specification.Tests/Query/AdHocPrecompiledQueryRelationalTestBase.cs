@@ -758,7 +758,13 @@ Assert.Equal(1, nestedEntry.Id);
 Assert.Equal("nested", nestedEntry.Value);
 """,
             typeof(GenericEntityContext),
-            contextFactory.GetOptions());
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Single(Regex.Matches(code, "class GenericEntryUnsafeAccessors<"));
+                Assert.Contains("GenericEntryUnsafeAccessors<string>.Id_Set(", code);
+                Assert.Contains("GenericEntryUnsafeAccessors<int>.Value_Set(", code);
+            });
     }
 
     public class GenericEntityContext(DbContextOptions options) : DbContext(options)

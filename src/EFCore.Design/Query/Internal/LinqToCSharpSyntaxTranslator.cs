@@ -94,8 +94,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private readonly Dictionary<Type, GenericUnsafeAccessorGroup> _genericUnsafeAccessorGroups = [];
+    private readonly HashSet<string> _genericUnsafeAccessorGroupNames = [];
     private Dictionary<Type, string>? _genericTypeParameterNames;
-    private int _genericUnsafeAccessorCount;
     private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
@@ -104,7 +105,6 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private readonly ConstantDetectionSyntaxWalker _constantDetector = new();
     private readonly SyntaxGenerator _g;
     private readonly bool _useUpdatedMemorySafetyRules;
-    private readonly StringBuilder _stringBuilder = new();
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -170,6 +170,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         {
             _fieldUnsafeAccessors.Clear();
             _methodUnsafeAccessors.Clear();
+            _genericUnsafeAccessorGroups.Clear();
+            _genericUnsafeAccessorGroupNames.Clear();
             _unsafeAccessorsFullyQualifyTypes = FullyQualifyTypes;
         }
 
@@ -533,6 +535,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     /// </summary>
     public static string GetUnsafeAccessorName(MemberInfo member)
     {
+        var memberName = GetAccessorMemberName(member);
+        var first = memberName[0];
+        return !char.IsUpper(first) ? char.ToUpperInvariant(first) + memberName[1..] : memberName;
+    }
+
+    private static string GetAccessorMemberName(MemberInfo member)
+    {
         // If this is the backing field of an auto-property, extract the name of the property from its compiler-generated name
         // (e.g. <Name>k__BackingField)
         var memberName = member.Name;
@@ -543,8 +552,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             memberName = memberName[1..pos];
         }
 
-        var first = memberName[0];
-        return !char.IsUpper(first) ? char.ToUpperInvariant(first) + memberName[1..] : memberName;
+        return memberName;
     }
 
     /// <inheritdoc />
@@ -1091,7 +1099,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                         or string or bool or null
                         => (ExpressionSyntax)_g.LiteralExpression(value),
 
-                    Type t => GenerateTypeOf(t),
+                    Type t => TypeOfExpression(Generate(t)),
                     Enum e => HandleEnum(e),
 
                     Guid g => ObjectCreationExpression(
@@ -1415,13 +1423,6 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected virtual bool TryGenerate(Type type, [NotNullWhen(true)] out TypeSyntax? result)
-        => TryGenerate(type, unboundGeneric: false, out result);
-
-    private TypeOfExpressionSyntax GenerateTypeOf(Type type)
-        => TypeOfExpression(
-            type.IsGenericTypeDefinition && TryGenerate(type, unboundGeneric: true, out var syntax) ? syntax : Generate(type));
-
-    private bool TryGenerate(Type type, bool unboundGeneric, [NotNullWhen(true)] out TypeSyntax? result)
     {
         result = null;
         if (type.IsAnonymousType())
@@ -1441,7 +1442,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             var genericArguments = new List<TypeSyntax>();
             foreach (var genericArgument in type.GetGenericArguments())
             {
-                if (unboundGeneric)
+                if (type.IsGenericTypeDefinition && _genericTypeParameterNames?.ContainsKey(genericArgument) != true)
                 {
                     genericArguments.Add(OmittedTypeArgument());
                 }
@@ -1889,7 +1890,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         var definition = declaringType.GetGenericTypeDefinition();
         var declaration = GetUnsafeAccessorDeclaration(definition.GetMemberWithSameMetadataDefinitionAs(member), forWrite);
-        var helper = (ClassDeclarationSyntax)declaration.Parent!;
+        var helper = _genericUnsafeAccessorGroups[definition].Declaration;
 
         return MemberAccessExpression(
             SyntaxKind.SimpleMemberAccessExpression,
@@ -1930,17 +1931,65 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         }
 
         var declaringType = member.DeclaringType!;
-        var generic = declaringType.IsGenericTypeDefinition;
-        using var genericTypeParameterNamesScope = generic
+        using var genericTypeParameterNamesScope = declaringType.IsGenericTypeDefinition
             ? new GenericTypeParameterNamesScope(this, declaringType.GetGenericArguments())
             : null;
-        using var scope = generic
+        using var scope = declaringType.IsGenericTypeDefinition
             ? CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true })
             : null;
 
-        var memberName = member.Name;
-        var unsafeAccessorName = generic ? "Access" : GenerateAccessorName();
-        var accessibility = generic ? Accessibility.Internal : Accessibility.Private;
+        var name = member is ConstructorInfo ? "Ctor" : GetAccessorMemberName(member);
+        if (member is FieldInfo)
+        {
+            name += forWrite ? "_Set" : "_Get";
+        }
+
+        if (declaringType.IsGenericTypeDefinition)
+        {
+            if (!_genericUnsafeAccessorGroups.TryGetValue(declaringType, out var group))
+            {
+                var nameWithoutArity = declaringType.Name.Split('`')[0];
+                var helperName = Uniquifier.Uniquify(nameWithoutArity, _genericUnsafeAccessorGroupNames, int.MaxValue, "UnsafeAccessors");
+                _genericUnsafeAccessorGroupNames.Add(helperName);
+                _genericUnsafeAccessorGroups.Add(
+                    declaringType, group = new GenericUnsafeAccessorGroup(
+                        GenerateGenericUnsafeAccessorClass(declaringType, helperName)
+                            .WithModifiers(TokenList(Token(SyntaxKind.PrivateKeyword), Token(SyntaxKind.StaticKeyword)))));
+                group.Names.Add(helperName);
+            }
+
+            var accessorName = Uniquifier.Uniquify(SanitizeIdentifierName(name)!, group.Names, int.MaxValue);
+            group.Names.Add(accessorName);
+            unsafeAccessorDeclaration = GenerateUnsafeAccessor(member, accessorName, Accessibility.Internal, forWrite);
+            group.Methods.Add(unsafeAccessorDeclaration);
+        }
+        else
+        {
+            var typeNamespace = declaringType.Namespace?.Replace(".", "_");
+            var prefix = typeNamespace is null ? "UnsafeAccessor_" : $"UnsafeAccessor_{typeNamespace}_";
+            unsafeAccessorDeclaration = GenerateUnsafeAccessor(member, prefix + declaringType.Name + "_" + name, Accessibility.Private, forWrite);
+        }
+
+        switch (member)
+        {
+            case FieldInfo field:
+                _fieldUnsafeAccessors[(field, forWrite)] = unsafeAccessorDeclaration;
+                break;
+            case MethodBase method:
+                _methodUnsafeAccessors[method] = unsafeAccessorDeclaration;
+                break;
+            default:
+                throw new UnreachableException();
+        }
+
+        return unsafeAccessorDeclaration;
+    }
+
+    private MethodDeclarationSyntax GenerateUnsafeAccessor(
+        MemberInfo member, string unsafeAccessorName, Accessibility accessibility, bool forWrite, string receiverName = "instance")
+    {
+        var declaringType = member.DeclaringType!;
+        MethodDeclarationSyntax unsafeAccessorDeclaration;
 
         switch (member)
         {
@@ -1952,13 +2001,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 // Note that we generate two accessors for fields (get/set), since the get accessor needs to be used in expression trees,
                 // which don't support ref return
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
-                    unsafeAccessorName + (forWrite ? "_Set" : "_Get"),
+                    unsafeAccessorName,
                     accessibility: accessibility,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
                     returnType: forWrite
                         ? RefType(Generate(field.FieldType))
                         : Generate(field.FieldType),
-                    parameters: [_g.ParameterDeclaration("instance", Generate(declaringType))]);
+                    parameters: [_g.ParameterDeclaration(receiverName, Generate(declaringType))]);
 
                 unsafeAccessorDeclaration =
                     (MethodDeclarationSyntax)_g.AddAttributes(
@@ -1982,9 +2031,10 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     unsafeAccessorName,
                     accessibility: accessibility,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
+                    returnType: Generate(method.ReturnType),
                     parameters:
                     [
-                        _g.ParameterDeclaration("instance", Generate(declaringType)),
+                        _g.ParameterDeclaration(receiverName, Generate(declaringType)),
                         .. method.GetParameters()
                             .Select(p => _g.ParameterDeclaration(
                                 p.Name ?? throw new UnreachableException("Missing parameter name"),
@@ -1999,7 +2049,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                             [
                                 _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Method)),
                                 _g.AttributeArgument(
-                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(memberName))
+                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(member.Name))
                             ]));
 
                 break;
@@ -2047,57 +2097,69 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 unsafeAccessorDeclaration.Modifiers.Add(Token(MemorySafetyRules.SafeKeyword)));
         }
 
-        if (generic)
-        {
-            // The runtime binds generic members against the declaring type's generic parameters, not concrete type arguments.
-            var parameters = declaringType.GetGenericArguments();
-            unsafeAccessorDeclaration = (MethodDeclarationSyntax)ClassDeclaration("GenericUnsafeAccessor" + _genericUnsafeAccessorCount++)
-                .WithModifiers(TokenList(Token(SyntaxKind.PrivateKeyword), Token(SyntaxKind.StaticKeyword)))
-                .WithTypeParameterList(
-                    TypeParameterList(
-                        SeparatedList(parameters.Select(p => TypeParameter(_genericTypeParameterNames![p])))))
-                .WithConstraintClauses(List(parameters.Select(GenerateConstraintClause).OfType<TypeParameterConstraintClauseSyntax>()))
-                .AddMembers(unsafeAccessorDeclaration)
-                .Members[0];
-        }
-
-        switch (member)
-        {
-            case FieldInfo field:
-                _fieldUnsafeAccessors[(field, forWrite)] = unsafeAccessorDeclaration;
-                break;
-            case MethodBase method:
-                _methodUnsafeAccessors[method] = unsafeAccessorDeclaration;
-                break;
-            default:
-                throw new UnreachableException();
-        }
-
         return unsafeAccessorDeclaration;
+    }
 
-        string GenerateAccessorName()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual IEnumerable<MemberDeclarationSyntax> GetUnsafeAccessorDeclarations(ISet<MethodDeclarationSyntax> methods)
+    {
+        var groupedMethods = new HashSet<MethodDeclarationSyntax>();
+        foreach (var group in _genericUnsafeAccessorGroups.Values)
         {
-            _stringBuilder.Clear().Append("UnsafeAccessor_");
-            if (declaringType.Namespace?.Replace(".", "_") is { } typeNamespace)
+            var groupMethods = group.Methods.Where(methods.Contains).ToArray();
+            if (groupMethods.Length > 0)
             {
-                _stringBuilder.Append(typeNamespace).Append('_');
+                groupedMethods.UnionWith(groupMethods);
+                yield return group.Declaration.AddMembers(groupMethods);
             }
-
-            var name = member switch
-            {
-                FieldInfo when memberName[0] == '<' && memberName.IndexOf(">k__BackingField", StringComparison.Ordinal) is > 1 and var pos
-                    => memberName[1..pos],
-                ConstructorInfo => "Ctor",
-                _ => memberName
-            };
-
-            return _stringBuilder.Append(declaringType.Name).Append('_').Append(name).ToString();
         }
+
+        foreach (var method in methods)
+        {
+            if (!groupedMethods.Contains(method))
+            {
+                yield return method;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual ClassDeclarationSyntax GenerateCompiledModelGenericUnsafeAccessorClass(
+        Type type, string name, bool publiclyAccessible, IEnumerable<MemberInfo> members, ISet<string> namespaces)
+    {
+        _collectedNamespaces = namespaces;
+        using var genericParameterNames = new GenericTypeParameterNamesScope(this, type.GetGenericArguments());
+        return GenerateGenericUnsafeAccessorClass(type, name)
+            .WithModifiers(TokenList(
+                Token(publiclyAccessible ? SyntaxKind.PublicKeyword : SyntaxKind.InternalKeyword), Token(SyntaxKind.StaticKeyword)))
+            .WithMembers(List<MemberDeclarationSyntax>(members.Select(member =>
+                GenerateUnsafeAccessor(member, GetUnsafeAccessorName(member), Accessibility.Public, forWrite: true, receiverName: "@this"))));
+    }
+
+    // The runtime binds generic members against the declaring type's generic parameters, not concrete type arguments.
+    private ClassDeclarationSyntax GenerateGenericUnsafeAccessorClass(Type declaringType, string name)
+    {
+        var parameters = declaringType.GetGenericArguments();
+        return ClassDeclaration(name)
+            .WithTypeParameterList(
+                TypeParameterList(SeparatedList(parameters.Select(p => TypeParameter(_genericTypeParameterNames![p])))))
+            .WithConstraintClauses(List(parameters.Select(GenerateConstraintClause).OfType<TypeParameterConstraintClauseSyntax>()));
 
         TypeParameterConstraintClauseSyntax? GenerateConstraintClause(Type parameter)
         {
             var constraints = new List<TypeParameterConstraintSyntax>();
             var attributes = parameter.GenericParameterAttributes;
+            Check.DebugAssert((attributes & GenericParameterAttributes.VarianceMask) == 0, "Unexpected variance in accessor");
             var valueType = attributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint);
 
             if (valueType)
@@ -2131,6 +2193,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         }
     }
 
+    private sealed class GenericUnsafeAccessorGroup(ClassDeclarationSyntax declaration)
+    {
+        public ClassDeclarationSyntax Declaration { get; } = declaration;
+        public HashSet<string> Names { get; } = [];
+        public List<MethodDeclarationSyntax> Methods { get; } = [];
+    }
+
     private sealed class GenericTypeParameterNamesScope : IDisposable
     {
         private readonly LinqToCSharpSyntaxTranslator _translator;
@@ -2140,9 +2209,18 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         {
             _translator = translator;
             _previousNames = translator._genericTypeParameterNames;
+            // A nested type can reuse its enclosing type's parameter names, but the helper declares them all in one list.
+            var duplicateNames = parameters.Select(p => p.Name).Distinct().Count() != parameters.Length;
             translator._genericTypeParameterNames = parameters
-                .Select((parameter, index) => (parameter, name: "T" + index.ToString(CultureInfo.InvariantCulture)))
+                .Select((parameter, index) => (parameter, name: duplicateNames
+                    ? "T" + index.ToString(CultureInfo.InvariantCulture)
+                    : EscapeName(parameter.Name)))
                 .ToDictionary(pair => pair.parameter, pair => pair.name);
+
+            static string EscapeName(string name)
+                => SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None || SyntaxFacts.GetContextualKeywordKind(name) != SyntaxKind.None
+                    ? "@" + name
+                    : name;
         }
 
         public void Dispose()
@@ -2728,7 +2806,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                 => BinaryExpression(SyntaxKind.IsExpression, visitedExpression, Generate(node.TypeOperand)),
 
             ExpressionType.TypeEqual
-                => BinaryExpression(SyntaxKind.EqualsExpression, visitedExpression, GenerateTypeOf(node.TypeOperand)),
+                => BinaryExpression(SyntaxKind.EqualsExpression, visitedExpression, TypeOfExpression(Generate(node.TypeOperand))),
 
             _ => throw new ArgumentOutOfRangeException()
         };

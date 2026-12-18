@@ -322,15 +322,15 @@ public class PrecompiledQueryCodeGenerator : IPrecompiledQueryCodeGenerator
         if (_unsafeAccessors.Count > 0)
         {
             _code.AppendLine("#region Unsafe accessors");
-            foreach (var unsafeAccessor in _unsafeAccessors)
+            foreach (var unsafeAccessor in _linqToCSharpTranslator.GetUnsafeAccessorDeclarations(_unsafeAccessors))
             {
-                if (unsafeAccessor.Parent is ClassDeclarationSyntax helper)
+                if (unsafeAccessor is MethodDeclarationSyntax)
                 {
-                    _code.AppendLines(helper.NormalizeWhitespace().ToFullString());
+                    _code.AppendLine(unsafeAccessor.NormalizeWhitespace().ToFullString());
                 }
                 else
                 {
-                    _code.AppendLine(unsafeAccessor.NormalizeWhitespace().ToFullString());
+                    _code.AppendLines(unsafeAccessor.NormalizeWhitespace().ToFullString());
                 }
             }
 

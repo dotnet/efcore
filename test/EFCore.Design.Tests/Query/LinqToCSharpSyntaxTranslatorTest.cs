@@ -24,6 +24,10 @@ public class LinqToCSharpSyntaxTranslatorTest(ITestOutputHelper testOutputHelper
         => AssertExpression(Constant(constantValue), literalRepresentation);
 
     [Fact]
+    public void Constant_unbound_generic_type()
+        => AssertExpression(Constant(typeof(Dictionary<,>)), "typeof(Dictionary<, >)");
+
+    [Fact]
     public void Constant_DateTime_default()
         => AssertExpression(Constant(default(DateTime)), "default(DateTime)");
 

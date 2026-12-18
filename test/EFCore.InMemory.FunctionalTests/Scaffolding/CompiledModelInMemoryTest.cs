@@ -102,6 +102,43 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding
         public class SelfReferentialProperty : List<SelfReferentialProperty>;
 
         [Fact]
+        public virtual Task Generic_unsafe_accessors_preserve_parameter_identity_and_constraints()
+            => Test(
+                modelBuilder =>
+                {
+                    modelBuilder.Entity<GenericOuter<int>.Entry<string>>();
+                    modelBuilder.Entity<UnmanagedEntry<long>>();
+                },
+                useContext: async context =>
+                {
+                    context.Add(new GenericOuter<int>.Entry<string> { Id = 1, Value = "nested" });
+                    context.Add(new UnmanagedEntry<long> { Id = 2, Value = 42 });
+                    await context.SaveChangesAsync();
+
+                    Assert.Equal("nested", (await context.Set<GenericOuter<int>.Entry<string>>().AsNoTracking().SingleAsync()).Value);
+                    Assert.Equal(42L, (await context.Set<UnmanagedEntry<long>>().AsNoTracking().SingleAsync()).Value);
+                });
+
+#pragma warning disable CS0693
+        public class GenericOuter<T>
+        {
+            public class Entry<T>
+                where T : IComparable<T>
+            {
+                public int Id { get; set; }
+                public T Value { get; set; } = default!;
+            }
+        }
+#pragma warning restore CS0693
+
+        public class UnmanagedEntry<T>
+            where T : unmanaged
+        {
+            public int Id { get; set; }
+            public T Value { get; set; }
+        }
+
+        [Fact]
         public virtual Task Throws_for_constructor_binding()
             => Test(
                 modelBuilder => modelBuilder.Entity(

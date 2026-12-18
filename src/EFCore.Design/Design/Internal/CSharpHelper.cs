@@ -1652,7 +1652,7 @@ public class CSharpHelper : ICSharpHelper
                 unsafeAccessorDeclarations));
 
         // TODO: Possibly improve this (e.g. expose a single string that contains all the accessors concatenated?)
-        unsafeAccessors.UnionWith(unsafeAccessorDeclarations.Select(ToSourceCode));
+        unsafeAccessors.UnionWith(_translator.GetUnsafeAccessorDeclarations(unsafeAccessorDeclarations).Select(ToSourceCode));
 
         return code;
     }
@@ -1681,7 +1681,7 @@ public class CSharpHelper : ICSharpHelper
                 unsafeAccessorDeclarations));
 
         // TODO: Possibly improve this (e.g. expose a single string that contains all the accessors concatenated?)
-        unsafeAccessors.UnionWith(unsafeAccessorDeclarations.Select(ToSourceCode));
+        unsafeAccessors.UnionWith(_translator.GetUnsafeAccessorDeclarations(unsafeAccessorDeclarations).Select(ToSourceCode));
 
         return code;
     }
