@@ -10,6 +10,36 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
     where TFixture : JsonQueryRelationalFixture, new()
 {
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task JsonPathExists_on_nested_owned_json(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<JsonEntityBasic>().OrderBy(e => e.Id).Select(e => new
+            {
+                Exists = EF.Functions.JsonPathExists(
+                    e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf, "$.SomethingSomething"),
+                Missing = EF.Functions.JsonPathExists(
+                    e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf, "$.OwnedReferenceBranch")
+            }),
+            ss => ss.Set<JsonEntityBasic>().OrderBy(e => e.Id).Select(e => new
+            {
+                Exists = e.OwnedReferenceRoot.OwnedReferenceBranch != null
+                    && e.OwnedReferenceRoot.OwnedReferenceBranch.OwnedReferenceLeaf != null,
+                Missing = false
+            }),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task IsJson_on_nested_owned_json(bool async)
+        => AssertQueryScalar(
+            async,
+            ss => ss.Set<JsonEntityBasic>().OrderBy(e => e.Id)
+                .Select(e => EF.Functions.IsJson(e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf)),
+            ss => ss.Set<JsonEntityBasic>().OrderBy(e => e.Id).Select(e =>
+                e.OwnedReferenceRoot.OwnedReferenceBranch != null
+                && e.OwnedReferenceRoot.OwnedReferenceBranch.OwnedReferenceLeaf != null),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Json_collection_of_primitives_in_json_collection_contains(bool async)
         => AssertQueryScalar(
             async,

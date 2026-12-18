@@ -257,6 +257,24 @@ WHERE PATINDEX(N'%Nancy%', [e].[FirstName]) = CAST(1 AS bigint)
     }
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task DateDiff_Year_constants(bool async)
+    {
+        await using var context = CreateContext();
+        var query = context.Orders.Where(o => o.OrderID == 10248)
+            .Select(o => EF.Functions.DateDiffYear(new DateTime(2000, 1, 1), new DateTime(2001, 1, 1)));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal(1, result);
+        AssertSql(
+            """
+SELECT TOP(2) DATEDIFF(year, '2000-01-01T00:00:00.0000000', '2001-01-01T00:00:00.0000000')
+FROM [Orders] AS [o]
+WHERE [o].[OrderID] = 10248
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task DateDiff_Year(bool async)
     {
         await AssertCount(

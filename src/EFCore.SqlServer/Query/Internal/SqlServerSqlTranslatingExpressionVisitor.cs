@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -54,6 +56,19 @@ public class SqlServerSqlTranslatingExpressionVisitor(
 
     private const char LikeEscapeChar = '\\';
     private const string LikeEscapeString = "\\";
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    [return: NotNullIfNotNull(nameof(node))]
+    public override Expression? Visit(Expression? node)
+        => RelationalJsonUtilities.ApplyJsonResultTypeMapping(
+            node, base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
+#pragma warning restore EF1001
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -241,6 +256,22 @@ public class SqlServerSqlTranslatingExpressionVisitor(
         return QueryCompilationContext.NotTranslatedExpression;
     }
 
+    private SqlExpression? TranslateJsonPath(Expression path)
+    {
+        var translation = Translate(path, applyDefaultTypeMapping: false);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        return translation is null || RelationalJsonUtilities.ContainsCustomValueConverter(translation, IsJsonFunction)
+            ? null
+            : _sqlExpressionFactory.ApplyTypeMapping(translation, _typeMappingSource.FindMapping(typeof(string)));
+#pragma warning restore EF1001
+    }
+
+    private static bool IsJsonFunction(SqlFunctionExpression expression)
+        => expression is
+        {
+            IsBuiltIn: true, Name: "JSON_VALUE" or "JSON_QUERY" or "JSON_PATH_EXISTS" or "JSON_CONTAINS" or "ISJSON"
+        };
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -369,7 +400,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 SqlExpression? translatedPath = null;
                 if (path is not ConstantExpression { Value: null })
                 {
-                    if (Translate(path) is not SqlExpression pathExpression)
+                    if (TranslateJsonPath(path) is not SqlExpression pathExpression)
                     {
                         return QueryCompilationContext.NotTranslatedExpression;
                     }
@@ -389,16 +420,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    // The JSON argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The JSON argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 if (translatedJson is null)
@@ -429,6 +451,43 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                     typeof(int));
             }
 
+            case nameof(RelationalDbFunctionsExtensions.JsonValue) or nameof(RelationalDbFunctionsExtensions.JsonQuery)
+                when declaringType == typeof(RelationalDbFunctionsExtensions)
+                && @object is null
+                && arguments is [_, var json, var path]:
+            {
+                if (TranslateJsonPath(path) is not SqlExpression translatedPath)
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+#pragma warning disable EF1001 // TranslateProjection() is pubternal
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
+#pragma warning restore EF1001
+
+                if (translatedJson is null)
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+                var scalarResult = method.Name == nameof(RelationalDbFunctionsExtensions.JsonValue);
+                var resultMapping = _typeMappingSource.FindMapping(scalarResult ? "nvarchar(4000)" : "nvarchar(max)")!
+                    .WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
+                var nativeJsonResult = !scalarResult
+                    && translatedJson.TypeMapping?.StoreTypeNameBase.Equals("json", StringComparison.OrdinalIgnoreCase) == true;
+                var function = _sqlExpressionFactory.Function(
+                    scalarResult ? "JSON_VALUE" : "JSON_QUERY",
+                    [translatedJson, translatedPath],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, false],
+                    typeof(string),
+                    scalarResult
+                        ? resultMapping
+                        : _typeMappingSource.FindMapping(typeof(string), storeTypeName: nativeJsonResult ? "json" : "nvarchar(max)"));
+                // JSON_QUERY's SQL return type depends on the document type, but the API always returns text.
+                return scalarResult ? function : _sqlExpressionFactory.Convert(function, typeof(string), resultMapping);
+            }
+
             // We translate EF.Functions.JsonPathExists here and not in a method translator since we need to support JsonPathExists over
             // complex and owned JSON properties, which requires special handling.
             case nameof(RelationalDbFunctionsExtensions.JsonPathExists)
@@ -436,22 +495,13 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 && @object is null
                 && arguments is [_, var json, var path]:
             {
-                if (Translate(path) is not SqlExpression translatedPath)
+                if (TranslateJsonPath(path) is not SqlExpression translatedPath)
                 {
                     return QueryCompilationContext.NotTranslatedExpression;
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    // The JSON argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The JSON argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 return translatedJson is null
@@ -465,7 +515,8 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                             // arguments propagate nullability, that's the *only* reason for the function to return null; this means that
                             // if the arguments are non-nullable, the IS NOT NULL wrapping check can be optimized away.
                             argumentsPropagateNullability: [false, false],
-                            typeof(int)),
+                            typeof(int),
+                            _typeMappingSource.FindMapping(typeof(int))),
                         _sqlExpressionFactory.Constant(1));
             }
 
@@ -485,16 +536,7 @@ public class SqlServerSqlTranslatingExpressionVisitor(
                 }:
             {
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedValue = TranslateProjection(value) switch
-                {
-                    // The value argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The value argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedValue = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(value));
 #pragma warning restore EF1001
 
                 return translatedValue is null

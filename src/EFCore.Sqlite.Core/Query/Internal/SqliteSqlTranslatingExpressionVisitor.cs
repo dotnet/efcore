@@ -3,7 +3,9 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
+using Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal;
 using ExpressionExtensions = Microsoft.EntityFrameworkCore.Query.ExpressionExtensions;
 
 namespace Microsoft.EntityFrameworkCore.Sqlite.Query.Internal;
@@ -22,6 +24,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
 {
     private readonly QueryCompilationContext _queryCompilationContext = queryCompilationContext;
     private readonly ISqlExpressionFactory _sqlExpressionFactory = dependencies.SqlExpressionFactory;
+    private readonly IRelationalTypeMappingSource _typeMappingSource = dependencies.TypeMappingSource;
 
     private static readonly MethodInfo StringStartsWithMethodInfoString
         = typeof(string).GetRuntimeMethod(nameof(string.StartsWith), [typeof(string)])!;
@@ -40,6 +43,19 @@ public class SqliteSqlTranslatingExpressionVisitor(
 
     private const char LikeEscapeChar = '\\';
     private const string LikeEscapeString = "\\";
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+#pragma warning disable EF1001 // Internal EF Core API usage.
+    [return: NotNullIfNotNull(nameof(node))]
+    public override Expression? Visit(Expression? node)
+        => RelationalJsonUtilities.ApplyJsonResultTypeMapping(
+            node, base.Visit(node), _sqlExpressionFactory, _typeMappingSource, IsJsonFunction);
+#pragma warning restore EF1001
 
     private static readonly IReadOnlyDictionary<ExpressionType, IReadOnlyCollection<Type>> RestrictedBinaryExpressions
         = new Dictionary<ExpressionType, IReadOnlyCollection<Type>>
@@ -211,6 +227,19 @@ public class SqliteSqlTranslatingExpressionVisitor(
         return translation;
     }
 
+    private SqlExpression? TranslateJsonPath(Expression path)
+    {
+        var translation = Translate(path, applyDefaultTypeMapping: false);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        return translation is null || RelationalJsonUtilities.ContainsCustomValueConverter(translation, IsJsonFunction)
+            ? null
+            : _sqlExpressionFactory.ApplyTypeMapping(translation, SqliteStringTypeMapping.Default);
+#pragma warning restore EF1001
+    }
+
+    private static bool IsJsonFunction(SqlFunctionExpression expression)
+        => expression is { IsBuiltIn: true, Name: "json_extract" or "json_type" or "json_valid" };
+
     /// <inheritdoc />
     protected override Expression VisitMethodCall(MethodCallExpression node)
     {
@@ -243,6 +272,96 @@ public class SqliteSqlTranslatingExpressionVisitor(
                     method.Name is nameof(string.StartsWith));
             }
 
+            case nameof(SqliteDbFunctionsExtensions.JsonExtract)
+                when declaringType == typeof(SqliteDbFunctionsExtensions)
+                && @object is null
+                && arguments is [_, var json, var paths]:
+            {
+                var resultType = method.ReturnType.UnwrapNullableType();
+                var resultTypeMapping = method.IsGenericMethod
+                    ? _typeMappingSource.FindMapping(resultType)
+                    : SqliteStringTypeMapping.Default;
+
+                if (resultTypeMapping is null || resultTypeMapping.ElementTypeMapping is not null)
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+#pragma warning disable EF1001 // TranslateProjection() is pubternal
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
+#pragma warning restore EF1001
+
+                if (translatedJson is null)
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+                List<SqlExpression> functionArguments = [translatedJson];
+                if (method.IsGenericMethod)
+                {
+                    if (TranslateJsonPath(paths) is not SqlExpression translatedPath)
+                    {
+                        return QueryCompilationContext.NotTranslatedExpression;
+                    }
+
+                    functionArguments.Add(translatedPath);
+                }
+                else if (paths is NewArrayExpression { NodeType: ExpressionType.NewArrayInit } newArray)
+                {
+                    foreach (var path in newArray.Expressions)
+                    {
+                        if (TranslateJsonPath(path) is not SqlExpression translatedPath)
+                        {
+                            return QueryCompilationContext.NotTranslatedExpression;
+                        }
+
+                        functionArguments.Add(translatedPath);
+                    }
+                }
+                else if (paths is ConstantExpression { Value: string[] constantPaths })
+                {
+                    functionArguments.AddRange(
+                        constantPaths.Select(p => _sqlExpressionFactory.Constant(p, typeof(string), SqliteStringTypeMapping.Default)));
+                }
+                else
+                {
+                    return QueryCompilationContext.NotTranslatedExpression;
+                }
+
+                var jsonTypeMapping = resultTypeMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
+                var function = _sqlExpressionFactory.Function(
+                    "json_extract",
+                    functionArguments,
+                    nullable: true,
+                    argumentsPropagateNullability: new bool[functionArguments.Count],
+                    resultType,
+                    functionArguments.Count == 2 ? resultTypeMapping : jsonTypeMapping);
+                var extraction = functionArguments.Count == 2
+                    ? _sqlExpressionFactory.Convert(function, resultType, jsonTypeMapping)
+                    : function;
+                if (resultType == typeof(bool))
+                {
+                    // Normalize nonzero values to true while preserving missing paths and JSON null.
+                    return _sqlExpressionFactory.Case(
+                        [
+                            new CaseWhenClause(
+                                new SqlUnaryExpression(ExpressionType.Equal, extraction, typeof(bool), jsonTypeMapping),
+                                _sqlExpressionFactory.Constant(null, typeof(bool), jsonTypeMapping)),
+                            new CaseWhenClause(
+                                new SqlBinaryExpression(
+                                    ExpressionType.Equal,
+                                    extraction,
+                                    _sqlExpressionFactory.Constant(false, jsonTypeMapping),
+                                    typeof(bool),
+                                    jsonTypeMapping),
+                                _sqlExpressionFactory.Constant(false, jsonTypeMapping))
+                        ],
+                        _sqlExpressionFactory.Constant(true, jsonTypeMapping));
+                }
+
+                return extraction;
+            }
+
             // We translate EF.Functions.JsonPathExists here and not in a method translator since we need to support JsonPathExists over
             // complex and owned JSON properties, which requires special handling.
             case nameof(RelationalDbFunctionsExtensions.JsonPathExists)
@@ -250,21 +369,13 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 && @object is null
                 && arguments is [_, var json, var path]:
             {
-                if (Translate(path) is not SqlExpression translatedPath)
+                if (TranslateJsonPath(path) is not SqlExpression translatedPath)
                 {
                     return QueryCompilationContext.NotTranslatedExpression;
                 }
 
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedJson = TranslateProjection(json) switch
-                {
-                    // The JSON argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The JSON argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-                    _ => null
-                };
+                var translatedJson = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(json));
 #pragma warning restore EF1001
 
                 return translatedJson is null
@@ -289,16 +400,7 @@ public class SqliteSqlTranslatingExpressionVisitor(
                 && arguments is [_, var value]:
             {
 #pragma warning disable EF1001 // TranslateProjection() is pubternal
-                var translatedValue = TranslateProjection(value) switch
-                {
-                    // The value argument is a scalar string property
-                    SqlExpression scalar => scalar,
-
-                    // The value argument is a complex or owned JSON property
-                    RelationalStructuralTypeShaperExpression { ValueBufferExpression: JsonQueryExpression { JsonColumn: var c } } => c,
-
-                    _ => null
-                };
+                var translatedValue = RelationalJsonUtilities.GetJsonExpression(TranslateProjection(value));
 #pragma warning restore EF1001
 
                 // json_valid() returns NULL for a NULL argument, but IsJson() returns a non-nullable bool where NULL means false.

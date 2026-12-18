@@ -938,10 +938,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
         var providerType = (targetMapping.Converter?.ProviderClrType ?? targetMapping.ClrType).UnwrapNullableType();
         if (providerType != (sourceMapping.Converter?.ProviderClrType ?? sourceMapping.ClrType).UnwrapNullableType()
-            || !ExpressionEqualityComparer.Instance.Equals(
-                targetMapping.Converter?.ConvertToProviderExpression, sourceMapping.Converter?.ConvertToProviderExpression)
-            || !ExpressionEqualityComparer.Instance.Equals(
-                targetMapping.Converter?.ConvertFromProviderExpression, sourceMapping.Converter?.ConvertFromProviderExpression))
+            || !RelationalJsonUtilities.HaveCompatibleValueConverters(targetMapping.Converter, sourceMapping.Converter))
         {
             return false;
         }

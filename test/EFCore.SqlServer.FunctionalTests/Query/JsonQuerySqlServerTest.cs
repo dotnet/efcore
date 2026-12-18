@@ -18,6 +18,63 @@ public class JsonQuerySqlServerTest : JsonQueryRelationalTestBase<JsonQuerySqlSe
         Fixture.TestSqlLoggerFactory.SetTestOutputHelper(testOutputHelper);
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task JsonValue_on_nested_owned_json(bool async)
+    {
+        await using var context = Fixture.CreateContext();
+        var query = context.JsonEntitiesBasic.Where(e => e.Id == 1)
+            .Select(e => EF.Functions.JsonValue(
+                e.OwnedReferenceRoot.OwnedReferenceBranch!.OwnedReferenceLeaf, "$.SomethingSomething"));
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("e1_r_r_r", result);
+        AssertSql(
+            """
+SELECT TOP(2) JSON_VALUE(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf'), N'$.SomethingSomething')
+FROM [JsonEntitiesBasic] AS [j]
+WHERE [j].[Id] = 1
+""");
+    }
+
+    public override async Task JsonPathExists_on_nested_owned_json(bool async)
+    {
+        if (!SqlServerTestEnvironment.IsFunctions2022Supported)
+        {
+            throw SkipException.ForSkip("Requires IsFunctions2022Supported");
+        }
+
+        await base.JsonPathExists_on_nested_owned_json(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN JSON_PATH_EXISTS(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf'), N'$.SomethingSomething') = 1 AND JSON_PATH_EXISTS(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf'), N'$.SomethingSomething') IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Exists], CASE
+    WHEN JSON_PATH_EXISTS(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf'), N'$.OwnedReferenceBranch') = 1 AND JSON_PATH_EXISTS(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf'), N'$.OwnedReferenceBranch') IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END AS [Missing]
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+    }
+
+    public override async Task IsJson_on_nested_owned_json(bool async)
+    {
+        await base.IsJson_on_nested_owned_json(async);
+
+        AssertSql(
+            """
+SELECT CASE
+    WHEN ISJSON(JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf')) = 1 AND JSON_QUERY([j].[OwnedReferenceRoot], '$.OwnedReferenceBranch.OwnedReferenceLeaf') IS NOT NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+FROM [JsonEntitiesBasic] AS [j]
+ORDER BY [j].[Id]
+""");
+    }
+
     public override async Task Basic_json_projection_owner_entity_NoTrackingWithIdentityResolution(bool async)
     {
         await base.Basic_json_projection_owner_entity_NoTrackingWithIdentityResolution(async);

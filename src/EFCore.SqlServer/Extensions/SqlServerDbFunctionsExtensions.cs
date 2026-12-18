@@ -107,7 +107,7 @@ public static class SqlServerDbFunctionsExtensions
     /// <param name="_">The <see cref="DbFunctions" /> instance.</param>
     /// <param name="json">The JSON value to search.</param>
     /// <param name="searchValue">The JSON value to search for.</param>
-    /// <param name="path">The JSON path to search within.</param>
+    /// <param name="path">The JSON path to search within. Paths derived from value-converted properties are not translated.</param>
     /// <param name="searchMode">The search mode.</param>
     /// <returns>1 if the JSON value contains the given value; otherwise 0.</returns>
     [Experimental(EFDiagnostics.JsonContainsExperimental)]
