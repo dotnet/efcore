@@ -220,23 +220,23 @@ public partial class DependentBaseEntityType
             lazyLoadingEnabled: false);
 
         dependent.SetGetter(
-            CompiledModelTestBase.DependentBase<byte?> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance),
-            bool (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) == null);
+            CompiledModelTestBase.DependentBase<byte?> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance),
+            bool (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) == null);
         dependent.SetSetter(
             CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance, CompiledModelTestBase.DependentBase<byte?> value) =>
             {
-                PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) = value;
+                PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) = value;
                 return instance;
             });
         dependent.SetMaterializationSetter(
             CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> instance, CompiledModelTestBase.DependentBase<byte?> value) =>
             {
-                PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) = value;
+                PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(instance) = value;
                 return instance;
             });
         dependent.SetAccessors(
-            CompiledModelTestBase.DependentBase<byte?> (IInternalEntry entry) => PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(((CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>)(entry.Entity))),
-            CompiledModelTestBase.DependentBase<byte?> (IInternalEntry entry) => PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent(((CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>)(entry.Entity))),
+            CompiledModelTestBase.DependentBase<byte?> (IInternalEntry entry) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(((CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>)(entry.Entity))),
+            CompiledModelTestBase.DependentBase<byte?> (IInternalEntry entry) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent(((CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>)(entry.Entity))),
             null,
             CompiledModelTestBase.DependentBase<byte?> (IInternalEntry entry) => entry.GetCurrentValue<CompiledModelTestBase.DependentBase<byte?>>(dependent));
         dependent.SetPropertyIndexes(
@@ -245,7 +245,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 4,
             storeGenerationIndex: -1);
-        dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<global::Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
+        dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
         return runtimeForeignKey;
     }
 

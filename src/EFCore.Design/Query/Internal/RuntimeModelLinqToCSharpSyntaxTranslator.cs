@@ -172,6 +172,11 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
         if (_memberAccessReplacements?.TryGetValue(member, out var methodName) == true)
         {
             AddNamespace(methodName.Namespace);
+            foreach (var genericArgument in member.DeclaringType!.GetGenericArguments())
+            {
+                AddNamespace(genericArgument);
+            }
+
             Result = InvocationExpression(
                 IdentifierName(methodName.Name),
                 ArgumentList(SeparatedList([Argument(Translate<ExpressionSyntax>(memberExpression.Expression))])));
@@ -198,6 +203,11 @@ public class RuntimeModelLinqToCSharpSyntaxTranslator : LinqToCSharpSyntaxTransl
         if (_memberAccessReplacements?.TryGetValue(member, out var methodName) == true)
         {
             AddNamespace(methodName.Namespace);
+            foreach (var genericArgument in member.DeclaringType!.GetGenericArguments())
+            {
+                AddNamespace(genericArgument);
+            }
+
             if (propertyInfo != null)
             {
                 if (assignmentKind is not SyntaxKind.SimpleAssignmentExpression)

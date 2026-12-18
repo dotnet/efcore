@@ -775,7 +775,8 @@ Assert.Equal(1, derived.Id);
             {
                 Assert.Contains("GenericAccessorEntityUnsafeAccessors<string>.Value(", code);
                 Assert.Contains("PlainAccessorEntityUnsafeAccessors.Value(", code);
-                Assert.Contains("GenericAccessorBaseUnsafeAccessors<global::OtherNamespace.Marker>.Id(", code);
+                Assert.Contains("using OtherNamespace;", code);
+                Assert.Contains("GenericAccessorBaseUnsafeAccessors<Marker>.Id(", code);
                 Assert.DoesNotContain("UnsafeAccessorKind.Field", code);
             },
             errorAsserter: null,
@@ -790,7 +791,7 @@ Assert.Equal(1, derived.Id);
                 AssertAccessor(
                     typeof(GenericAccessorBase<OtherNamespace.Marker>),
                     "<Id>k__BackingField",
-                    "GenericAccessorBaseUnsafeAccessors<global::OtherNamespace.Marker>.Id");
+                    "GenericAccessorBaseUnsafeAccessors<Marker>.Id");
 
                 void AssertAccessor(Type entityType, string memberName, string expectedName)
                 {
