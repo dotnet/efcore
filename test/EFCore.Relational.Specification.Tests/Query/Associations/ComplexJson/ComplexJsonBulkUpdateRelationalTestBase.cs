@@ -63,6 +63,39 @@ public abstract class ComplexJsonBulkUpdateRelationalTestBase<TFixture> : Comple
                 }
             });
 
+    [Fact]
+    public virtual Task Update_property_inside_optional_associate_filtered_not_null()
+        => AssertUpdate(
+            ss => ss.Set<RootEntity>().Where(c => c.OptionalAssociate != null),
+            e => e,
+            s => s.SetProperty(c => c.OptionalAssociate!.String, "foo_updated"),
+            rowsAffectedCount: 6,
+            (_, after) => Assert.All(after, e => Assert.Equal("foo_updated", e.OptionalAssociate!.String)));
+
+    [Fact]
+    public virtual Task Update_property_inside_optional_associate_filter_not_ruling_out_null()
+        => AssertUpdate(
+            ss => ss.Set<RootEntity>().Where(c => c.OptionalAssociate != null || c.Id > 0),
+            e => e,
+            s => s.SetProperty(c => c.OptionalAssociate!.String, "foo_updated"),
+            rowsAffectedCount: 7,
+            (before, after) =>
+            {
+                Assert.Contains(before, e => e.OptionalAssociate is null);
+
+                for (var i = 0; i < before.Count; i++)
+                {
+                    if (before[i].OptionalAssociate is null)
+                    {
+                        Assert.Null(after[i].OptionalAssociate);
+                    }
+                    else
+                    {
+                        Assert.Equal("foo_updated", after[i].OptionalAssociate!.String);
+                    }
+                }
+            });
+
     protected void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 
