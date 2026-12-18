@@ -3601,6 +3601,53 @@ FROM [PrimitiveCollectionsEntity] AS [p0]
 """);
     }
 
+    public override async Task Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection()
+    {
+        await base.Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection();
+
+        AssertSql(
+            """
+SELECT (
+    SELECT COUNT(*)
+    FROM [PrimitiveCollectionsEntity] AS [p1]
+    WHERE JSON_CONTAINS([u].[Ints], [p1].[Id]) = 1)
+FROM (
+    SELECT [p].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    UNION ALL
+    SELECT [p0].[Ints]
+    FROM [PrimitiveCollectionsEntity] AS [p0]
+) AS [u]
+""");
+    }
+
+    public override async Task Distinct_of_projected_parameter_collection_then_Contains()
+    {
+        if (SqlServerTestEnvironment.IsJsonTypeSupported)
+        {
+            // The json data type isn't comparable, so it can't be used with DISTINCT
+            await Assert.ThrowsAsync<SqlException>(() => base.Distinct_of_projected_parameter_collection_then_Contains());
+
+            AssertSql();
+        }
+        else
+        {
+            await base.Distinct_of_projected_parameter_collection_then_Contains();
+
+            AssertSql(
+                """
+@values='[1,10,111]' (Size = 4000)
+@values1='1'
+@values2='10'
+@values3='111'
+
+SELECT DISTINCT [p].[Id], @values AS [Values]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE [p].[Id] IN (@values1, @values2, @values3)
+""");
+        }
+    }
+
     public override async Task Concat_of_column_collections_then_Select_TakeLast()
     {
         await base.Concat_of_column_collections_then_Select_TakeLast();

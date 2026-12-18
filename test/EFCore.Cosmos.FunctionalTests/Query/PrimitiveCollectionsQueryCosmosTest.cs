@@ -2021,6 +2021,32 @@ WHERE ARRAY_CONTAINS(@ints, c["Int"])
         AssertSql();
     }
 
+    public override async Task Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection()
+    {
+        // Set operations and DISTINCT over whole documents aren't supported
+        await AssertTranslationFailed(base.Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection);
+
+        AssertSql();
+    }
+
+    public override async Task Distinct_of_projected_parameter_collection_then_Contains()
+    {
+        await base.Distinct_of_projected_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values='[1,10,111]'
+
+SELECT DISTINCT VALUE
+{
+    "Id" : c["Id"],
+    "Values" : @values
+}
+FROM root c
+WHERE c["Id"] IN (1, 10, 111)
+""");
+    }
+
     public override async Task Concat_of_column_collections_then_Select_TakeLast()
     {
         // Set operations and DISTINCT over whole documents aren't supported

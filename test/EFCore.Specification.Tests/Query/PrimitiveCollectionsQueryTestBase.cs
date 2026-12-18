@@ -1493,6 +1493,25 @@ public abstract class PrimitiveCollectionsQueryTestBase<TFixture>(TFixture fixtu
                 .Select(x => x.Count(i => i > 1)));
 
     [Fact] // #33258
+    public virtual Task Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection()
+        => AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints)
+                .Concat(ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints))
+                .Select(xs => ss.Set<PrimitiveCollectionsEntity>().Count(e => xs.Contains(e.Id))));
+
+    [Fact] // #33258
+    public virtual Task Distinct_of_projected_parameter_collection_then_Contains()
+    {
+        var values = new[] { 1, 10, 111 };
+
+        return AssertQuery(
+            ss => ss.Set<PrimitiveCollectionsEntity>().Select(e => new { e.Id, Values = values }).Distinct()
+                .Where(x => x.Values.Contains(x.Id)),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) => Assert.Equal(e.Id, a.Id));
+    }
+
+    [Fact] // #33258
     public virtual Task Distinct_of_column_collection_then_Contains()
         => AssertQuery(
             ss => ss.Set<PrimitiveCollectionsEntity>().Select(c => c.Ints).Distinct()

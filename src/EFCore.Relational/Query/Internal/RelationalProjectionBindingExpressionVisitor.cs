@@ -1011,6 +1011,13 @@ public class RelationalProjectionBindingExpressionVisitor : ExpressionVisitor
         protected override Expression VisitExtension(Expression node)
             => node;
 
+        // A predicate or selector is translated with the query that it belongs to, so a projected collection that it uses is
+        // handled when that query is translated, not here.
+        protected override Expression VisitUnary(UnaryExpression node)
+            => node.NodeType == ExpressionType.Quote
+                ? node
+                : base.VisitUnary(node);
+
         private Expression ConvertChain(MethodCallExpression node)
             => IsAsQueryable(node)
                 ? node.Arguments[0]

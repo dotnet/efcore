@@ -669,6 +669,20 @@ public partial class CosmosSqlTranslatingExpressionVisitor(
                 when method.GetGenericMethodDefinition().Equals(EnumerableMethods.Contains):
                 return TranslateContains(node.Arguments[1], node.Arguments[0]);
 
+            // A collection that was projected out of a subquery can be kept queryable (#33258). Cosmos translates Contains over the
+            // collection itself where it can, e.g. a parameter collection as IN, and otherwise as a subquery over the collection.
+            case { Method: { Name: nameof(Queryable.Contains), IsGenericMethod: true } }
+                when method.GetGenericMethodDefinition().Equals(QueryableMethods.Contains)
+                && node.Arguments[0] is MethodCallExpression { Method: { IsGenericMethod: true } asQueryableMethod, Arguments: [var collection] }
+                && asQueryableMethod.GetGenericMethodDefinition().Equals(QueryableMethods.AsQueryable)
+                && collection.Type.TryGetElementType(typeof(IQueryable<>)) == null:
+            {
+                var translatedContains = TranslateContains(node.Arguments[1], collection);
+                return translatedContains != QueryCompilationContext.NotTranslatedExpression
+                    ? translatedContains
+                    : TranslateAsSubquery(node);
+            }
+
             case { Arguments: [var argument] } when method.IsContainsMethod():
                 return TranslateContains(argument, node.Object!);
 
