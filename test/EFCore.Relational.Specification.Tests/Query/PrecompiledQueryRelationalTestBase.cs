@@ -1556,7 +1556,7 @@ var blogs1 = await context.Blogs.ToListAsync();
 var blogs2 = await context.Blogs.ToListAsync();
 """,
             interceptorCodeAsserter: code => Assert.Equal(
-                2, code.Split("private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_Id_Set").Length));
+                2, code.Split("private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_Id(").Length));
 
     // #34881/#38454: A primitive collection mapped to a column is read via a JsonValueReaderWriter that is emitted as a
     // liftable constant. This test makes sure that liftable constant is handled correctly under query precompilation,

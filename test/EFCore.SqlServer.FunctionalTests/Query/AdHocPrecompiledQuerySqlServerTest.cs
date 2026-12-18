@@ -428,19 +428,8 @@ FROM [NonPublicEntities] AS [n]
 
         AssertSql(
             """
-SELECT TOP(2) [l].[Id], [l].[Tags]
+SELECT TOP(2) [l].[Id], [l].[Tags], [l].[Details]
 FROM [ListOfStringEntity] AS [l]
-""");
-    }
-
-    public override async Task Materialize_list_of_string_property_in_json_complex_type()
-    {
-        await base.Materialize_list_of_string_property_in_json_complex_type();
-
-        AssertSql(
-            """
-SELECT TOP(2) [l].[Id], [l].[Details]
-FROM [ListOfStringJsonEntity] AS [l]
 """);
     }
 

@@ -93,7 +93,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private IReadOnlySet<string>? _declaredNames;
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
-    private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private readonly Dictionary<FieldInfo, MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private readonly Dictionary<FieldInfo, MethodDeclarationSyntax> _fieldReadAccessors = [];
     private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
@@ -167,6 +168,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         if (_unsafeAccessorsFullyQualifyTypes != FullyQualifyTypes)
         {
             _fieldUnsafeAccessors.Clear();
+            _fieldReadAccessors.Clear();
             _methodUnsafeAccessors.Clear();
             _unsafeAccessorsFullyQualifyTypes = FullyQualifyTypes;
         }
@@ -254,7 +256,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             throw;
         }
 
-        foreach (var unsafeAccessor in _fieldUnsafeAccessors.Values.Concat(_methodUnsafeAccessors.Values))
+        foreach (var unsafeAccessor in _fieldUnsafeAccessors.Values
+                     .Concat(_fieldReadAccessors.Values)
+                     .Concat(_methodUnsafeAccessors.Values))
         {
             unsafeAccessors.Add(unsafeAccessor);
         }
@@ -1797,11 +1801,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "<Name>k__BackingField")]
         // static extern ref int UnsafeAccessor_Foo_Name(Foo f);
-        var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(
-            memberExpression.Member is PropertyInfo propertyInfo
-                ? propertyInfo.GetMethod ?? throw new UnreachableException("Attempting to read from property without getter")
-                : memberExpression.Member,
-            forWrite: false);
+        var unsafeAccessorDeclaration = memberExpression.Member switch
+        {
+            PropertyInfo propertyInfo => GetUnsafeAccessorDeclaration(
+                propertyInfo.GetMethod ?? throw new UnreachableException("Attempting to read from property without getter")),
+            FieldInfo fieldInfo => GetFieldReadAccessorDeclaration(fieldInfo),
+            _ => throw new UnreachableException()
+        };
 
         // The unsafe accessor declaration has been created; invoke it.
         Result =
@@ -1834,8 +1840,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         var unsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(
             memberExpression.Member is PropertyInfo propertyInfo
                 ? propertyInfo.SetMethod ?? throw new UnreachableException("Attempting to assign to property without setter")
-                : memberExpression.Member,
-            forWrite: true);
+                : memberExpression.Member);
 
         // The unsafe accessor declaration has been created; invoke it.
         Result = memberExpression.Member switch
@@ -1858,7 +1863,35 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         };
     }
 
-    private MethodDeclarationSyntax GetUnsafeAccessorDeclaration(MemberInfo member, bool forWrite = false)
+    private MethodDeclarationSyntax GetFieldReadAccessorDeclaration(FieldInfo field)
+    {
+        if (_fieldReadAccessors.TryGetValue(field, out var readAccessorDeclaration))
+        {
+            return readAccessorDeclaration;
+        }
+
+        // UnsafeAccessorKind.Field requires a ref return, but the read accessor needs to be used in expression trees, which don't
+        // support ref return. So the read accessor is an ordinary method which returns the value through the ref-returning accessor:
+        // private static int UnsafeAccessor_Foo_Bar_Get(Foo instance) { return UnsafeAccessor_Foo_Bar(instance); }
+        var refAccessorName = GetUnsafeAccessorDeclaration(field).Identifier.Text;
+
+        readAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
+            refAccessorName + "_Get",
+            accessibility: Accessibility.Private,
+            modifiers: DeclarationModifiers.Static,
+            returnType: Generate(field.FieldType),
+            parameters: [_g.ParameterDeclaration("instance", Generate(field.DeclaringType!))],
+            statements:
+            [
+                _g.ReturnStatement(_g.InvocationExpression(_g.IdentifierName(refAccessorName), _g.IdentifierName("instance")))
+            ]);
+
+        _fieldReadAccessors[field] = readAccessorDeclaration;
+
+        return readAccessorDeclaration;
+    }
+
+    private MethodDeclarationSyntax GetUnsafeAccessorDeclaration(MemberInfo member)
     {
         MethodDeclarationSyntax? unsafeAccessorDeclaration;
 
@@ -1866,9 +1899,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         {
             case FieldInfo field:
             {
-                // Note that we generate two accessors for fields (get/set), since the get accessor needs to be used in expression trees,
-                // which don't support ref return
-                if (_fieldUnsafeAccessors.TryGetValue((field, forWrite), out unsafeAccessorDeclaration))
+                if (_fieldUnsafeAccessors.TryGetValue(field, out unsafeAccessorDeclaration))
                 {
                     return unsafeAccessorDeclaration;
                 }
@@ -1903,10 +1934,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         _stringBuilder.Append(
             member switch
             {
-                // If this is the backing field of an auto-property, extract the name of the property from its compiler-generated name
-                // (e.g. <Name>k__BackingField)
-                FieldInfo when memberName[0] == '<' && memberName.IndexOf(">k__BackingField", StringComparison.Ordinal) is > 1 and var pos
-                    => memberName[1..pos],
+                FieldInfo => GetUnsafeAccessorName(member),
                 ConstructorInfo => "Ctor",
                 _ => memberName
             });
@@ -1915,38 +1943,13 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
 
         switch (member)
         {
-            case FieldInfo field when !forWrite:
-            {
-                // UnsafeAccessorKind.Field requires a ref return, but the get method needs to be used in expression trees, which don't
-                // support ref return. So the get method is an ordinary method which reads through the ref-returning unsafe accessor:
-                // private static int UnsafeAccessor_Foo_Bar_Get(Foo instance) { return UnsafeAccessor_Foo_Bar_Set(instance); }
-                var refUnsafeAccessorDeclaration = GetUnsafeAccessorDeclaration(field, forWrite: true);
-
-                unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
-                    unsafeAccessorName + "_Get",
-                    accessibility: Accessibility.Private,
-                    modifiers: DeclarationModifiers.Static,
-                    returnType: Generate(field.FieldType),
-                    parameters: [_g.ParameterDeclaration("instance", Generate(member.DeclaringType))],
-                    statements:
-                    [
-                        _g.ReturnStatement(
-                            _g.InvocationExpression(
-                                _g.IdentifierName(refUnsafeAccessorDeclaration.Identifier.Text), _g.IdentifierName("instance")))
-                    ]);
-
-                _fieldUnsafeAccessors[(field, forWrite)] = unsafeAccessorDeclaration;
-
-                return unsafeAccessorDeclaration;
-            }
-
             case FieldInfo field:
             {
                 // Unsafe accessor for fields:
                 // [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_bar")]
                 // private static extern ref int GetSetPrivateField(Foo f);
                 unsafeAccessorDeclaration = (MethodDeclarationSyntax)_g.MethodDeclaration(
-                    unsafeAccessorName + "_Set",
+                    unsafeAccessorName,
                     accessibility: Accessibility.Private,
                     modifiers: DeclarationModifiers.Static | DeclarationModifiers.Extern,
                     returnType: RefType(Generate(field.FieldType)),
@@ -2042,7 +2045,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         switch (member)
         {
             case FieldInfo field:
-                _fieldUnsafeAccessors[(field, forWrite)] = unsafeAccessorDeclaration;
+                _fieldUnsafeAccessors[field] = unsafeAccessorDeclaration;
                 break;
             case MethodBase method:
                 _methodUnsafeAccessors[method] = unsafeAccessorDeclaration;

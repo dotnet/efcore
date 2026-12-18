@@ -722,11 +722,11 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
                 Assert.Contains("""[UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_PrivateProperty")]""", code);
 
                 Assert.Contains("var instance = UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Ctor();", code);
-                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Id_Set(instance) =", code);
+                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Id(instance) =", code);
                 Assert.Contains(
-                    "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_PrivateAutoProperty_Set(instance) =", code);
+                    "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_PrivateAutoProperty(instance) =", code);
                 Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_set_PrivateProperty(instance,", code);
-                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity__privateField_Set(instance) =", code);
+                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity__privateField(instance) =", code);
             });
     }
 
@@ -797,7 +797,13 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
         var contextFactory = await InitializeNonSharedTest<ListOfStringContext>(
             seed: async context =>
             {
-                context.Add(new ListOfStringEntity { Id = 1, Tags = ["rush", "gift"] });
+                context.Add(
+                    new ListOfStringEntity
+                    {
+                        Id = 1,
+                        Tags = ["rush", "gift"],
+                        Details = new ListOfStringDetails { Tags = ["fragile"] }
+                    });
                 await context.SaveChangesAsync();
             });
 
@@ -806,67 +812,38 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
 await using var context = new AdHocPrecompiledQueryRelationalTestBase.ListOfStringContext(dbContextOptions);
 var entity = await context.Set<AdHocPrecompiledQueryRelationalTestBase.ListOfStringEntity>().SingleAsync();
 Assert.Equal(["rush", "gift"], entity.Tags);
+Assert.Equal(["fragile"], entity.Details.Tags);
 """,
             typeof(ListOfStringContext),
-            contextFactory.GetOptions());
-    }
-
-    [Fact]
-    public virtual async Task Materialize_list_of_string_property_in_json_complex_type()
-    {
-        var contextFactory = await InitializeNonSharedTest<ListOfStringInJsonContext>(
-            seed: async context =>
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
             {
-                context.Add(
-                    new ListOfStringJsonEntity
-                    {
-                        Id = 1, Details = new ListOfStringDetails { Customer = "Alice", Tags = ["rush", "gift"] }
-                    });
-                await context.SaveChangesAsync();
+                Assert.Contains(
+                    "extern ref List<string> UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_ListOfStringEntity_Tags(", code);
+                Assert.Contains(
+                    "extern ref List<string> UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_ListOfStringDetails_Tags(", code);
             });
-
-        await Test(
-            """
-await using var context = new AdHocPrecompiledQueryRelationalTestBase.ListOfStringInJsonContext(dbContextOptions);
-var entity = await context.Set<AdHocPrecompiledQueryRelationalTestBase.ListOfStringJsonEntity>().SingleAsync();
-Assert.Equal("Alice", entity.Details.Customer);
-Assert.Equal(["rush", "gift"], entity.Details.Tags);
-""",
-            typeof(ListOfStringInJsonContext),
-            contextFactory.GetOptions());
     }
 
     public class ListOfStringContext(DbContextOptions options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<ListOfStringEntity>().Property(e => e.Id).ValueGeneratedNever();
-    }
-
-    public class ListOfStringEntity
-    {
-        public int Id { get; set; }
-        public List<string> Tags { get; set; } = [];
-    }
-
-    public class ListOfStringInJsonContext(DbContextOptions options) : DbContext(options)
-    {
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-            => modelBuilder.Entity<ListOfStringJsonEntity>(b =>
+            => modelBuilder.Entity<ListOfStringEntity>(b =>
             {
                 b.Property(e => e.Id).ValueGeneratedNever();
                 b.ComplexProperty(e => e.Details, cb => cb.ToJson());
             });
     }
 
-    public class ListOfStringJsonEntity
+    public class ListOfStringEntity
     {
         public int Id { get; set; }
+        public List<string> Tags { get; set; } = [];
         public ListOfStringDetails Details { get; set; } = new();
     }
 
     public class ListOfStringDetails
     {
-        public string Customer { get; set; } = "";
         public List<string> Tags { get; set; } = [];
     }
 
