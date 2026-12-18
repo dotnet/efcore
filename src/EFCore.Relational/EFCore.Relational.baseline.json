@@ -16473,6 +16473,9 @@
           "Member": "static string SetOperationsNotAllowedAfterClientEvaluation { get; }"
         },
         {
+          "Member": "static string SetOperationsWithDifferentValueConverters { get; }"
+        },
+        {
           "Member": "static string SplitQueryConcurrentModification { get; }"
         },
         {

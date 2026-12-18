@@ -335,6 +335,90 @@ FROM [JsonConvertedEntity] AS [j]
     }
 
     [Fact]
+    public void JsonValue_and_JsonQuery_concat_with_compatible_projections()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var textValues = entities.Select(e => "fallback");
+        (IQueryable<string?> Query, string Expected)[] projections =
+        [
+            (entities.Select(e => EF.Functions.JsonValue(e.JsonString, "$.value")), "converted"),
+            (entities.Select(e => EF.Functions.JsonQuery(e.JsonString, "$")), """{"value":"converted","number":8}""")
+        ];
+
+        foreach (var (jsonValues, expected) in projections)
+        {
+            var expectedValues = new[] { expected, "fallback" }.Order(StringComparer.Ordinal);
+            Assert.Equal(expectedValues, jsonValues.Concat(textValues).ToList().Order(StringComparer.Ordinal));
+            Assert.Equal(expectedValues, textValues.Concat(jsonValues).ToList().Order(StringComparer.Ordinal));
+        }
+
+        AssertSql(
+            """
+SELECT JSON_VALUE([j].[JsonString], N'$.value') AS [c]
+FROM [JsonConvertedEntity] AS [j]
+UNION ALL
+SELECT N'fallback' AS [c]
+FROM [JsonConvertedEntity] AS [j0]
+""",
+            //
+            """
+SELECT N'fallback' AS [c]
+FROM [JsonConvertedEntity] AS [j]
+UNION ALL
+SELECT JSON_VALUE([j0].[JsonString], N'$.value') AS [c]
+FROM [JsonConvertedEntity] AS [j0]
+""",
+            //
+            """
+SELECT CAST(JSON_QUERY([j].[JsonString], N'$') AS nvarchar(max)) AS [c]
+FROM [JsonConvertedEntity] AS [j]
+UNION ALL
+SELECT N'fallback' AS [c]
+FROM [JsonConvertedEntity] AS [j0]
+""",
+            //
+            """
+SELECT N'fallback' AS [c]
+FROM [JsonConvertedEntity] AS [j]
+UNION ALL
+SELECT CAST(JSON_QUERY([j0].[JsonString], N'$') AS nvarchar(max)) AS [c]
+FROM [JsonConvertedEntity] AS [j0]
+""");
+    }
+
+    [Fact]
+    public void JsonValue_and_JsonQuery_set_operations_with_converted_projection_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        IQueryable<string?>[] jsonProjections =
+        [
+            entities.Select(e => EF.Functions.JsonValue(e.JsonString, "$.value")),
+            entities.Select(e => EF.Functions.JsonQuery(e.JsonString, "$"))
+        ];
+        var convertedValues = entities.Select(e => e.ConvertedText);
+
+        foreach (var jsonValues in jsonProjections)
+        {
+            foreach (var query in new[]
+                     {
+                         jsonValues.Concat(convertedValues), convertedValues.Concat(jsonValues),
+                         jsonValues.Union(convertedValues), convertedValues.Union(jsonValues),
+                         jsonValues.Intersect(convertedValues), convertedValues.Intersect(jsonValues),
+                         jsonValues.Except(convertedValues), convertedValues.Except(jsonValues)
+                     })
+            {
+                Assert.Equal(
+                    RelationalStrings.SetOperationsWithDifferentValueConverters,
+                    Assert.Throws<InvalidOperationException>(() => query.ToQueryString()).Message);
+            }
+        }
+
+        AssertSql();
+    }
+
+    [Fact]
     public void Json_functions_with_converted_path_are_not_translated()
     {
         using var context = CreateContext();

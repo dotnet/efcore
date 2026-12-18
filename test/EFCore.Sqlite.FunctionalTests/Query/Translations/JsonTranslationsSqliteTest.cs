@@ -824,6 +824,81 @@ LIMIT 2
     }
 
     [Fact]
+    public void JsonExtract_concat_with_compatible_projections()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var jsonValues = entities.Select(e => EF.Functions.JsonExtract<string>(e.JsonString, "$.value"));
+        var textValues = entities.Select(e => "fallback");
+
+        Assert.Equal(new[] { "converted", "fallback" }, jsonValues.Concat(textValues).ToList().Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "converted", "fallback" }, textValues.Concat(jsonValues).ToList().Order(StringComparer.Ordinal));
+
+        var jsonDays = entities.Select(e => EF.Functions.JsonExtract<DayOfWeek>("""{"day":1}""", "$.day"));
+        var days = entities.Select(e => DayOfWeek.Tuesday);
+
+        Assert.Equal(new[] { DayOfWeek.Monday, DayOfWeek.Tuesday }, jsonDays.Concat(days).ToList().Order());
+        Assert.Equal(new[] { DayOfWeek.Monday, DayOfWeek.Tuesday }, days.Concat(jsonDays).ToList().Order());
+
+        AssertSql(
+            """
+SELECT CAST(json_extract("j"."JsonString", '$.value') AS TEXT) AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT 'fallback' AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT 'fallback' AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT CAST(json_extract("j0"."JsonString", '$.value') AS TEXT) AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT CAST(json_extract('{"day":1}', '$.day') AS INTEGER) AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT 2 AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT 2 AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT CAST(json_extract('{"day":1}', '$.day') AS INTEGER) AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""");
+    }
+
+    [Fact]
+    public void JsonExtract_set_operations_with_converted_projection_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var jsonValues = entities.Select(e => EF.Functions.JsonExtract<string>(e.JsonString, "$.value"));
+        var convertedValues = entities.Select(e => e.ConvertedText);
+
+        foreach (var query in new[]
+                 {
+                     jsonValues.Concat(convertedValues), convertedValues.Concat(jsonValues),
+                     jsonValues.Union(convertedValues), convertedValues.Union(jsonValues),
+                     jsonValues.Intersect(convertedValues), convertedValues.Intersect(jsonValues),
+                     jsonValues.Except(convertedValues), convertedValues.Except(jsonValues)
+                 })
+        {
+            Assert.Equal(
+                RelationalStrings.SetOperationsWithDifferentValueConverters,
+                Assert.Throws<InvalidOperationException>(() => query.ToQueryString()).Message);
+        }
+
+        AssertSql();
+    }
+
+    [Fact]
     public void Json_functions_with_converted_path_are_not_translated()
     {
         using var context = CreateContext();

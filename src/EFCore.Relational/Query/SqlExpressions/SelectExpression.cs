@@ -2480,6 +2480,17 @@ public sealed partial class SelectExpression : TableExpressionBase
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
 
+            if (innerColumn1.TypeMapping is { } mapping1
+                && innerColumn2.TypeMapping is { } mapping2
+                && mapping1.Converter != mapping2.Converter
+                && (!ExpressionEqualityComparer.Instance.Equals(
+                        mapping1.Converter?.ConvertToProviderExpression, mapping2.Converter?.ConvertToProviderExpression)
+                    || !ExpressionEqualityComparer.Instance.Equals(
+                        mapping1.Converter?.ConvertFromProviderExpression, mapping2.Converter?.ConvertFromProviderExpression)))
+            {
+                throw new InvalidOperationException(RelationalStrings.SetOperationsWithDifferentValueConverters);
+            }
+
             var projectionAlias = GenerateUniqueColumnAlias(
                 GetProjectionAlias(projectionMember)
                 ?? (innerColumn1 as ColumnExpression)?.Name
