@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Query.Associations.ComplexJson;
 
 public class ComplexJsonStructuralEqualitySqlServerTest(ComplexJsonSqlServerFixture fixture, ITestOutputHelper testOutputHelper)
@@ -515,4 +517,36 @@ WHERE [v].[OptionalAssociate] IS NULL
     [Fact]
     public virtual void Check_all_tests_overridden()
         => TestHelpers.AssertAllMethodsOverridden(GetType());
+}
+
+public class ComplexJsonTextSqlServerFixture : ComplexJsonSqlServerFixture
+{
+    protected override string StoreName
+        => "ComplexJsonTextQueryTest";
+
+    public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
+        => base.AddOptions(builder).UseSqlServerCompatibilityLevel(160);
+}
+
+public class ComplexJsonStructuralEqualityWithIndentationSqlServerTest(
+    ComplexJsonTextSqlServerFixture fixture) : IClassFixture<ComplexJsonTextSqlServerFixture>
+{
+    [Fact]
+    public void Contains_with_nested_and_composed_operators_with_indentation_throws()
+    {
+        using var modelContext = fixture.CreateContext();
+        var options = new DbContextOptionsBuilder()
+            .UseSqlServer(modelContext.Database.GetDbConnection())
+            .UseModel(modelContext.Model)
+            .UseJsonWriterOptions(new JsonWriterOptions { Indented = true })
+            .Options;
+        using var context = new DbContext(options);
+
+        var collection = fixture.Data.RootEntities.Single(e => e.Name == "Root3_With_different_values").AssociateCollection;
+
+        Assert.Throws<InvalidOperationException>(
+            () => context.Set<RootEntity>()
+                .Where(e => e.AssociateCollection.Where(r => r.Id > collection[0].Id).Contains(collection[1]))
+                .ToQueryString());
+    }
 }
