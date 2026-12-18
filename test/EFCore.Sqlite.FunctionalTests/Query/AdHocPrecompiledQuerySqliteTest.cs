@@ -9,6 +9,30 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Materialize_entities_with_generic_declaring_types()
+    {
+        await base.Materialize_entities_with_generic_declaring_types();
+
+        AssertSql(
+            """
+SELECT "e"."Id", "e"."Value"
+FROM "Entries" AS "e"
+LIMIT 2
+""",
+            //
+            """
+SELECT "o"."Id", "o"."Value"
+FROM "OrderEntries" AS "o"
+LIMIT 2
+""",
+            //
+            """
+SELECT "n"."Id", "n"."Value"
+FROM "NestedEntries" AS "n"
+LIMIT 2
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
