@@ -1563,13 +1563,15 @@ public class InternalEntityTypeBuilderTest
         Assert.Equal([propertyBuilder.Metadata], entityBuilder.GetActualProperties([propertyBuilder.Metadata], null));
     }
 
-    [Fact]
-    public void Property_returns_null_for_CLR_property_with_different_type_unless_explicit()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Property_returns_null_for_CLR_property_with_different_type_unless_explicit(bool alreadyMapped)
     {
         var modelBuilder = CreateModelBuilder();
         var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
-
-        var propertyBuilder = entityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention)!;
+        var existingBuilder = alreadyMapped ? entityBuilder.Property(Order.IdProperty, ConfigurationSource.Convention)! : null;
+        Assert.Equal(alreadyMapped, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name) != null);
 
         Assert.False(
             entityBuilder.CanHaveProperty(
@@ -1577,11 +1579,13 @@ public class InternalEntityTypeBuilderTest
         Assert.True(
             entityBuilder.CanHaveProperty(
                 typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Explicit, ConfigurationSource.Explicit));
+        Assert.True(
+            entityBuilder.CanHaveProperty(
+                typeof(int), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
         Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
         Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
 
-        Assert.Same(propertyBuilder.Metadata, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
-        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
+        Assert.Same(existingBuilder?.Metadata, entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
 
         Assert.Equal(
             CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
@@ -1601,6 +1605,11 @@ public class InternalEntityTypeBuilderTest
                 () => entityBuilder.Property(
                     typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Explicit,
                     configurationSource: ConfigurationSource.Convention)).Message);
+
+        // Without a type configuration source the type of the CLR member is used
+        var propertyBuilder = entityBuilder.Property(
+            typeof(string), Order.IdProperty.Name, typeConfigurationSource: null, configurationSource: ConfigurationSource.Convention)!;
+        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
     }
 
     [Fact]
@@ -1673,40 +1682,6 @@ public class InternalEntityTypeBuilderTest
         Assert.Equal(
             expected,
             entityBuilder.Property(propertyType, propertyName, typeConfigurationSource, configurationSource) != null);
-    }
-
-    [Fact]
-    public void Property_returns_null_for_CLR_member_not_in_model_with_different_type_unless_explicit()
-    {
-        var modelBuilder = CreateModelBuilder();
-        var entityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Explicit);
-        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
-
-        Assert.False(
-            entityBuilder.CanHaveProperty(
-                typeof(string), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
-        Assert.True(
-            entityBuilder.CanHaveProperty(
-                typeof(int), Order.IdProperty.Name, memberInfo: null, ConfigurationSource.Convention, ConfigurationSource.Convention));
-        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Convention));
-        Assert.Null(entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.DataAnnotation));
-        Assert.Null(entityBuilder.Metadata.FindProperty(Order.IdProperty.Name));
-
-        Assert.Equal(
-            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
-            Assert.Throws<InvalidOperationException>(
-                () => entityBuilder.Property(typeof(string), Order.IdProperty.Name, ConfigurationSource.Explicit)).Message);
-
-        Assert.Equal(
-            CoreStrings.PropertyWrongClrType(Order.IdProperty.Name, nameof(Order), "int", "string"),
-            Assert.Throws<InvalidOperationException>(
-                () => entityBuilder.Property(
-                    typeof(string), Order.IdProperty.Name, typeConfigurationSource: ConfigurationSource.Explicit,
-                    configurationSource: ConfigurationSource.Convention)).Message);
-
-        var propertyBuilder = entityBuilder.Property(
-            typeof(string), Order.IdProperty.Name, typeConfigurationSource: null, configurationSource: ConfigurationSource.Convention)!;
-        Assert.Equal(typeof(int), propertyBuilder.Metadata.ClrType);
     }
 
     [Fact]

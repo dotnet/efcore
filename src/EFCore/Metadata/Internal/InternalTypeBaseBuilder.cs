@@ -333,25 +333,18 @@ public abstract class InternalTypeBaseBuilder :
         MemberInfo? clrMember,
         ConfigurationSource? typeConfigurationSource,
         ConfigurationSource? configurationSource)
-        => CanDeclineClrMemberType(propertyType, typeConfigurationSource, configurationSource)
-            && IsClrMemberTypeMismatch(propertyType, clrMember);
-
-    private static bool CanDeclineClrMemberType(
-        [NotNullWhen(true)] Type? propertyType,
-        ConfigurationSource? typeConfigurationSource,
-        ConfigurationSource? configurationSource)
         => propertyType != null
             && typeConfigurationSource is not null and not ConfigurationSource.Explicit
-            && configurationSource != ConfigurationSource.Explicit;
+            && configurationSource != ConfigurationSource.Explicit
+            && IsClrMemberTypeMismatch(propertyType, clrMember);
 
     private MemberInfo? FindClrMember(string name)
         => Metadata.IsPropertyBag
             ? null
             : Metadata.ClrType.GetMembersInHierarchy(name).FirstOrDefault();
 
-    private static bool IsClrMemberTypeMismatch(Type? propertyType, [NotNullWhen(true)] MemberInfo? clrMember)
-        => propertyType != null
-            && clrMember != null
+    private static bool IsClrMemberTypeMismatch(Type propertyType, [NotNullWhen(true)] MemberInfo? clrMember)
+        => clrMember != null
             && propertyType != clrMember.GetMemberType()
             && !(clrMember is PropertyInfo propertyInfo && propertyInfo.IsIndexerProperty());
 
@@ -1377,8 +1370,8 @@ public abstract class InternalTypeBaseBuilder :
         var existingProperty = Metadata.FindProperty(propertyName);
         if (existingProperty == null)
         {
-            if (CanDeclineClrMemberType(propertyType, typeConfigurationSource, configurationSource)
-                && IsClrMemberTypeMismatch(propertyType, memberInfo ?? FindClrMember(propertyName)))
+            if (DeclinesClrMemberTypeChange(
+                propertyType, memberInfo ?? FindClrMember(propertyName), typeConfigurationSource, configurationSource))
             {
                 return false;
             }
