@@ -6,7 +6,7 @@ Please check whether the PR fulfills these requirements
 - [ ] I've found or filed an issue tracking this work and it's in the current milestone (not Backlog)
 - [ ] I've posted a comment on an issue with a description of how I am planning to contribute and got approval from a member of the team
 - [ ] The code builds and tests pass locally (also verified by our automated build checks)
-- [ ] Commit message follow this format:
+- [ ] Commit message follows this format:
 ```
         Summary of the changes
         - Detail 1
