@@ -29,22 +29,6 @@ The available commands are listed in the following table.
 | [dotnet ef migrations remove](https://learn.microsoft.com/ef/core/cli/dotnet#dotnet-ef-migrations-remove)                                       | Removes the last migration.                                                 |
 | [dotnet ef migrations script](https://learn.microsoft.com/ef/core/cli/dotnet#dotnet-ef-migrations-script)                                       | Generates a SQL script from the migrations.                                 |
 
-## Default output directory
-
-Set `outputDir` in `.config/dotnet-ef.json` to use it as the default `--output-dir` of `dotnet ef migrations add`, `dotnet ef database update --add`, `dotnet ef dbcontext scaffold` and `dotnet ef dbcontext optimize`, and of `dotnet ef migrations remove` when it is outside the project (this needs `dotnet ef` 12.0 or later; `dotnet ef` 11.0 fails on any command when the file contains it):
-
-```json
-{
-  "project": "src/App.Data",
-  "outputDir": "Data/Generated"
-}
-```
-
-- Like `--output-dir`, a relative path is relative to each project directory, not to the directory that contains `.config`; an absolute path is used as is for every project. An explicit `-o`/`--output-dir` takes precedence, for example to scaffold into a different directory than the migrations.
-- `dotnet ef migrations remove` searches the project directory anyway, so it only uses `outputDir` for a directory outside the project. Like an explicit `-o`, that needs EF Core 12.0 or later in the project, so remove `outputDir` from the config for a project that uses an older EF Core.
-- `outputDir` applies to every `DbContext` in the project. With several contexts, pass `-o` for each one: otherwise their migrations, or their compiled model files, end up in the same folder and namespace, which causes duplicate type names or overwritten files.
-- An existing model snapshot isn't moved: move it into the directory before adding a migration, or the project will have two snapshots.
-
 ## Getting started with EF Core
 
 See [Getting started with EF Core](https://learn.microsoft.com/ef/core/get-started/overview/install) for more information about EF NuGet packages, including which to install when getting started.
