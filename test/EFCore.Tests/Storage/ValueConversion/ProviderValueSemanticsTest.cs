@@ -207,7 +207,22 @@ public class ProviderValueSemanticsTest
     public void Constructor_expression_keeps_semantics(ValueConverter converter, IEnumerable sampleValues)
     {
         var expected = converter.ProviderValueSemantics!;
-        var actual = Expression.Lambda<Func<ValueConverter>>(converter.ConstructorExpression).Compile()().ProviderValueSemantics;
+
+        // The type mapping of a compiled model and the converter of a property leave out the mapping hints, not the semantics.
+        AssertSemanticsKept(expected, converter.ConstructorExpression);
+        AssertSemanticsKept(expected, converter.ConstructorExpressionWithoutMappingHints);
+
+        // The copy that a compiled model makes for reading and writing JSON only converts values, so it describes nothing.
+        Assert.Null(
+            Expression.Lambda<Func<ValueConverter>>(converter.ConstructorExpressionForConversionOnly).Compile()()
+                .ProviderValueSemantics);
+
+        Assert.NotEmpty(sampleValues);
+    }
+
+    private static void AssertSemanticsKept(ProviderValueSemantics expected, Expression constructorExpression)
+    {
+        var actual = Expression.Lambda<Func<ValueConverter>>(constructorExpression).Compile()().ProviderValueSemantics;
 
         Assert.NotNull(actual);
         Assert.Equal(expected.PreservesEquality, actual.PreservesEquality);
@@ -220,13 +235,6 @@ public class ProviderValueSemanticsTest
         Assert.Equal(
             (expected.Format as ProviderValueMapFormat)?.OtherValuesModelValue,
             (actual.Format as ProviderValueMapFormat)?.OtherValuesModelValue);
-
-        // The copy that a compiled model makes for reading and writing JSON only converts values, so it describes nothing.
-        Assert.Null(
-            Expression.Lambda<Func<ValueConverter>>(converter.ConstructorExpressionWithoutMappingHints).Compile()()
-                .ProviderValueSemantics);
-
-        Assert.NotEmpty(sampleValues);
     }
 
     [Fact]

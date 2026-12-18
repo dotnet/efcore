@@ -474,11 +474,24 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         typeof(ProviderValueSemantics)
     ])!;
 
-    private Expression ConstructorExpressionCore(bool includeMappingHints)
+    private Expression ConstructorExpressionCore(bool includeMappingHints, bool includeProviderValueSemantics = true)
     {
-        // The copy without mapping hints is only used to convert values, so it carries nothing that describes them.
         if (!includeMappingHints)
         {
+            // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
+            // The copy for conversion only carries nothing that describes the values.
+            if (includeProviderValueSemantics
+                && ProviderValueSemantics is { } semanticsWithoutHints
+                && !ConvertsNulls)
+            {
+                return Expression.New(
+                    ConstructorInfoWithProviderValueSemantics,
+                    ConvertToProviderExpression,
+                    ConvertFromProviderExpression,
+                    Expression.Default(typeof(ConverterMappingHints)),
+                    semanticsWithoutHints.ConstructorExpression);
+            }
+
             return ConvertsNulls
                 ? Expression.New(
                     _constructorInfoWithConvertsNullsWithoutMappingHints,
@@ -533,4 +546,8 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     /// <inheritdoc />
     public override Expression ConstructorExpressionWithoutMappingHints
         => ConstructorExpressionCore(includeMappingHints: false);
+
+    /// <inheritdoc />
+    public override Expression ConstructorExpressionForConversionOnly
+        => ConstructorExpressionCore(includeMappingHints: false, includeProviderValueSemantics: false);
 }
