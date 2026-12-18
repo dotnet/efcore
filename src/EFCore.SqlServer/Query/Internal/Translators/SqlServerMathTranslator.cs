@@ -17,8 +17,9 @@ public class SqlServerMathTranslator(
     ISqlExpressionFactory sqlExpressionFactory,
     IRelationalTypeMappingSource typeMappingSource) : IMethodCallTranslator
 {
-    // The T-SQL mathematical functions return float (double) for real (float) arguments, while the CLR methods over float
-    // return float. This maps a CLR float to the float store type, so that the result is read as a double and then converted.
+    // For real (CLR float) arguments, the SQL Server functions translated through TranslateFunction and TranslateBinaryFunction
+    // return float (CLR double), while the corresponding CLR methods return float. Using this mapping reads the result as a double
+    // and converts it to float during materialization, without adding a CAST in SQL.
     private readonly RelationalTypeMapping? _floatFunctionTypeMapping = typeMappingSource.FindMapping(typeof(float), "float");
 
     // Note: Math.Max/Min are handled in RelationalSqlTranslatingExpressionVisitor
