@@ -173,10 +173,13 @@ SELECT @result
 
     private SqlServerMigrationDatabaseLock CreateMigrationDatabaseLock()
         => new(
+            // The lock is owned by the session, so if the session was lost (e.g. the connection was broken) the lock is already
+            // released and the command runs on a new session; skip the release then, so that the original exception isn't hidden.
             Dependencies.RawSqlCommandBuilder.Build(
                 """
-DECLARE @result int;
-EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
+DECLARE @result int = 0;
+IF APPLOCK_MODE('public', '__EFMigrationsLock', 'Session') <> 'NoLock'
+    EXEC @result = sp_releaseapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session';
 SELECT @result
 """),
             CreateRelationalCommandParameters(),
