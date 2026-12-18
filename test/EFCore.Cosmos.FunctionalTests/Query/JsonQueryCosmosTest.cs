@@ -143,6 +143,12 @@ WHERE (c["$type"] = "Basic")
                     seed: context => context.SeedAsync());
 
                 using var context = contextFactory.CreateDbContext();
+                if (projectRoot && trackingBehavior == QueryTrackingBehavior.TrackAll)
+                {
+                    context.Attach(new OwnedProjectionOwner { Id = 1 });
+                    context.Attach(new OwnedProjectionOwner { Id = 2, Middle = new OwnedProjectionMiddle { MiddleId = 22 } });
+                }
+
                 var owners = context.Set<OwnedProjectionOwner>().AsTracking(trackingBehavior).OrderBy(owner => owner.Id);
                 var query = projectRoot
                     ? owners.Select(owner => new

@@ -533,7 +533,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 if (!identityResolution)
                 {
-                    if (_parentVisitor.QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.TrackAll)
+                    if (_parentVisitor.QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.TrackAll
+                        && !_parentVisitor.ShouldTrackEntity(projectedEntityType))
                     {
                         _parentVisitor.ReportOwnedEntitiesWithoutOwner();
                     }
@@ -610,20 +611,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 .Visit(tryGetEntryAssignment);
 
             shaperExpressions.Add(tryGetEntryAssignment);
+            shaperExpressions.Add(ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)));
             var entityProperty = typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!;
 
-            //if (entry != default)
-            //{
-            //    instance = entry.Entity;
-            //}
-            //else
-            //{
-            //    foreach (var action in trackingActions)
-            //    {
-            //        action();
-            //    }
-            //    instance = queryContext.StartTracking(entityType, instance, shadowSnapshot).Entity;
-            //}
             shaperExpressions.Add(
                 IfThenElse(
                     NotEqual(entryVariable, Default(entryVariable.Type)),
@@ -632,17 +622,15 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         Convert(
                             MakeMemberAccess(entryVariable, entityProperty),
                             instanceVariable.Type)),
-                    Block(
-                        ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)),
-                        Assign(
-                            instanceVariable,
-                            Convert(
-                                MakeMemberAccess(
-                                    Call(
-                                        QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable,
-                                        instanceVariable, shadowSnapshotVariable),
-                                    entityProperty),
-                                instanceVariable.Type)))));
+                    Assign(
+                        instanceVariable,
+                        Convert(
+                            MakeMemberAccess(
+                                Call(
+                                    QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable,
+                                    instanceVariable, shadowSnapshotVariable),
+                                entityProperty),
+                            instanceVariable.Type))));
 
             lambda = Lambda(
                 Block(
@@ -1220,25 +1208,6 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         // Change tracker will do reference fixup, but we have to generate tracking actions that have to be executed after the parent entity is fully materialized.
                         // We also need to do non persisted fixup: set any non persisted principal properties on the nested entity to the values from the parent entity
 
-                        //var (nestedEntityType, nestedInstance, nestedShadowSnapshot, nestedTrackingActions) = MaterializeAssociate(queryContext, jsonReaderData);
-                        //if (nestedInstance != default)
-                        //{
-                        //  trackingActions.Add(() =>
-                        //  {
-                        //      var entry = queryContext.TryGetEntry(nestedEntityType, new object[] { instance.Id, nestedInstance.Id }, false, out var _);
-                        //      if (entry == default)
-                        //      {
-                        //          nestedInstace.OwnerId1 = instanceShadowSnapShot.GetValue<T>(0)
-                        //          nestedShadowSnapshotVariable.SetValue<T>(0, instance.Id2)
-                        //          foreach (var nestedTrackingAction in nestedTrackingActions)
-                        //          {
-                        //              nestedTrackingAction();
-                        //          }
-                        //          queryContext.StartTracking(nestedEntityType, nestedInstance, nestedShadowSnapshot);
-                        //      }
-                        //  });
-                        //}
-
                         var tupleType = nestedMaterializerLambda.Body.Type;
 
                         var tupleVariable = Variable(tupleType);
@@ -1272,32 +1241,30 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                     parentTrackingActionsVariable, parentTrackingActionsVariable.Type.GetMethod(nameof(List<>.Add))!,
                                     Lambda(
                                         Block(
-                                            [entryVariable, hasNullKeyVariable], tryGetEntryAssignment, IfThen(
-                                                Equal(entryVariable, Default(entryVariable.Type)),
-                                                Block(
-                                                [
-                                                    // nestedInstace.OwnerId1 = instanceShadowSnapShot.GetValue<T>(0)
-                                                    // nestedShadowSnapshotVariable.SetValue<T>(0, instance.Id2)
-                                                    .. nestedEntityType.GetProperties()
-                                                        .Where(p => p.FindFirstPrincipal() != null && !p.IsPersisted()).Select(p =>
-                                                            p.IsShadowProperty()
-                                                                ? Call(
-                                                                    nestedShadowSnapshotVariable,
-                                                                    Snapshot.SetValueMethod.MakeGenericMethod(p.ClrType),
-                                                                    Constant(p.GetShadowIndex()),
-                                                                    GetPropertyValue(p))
-                                                                : ConvertIfNotMatch(nestedInstanceVariable, p.DeclaringType.ClrType)
-                                                                    .MakeMemberAccess(
-                                                                        p.GetMemberInfo(forMaterialization: true, forSet: true))
-                                                                    .Assign(GetPropertyValue(p))),
-                                                    // nestedTrackingActions.ForEach(nestedTrackingAction => nestedTrackingAction())
-                                                    ListForEach(
-                                                        nestedTrackingActionsVariable,
-                                                        nestedTrackingAction => Invoke(nestedTrackingAction)),
+                                            [entryVariable, hasNullKeyVariable],
+                                            [
+                                                tryGetEntryAssignment,
+                                                .. nestedEntityType.GetProperties()
+                                                    .Where(p => p.FindFirstPrincipal() != null && !p.IsPersisted()).Select(p =>
+                                                        p.IsShadowProperty()
+                                                            ? Call(
+                                                                nestedShadowSnapshotVariable,
+                                                                Snapshot.SetValueMethod.MakeGenericMethod(p.ClrType),
+                                                                Constant(p.GetShadowIndex()),
+                                                                GetPropertyValue(p))
+                                                            : ConvertIfNotMatch(nestedInstanceVariable, p.DeclaringType.ClrType)
+                                                                .MakeMemberAccess(
+                                                                    p.GetMemberInfo(forMaterialization: true, forSet: true))
+                                                                .Assign(GetPropertyValue(p))),
+                                                ListForEach(
+                                                    nestedTrackingActionsVariable,
+                                                    nestedTrackingAction => Invoke(nestedTrackingAction)),
+                                                IfThen(
+                                                    Equal(entryVariable, Default(entryVariable.Type)),
                                                     Call(
                                                         QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo,
-                                                        nestedEntityTypeVariable, nestedInstanceVariable, nestedShadowSnapshotVariable)
-                                                ])))))));
+                                                        nestedEntityTypeVariable, nestedInstanceVariable, nestedShadowSnapshotVariable))
+                                            ])))));
 
                         Expression GetPropertyValue(IProperty property)
                             => property.FindFirstPrincipal() is { } principalProperty

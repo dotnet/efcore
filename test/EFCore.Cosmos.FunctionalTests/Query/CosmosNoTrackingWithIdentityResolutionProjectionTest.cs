@@ -403,13 +403,23 @@ FROM root c
             }
         }
 
-        [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
-        public async Task Overlapping_ordinal_owned_collections_resolve_only_preserved_positions(bool skip, bool projectOwner)
+        [Theory]
+        [InlineData(false, false, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        [InlineData(false, true, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        [InlineData(true, false, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        [InlineData(true, true, QueryTrackingBehavior.NoTrackingWithIdentityResolution)]
+        [InlineData(false, true, QueryTrackingBehavior.TrackAll)]
+        [InlineData(true, true, QueryTrackingBehavior.TrackAll)]
+        public async Task Overlapping_ordinal_owned_collections_resolve_only_preserved_positions(
+            bool skip,
+            bool projectOwner,
+            QueryTrackingBehavior trackingBehavior)
         {
             // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
             CosmosTestEnvironment.SkipOnLinuxEmulator();
 
             var contextFactory = await InitializeNonSharedTest<ValidationContext>(
+                onConfiguring: options => options.ConfigureWarnings(w => w.Throw(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
                 seed: async context =>
                 {
                     for (var i = 0; i < 2; i++)
@@ -428,7 +438,7 @@ FROM root c
                 });
 
             using var context = contextFactory.CreateDbContext();
-            var owners = context.Owners.AsNoTrackingWithIdentityResolution();
+            var owners = context.Owners.AsTracking(trackingBehavior);
             var query = skip
                 ? owners.Select(owner => new
                 {
@@ -462,18 +472,27 @@ FROM root c
 
                 var item = Assert.Single(result.Window);
                 Assert.Equal(skip ? "Second" : "First", item.Name);
-                if (skip)
+                if (skip || trackingBehavior == QueryTrackingBehavior.TrackAll)
                 {
-                    Assert.NotSame(result.All[1], item);
+                    Assert.NotSame(result.All[skip ? 1 : 0], item);
                 }
                 else
                 {
                     Assert.Same(result.All[0], item);
                 }
+
+                if (trackingBehavior == QueryTrackingBehavior.TrackAll)
+                {
+                    Assert.Equal(EntityState.Unchanged, context.Entry(result.Owner).State);
+                    Assert.Equal(EntityState.Detached, context.Entry(item).State);
+                }
             }
 
             Assert.NotSame(results[0].All[0], results[1].All[0]);
-            Assert.Empty(context.ChangeTracker.Entries());
+            if (trackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
+            {
+                Assert.Empty(context.ChangeTracker.Entries());
+            }
         }
 
         [Fact(Skip = "Fails on main, and also: #37954")]

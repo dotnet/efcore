@@ -90,9 +90,35 @@ public class CosmosClientWrapperTest
         projection = Assert.Single(await query.ToListAsync());
         Assert.Same(owner, projection.Owner);
         Assert.Same(owned, projection.Owned);
+        Assert.Equal(EntityState.Added, context.Entry(owned).State);
+        var original = Assert.Single(context.ChangeTracker.Entries<OwnedQueryReference>(), e => e.State == EntityState.Deleted);
+        Assert.Equal("owned", original.Entity.Name);
+    }
+
+    [Fact]
+    public async Task Tracking_query_projection_populates_owned_reference_on_attached_owner()
+    {
+        await using var context = new OwnedQueryContext(
+            new DbContextOptionsBuilder()
+                .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, PlaceholderDatabaseName)
+                .ReplaceService<ICosmosClientWrapper, OwnedQueryCosmosClientWrapper>()
+                .Options);
+
+        var owner = new OwnedQueryOwner { Id = "owner" };
+        context.Attach(owner);
+        Assert.Null(owner.Owned);
+
+        var query = context.Set<OwnedQueryOwner>().Select(e => new { e.Id, Owner = e, e.Owned });
+        var projection = Assert.Single(await query.ToListAsync());
+        Assert.Equal("owner", projection.Id);
+        Assert.Same(owner, projection.Owner);
+        Assert.NotNull(projection.Owned);
+        Assert.Equal("owned", projection.Owned.Name);
+        Assert.Same(owner.Owned, projection.Owned);
+
         var entry = Assert.Single(context.ChangeTracker.Entries<OwnedQueryReference>());
-        Assert.Same(owned, entry.Entity);
-        Assert.Equal(EntityState.Added, entry.State);
+        Assert.Same(projection.Owned, entry.Entity);
+        Assert.Equal(EntityState.Unchanged, entry.State);
     }
 
     [Fact]
