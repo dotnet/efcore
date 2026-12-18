@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.EntityFrameworkCore.TestModels.BasicTypesModel;
+
 namespace Microsoft.EntityFrameworkCore.Query.Translations;
 
 public class MathTranslationsSqlServerTest : MathTranslationsTestBase<BasicTypesQuerySqlServerFixture>
@@ -56,7 +58,7 @@ WHERE ABS([b].[Double]) = 9.5E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE CAST(ABS([b].[Float]) AS float) = 9.5E0
+WHERE ABS([b].[Float]) = 9.5E0
 """);
     }
 
@@ -97,7 +99,7 @@ WHERE CEILING([b].[Double]) = 9.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE CEILING([b].[Float]) = CAST(9 AS real)
+WHERE CEILING([b].[Float]) = 9.0E0
 """);
     }
 
@@ -133,7 +135,7 @@ WHERE FLOOR([b].[Double]) = 8.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE FLOOR([b].[Float]) = CAST(8 AS real)
+WHERE FLOOR([b].[Float]) = 8.0E0
 """);
     }
 
@@ -157,7 +159,7 @@ WHERE POWER(CAST([b].[Int] AS float), 2.0E0) = 64.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE POWER([b].[Float], CAST(2 AS real)) > CAST(73 AS real) AND POWER([b].[Float], CAST(2 AS real)) < CAST(74 AS real)
+WHERE POWER([b].[Float], CAST(2 AS real)) > 73.0E0 AND POWER([b].[Float], CAST(2 AS real)) < 74.0E0
 """);
     }
 
@@ -367,7 +369,7 @@ WHERE EXP([b].[Double]) > 1.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE EXP([b].[Float]) > CAST(1 AS real)
+WHERE EXP([b].[Float]) > 1.0E0
 """);
     }
 
@@ -391,7 +393,7 @@ WHERE [b].[Double] > 0.0E0 AND LOG([b].[Double]) <> 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] > CAST(0 AS real) AND LOG([b].[Float]) <> CAST(0 AS real)
+WHERE [b].[Float] > CAST(0 AS real) AND LOG([b].[Float]) <> 0.0E0
 """);
     }
 
@@ -415,7 +417,7 @@ WHERE [b].[Double] > 0.0E0 AND LOG([b].[Double], 7.0E0) <> 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] > CAST(0 AS real) AND LOG([b].[Float], CAST(7 AS real)) <> CAST(0 AS real)
+WHERE [b].[Float] > CAST(0 AS real) AND LOG([b].[Float], CAST(7 AS real)) <> 0.0E0
 """);
     }
 
@@ -439,7 +441,7 @@ WHERE [b].[Double] > 0.0E0 AND LOG10([b].[Double]) <> 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] > CAST(0 AS real) AND LOG10([b].[Float]) <> CAST(0 AS real)
+WHERE [b].[Float] > CAST(0 AS real) AND LOG10([b].[Float]) <> 0.0E0
 """);
     }
 
@@ -466,7 +468,7 @@ WHERE [b].[Double] > 0.0E0 AND SQRT([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] > CAST(0 AS real) AND SQRT([b].[Float]) > CAST(0 AS real)
+WHERE [b].[Float] > CAST(0 AS real) AND SQRT([b].[Float]) > 0.0E0
 """);
     }
 
@@ -689,7 +691,7 @@ WHERE DEGREES([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE DEGREES([b].[Float]) > CAST(0 AS real)
+WHERE DEGREES([b].[Float]) > 0.0E0
 """);
     }
 
@@ -713,7 +715,7 @@ WHERE RADIANS([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE RADIANS([b].[Float]) > CAST(0 AS real)
+WHERE RADIANS([b].[Float]) > 0.0E0
 """);
     }
 
@@ -739,7 +741,7 @@ WHERE [b].[Double] >= -1.0E0 AND [b].[Double] <= 1.0E0 AND ACOS([b].[Double]) > 
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] >= CAST(-1 AS real) AND [b].[Float] <= CAST(1 AS real) AND ACOS([b].[Float]) > CAST(0 AS real)
+WHERE [b].[Float] >= CAST(-1 AS real) AND [b].[Float] <= CAST(1 AS real) AND ACOS([b].[Float]) > 0.0E0
 """);
     }
 
@@ -766,7 +768,7 @@ WHERE [b].[Double] >= -1.0E0 AND [b].[Double] <= 1.0E0 AND ASIN([b].[Double]) > 
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE [b].[Float] >= CAST(-1 AS real) AND [b].[Float] <= CAST(1 AS real) AND CAST(ASIN([b].[Float]) AS float) > -1.7976931348623157E+308
+WHERE [b].[Float] >= CAST(-1 AS real) AND [b].[Float] <= CAST(1 AS real) AND ASIN([b].[Float]) > -1.7976931348623157E+308
 """);
     }
 
@@ -793,7 +795,7 @@ WHERE ATAN([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE ATAN([b].[Float]) > CAST(0 AS real)
+WHERE ATAN([b].[Float]) > 0.0E0
 """);
     }
 
@@ -820,7 +822,7 @@ WHERE ATN2([b].[Double], 1.0E0) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE ATN2([b].[Float], CAST(1 AS real)) > CAST(0 AS real)
+WHERE ATN2([b].[Float], CAST(1 AS real)) > 0.0E0
 """);
     }
 
@@ -844,7 +846,7 @@ WHERE COS([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE COS([b].[Float]) > CAST(0 AS real)
+WHERE COS([b].[Float]) > 0.0E0
 """);
     }
 
@@ -871,7 +873,7 @@ WHERE SIN([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE SIN([b].[Float]) > CAST(0 AS real)
+WHERE SIN([b].[Float]) > 0.0E0
 """);
     }
 
@@ -898,7 +900,7 @@ WHERE TAN([b].[Double]) > 0.0E0
             """
 SELECT [b].[Id], [b].[Bool], [b].[Byte], [b].[ByteArray], [b].[DateOnly], [b].[DateTime], [b].[DateTimeOffset], [b].[Decimal], [b].[Double], [b].[Enum], [b].[FlagsEnum], [b].[Float], [b].[Guid], [b].[Int], [b].[Long], [b].[Short], [b].[String], [b].[TimeOnly], [b].[TimeSpan]
 FROM [BasicTypesEntities] AS [b]
-WHERE TAN([b].[Float]) > CAST(0 AS real)
+WHERE TAN([b].[Float]) > 0.0E0
 """);
     }
 
@@ -906,6 +908,73 @@ WHERE TAN([b].[Float]) > CAST(0 AS real)
         => await AssertTranslationFailed(base.Tanh);
 
     #endregion Trigonometry
+
+    [Fact]
+    public virtual async Task Float_functions_in_projection()
+    {
+        await AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .Where(b => b.Float > 0 && b.Float < 10)
+                .Select(
+                    b => new
+                    {
+                        b.Id,
+                        Values = new[]
+                        {
+                            MathF.Abs(b.Float),
+                            MathF.Ceiling(b.Float),
+                            MathF.Floor(b.Float),
+                            MathF.Exp(b.Float),
+                            MathF.Log(b.Float),
+                            MathF.Log(b.Float, 7),
+                            MathF.Log10(b.Float),
+                            MathF.Sqrt(b.Float),
+                            MathF.Pow(b.Float, 2),
+                            MathF.Cos(b.Float),
+                            MathF.Sin(b.Float),
+                            MathF.Tan(b.Float),
+                            MathF.Atan(b.Float),
+                            MathF.Atan2(b.Float, 1),
+                            float.DegreesToRadians(b.Float),
+                            float.RadiansToDegrees(b.Float)
+                        }
+                    }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Id, a.Id);
+                Assert.Equal(e.Values.Length, a.Values.Length);
+                for (var i = 0; i < e.Values.Length; i++)
+                {
+                    Assert.Equal(e.Values[i], a.Values[i], MathF.Abs(e.Values[i]) * 1e-5f);
+                }
+            });
+
+        await AssertQuery(
+            ss => ss.Set<BasicTypesEntity>()
+                .Where(b => b.Float >= -1 && b.Float <= 1)
+                .Select(b => new { b.Id, Acos = MathF.Acos(b.Float), Asin = MathF.Asin(b.Float) }),
+            elementSorter: e => e.Id,
+            elementAsserter: (e, a) =>
+            {
+                Assert.Equal(e.Id, a.Id);
+                Assert.Equal(e.Acos, a.Acos, 1e-5f);
+                Assert.Equal(e.Asin, a.Asin, 1e-5f);
+            });
+
+        AssertSql(
+            """
+SELECT [b].[Id], ABS([b].[Float]), CEILING([b].[Float]), FLOOR([b].[Float]), EXP([b].[Float]), LOG([b].[Float]), LOG([b].[Float], CAST(7 AS real)), LOG10([b].[Float]), SQRT([b].[Float]), POWER([b].[Float], CAST(2 AS real)), COS([b].[Float]), SIN([b].[Float]), TAN([b].[Float]), ATAN([b].[Float]), ATN2([b].[Float], CAST(1 AS real)), RADIANS([b].[Float]), DEGREES([b].[Float])
+FROM [BasicTypesEntities] AS [b]
+WHERE [b].[Float] > CAST(0 AS real) AND [b].[Float] < CAST(10 AS real)
+""",
+            //
+            """
+SELECT [b].[Id], ACOS([b].[Float]) AS [Acos], ASIN([b].[Float]) AS [Asin]
+FROM [BasicTypesEntities] AS [b]
+WHERE [b].[Float] >= CAST(-1 AS real) AND [b].[Float] <= CAST(1 AS real)
+""");
+    }
 
     [Fact]
     public virtual void Check_all_tests_overridden()
