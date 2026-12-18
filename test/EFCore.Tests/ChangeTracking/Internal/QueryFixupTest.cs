@@ -1092,6 +1092,8 @@ public class QueryFixupTest
 
     private class QueryFixupContext : DbContext
     {
+        private static readonly IServiceProvider _serviceProvider = InMemoryFixture.BuildServiceProvider();
+
         public QueryFixupContext()
             => ChangeTracker.AutoDetectChangesEnabled = false;
 
@@ -1189,6 +1191,7 @@ public class QueryFixupTest
 
         protected internal override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
             => optionsBuilder
+                .UseInternalServiceProvider(_serviceProvider)
                 .UseInMemoryDatabase(nameof(QueryFixupContext))
                 .ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning));
     }

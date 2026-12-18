@@ -100,6 +100,7 @@ public class CosmosClientWrapperTest
     {
         await using var context = new OwnedQueryContext(
             new DbContextOptionsBuilder()
+                .EnableServiceProviderCaching(false)
                 .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, PlaceholderDatabaseName)
                 .ReplaceService<ICosmosClientWrapper, OwnedQueryCosmosClientWrapper>()
                 .Options);
