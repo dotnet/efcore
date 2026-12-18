@@ -515,6 +515,7 @@ public partial class OwnedWithComplex0EntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        owned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnerWithComplexUnsafeAccessors.Owned", "TestNamespace") });
         return runtimeForeignKey;
     }
 

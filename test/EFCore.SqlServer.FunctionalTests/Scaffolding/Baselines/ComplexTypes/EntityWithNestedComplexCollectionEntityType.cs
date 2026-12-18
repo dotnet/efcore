@@ -67,6 +67,7 @@ public partial class EntityWithNestedComplexCollectionEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithNestedComplexCollectionUnsafeAccessors.Id", "TestNamespace") });
 
         GroupsComplexProperty.Create(runtimeEntityType);
         var key = runtimeEntityType.AddKey(
@@ -182,6 +183,7 @@ public partial class EntityWithNestedComplexCollectionEntityType
                     dbType: System.Data.DbType.String),
                 storeTypePostfix: StoreTypePostfix.None);
             name.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+            name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TagGroupComplexUnsafeAccessors.Name", "TestNamespace") });
 
             TagsComplexProperty.Create(complexType);
             var tags = complexType.FindComplexProperty("Tags");
@@ -222,6 +224,7 @@ public partial class EntityWithNestedComplexCollectionEntityType
             complexType.AddAnnotation("Relational:TableName", "EntityWithNestedComplexCollection");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithNestedComplexCollectionUnsafeAccessors.Groups", "TestNamespace") });
             return complexProperty;
         }
 
@@ -364,6 +367,7 @@ public partial class EntityWithNestedComplexCollectionEntityType
                         dbType: System.Data.DbType.String),
                     storeTypePostfix: StoreTypePostfix.None);
                 text.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+                text.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TagComplexUnsafeAccessors.Text", "TestNamespace") });
 
                 complexType.SetOriginalValuesFactory(
                     ISnapshot (IInternalEntry source) =>
@@ -401,6 +405,7 @@ public partial class EntityWithNestedComplexCollectionEntityType
                 complexType.AddAnnotation("Relational:TableName", "EntityWithNestedComplexCollection");
                 complexType.AddAnnotation("Relational:ViewName", null);
                 complexType.AddAnnotation("Relational:ViewSchema", null);
+                complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TagGroupComplexUnsafeAccessors.Tags", "TestNamespace") });
                 return complexProperty;
             }
         }

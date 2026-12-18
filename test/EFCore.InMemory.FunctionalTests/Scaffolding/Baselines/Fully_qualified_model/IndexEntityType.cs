@@ -65,6 +65,7 @@ public partial class IndexEntityType
         id.TypeMapping = InMemoryTypeMapping<Guid>.Default.Clone(
             jsonValueReaderWriter: JsonGuidReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<Guid>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexUnsafeAccessors.Id", "Scaffolding") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

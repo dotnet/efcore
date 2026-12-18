@@ -64,6 +64,7 @@ public partial class ColumnEntityType
             mappingInfo: new global::Microsoft.EntityFrameworkCore.Storage.RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ColumnUnsafeAccessors.Id", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var value = runtimeEntityType.AddProperty(
             "Value",
@@ -98,6 +99,7 @@ public partial class ColumnEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         value.TypeMapping = global::Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal.SqliteGuidTypeMapping.Default;
+        value.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ColumnUnsafeAccessors.Value", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

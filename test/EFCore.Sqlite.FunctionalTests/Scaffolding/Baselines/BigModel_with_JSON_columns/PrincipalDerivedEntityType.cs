@@ -91,6 +91,7 @@ public partial class PrincipalDerivedEntityType
         skipNavigation.SetManyToManyLoaderFactory(
             static (factory, navigation) => factory.Create<CompiledModelTestBase.PrincipalBase, CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>>(navigation));
 
+        skipNavigation.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Principals", "TestNamespace") });
         return skipNavigation;
     }
 

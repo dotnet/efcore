@@ -120,6 +120,7 @@ public partial class OwnedTypeEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         details.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        details.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._details", "TestNamespace") });
 
         var number = runtimeEntityType.AddProperty(
             "Number",
@@ -156,6 +157,7 @@ public partial class OwnedTypeEntityType
             storeGenerationIndex: -1);
         number.TypeMapping = IntTypeMapping.Default;
         number.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
         var refTypeArray = runtimeEntityType.AddProperty(
             "RefTypeArray",
@@ -221,6 +223,7 @@ public partial class OwnedTypeEntityType
         var refTypeArrayElementType = refTypeArray.SetElementType(typeof(IPAddress));
         refTypeArrayElementType.TypeMapping = refTypeArray.TypeMapping.ElementTypeMapping;
         refTypeArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        refTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeArray", "TestNamespace") });
 
         var refTypeEnumerable = runtimeEntityType.AddProperty(
             "RefTypeEnumerable",
@@ -276,6 +279,7 @@ public partial class OwnedTypeEntityType
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
         refTypeEnumerable.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        refTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeEnumerable", "TestNamespace") });
 
         var refTypeIList = runtimeEntityType.AddProperty(
             "RefTypeIList",
@@ -331,6 +335,7 @@ public partial class OwnedTypeEntityType
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
         refTypeIList.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        refTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeIList", "TestNamespace") });
 
         var refTypeList = runtimeEntityType.AddProperty(
             "RefTypeList",
@@ -396,6 +401,7 @@ public partial class OwnedTypeEntityType
         var refTypeListElementType = refTypeList.SetElementType(typeof(IPAddress));
         refTypeListElementType.TypeMapping = refTypeList.TypeMapping.ElementTypeMapping;
         refTypeList.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        refTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeList", "TestNamespace") });
 
         var valueTypeArray = runtimeEntityType.AddProperty(
             "ValueTypeArray",
@@ -446,6 +452,7 @@ public partial class OwnedTypeEntityType
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
         valueTypeArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        valueTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeArray", "TestNamespace") });
 
         var valueTypeEnumerable = runtimeEntityType.AddProperty(
             "ValueTypeEnumerable",
@@ -496,6 +503,7 @@ public partial class OwnedTypeEntityType
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
         valueTypeEnumerable.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        valueTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeEnumerable", "TestNamespace") });
 
         var valueTypeIList = runtimeEntityType.AddProperty(
             "ValueTypeIList",
@@ -546,6 +554,7 @@ public partial class OwnedTypeEntityType
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
         valueTypeIList.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        valueTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.ValueTypeIList", "TestNamespace") });
 
         var valueTypeList = runtimeEntityType.AddProperty(
             "ValueTypeList",
@@ -596,6 +605,7 @@ public partial class OwnedTypeEntityType
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
         valueTypeList.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        valueTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeList", "TestNamespace") });
 
         var context = runtimeEntityType.AddServiceProperty(
             "Context",
@@ -661,6 +671,7 @@ public partial class OwnedTypeEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        owned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors._ownedField", "TestNamespace") });
         return runtimeForeignKey;
     }
 

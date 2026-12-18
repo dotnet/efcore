@@ -746,6 +746,71 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
             });
     }
 
+    [Fact]
+    public virtual async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        var factory = await InitializeNonSharedTest<CompiledModelAccessorContext>(
+            seed: context =>
+            {
+                context.Add(new GenericAccessorEntity<string> { Value = "generic" });
+                context.Add(new PlainAccessorEntity { Value = 42 });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await PrecompiledQueryTestHelpers.Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.CompiledModelAccessorContext(dbContextOptions);
+var generic = await context.GenericEntities.SingleAsync();
+var plain = await context.PlainEntities.SingleAsync();
+Assert.Equal("generic", generic.Value);
+Assert.Equal(42, plain.Value);
+""",
+            factory.GetOptions(),
+            typeof(CompiledModelAccessorContext),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains("GenericAccessorEntityUnsafeAccessors<string>.Value(", code);
+                Assert.Contains("PlainAccessorEntityUnsafeAccessors.Value(", code);
+                Assert.DoesNotContain("UnsafeAccessorKind.Field", code);
+            },
+            errorAsserter: null,
+            TestOutputHelper!,
+            AlwaysPrintGeneratedSources,
+            nameof(Materialize_using_compiled_model_unsafe_accessors),
+            compiledModelAccessorsAsserter: accessors =>
+            {
+                AssertAccessor(typeof(GenericAccessorEntity<string>), "GenericAccessorEntityUnsafeAccessors<string>.Value");
+                AssertAccessor(typeof(PlainAccessorEntity), "PlainAccessorEntityUnsafeAccessors.Value");
+
+                void AssertAccessor(Type entityType, string expectedName)
+                {
+                    var member = entityType.GetField("<Value>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    Assert.True(accessors.TryGetValue(member, out var accessor));
+                    Assert.Equal(expectedName, accessor.Name);
+                    Assert.Equal("TestCompiledModels", accessor.Namespace);
+                }
+            });
+    }
+
+    public class CompiledModelAccessorContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<GenericAccessorEntity<string>> GenericEntities => Set<GenericAccessorEntity<string>>();
+        public DbSet<PlainAccessorEntity> PlainEntities => Set<PlainAccessorEntity>();
+    }
+
+    public class GenericAccessorEntity<T>
+    {
+        public int Id { get; set; }
+        public T Value { get; set; } = default!;
+    }
+
+    public class PlainAccessorEntity
+    {
+        public int Id { get; set; }
+        public int Value { get; set; }
+    }
+
 #pragma warning disable CS0169
 #pragma warning disable CS0649
     public class NonPublicEntity

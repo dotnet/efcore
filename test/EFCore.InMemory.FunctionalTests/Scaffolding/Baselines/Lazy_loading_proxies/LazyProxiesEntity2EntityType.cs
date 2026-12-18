@@ -67,6 +67,7 @@ public partial class LazyProxiesEntity2EntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyProxiesEntity2UnsafeAccessors.Id", "TestNamespace") });
 
         var loader = runtimeEntityType.AddServiceProperty(
             "Loader",

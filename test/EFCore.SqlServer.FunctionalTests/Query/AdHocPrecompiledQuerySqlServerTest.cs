@@ -422,6 +422,22 @@ FROM [NonPublicEntities] AS [n]
 """);
     }
 
+    public override async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        await base.Materialize_using_compiled_model_unsafe_accessors();
+
+        AssertSql(
+            """
+SELECT TOP(2) [g].[Id], [g].[Value]
+FROM [GenericEntities] AS [g]
+""",
+            //
+            """
+SELECT TOP(2) [p].[Id], [p].[Value]
+FROM [PlainEntities] AS [p]
+""");
+    }
+
     public override async Task Context_value_converter_uses_executing_context_in_precompiled_queries()
     {
         await base.Context_value_converter_uses_executing_context_in_precompiled_queries();

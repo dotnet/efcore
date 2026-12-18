@@ -65,6 +65,7 @@ public partial class ScaffoldingEntityType
         id.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             jsonValueReaderWriter: JsonInt64ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<long>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ScaffoldingUnsafeAccessors.Id", "Scaffolding") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
