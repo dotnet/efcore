@@ -496,6 +496,23 @@ WHERE EXISTS (
         }
     }
 
+    [Fact]
+    public async Task Contains_with_nested_and_composed_operators_with_indentation_throws()
+    {
+        await using var textFixture = new ComplexJsonTextSqlServerFixture();
+        await textFixture.InitializeAsync();
+        await using var context = textFixture.CreateContext();
+
+        var collection = textFixture.Data.RootEntities.Single(e => e.Name == "Root3_With_different_values").AssociateCollection;
+
+        Assert.Equal(
+            RelationalStrings.JsonNestedStructuralComparisonWithIndentation,
+            Assert.Throws<InvalidOperationException>(
+                () => context.Set<RootEntity>()
+                    .Where(e => e.AssociateCollection.Where(r => r.Id > collection[0].Id).Contains(collection[1]))
+                    .ToQueryString()).Message);
+    }
+
     #endregion Contains
 
     #region Value types
@@ -525,28 +542,7 @@ public class ComplexJsonTextSqlServerFixture : ComplexJsonSqlServerFixture
         => "ComplexJsonTextQueryTest";
 
     public override DbContextOptionsBuilder AddOptions(DbContextOptionsBuilder builder)
-        => base.AddOptions(builder).UseSqlServerCompatibilityLevel(160);
-}
-
-public class ComplexJsonStructuralEqualityWithIndentationSqlServerTest(
-    ComplexJsonTextSqlServerFixture fixture) : IClassFixture<ComplexJsonTextSqlServerFixture>
-{
-    [Fact]
-    public void Contains_with_nested_and_composed_operators_with_indentation_throws()
-    {
-        using var modelContext = fixture.CreateContext();
-        var options = new DbContextOptionsBuilder()
-            .UseSqlServer(modelContext.Database.GetDbConnection())
-            .UseModel(modelContext.Model)
-            .UseJsonWriterOptions(new JsonWriterOptions { Indented = true })
-            .Options;
-        using var context = new DbContext(options);
-
-        var collection = fixture.Data.RootEntities.Single(e => e.Name == "Root3_With_different_values").AssociateCollection;
-
-        Assert.Throws<InvalidOperationException>(
-            () => context.Set<RootEntity>()
-                .Where(e => e.AssociateCollection.Where(r => r.Id > collection[0].Id).Contains(collection[1]))
-                .ToQueryString());
-    }
+        => base.AddOptions(builder)
+            .UseSqlServerCompatibilityLevel(160)
+            .UseJsonWriterOptions(new JsonWriterOptions { Indented = true });
 }

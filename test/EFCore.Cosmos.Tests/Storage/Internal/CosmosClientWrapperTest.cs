@@ -19,8 +19,10 @@ public class CosmosClientWrapperTest
     [Theory, InlineData(false), InlineData(true)]
     public void Json_options_apply_to_documents_query_literals_and_parameters(bool escapeCharacters)
     {
+        using var serviceProvider = new ServiceCollection().AddEntityFrameworkCosmos().BuildServiceProvider();
         var options = new DbContextOptionsBuilder()
             .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, PlaceholderDatabaseName)
+            .UseInternalServiceProvider(serviceProvider)
             .UseJsonWriterOptions(
                 new JsonWriterOptions
                 {
@@ -45,9 +47,11 @@ public class CosmosClientWrapperTest
         var value = "\u503C";
         Assert.StartsWith($"-- @value='{expected[1..^1]}'", context.Set<Root>().Where(r => r.Name == value).ToQueryString());
 
+        using var otherServiceProvider = new ServiceCollection().AddEntityFrameworkCosmos().BuildServiceProvider();
         using var otherContext = new JsonOptionsContext(
             new DbContextOptionsBuilder(options)
                 .UseModel(context.Model)
+                .UseInternalServiceProvider(otherServiceProvider)
                 .UseJsonWriterOptions(
                     new JsonWriterOptions
                     {

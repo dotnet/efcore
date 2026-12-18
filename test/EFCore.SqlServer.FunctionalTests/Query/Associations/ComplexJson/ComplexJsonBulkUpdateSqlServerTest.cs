@@ -507,7 +507,7 @@ WHERE [r].[OptionalAssociate] IS NOT NULL
                 """
 SET NOCOUNT OFF;
 UPDATE [r]
-SET [RequiredAssociate].modify('$.Ints', CAST('[1,2,4]' AS json))
+SET [RequiredAssociate].modify('$.Ints', CAST(N'[1,2,4]' AS json))
 FROM [RootEntity] AS [r]
 """);
         }
