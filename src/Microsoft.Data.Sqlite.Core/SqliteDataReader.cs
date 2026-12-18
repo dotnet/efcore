@@ -187,24 +187,14 @@ public class SqliteDataReader : DbDataReader
                 var connectionHandle = _command.Connection!.Handle;
                 var totalChangesBefore = sqlite3_total_changes(connectionHandle);
 
-                var timer = SharedStopwatch.StartNew();
+                var retry = new BusyRetry(_command.CommandTimeout, _totalElapsedTime, _command.CancellationToken);
 
-                while (IsBusy(rc = sqlite3_step(stmt), connectionHandle))
+                while (retry.ShouldRetry(rc = sqlite3_step(stmt), connectionHandle))
                 {
-                    if (_command.CommandTimeout != 0
-                        && (_totalElapsedTime + timer.Elapsed).TotalMilliseconds >= _command.CommandTimeout * 1000L)
-                    {
-                        break;
-                    }
-
                     sqlite3_reset(stmt);
-
-                    // TODO: Consider having an async path that uses Task.Delay()
-                    Thread.Sleep(150);
-                    _command.CancellationToken.ThrowIfCancellationRequested();
                 }
 
-                _totalElapsedTime += timer.Elapsed;
+                _totalElapsedTime += retry.Elapsed;
 
                 SqliteException.ThrowExceptionForRC(rc, connectionHandle);
 
