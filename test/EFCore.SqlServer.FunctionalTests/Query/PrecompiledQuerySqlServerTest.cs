@@ -554,6 +554,43 @@ ORDER BY [b].[Name]
 """);
     }
 
+    public override async Task TakeLast_with_constant()
+    {
+        await base.TakeLast_with_constant();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT TOP(@p) [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
+    public override async Task SkipLast_with_parameter()
+    {
+        await base.SkipLast_with_parameter();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+    OFFSET @p ROWS
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
     public override async Task Skip_Take_with_parameters()
     {
         await base.Skip_Take_with_parameters();

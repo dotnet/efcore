@@ -692,11 +692,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     // When an object is instantiated inline (e.g. SetProperty(c => c.ShippingAddress, c => new Address { ... })), we get a SqlConstantExpression
                     // with the .NET instance. Serialize it to JSON and replace the constant (note that the type mapping is inferred from the
                     // JSON column on other side - important for e.g. nvarchar vs. json columns)
-                    case SqlConstantExpression { Value: var value }:
+                    case SqlConstantExpression constant:
                         serializedValue = new SqlConstantExpression(
-                            RelationalJsonUtilities.SerializeComplexTypeToJson(complexType, value, jsonQuery.IsCollection),
+                            RelationalJsonUtilities.SerializeComplexTypeToJson(
+                                complexType, constant.Value, jsonQuery.IsCollection, _queryCompilationContext.Context),
                             typeof(string),
-                            typeMapping: jsonColumn.TypeMapping);
+                            constant.IsSensitive,
+                            jsonColumn.TypeMapping);
                         break;
 
                     case SqlParameterExpression parameter:
@@ -712,7 +714,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                             QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
                                         indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
                                         [Expression.Constant(parameter.InvariantName, typeof(string))]),
-                                    Expression.Constant(jsonQuery.IsCollection)),
+                                    Expression.Constant(jsonQuery.IsCollection),
+                                    Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                                 QueryCompilationContext.QueryContextParameter));
 
                         serializedValue = new SqlParameterExpression(
@@ -987,8 +990,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         switch (value)
         {
             case SqlConstantExpression constant:
-                var json = SerializeJson(constant.Value, readerWriter);
-                var scalar = raw ? json : ReadJsonScalar(json, constant.Value, readerWriter);
+                var context = _queryCompilationContext.Context;
+                var json = SerializeJson(constant.Value, readerWriter, context);
+                var scalar = raw ? json : ReadJsonScalar(json, constant.Value, readerWriter, context);
                 return new SqlConstantExpression(
                     scalar, scalar?.GetType() ?? typeof(string),
                     raw ? jsonTypeMapping : _typeMappingSource.FindMapping(scalar?.GetType() ?? typeof(string)));
@@ -1051,16 +1055,16 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         }
     }
 
-    private static string SerializeJson(object? value, JsonValueReaderWriter readerWriter)
-        => value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value);
+    private static string SerializeJson(object? value, JsonValueReaderWriter readerWriter, DbContext? context)
+        => value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, context);
 
-    private static object? ReadJsonScalar(string json, object? value, JsonValueReaderWriter readerWriter)
+    private static object? ReadJsonScalar(string json, object? value, JsonValueReaderWriter readerWriter, DbContext? context)
     {
         using var document = JsonDocument.Parse(json);
         var element = document.RootElement;
         return element.ValueKind is JsonValueKind.Object or JsonValueKind.Array
             ? throw new InvalidOperationException(RelationalStrings.ExecuteUpdateCannotSetJsonPropertyToArbitraryExpression)
-            : RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter);
+            : RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter, context);
     }
 
     /// <summary>
@@ -1073,7 +1077,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     public static object? ParameterJsonSerializer(
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
         => ReadJsonScalar(
-            SerializeJson(context.Parameters[parameterName], readerWriter), context.Parameters[parameterName], readerWriter);
+            SerializeJson(context.Parameters[parameterName], readerWriter, context.Context),
+            context.Parameters[parameterName],
+            readerWriter,
+            context.Context);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1084,7 +1091,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
     [EntityFrameworkInternal]
     public static string RawParameterJsonSerializer(
         QueryContext context, string parameterName, JsonValueReaderWriter readerWriter)
-        => SerializeJson(context.Parameters[parameterName], readerWriter);
+        => SerializeJson(context.Parameters[parameterName], readerWriter, context.Context);
 
     private static T? ParameterValueExtractor<T>(
         QueryContext context,

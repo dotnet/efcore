@@ -10,7 +10,7 @@ public class StringToTimeSpanConverterTest
     [Fact]
     public void Can_convert_string_to_TimeSpan()
     {
-        var converter = _stringToTimeSpan.ConvertToProviderExpression.Compile();
+        var converter = _stringToTimeSpan.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new TimeSpan(10, 7, 30, 15, 3333),
@@ -25,7 +25,7 @@ public class StringToTimeSpanConverterTest
     [Fact]
     public void Can_convert_TimeSpan_to_string()
     {
-        var converter = _stringToTimeSpan.ConvertFromProviderExpression.Compile();
+        var converter = _stringToTimeSpan.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             "10.07:30:18.3330000",
@@ -37,7 +37,7 @@ public class StringToTimeSpanConverterTest
     [Fact]
     public void Can_convert_string_to_TimeSpan_object()
     {
-        var converter = _stringToTimeSpan.ConvertToProvider;
+        var converter = _stringToTimeSpan.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             new TimeSpan(10, 7, 30, 15, 3333),
@@ -52,7 +52,7 @@ public class StringToTimeSpanConverterTest
     [Fact]
     public void Can_convert_TimeSpan_to_string_object()
     {
-        var converter = _stringToTimeSpan.ConvertFromProvider;
+        var converter = _stringToTimeSpan.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(
             "10.07:30:18.3330000",

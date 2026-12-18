@@ -17,15 +17,17 @@ namespace Microsoft.EntityFrameworkCore.Storage;
 
 public class SqliteTypeMappingTest : RelationalTypeMappingTest
 {
-    [Fact]
-    public void JSON_facet_selects_structural_mapping_without_model_defaults()
+    [Theory, InlineData(false), InlineData(true)]
+    public void JSON_facet_selects_structural_mapping_without_model_defaults(bool useModel)
     {
         var model = SqliteTestHelpers.Instance.CreateConventionBuilder(
             configureConventions: c => c.DefaultTypeMapping<string>().HasColumnType("custom_json"))
             .FinalizeModel();
         var source = CreateTypeMapper();
         var mapping = Assert.IsType<SqliteStructuralJsonTypeMapping>(
-            source.FindMapping(typeof(string), model, null, null, json: true));
+            useModel
+                ? source.FindMapping(typeof(string), model, null, null, json: true)
+                : source.FindMapping(typeof(string), storeTypeName: null, json: true));
 
         Assert.Equal(typeof(string), mapping.ClrType);
         Assert.True(mapping.IsJson);
@@ -35,7 +37,10 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         const string json = """{"value":"a'b"}""";
         Assert.Equal(json, mapping.CreateParameter(command, "p", json).Value);
         Assert.Equal("""'{"value":"a''b"}'""", mapping.GenerateSqlLiteral(json));
-        Assert.IsType<SqliteStringTypeMapping>(source.FindMapping(typeof(string), model, null, "TEXT"));
+        Assert.IsType<SqliteStringTypeMapping>(
+            useModel
+                ? source.FindMapping(typeof(string), model, null, "TEXT")
+                : source.FindMapping(typeof(string), "TEXT"));
     }
 
     [Fact]
@@ -94,7 +99,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.True(cachedMapping.IsJson);
         Assert.False(nativeMapping.IsJson);
         Assert.NotSame(nativeMapping, cachedMapping);
-        Assert.Equal(converted ? "43" : "\"43\"", cachedMapping.JsonValueReaderWriter!.ToJsonString("43"));
+        Assert.Equal(converted ? "43" : "\"43\"", cachedMapping.JsonValueReaderWriter!.ToJsonString("43", context: null));
         Assert.Same(mapping.Converter, resolved.Converter);
         Assert.Same(mapping.Converter, cachedMapping.Converter);
         Assert.Equal(converted ? (object)43L : "43", resolved.CreateParameter(command, "p", "43").Value);
@@ -116,7 +121,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         using var command = new SqliteCommand();
 
         Assert.Same(original.Converter, cached.Converter);
-        Assert.Equal("\"prefix:value\"", cached.JsonValueReaderWriter!.ToJsonString("value"));
+        Assert.Equal("\"prefix:value\"", cached.JsonValueReaderWriter!.ToJsonString("value", context: null));
         Assert.Equal("value", cached.JsonValueReaderWriter.FromJsonString("\"prefix:value\""));
         Assert.Equal("prefix:value", cached.CreateParameter(command, "p", "value").Value);
         Assert.Equal("'prefix:value'", cached.GenerateSqlLiteral("value"));
@@ -176,7 +181,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.Equal(sourceMapping.GetDataReaderMethod(), resolved.GetDataReaderMethod());
         Assert.Same(original.Converter, resolved.Converter);
         using var command = new SqliteCommand();
-        Assert.Equal(new NumberToBytesConverter<long>().ConvertToProvider(42L), resolved.CreateParameter(command, "p", 42L).Value);
+        Assert.Equal(new NumberToBytesConverter<long>().ConvertToProvider(42L, null), resolved.CreateParameter(command, "p", 42L).Value);
         Assert.Equal("X'000000000000002A'", resolved.GenerateSqlLiteral(42L));
     }
 
@@ -198,7 +203,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var ticks = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc).Ticks;
 
         Assert.Same(elementMapping.Converter, resolvedElement.Converter);
-        Assert.Equal("""["2026-01-01 00:00:00.123"]""", resolved.Converter!.ConvertToProvider(new[] { ticks }));
+        Assert.Equal("""["2026-01-01 00:00:00.123"]""", resolved.Converter!.ConvertToProvider(new[] { ticks }, null));
     }
 
     public sealed class TicksToDateTimeConverter()
@@ -232,7 +237,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
 
         var resolvedElement = Assert.IsType<SqliteStringTypeMapping>(resolved.ElementTypeMapping);
         Assert.Equal("custom_text", resolvedElement.StoreType);
-        Assert.Equal("[\"a\",\"b\"]", resolved.Converter!.ConvertToProvider(new[] { "a", "b" }));
+        Assert.Equal("[\"a\",\"b\"]", resolved.Converter!.ConvertToProvider(new[] { "a", "b" }, null));
     }
 
     [Fact]
@@ -280,7 +285,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
             .WithComposedConverter(new ScalingConverter(100));
         var mapping = collection ? source.FindMapping(typeof(IEnumerable<int>), model, elementMapping)! : elementMapping;
 
-        Assert.Equal(4300, elementMapping.Converter!.ConvertToProvider(43));
+        Assert.Equal(4300, elementMapping.Converter!.ConvertToProvider(43, null));
 #pragma warning disable EF9100 // Precompiled query is experimental.
         Assert.Equal(
             RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery(elementMapping.GetType().ShortDisplayName()),
@@ -343,7 +348,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         Assert.Same(LegacyDateTimeJsonReaderWriter.Instance, resolved.JsonValueReaderWriter);
         Assert.Equal(
             "\"2026-01-01T00:00:00.123Z\"",
-            resolved.JsonValueReaderWriter!.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc)));
+            resolved.JsonValueReaderWriter!.ToJsonString(new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc), context: null));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -368,7 +373,7 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         var mapping = model.FindEntityType(typeof(JsonConvertedNumberContainer))!.FindNavigation("Data")!.TargetEntityType.FindProperty("Value")!
             .GetTypeMapping();
 
-        Assert.Equal("430", mapping.JsonValueReaderWriter!.ToJsonString(43));
+        Assert.Equal("430", mapping.JsonValueReaderWriter!.ToJsonString(43, context: null));
         Assert.Equal(43, mapping.JsonValueReaderWriter.FromJsonString("430"));
     }
 
@@ -566,9 +571,9 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
         using var command = connection.CreateCommand();
         var parameter = Assert.IsType<SqliteParameter>(mapping.CreateParameter(command, "p", 42L));
         Assert.Equal(SqliteType.Blob, parameter.SqliteType);
-        Assert.Equal((byte[])converter.ConvertToProvider(42L)!, parameter.Value);
+        Assert.Equal((byte[])converter.ConvertToProvider(42L, null)!, parameter.Value);
         Assert.Equal("X'000000000000002A'", mapping.GenerateSqlLiteral(42L));
-        Assert.Equal("\"000000000000002A\"", mapping.JsonValueReaderWriter!.ToJsonString(42L));
+        Assert.Equal("\"000000000000002A\"", mapping.JsonValueReaderWriter!.ToJsonString(42L, context: null));
         Assert.Equal(42L, mapping.JsonValueReaderWriter.FromJsonString("\"000000000000002A\""));
         command.Parameters.Add(parameter);
         command.CommandText = "SELECT unhex('000000000000002A') = @p";
@@ -756,11 +761,11 @@ public class SqliteTypeMappingTest : RelationalTypeMappingTest
 
         public static LegacyDateTimeJsonReaderWriter Instance { get; } = new();
 
-        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => ReaderWriter.FromJsonTyped(ref manager, existingObject);
+        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => ReaderWriter.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value)
-            => ReaderWriter.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(LegacyDateTimeJsonReaderWriter), nameof(Instance));

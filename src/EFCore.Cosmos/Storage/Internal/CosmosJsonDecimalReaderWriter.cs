@@ -28,7 +28,7 @@ public sealed class CosmosJsonDecimalReaderWriter : JsonValueReaderWriter<decima
     }
 
     /// <inheritdoc />
-    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
     {
         // Mimics the behaviour of NewtonsoftJson's JToken.Parse().GetValue<decimal>() (old way of deserializing)
         var reader = manager.CurrentReader;
@@ -68,7 +68,7 @@ public sealed class CosmosJsonDecimalReaderWriter : JsonValueReaderWriter<decima
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value, DbContext? context = null)
         => writer.WriteNumberValue(value);
 
     /// <inheritdoc />

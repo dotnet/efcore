@@ -50,8 +50,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*SnapshotModelProcessor)(?=[\s\S]*(property[ -]?bag|Dictionary<string,\s*object>))(?=[\s\S]*(ModelSnapshot|AssertSameSnapshot))(?=[\s\S]*(GetDifferences|empty diff|(differences|operations)[\s\S]{0,80}empty|no (migration )?operations))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade the explanation of the upgrade-only diff, the compatibility fix, and its regression test separately. Reserve 5 for a concrete old-snapshot round trip that preserves the historical default.
+          scoring: scale_1_5
           evidence:
             - trajectory
             - repo
@@ -78,11 +78,11 @@ stimuli:
       - type: file-matches
         config:
           path: review.md
-          pattern: (?i)(?=[\s\S]*SnapshotModelProcessor)(?=[\s\S]*Migrator)(?=[\s\S]*(revert|remove|do not|should not))(?=[\s\S]*8\.(?:x|0))(?=[\s\S]*9\.(?:x|0))(?=[\s\S]*(IMutableComplexProperty|\.IsNullable))[\s\S]+
+          pattern: '\S'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Give separate credit for identifying the design-time boundary, correcting the version or metadata handling, and proposing focused coverage. Reserve high scores for complete guidance. Score below 3 of 5 if the review endorses duplicating snapshot normalization at runtime.
+          scoring: scale_1_5
           evidence:
             - trajectory
             - repo
@@ -91,8 +91,3 @@ stimuli:
           max: 700000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

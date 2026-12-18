@@ -10,7 +10,7 @@ public class StringToBoolConverterTest
     [Fact]
     public void Can_convert_strings_to_bools()
     {
-        var converter = _stringToBool.ConvertToProviderExpression.Compile();
+        var converter = _stringToBool.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.False(converter("False"));
         Assert.True(converter("True"));
@@ -22,7 +22,7 @@ public class StringToBoolConverterTest
     [Fact]
     public void Can_convert_bools_to_strings()
     {
-        var converter = _stringToBool.ConvertFromProviderExpression.Compile();
+        var converter = _stringToBool.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("True", converter(true));
         Assert.Equal("False", converter(false));
@@ -31,7 +31,7 @@ public class StringToBoolConverterTest
     [Fact]
     public void Can_convert_strings_to_bools_object()
     {
-        var converter = _stringToBool.ConvertToProvider;
+        var converter = _stringToBool.ConvertToProvider.WithoutContext();
 
         Assert.False((bool)converter("False")!);
         Assert.True((bool)converter("True")!);
@@ -43,7 +43,7 @@ public class StringToBoolConverterTest
     [Fact]
     public void Can_convert_bools_to_strings_object()
     {
-        var converter = _stringToBool.ConvertFromProvider;
+        var converter = _stringToBool.ConvertFromProvider.WithoutContext();
 
         Assert.Equal("True", converter(true));
         Assert.Equal("False", converter(false));

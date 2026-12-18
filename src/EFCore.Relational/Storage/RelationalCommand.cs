@@ -826,7 +826,7 @@ public class RelationalCommand : IRelationalCommand
 
         for (var i = 0; i < Parameters.Count; i++)
         {
-            Parameters[i].AddDbParameter(command, parameterObject.ParameterValues);
+            Parameters[i].AddDbParameter(command, parameterObject.ParameterValues, context);
         }
 
         if (logCommandCreate)

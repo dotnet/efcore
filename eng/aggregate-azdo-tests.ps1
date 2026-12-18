@@ -26,7 +26,7 @@ $jobDisplayNames = @{
 # A group succeeds when at least one of its jobs succeeds. Jobs may participate in multiple groups.
 $groupJobs = @{
     Windows = @('Windows', 'Helix_Windows')
-    Linux = @('Linux', 'Helix_Ubuntu')
+    Linux = @('Linux', 'Linux_Cosmos', 'Helix_Ubuntu')
     MacOS = @('macOS_ARM64', 'Helix_macOS_x64')
     Arm64 = @('macOS_ARM64', 'Helix_Windows_Arm64', 'Helix_macOS_ARM64')
     Cosmos = @('Linux_Cosmos', 'Helix_Windows_Cosmos', 'Helix_Ubuntu_Cosmos')

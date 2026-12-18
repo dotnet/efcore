@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Linq.Expressions;
@@ -313,10 +313,10 @@ LIMIT 2
 
     public sealed class LiteralBoolReaderWriter : JsonValueReaderWriter<bool>
     {
-        public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetBoolean();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, bool value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, bool value, DbContext? context = null)
             => writer.WriteBooleanValue(value);
 
         public override Expression ConstructorExpression
