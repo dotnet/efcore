@@ -103,11 +103,11 @@ public class LinqToCSharpSyntaxTranslatorTest(ITestOutputHelper testOutputHelper
                 expressionType,
                 Field(Parameter(typeof(Blog), "blog"), "_privateField"),
                 Constant(3)),
-            $"UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Set(blog) {op} 3",
+            $"UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(blog) {op} 3",
             unsafeAccessorsAsserter: unsafeAccessors => Assert.Equal(
                 """
 [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_privateField")]
-private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Set(LinqToCSharpSyntaxTranslatorTest.Blog instance);
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(LinqToCSharpSyntaxTranslatorTest.Blog instance);
 """,
                 Assert.Single(unsafeAccessors),
                 ignoreLineEndingDifferences: true));
@@ -252,13 +252,24 @@ private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query
                 Parameter(typeof(Blog), "blog"),
                 "_privateField"),
             "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(blog)", unsafeAccessorsAsserter: accessors =>
-                Assert.Equal(
-                    """
+                Assert.Collection(
+                    accessors.Order(StringComparer.Ordinal),
+                    a => Assert.Equal(
+                        """
 [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_privateField")]
-private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(LinqToCSharpSyntaxTranslatorTest.Blog instance);
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(LinqToCSharpSyntaxTranslatorTest.Blog instance);
 """,
-                    Assert.Single(accessors),
-                    ignoreLineEndingDifferences: true));
+                        a,
+                        ignoreLineEndingDifferences: true),
+                    a => Assert.Equal(
+                        """
+private static int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(LinqToCSharpSyntaxTranslatorTest.Blog instance)
+{
+    return UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(instance);
+}
+""",
+                        a,
+                        ignoreLineEndingDifferences: true)));
 
     [Fact]
     public void Private_instance_field_write()
@@ -268,14 +279,45 @@ private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blo
                     Parameter(typeof(Blog), "blog"),
                     "_privateField"),
                 Constant(8)),
-            "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Set(blog) = 8", unsafeAccessorsAsserter: accessors =>
+            "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(blog) = 8", unsafeAccessorsAsserter: accessors =>
                 Assert.Equal(
                     """
 [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_privateField")]
-private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Set(LinqToCSharpSyntaxTranslatorTest.Blog instance);
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(LinqToCSharpSyntaxTranslatorTest.Blog instance);
 """,
                     Assert.Single(accessors),
                     ignoreLineEndingDifferences: true));
+
+    [Fact]
+    public void Private_instance_field_read_and_write()
+    {
+        var blog = Parameter(typeof(Blog), "blog");
+
+        AssertStatement(
+            Assign(
+                Field(blog, "_privateField"),
+                Add(Field(blog, "_privateField"), Constant(1))),
+            "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(blog) = UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(blog) + 1",
+            unsafeAccessorsAsserter: accessors =>
+                Assert.Collection(
+                    accessors.Order(StringComparer.Ordinal),
+                    a => Assert.Equal(
+                        """
+[UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_privateField")]
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(LinqToCSharpSyntaxTranslatorTest.Blog instance);
+""",
+                        a,
+                        ignoreLineEndingDifferences: true),
+                    a => Assert.Equal(
+                        """
+private static int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(LinqToCSharpSyntaxTranslatorTest.Blog instance)
+{
+    return UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(instance);
+}
+""",
+                        a,
+                        ignoreLineEndingDifferences: true)));
+    }
 
     [Fact]
     public void Private_instance_field_read_globally_qualified()
@@ -284,13 +326,24 @@ private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query
                 Parameter(typeof(Blog), "blog"),
                 "_privateField"),
             "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(blog)", unsafeAccessorsAsserter: accessors =>
-                Assert.Equal(
-                    """
+                Assert.Collection(
+                    accessors.Order(StringComparer.Ordinal),
+                    a => Assert.Equal(
+                        """
 [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "_privateField")]
-private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(global::Microsoft.EntityFrameworkCore.Query.LinqToCSharpSyntaxTranslatorTest.Blog instance);
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(global::Microsoft.EntityFrameworkCore.Query.LinqToCSharpSyntaxTranslatorTest.Blog instance);
 """,
-                    Assert.Single(accessors),
-                    ignoreLineEndingDifferences: true),
+                        a,
+                        ignoreLineEndingDifferences: true),
+                    a => Assert.Equal(
+                        """
+private static int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField_Get(global::Microsoft.EntityFrameworkCore.Query.LinqToCSharpSyntaxTranslatorTest.Blog instance)
+{
+    return UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog__privateField(instance);
+}
+""",
+                        a,
+                        ignoreLineEndingDifferences: true)),
             globallyQualified: true);
 
     [Fact]
@@ -306,7 +359,7 @@ private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blo
             namespaces,
             unsafeAccessors);
 
-        var declaration = Assert.Single(unsafeAccessors);
+        var declaration = Assert.Single(unsafeAccessors, d => d.Modifiers.Any(m => m.IsKind(SyntaxKind.ExternKeyword)));
 
         if (MemorySafetyRules.SafeKeyword == SyntaxKind.None)
         {
@@ -330,13 +383,24 @@ private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blo
                 Parameter(typeof(Blog), "blog"),
                 "InternalField"),
             "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_InternalField_Get(blog)", unsafeAccessorsAsserter: unsafeAccessors
-                => Assert.Equal(
-                    """
+                => Assert.Collection(
+                    unsafeAccessors.Order(StringComparer.Ordinal),
+                    a => Assert.Equal(
+                        """
 [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "InternalField")]
-private static extern int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_InternalField_Get(LinqToCSharpSyntaxTranslatorTest.Blog instance);
+private static extern ref int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_InternalField(LinqToCSharpSyntaxTranslatorTest.Blog instance);
 """,
-                    Assert.Single(unsafeAccessors),
-                    ignoreLineEndingDifferences: true));
+                        a,
+                        ignoreLineEndingDifferences: true),
+                    a => Assert.Equal(
+                        """
+private static int UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_InternalField_Get(LinqToCSharpSyntaxTranslatorTest.Blog instance)
+{
+    return UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_Blog_InternalField(instance);
+}
+""",
+                        a,
+                        ignoreLineEndingDifferences: true)));
 
     [Fact]
     public void Not()

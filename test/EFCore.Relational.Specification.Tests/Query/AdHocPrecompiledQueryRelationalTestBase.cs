@@ -722,11 +722,11 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
                 Assert.Contains("""[UnsafeAccessor(UnsafeAccessorKind.Method, Name = "set_PrivateProperty")]""", code);
 
                 Assert.Contains("var instance = UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Ctor();", code);
-                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Id_Set(instance) =", code);
+                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_Id(instance) =", code);
                 Assert.Contains(
-                    "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_PrivateAutoProperty_Set(instance) =", code);
+                    "UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_PrivateAutoProperty(instance) =", code);
                 Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity_set_PrivateProperty(instance,", code);
-                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity__privateField_Set(instance) =", code);
+                Assert.Contains("UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_NonPublicEntity__privateField(instance) =", code);
             });
     }
 
@@ -790,6 +790,62 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
     }
 #pragma warning restore CS0649
 #pragma warning restore CS0169
+
+    [Fact]
+    public virtual async Task Materialize_list_of_string_property()
+    {
+        var contextFactory = await InitializeNonSharedTest<ListOfStringContext>(
+            seed: async context =>
+            {
+                context.Add(
+                    new ListOfStringEntity
+                    {
+                        Id = 1,
+                        Tags = ["rush", "gift"],
+                        Details = new ListOfStringDetails { Tags = ["fragile"] }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.ListOfStringContext(dbContextOptions);
+var entity = await context.Set<AdHocPrecompiledQueryRelationalTestBase.ListOfStringEntity>().SingleAsync();
+Assert.Equal(["rush", "gift"], entity.Tags);
+Assert.Equal(["fragile"], entity.Details.Tags);
+""",
+            typeof(ListOfStringContext),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains(
+                    "extern ref List<string> UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_ListOfStringEntity_Tags(", code);
+                Assert.Contains(
+                    "extern ref List<string> UnsafeAccessor_Microsoft_EntityFrameworkCore_Query_ListOfStringDetails_Tags(", code);
+            });
+    }
+
+    public class ListOfStringContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<ListOfStringEntity>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.ComplexProperty(e => e.Details, cb => cb.ToJson());
+            });
+    }
+
+    public class ListOfStringEntity
+    {
+        public int Id { get; set; }
+        public List<string> Tags { get; set; } = [];
+        public ListOfStringDetails Details { get; set; } = new();
+    }
+
+    public class ListOfStringDetails
+    {
+        public List<string> Tags { get; set; } = [];
+    }
 
     //     [Fact]
     //     public virtual Task JsonScalar()
