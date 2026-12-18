@@ -300,6 +300,53 @@ WHERE [d].[Discriminator] = 1
 """);
     }
 
+    public override async Task Update_with_interface_in_property_expression_and_pushdown(bool async)
+    {
+        await base.Update_with_interface_in_property_expression_and_pushdown(async);
+
+        AssertExecuteUpdateSql(
+            """
+@p='0'
+
+SET NOCOUNT OFF;
+UPDATE [d0]
+SET [d0].[SugarGrams] = [d0].[SugarGrams] + 1
+FROM [Drinks] AS [d0]
+INNER JOIN (
+    SELECT [d].[Id]
+    FROM [Drinks] AS [d]
+    WHERE [d].[Discriminator] = 1
+    ORDER BY [d].[Id]
+    OFFSET @p ROWS
+) AS [d1] ON [d0].[Id] = [d1].[Id]
+WHERE [d0].[Discriminator] = 1
+""");
+    }
+
+    public override async Task Update_with_interface_in_first_property_expression_and_pushdown(bool async)
+    {
+        await base.Update_with_interface_in_first_property_expression_and_pushdown(async);
+
+        AssertExecuteUpdateSql(
+            """
+@p='0'
+
+SET NOCOUNT OFF;
+UPDATE [d0]
+SET [d0].[SugarGrams] = [d0].[SugarGrams] + 1,
+    [d0].[CaffeineGrams] = [d0].[CaffeineGrams] + 1
+FROM [Drinks] AS [d0]
+INNER JOIN (
+    SELECT [d].[Id]
+    FROM [Drinks] AS [d]
+    WHERE [d].[Discriminator] = 1
+    ORDER BY [d].[Id]
+    OFFSET @p ROWS
+) AS [d1] ON [d0].[Id] = [d1].[Id]
+WHERE [d0].[Discriminator] = 1
+""");
+    }
+
     protected override void ClearLog()
         => Fixture.TestSqlLoggerFactory.Clear();
 

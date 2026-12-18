@@ -1815,6 +1815,25 @@ INNER JOIN (
         await context.Database.ExecuteSqlRawAsync($"DELETE FROM [Customers] WHERE [CustomerID] = '{customerId}'");
     }
 
+    public override async Task Update_with_grouped_projection_reads_current_target_value(bool async)
+    {
+        await base.Update_with_grouped_projection_reads_current_target_value(async);
+
+        AssertExecuteUpdateSql(
+            """
+SET NOCOUNT OFF;
+UPDATE [p0]
+SET [p0].[UnitsInStock] = [p0].[UnitsInStock] + [s].[Quantity]
+FROM [Products] AS [p0]
+INNER JOIN (
+    SELECT [p].[ProductID], ISNULL(SUM(CAST([o].[Quantity] AS int)), 0) AS [Quantity]
+    FROM [Order Details] AS [o]
+    INNER JOIN [Products] AS [p] ON [o].[ProductID] = [p].[ProductID]
+    GROUP BY [p].[ProductID], [p].[Discontinued], [p].[ProductName], [p].[SupplierID], [p].[UnitPrice], [p].[UnitsInStock]
+) AS [s] ON [p0].[ProductID] = [s].[ProductID]
+""");
+    }
+
     public override async Task Update_with_select_mixed_entity_scalar_anonymous_projection(bool async)
     {
         await base.Update_with_select_mixed_entity_scalar_anonymous_projection(async);
