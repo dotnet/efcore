@@ -119,6 +119,12 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     }
 
     [Fact]
+    public void Native_JSON_primitive_collection_literal_preserves_unicode()
+        => Assert.Equal(
+            """CAST(N'["值"]' AS json)""",
+            SqlServerJsonTypeMapping.Default.GenerateSqlLiteral("""["值"]"""));
+
+    [Fact]
     public void Long_mapping_preserves_provider_value_comparer()
     {
         var comparer = new ValueComparer<long>((left, right) => left == right, value => value.GetHashCode());

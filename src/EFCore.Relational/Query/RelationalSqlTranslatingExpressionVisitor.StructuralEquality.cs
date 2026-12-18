@@ -418,13 +418,19 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                     if (TryProcessJson(left, out var leftScalar) && TryProcessJson(right, out var rightScalar))
                     {
                         // Extracted JSON fragments and standalone JSON values need not have the same indentation.
-                        if ((leftScalar is JsonScalarExpression { Path.Count: > 0 } || rightScalar is JsonScalarExpression { Path.Count: > 0 })
+                        if ((IsNestedJsonFragment(leftScalar) || IsNestedJsonFragment(rightScalar))
                             && leftScalar is not SqlConstantExpression { Value: null }
                             && rightScalar is not SqlConstantExpression { Value: null }
                             && _queryCompilationContext.ContextOptions.FindExtension<CoreOptionsExtension>()?.JsonWriterOptions.Indented == true)
                         {
                             throw new InvalidOperationException(RelationalStrings.JsonNestedStructuralComparisonWithIndentation);
                         }
+
+                        static bool IsNestedJsonFragment(SqlExpression expression)
+                            => expression is JsonScalarExpression { } jsonScalar
+                                && (jsonScalar.Path.Count > 0
+                                    || jsonScalar.Json is ColumnExpression jsonColumn
+                                    && jsonColumn.Column?.Name != jsonColumn.Name);
 
                         var comparison = _sqlExpressionFactory.MakeBinary(nodeType, leftScalar, rightScalar, boolTypeMapping)!;
 
