@@ -325,18 +325,18 @@ public class ConventionSet
         var findState = new FindDerivedConventionState(requestedType, newConvention);
         var visitedAllLists = VisitAllConventionLists(
             findState,
-            static (conventions, state) =>
+            static (conventions, canContain, state) =>
             {
-                state.ConventionLists.Add(conventions);
+                state.ConventionLists.Add((conventions, canContain));
                 state.DerivedType = FindDerivedType(conventions, state.RequestedType);
                 return state.DerivedType == null;
             },
             static state =>
             {
                 var changeState = new ConventionChangeState(state.RequestedType, null, state.NewConvention);
-                foreach (var conventions in state.ConventionLists)
+                foreach (var (conventions, canContain) in state.ConventionLists)
                 {
-                    ChangeConventionList(conventions, changeState);
+                    ChangeConventionList(conventions, canContain, changeState);
                 }
             });
 
@@ -345,9 +345,9 @@ public class ConventionSet
             var changeState = new ConventionChangeState(requestedType, findState.DerivedType, newConvention);
             VisitAllConventionLists(
                 changeState,
-                static (conventions, state) =>
+                static (conventions, canContain, state) =>
                 {
-                    ChangeConventionList(conventions, state);
+                    ChangeConventionList(conventions, canContain, state);
                     return true;
                 });
         }
@@ -357,81 +357,81 @@ public class ConventionSet
     {
         public Type RequestedType { get; } = requestedType;
         public IConvention? NewConvention { get; } = newConvention;
-        public List<IList> ConventionLists { get; } = [];
+        public List<(IList Conventions, Func<object?, bool> CanContain)> ConventionLists { get; } = [];
         public Type? DerivedType { get; set; }
     }
 
     private readonly record struct ConventionChangeState(Type RequestedType, Type? DerivedType, IConvention? NewConvention);
 
-    private static void ChangeConventionList(IList conventions, ConventionChangeState state)
+    private static void ChangeConventionList(IList conventions, Func<object?, bool> canContain, ConventionChangeState state)
     {
-        if (!ReplaceOrRemoveConvention(conventions, state.RequestedType, state.DerivedType, state.NewConvention)
-            && CanContain(conventions, state.NewConvention))
+        if (!ReplaceOrRemoveConvention(conventions, state.RequestedType, state.DerivedType, state.NewConvention, canContain)
+            && canContain(state.NewConvention))
         {
             conventions.Add(state.NewConvention);
         }
     }
 
-    private bool VisitAllConventionLists<TState>(TState state, Func<IList, TState, bool> visit, Action<TState>? completed = null)
+    private bool VisitAllConventionLists<TState>(TState state, Func<IList, Func<object?, bool>, TState, bool> visit, Action<TState>? completed = null)
     {
-        var visitedAllLists = visit(ModelInitializedConventions, state)
-            && visit(ModelFinalizingConventions, state)
-            && visit(ModelFinalizedConventions, state)
-            && visit(ModelAnnotationChangedConventions, state)
-            && visit(ModelEmbeddedDiscriminatorNameConventions, state)
-            && visit(TypeIgnoredConventions, state)
-            && visit(EntityTypeAddedConventions, state)
-            && visit(EntityTypeRemovedConventions, state)
-            && visit(EntityTypeMemberIgnoredConventions, state)
-            && visit(DiscriminatorPropertySetConventions, state)
-            && visit(EntityTypeBaseTypeChangedConventions, state)
-            && visit(EntityTypePrimaryKeyChangedConventions, state)
-            && visit(EntityTypeAnnotationChangedConventions, state)
-            && visit(ComplexPropertyAddedConventions, state)
-            && visit(ComplexPropertyRemovedConventions, state)
-            && visit(ComplexTypeMemberIgnoredConventions, state)
-            && visit(ComplexPropertyNullabilityChangedConventions, state)
-            && visit(ComplexPropertyFieldChangedConventions, state)
-            && visit(ComplexPropertyAnnotationChangedConventions, state)
-            && visit(ComplexTypeAnnotationChangedConventions, state)
-            && visit(ForeignKeyAddedConventions, state)
-            && visit(ForeignKeyRemovedConventions, state)
-            && visit(ForeignKeyPrincipalEndChangedConventions, state)
-            && visit(ForeignKeyPropertiesChangedConventions, state)
-            && visit(ForeignKeyUniquenessChangedConventions, state)
-            && visit(ForeignKeyRequirednessChangedConventions, state)
-            && visit(ForeignKeyConstrainednessChangedConventions, state)
-            && visit(ForeignKeyDependentRequirednessChangedConventions, state)
-            && visit(ForeignKeyOwnershipChangedConventions, state)
-            && visit(ForeignKeyAnnotationChangedConventions, state)
-            && visit(ForeignKeyNullNavigationSetConventions, state)
-            && visit(NavigationAddedConventions, state)
-            && visit(NavigationFieldChangedConventions, state)
-            && visit(NavigationAnnotationChangedConventions, state)
-            && visit(NavigationRemovedConventions, state)
-            && visit(SkipNavigationAddedConventions, state)
-            && visit(SkipNavigationAnnotationChangedConventions, state)
-            && visit(SkipNavigationForeignKeyChangedConventions, state)
-            && visit(SkipNavigationInverseChangedConventions, state)
-            && visit(SkipNavigationRemovedConventions, state)
-            && visit(TriggerAddedConventions, state)
-            && visit(TriggerRemovedConventions, state)
-            && visit(KeyAddedConventions, state)
-            && visit(KeyRemovedConventions, state)
-            && visit(KeyAnnotationChangedConventions, state)
-            && visit(IndexAddedConventions, state)
-            && visit(IndexRemovedConventions, state)
-            && visit(IndexUniquenessChangedConventions, state)
-            && visit(IndexSortOrderChangedConventions, state)
-            && visit(IndexAnnotationChangedConventions, state)
-            && visit(PropertyAddedConventions, state)
-            && visit(PropertyNullabilityChangedConventions, state)
-            && visit(PropertyAutoLoadChangedConventions, state)
-            && visit(PropertyFieldChangedConventions, state)
-            && visit(PropertyAnnotationChangedConventions, state)
-            && visit(PropertyRemovedConventions, state)
-            && visit(ElementTypeNullabilityChangedConventions, state)
-            && visit(ElementTypeAnnotationChangedConventions, state);
+        var visitedAllLists = VisitList(ModelInitializedConventions, state, visit)
+            && VisitList(ModelFinalizingConventions, state, visit)
+            && VisitList(ModelFinalizedConventions, state, visit)
+            && VisitList(ModelAnnotationChangedConventions, state, visit)
+            && VisitList(ModelEmbeddedDiscriminatorNameConventions, state, visit)
+            && VisitList(TypeIgnoredConventions, state, visit)
+            && VisitList(EntityTypeAddedConventions, state, visit)
+            && VisitList(EntityTypeRemovedConventions, state, visit)
+            && VisitList(EntityTypeMemberIgnoredConventions, state, visit)
+            && VisitList(DiscriminatorPropertySetConventions, state, visit)
+            && VisitList(EntityTypeBaseTypeChangedConventions, state, visit)
+            && VisitList(EntityTypePrimaryKeyChangedConventions, state, visit)
+            && VisitList(EntityTypeAnnotationChangedConventions, state, visit)
+            && VisitList(ComplexPropertyAddedConventions, state, visit)
+            && VisitList(ComplexPropertyRemovedConventions, state, visit)
+            && VisitList(ComplexTypeMemberIgnoredConventions, state, visit)
+            && VisitList(ComplexPropertyNullabilityChangedConventions, state, visit)
+            && VisitList(ComplexPropertyFieldChangedConventions, state, visit)
+            && VisitList(ComplexPropertyAnnotationChangedConventions, state, visit)
+            && VisitList(ComplexTypeAnnotationChangedConventions, state, visit)
+            && VisitList(ForeignKeyAddedConventions, state, visit)
+            && VisitList(ForeignKeyRemovedConventions, state, visit)
+            && VisitList(ForeignKeyPrincipalEndChangedConventions, state, visit)
+            && VisitList(ForeignKeyPropertiesChangedConventions, state, visit)
+            && VisitList(ForeignKeyUniquenessChangedConventions, state, visit)
+            && VisitList(ForeignKeyRequirednessChangedConventions, state, visit)
+            && VisitList(ForeignKeyConstrainednessChangedConventions, state, visit)
+            && VisitList(ForeignKeyDependentRequirednessChangedConventions, state, visit)
+            && VisitList(ForeignKeyOwnershipChangedConventions, state, visit)
+            && VisitList(ForeignKeyAnnotationChangedConventions, state, visit)
+            && VisitList(ForeignKeyNullNavigationSetConventions, state, visit)
+            && VisitList(NavigationAddedConventions, state, visit)
+            && VisitList(NavigationFieldChangedConventions, state, visit)
+            && VisitList(NavigationAnnotationChangedConventions, state, visit)
+            && VisitList(NavigationRemovedConventions, state, visit)
+            && VisitList(SkipNavigationAddedConventions, state, visit)
+            && VisitList(SkipNavigationAnnotationChangedConventions, state, visit)
+            && VisitList(SkipNavigationForeignKeyChangedConventions, state, visit)
+            && VisitList(SkipNavigationInverseChangedConventions, state, visit)
+            && VisitList(SkipNavigationRemovedConventions, state, visit)
+            && VisitList(TriggerAddedConventions, state, visit)
+            && VisitList(TriggerRemovedConventions, state, visit)
+            && VisitList(KeyAddedConventions, state, visit)
+            && VisitList(KeyRemovedConventions, state, visit)
+            && VisitList(KeyAnnotationChangedConventions, state, visit)
+            && VisitList(IndexAddedConventions, state, visit)
+            && VisitList(IndexRemovedConventions, state, visit)
+            && VisitList(IndexUniquenessChangedConventions, state, visit)
+            && VisitList(IndexSortOrderChangedConventions, state, visit)
+            && VisitList(IndexAnnotationChangedConventions, state, visit)
+            && VisitList(PropertyAddedConventions, state, visit)
+            && VisitList(PropertyNullabilityChangedConventions, state, visit)
+            && VisitList(PropertyAutoLoadChangedConventions, state, visit)
+            && VisitList(PropertyFieldChangedConventions, state, visit)
+            && VisitList(PropertyAnnotationChangedConventions, state, visit)
+            && VisitList(PropertyRemovedConventions, state, visit)
+            && VisitList(ElementTypeNullabilityChangedConventions, state, visit)
+            && VisitList(ElementTypeAnnotationChangedConventions, state, visit);
 
         if (visitedAllLists)
         {
@@ -456,23 +456,14 @@ public class ConventionSet
         return null;
     }
 
-    private static bool CanContain(IList conventions, object? convention)
-    {
-        if (convention == null)
-        {
-            return false;
-        }
+    private static bool VisitList<TConvention, TState>(
+        List<TConvention> conventions,
+        TState state,
+        Func<IList, Func<object?, bool>, TState, bool> visit)
+        => visit(conventions, CanContain<TConvention>, state);
 
-        for (var type = conventions.GetType(); type != null; type = type.BaseType)
-        {
-            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(List<>))
-            {
-                return type.GetGenericArguments()[0].IsInstanceOfType(convention);
-            }
-        }
-
-        throw new InvalidOperationException("The convention list type could not be determined.");
-    }
+    private static bool CanContain<TConvention>(object? convention)
+        => convention is TConvention;
 
     /// <summary>
     ///     Replaces registrations of the first convention type derived from <typeparamref name="TImplementation" />,
@@ -494,17 +485,23 @@ public class ConventionSet
         return ReplaceOrRemoveConvention(conventionsList, typeof(TImplementation), newConvention);
     }
 
-    private static bool ReplaceOrRemoveConvention(IList conventions, Type requestedType, object? newConvention)
-        => ReplaceOrRemoveConvention(conventions, requestedType, FindDerivedType(conventions, requestedType), newConvention);
+    private static bool ReplaceOrRemoveConvention<TConvention>(List<TConvention> conventions, Type requestedType, object? newConvention)
+        => ReplaceOrRemoveConvention(
+            conventions,
+            requestedType,
+            FindDerivedType(conventions, requestedType),
+            newConvention,
+            CanContain<TConvention>);
 
     private static bool ReplaceOrRemoveConvention(
         IList conventions,
         Type requestedType,
         Type? derivedType,
-        object? newConvention)
+        object? newConvention,
+        Func<object?, bool> canContain)
     {
         var changed = false;
-        var replace = CanContain(conventions, newConvention);
+        var replace = canContain(newConvention);
         for (var i = 0; i < conventions.Count; i++)
         {
             if (conventions[i]?.GetType() is { } registeredType
@@ -533,9 +530,9 @@ public class ConventionSet
     public virtual void Add(IConvention convention)
         => VisitAllConventionLists(
             convention,
-            static (conventions, convention) =>
+            static (conventions, canContain, convention) =>
             {
-                if (CanContain(conventions, convention))
+                if (canContain(convention))
                 {
                     conventions.Add(convention);
                 }
