@@ -148,6 +148,25 @@ public class ValueConverterTest
         Assert.Equal("yBA", result.Value);
     }
 
+    [Fact]
+    public void Context_aware_conversion_can_be_configured_with_provider_value_semantics()
+    {
+        var semantics = new ProviderValueSemantics(preservesEquality: true, preservesOrder: false);
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+
+        modelBuilder.Entity<ContextConvertedEntity>().Property(e => e.Value)
+            .HasConversion<string>((v, c) => AppendContext(v, c), (v, c) => AppendContext(v, c), semantics);
+
+        var property = modelBuilder.FinalizeModel().FindEntityType(typeof(ContextConvertedEntity))!.FindProperty(
+            nameof(ContextConvertedEntity.Value))!;
+        var converter = property.GetValueConverter()!;
+
+        Assert.Same(semantics, converter.ProviderValueSemantics);
+        Assert.Same(semantics, property.GetTypeMapping().ProviderValueSemantics);
+        Assert.Equal("a-", converter.ConvertToProvider("a", null));
+        Assert.Equal("b-", converter.ConvertFromProvider("b", null));
+    }
+
     private static int ContextOffset(DbContext? context)
         => context == null ? 0 : 1;
 
