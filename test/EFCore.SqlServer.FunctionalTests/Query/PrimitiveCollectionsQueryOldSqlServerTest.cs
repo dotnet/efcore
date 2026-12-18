@@ -1798,6 +1798,26 @@ FROM [PrimitiveCollectionsEntity] AS [p0]
 """);
     }
 
+    public override Task Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection()
+        => AssertTranslationFailed(base.Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection);
+
+    public override async Task Distinct_of_projected_parameter_collection_then_Contains()
+    {
+        await base.Distinct_of_projected_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values='[1,10,111]' (Size = 4000)
+@values1='1'
+@values2='10'
+@values3='111'
+
+SELECT DISTINCT [p].[Id], @values AS [Values]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
     public override async Task Concat_of_column_collections_then_Select_TakeLast()
     {
         await base.Concat_of_column_collections_then_Select_TakeLast();
