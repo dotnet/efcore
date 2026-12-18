@@ -1738,6 +1738,8 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                         skipFinalNewline: true)
                     .AppendLine(");")
                     .DecrementIndent();
+
+                SetCollectionAccessor(property, memberAccessReplacements, parameters);
             }
         }
 
@@ -2792,71 +2794,79 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
 
         if (parameters.ForNativeAot)
         {
-            var mainBuilder = parameters.MainBuilder;
-            ClrCollectionAccessorFactory.Instance.Create(
-                navigation,
-                out var entityType,
-                out var propertyType,
-                out var elementType,
-                out var getCollection,
-                out var setCollection,
-                out var setCollectionForMaterialization,
-                out var createAndSetCollection,
-                out var createCollection);
-
-            var unsafeAccessors = new HashSet<string>();
-
-            AddNamespace(propertyType, parameters.Namespaces);
-            mainBuilder
-                .Append(parameters.TargetName)
-                .AppendLine(
-                    $".SetCollectionAccessor<{_code.Reference(entityType)}, {_code.Reference(propertyType)}, {_code.Reference(elementType)}>(")
-                .IncrementIndent()
-                .AppendLines(
-                    getCollection == null
-                        ? "null"
-                        : _code.Expression(
-                            getCollection, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                    skipFinalNewline: true)
-                .AppendLine(",")
-                .AppendLines(
-                    setCollection == null
-                        ? "null"
-                        : _code.Expression(
-                            setCollection, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                    skipFinalNewline: true)
-                .AppendLine(",")
-                .AppendLines(
-                    setCollectionForMaterialization == null
-                        ? "null"
-                        : _code.Expression(
-                            setCollectionForMaterialization, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                    skipFinalNewline: true)
-                .AppendLine(",")
-                .AppendLines(
-                    createAndSetCollection == null
-                        ? "null"
-                        : _code.Expression(
-                            createAndSetCollection, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                    skipFinalNewline: true)
-                .AppendLine(",")
-                .AppendLines(
-                    createCollection == null
-                        ? "null"
-                        : _code.Expression(
-                            createCollection, parameters.Namespaces, unsafeAccessors,
-                            (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
-                    skipFinalNewline: true)
-                .AppendLine(");")
-                .DecrementIndent();
-
-            Check.DebugAssert(
-                unsafeAccessors.Count == 0, "Generated unsafe accessors not handled: " + string.Join(Environment.NewLine, unsafeAccessors));
+            SetCollectionAccessor(navigation, memberAccessReplacements, parameters);
         }
+    }
+
+    private void SetCollectionAccessor(
+        IPropertyBase property,
+        Dictionary<MemberInfo, QualifiedName>? memberAccessReplacements,
+        CSharpRuntimeAnnotationCodeGeneratorParameters parameters)
+    {
+        var mainBuilder = parameters.MainBuilder;
+        ClrCollectionAccessorFactory.Instance.Create(
+            property,
+            out var entityType,
+            out var propertyType,
+            out var elementType,
+            out var getCollection,
+            out var setCollection,
+            out var setCollectionForMaterialization,
+            out var createAndSetCollection,
+            out var createCollection);
+
+        var unsafeAccessors = new HashSet<string>();
+
+        AddNamespace(propertyType, parameters.Namespaces);
+        mainBuilder
+            .Append(parameters.TargetName)
+            .AppendLine(
+                $".SetCollectionAccessor<{_code.Reference(entityType)}, {_code.Reference(propertyType)}, {_code.Reference(elementType)}>(")
+            .IncrementIndent()
+            .AppendLines(
+                getCollection == null
+                    ? "null"
+                    : _code.Expression(
+                        getCollection, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                skipFinalNewline: true)
+            .AppendLine(",")
+            .AppendLines(
+                setCollection == null
+                    ? "null"
+                    : _code.Expression(
+                        setCollection, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                skipFinalNewline: true)
+            .AppendLine(",")
+            .AppendLines(
+                setCollectionForMaterialization == null
+                    ? "null"
+                    : _code.Expression(
+                        setCollectionForMaterialization, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                skipFinalNewline: true)
+            .AppendLine(",")
+            .AppendLines(
+                createAndSetCollection == null
+                    ? "null"
+                    : _code.Expression(
+                        createAndSetCollection, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                skipFinalNewline: true)
+            .AppendLine(",")
+            .AppendLines(
+                createCollection == null
+                    ? "null"
+                    : _code.Expression(
+                        createCollection, parameters.Namespaces, unsafeAccessors,
+                        (IReadOnlyDictionary<object, string>)parameters.ScopeVariables, memberAccessReplacements),
+                skipFinalNewline: true)
+            .AppendLine(");")
+            .DecrementIndent();
+
+        Check.DebugAssert(
+            unsafeAccessors.Count == 0, "Generated unsafe accessors not handled: " + string.Join(Environment.NewLine, unsafeAccessors));
     }
 
     private void CreateSkipNavigation(
