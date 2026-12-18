@@ -25,6 +25,7 @@ public class CSharpHelper : ICSharpHelper
     private readonly ITypeMappingSource _typeMappingSource;
     private readonly Project _project;
     private readonly RuntimeModelLinqToCSharpSyntaxTranslator _translator;
+    private readonly ConditionalWeakTable<ISet<string>, Dictionary<string, string>> _unsafeAccessorDeclarations = new();
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1651,8 +1652,7 @@ public class CSharpHelper : ICSharpHelper
                 collectedNamespaces,
                 unsafeAccessorDeclarations));
 
-        // TODO: Possibly improve this (e.g. expose a single string that contains all the accessors concatenated?)
-        unsafeAccessors.UnionWith(_translator.GetUnsafeAccessorDeclarations(unsafeAccessorDeclarations).Select(ToSourceCode));
+        AddUnsafeAccessorDeclarations(unsafeAccessors, unsafeAccessorDeclarations);
 
         return code;
     }
@@ -1680,10 +1680,32 @@ public class CSharpHelper : ICSharpHelper
                 collectedNamespaces,
                 unsafeAccessorDeclarations));
 
-        // TODO: Possibly improve this (e.g. expose a single string that contains all the accessors concatenated?)
-        unsafeAccessors.UnionWith(_translator.GetUnsafeAccessorDeclarations(unsafeAccessorDeclarations).Select(ToSourceCode));
+        AddUnsafeAccessorDeclarations(unsafeAccessors, unsafeAccessorDeclarations);
 
         return code;
+    }
+
+    private void AddUnsafeAccessorDeclarations(
+        ISet<string> unsafeAccessors,
+        ISet<MethodDeclarationSyntax> unsafeAccessorDeclarations)
+    {
+        var previousDeclarations = _unsafeAccessorDeclarations.GetValue(unsafeAccessors, static _ => []);
+        foreach (var declaration in _translator.GetUnsafeAccessorDeclarations(unsafeAccessorDeclarations))
+        {
+            var source = ToSourceCode(declaration);
+            if (declaration is ClassDeclarationSyntax classDeclaration)
+            {
+                var name = classDeclaration.Identifier.ValueText;
+                if (previousDeclarations.TryGetValue(name, out var previousDeclaration))
+                {
+                    unsafeAccessors.Remove(previousDeclaration);
+                }
+
+                previousDeclarations[name] = source;
+            }
+
+            unsafeAccessors.Add(source);
+        }
     }
 
     private static bool IsIdentifierPartCharacter(char ch)

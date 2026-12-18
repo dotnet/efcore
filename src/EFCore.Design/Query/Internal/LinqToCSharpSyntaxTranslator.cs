@@ -2111,9 +2111,9 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         var groupedMethods = new HashSet<MethodDeclarationSyntax>();
         foreach (var group in _genericUnsafeAccessorGroups.Values)
         {
-            var groupMethods = group.Methods.Where(methods.Contains).ToArray();
-            if (groupMethods.Length > 0)
+            if (group.Methods.Any(methods.Contains))
             {
+                var groupMethods = group.Methods.ToArray();
                 groupedMethods.UnionWith(groupMethods);
                 yield return group.Declaration.AddMembers(groupMethods);
             }
