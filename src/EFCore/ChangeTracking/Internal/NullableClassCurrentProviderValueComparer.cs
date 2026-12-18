@@ -14,7 +14,7 @@ public class NullableClassCurrentProviderValueComparer<TModel, TProvider> : ICom
 {
     private readonly IProperty _property;
     private readonly IComparer<TProvider> _underlyingComparer;
-    private readonly Func<TModel, TProvider> _converter;
+    private readonly Func<TModel, DbContext?, TProvider> _converter;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -62,6 +62,6 @@ public class NullableClassCurrentProviderValueComparer<TModel, TProvider> : ICom
                     ? -1
                     : yValue == null
                         ? 1
-                        : _underlyingComparer.Compare(_converter(xValue), _converter(yValue));
+                        : _underlyingComparer.Compare(_converter(xValue, x.Context), _converter(yValue, y.Context));
     }
 }

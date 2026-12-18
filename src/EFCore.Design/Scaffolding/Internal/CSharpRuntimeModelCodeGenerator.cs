@@ -1136,7 +1136,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             var discriminatorConverter = entityType.FindDiscriminatorProperty()?.FindTypeMapping()?.Converter;
             if (discriminatorConverter != null)
             {
-                var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue);
+                var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue, null);
                 if (providerValue != null)
                 {
                     AddNamespace(providerValue.GetType(), parameters.Namespaces);
@@ -1399,7 +1399,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
             && converter != null)
         {
             mainBuilder.Append(variableName).Append(".SetSentinelFromProviderValue(")
-                .Append(_code.UnknownLiteral(converter?.ConvertToProvider(sentinel) ?? sentinel))
+                .Append(_code.UnknownLiteral(converter?.ConvertToProvider(sentinel, null) ?? sentinel))
                 .AppendLine(");");
         }
 
@@ -2511,7 +2511,7 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
                     var discriminatorConverter = complexType.FindDiscriminatorProperty()?.FindTypeMapping()?.Converter;
                     if (discriminatorConverter != null)
                     {
-                        var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue);
+                        var providerValue = discriminatorConverter.ConvertToProvider(discriminatorValue, null);
                         if (providerValue != null)
                         {
                             AddNamespace(providerValue.GetType(), parameters.Namespaces);

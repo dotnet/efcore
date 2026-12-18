@@ -352,6 +352,23 @@ _ = await context.Blogs.OrderBy(b => b.Name).Take(toTake).ToListAsync();
 """);
 
     [Fact]
+    public virtual Task TakeLast_with_constant()
+        => Test(
+            """
+var ids = await context.Posts.OrderBy(p => p.Id).TakeLast(2).Select(p => p.Id).ToListAsync();
+Assert.Equal(new[] { 22, 23 }, ids);
+""");
+
+    [Fact]
+    public virtual Task SkipLast_with_parameter()
+        => Test(
+            """
+var toSkip = 2;
+var ids = await context.Posts.OrderBy(p => p.Id).SkipLast(toSkip).Select(p => p.Id).ToListAsync();
+Assert.Equal(new[] { 11, 12, 21 }, ids);
+""");
+
+    [Fact]
     public virtual Task Skip_Take_with_parameters()
         => Test(
             """

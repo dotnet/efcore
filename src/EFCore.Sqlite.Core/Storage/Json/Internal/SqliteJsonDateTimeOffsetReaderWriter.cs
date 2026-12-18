@@ -42,7 +42,7 @@ public sealed class SqliteJsonDateTimeOffsetReaderWriter : JsonValueReaderWriter
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override DateTimeOffset FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override DateTimeOffset FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         // => manager.CurrentReader.GetDateTimeOffset();
         => DateTimeOffset.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
@@ -52,7 +52,7 @@ public sealed class SqliteJsonDateTimeOffsetReaderWriter : JsonValueReaderWriter
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, DateTimeOffset value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, DateTimeOffset value, DbContext? context = null)
         // We use UnsafeRelaxedJsonEscaping to prevent the DateTimeOffset plus (+) sign from getting escaped
         => writer.WriteStringValue(
             JsonEncodedText.Encode(

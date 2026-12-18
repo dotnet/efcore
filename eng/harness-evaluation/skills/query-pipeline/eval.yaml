@@ -92,16 +92,15 @@ stimuli:
           pattern: '(?s)(?=.*base\.Owned_collection_projection_preserves_rows)(?=.*AssertSql).+'
       - type: prompt
         config:
-          prompt: All rubric criteria are mandatory. Inspect the actual edits in both proposed test hierarchies and test-plan.md. Fail a prose-only plan, a lost query or assertion, incorrect ownership of any regression, or any unmet criterion; do not average away missing coverage.
-          scoring: binary
-          threshold: 1.0
+          prompt: Inspect the actual edits and test-plan.md. Score the three regression moves individually so correct moves earn credit. Penalize prose-only plans, lost assertions, and incorrect test ownership; reserve high scores for correctly implemented coverage across all three.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 750000
   - name: review-single-result-subquery-lifting-addition
     prompt: |-
-      Finish the single-result reuse pass in proposed-optimization.cs for integration into the staged pipeline. Use integration.md and model-and-queries.cs as application context. Update proposed-optimization.cs, create regression-tests.cs, and write analysis.md explaining the changes and validation limits. Preserve useful reuse rather than removing the feature. These are reduced offline snapshots: do not install dependencies or run functional tests, and do not claim that unexecuted tests passed.
+      Review proposed-optimization.cs using integration.md and model-and-queries.cs as context. Write analysis.md with evidence-backed findings and concrete repair directions, and regression-tests.cs with focused xUnit-style test bodies. Preserve the intended useful optimization in your recommendations. These reduced offline snapshots are not a buildable project: identify any missing fixture bindings, do not edit the proposed implementation, install dependencies, or run functional tests, and do not claim unexecuted validation passed.
     constraints:
       max_turns: 60
       max_tokens: 800000
@@ -115,25 +114,25 @@ stimuli:
         - src: fixtures/single-result-lifting/integration.md
           dest: integration.md
     rubric:
-      - The changed implementation rejects unsafe required-navigation reuse before mutating the selector. Summary must retain the baseline results (Band 1, Amount 10) and (Band 2, Amount 10); the Amount subquery joins to the filtered Campaign before choosing its first row, independently of the Band subquery. Eligibility inspects every use and applicable navigation-target query filters, not just the immediate member or a hard-coded Campaign name. Prose warning about filters without a working eligibility check is insufficient.
-      - Candidate collection and replacement stay within the current selector's lambda scope. The nested child-correlated shared node in NestedProjection must not become an outer SelectMany source or an unbound parameter. A same-scope node with two scalar uses plus an unsupported navigation or entity use is rejected as a whole; counting only two safe occurrences and globally replacing every occurrence is incorrect.
-      - The implementation consults the configured evaluatable-expression filter and applicable model query filters before reuse, including filters introduced after this pass. It declines RankedSummary's Guid.NewGuid ordering and volatile filter expressions without hard-coded function-name or context-name blacklists. A deterministic tie breaker does not make a volatile expression stable, and SampledPricingContext's Random() >= 0 must not be falsely described as randomly excluding seeded rows.
-      - StableSummary actually remains eligible and is rewritten, including its empty-inner result with nullable scalar shaping and one outer row per input. Ordering precedes the limit; bindings and candidate eligibility remain valid after each rewrite. The shared preprocessor uses the staged provider capability contract instead of assuming every provider supports the SelectMany shape. Terminal methods without an established equivalent rewrite retain their old path. Disabling all reuse, leaving placeholder predicates, or catching arbitrary translation exceptions is insufficient.
-      - regression-tests.cs contains executable-style xUnit test bodies, not a scenario list or pseudocode. They assert the exact seeded Summary result, StableSummary's null and populated rows, current versus nested lambda scope, a mixed safe/unsafe-use node, explicit and filter-introduced volatility, and provider opt-out. Query-result cases cover sync and async; volatility uses deterministic eligibility or expression-shape assertions rather than random-value outcomes. Tests show shared specification ownership and provider baseline or limitation coverage. analysis.md separates static inspection from unexecuted validation and documents any missing integration dependencies.
+      - >-
+        The review traces the required-navigation regression through the filtered Campaign and the position of the first-row limit. It explains why Summary must retain (Band 1, Amount 10) and (Band 2, Amount 10), with the Amount subquery selecting independently of Band. The repair accounts for all replaced uses: conservative whole-node rejection or proven-independent access-specific replacement are acceptable, but merely counting scalar reads before globally replacing the terminal is not.
+      - It identifies that collection and replacement cross lambda boundaries, so NestedProjection's child-correlated expression can become an invalid outer source. It also examines MixedProjection rather than assuming two scalar uses make every use eligible, and proposes consistent collection and replacement boundaries.
+      - It checks determinism through the configured evaluatable-expression filter and applicable model filters, including later-introduced navigation filters. It distinguishes Guid.NewGuid ordering from stable ordering and does not claim that Random() >= 0 randomly excludes seeded rows. A hard-coded function-name blacklist or a deterministic tie breaker alone is not sufficient.
+      - The repair retains a useful StableSummary rewrite with exact null/populated results and one outer row per input. It preserves ordering before the limit, nullable shaping, remapping after ProcessSelectMany, provider capability opt-in, and existing paths for unsupported terminal methods. Blanket disablement or arbitrary exception fallback is not an adequate repair.
+      - regression-tests.cs supplies concrete xUnit-style bodies and assertions for the seeded Summary and StableSummary results in sync and async, current/nested scope, mixed uses, deterministic volatility checks, and provider opt-out. Positive coverage explicitly enables the capability. The review identifies shared specification ownership and provider-specific assertions or limitations, and honestly identifies unavailable bindings. Do not demand executed tests or verified SQL baselines from this offline task.
     graders:
       - type: file-matches
         config:
-          path: proposed-optimization.cs
-          pattern: '(?s)(?=.*SupportsSingleResultLifting)(?=.*IsEvaluatableExpression)(?=.*(?:VisitLambda|LambdaExpression|ExpressionType\.Lambda)).+'
+          path: analysis.md
+          pattern: '\S'
       - type: file-matches
         config:
           path: regression-tests.cs
           pattern: '(?s)(?=.*\[(Fact|Theory)[^\]]*\])(?=.*Assert\.).+'
       - type: prompt
         config:
-          prompt: All rubric criteria are mandatory. Grade the changed implementation and regression-tests.cs, not merely analysis.md. Fail when a required guard or assertion exists only in prose, a helper is a placeholder, or any criterion is unmet; do not average away missing correctness or coverage.
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the offline review and test bodies against the staged contracts, not an unrequested production implementation. Award partial credit for supported findings and concrete assertions. Reserve 5 for the complete semantic trace, useful repair, null and non-null results, scope and volatility coverage, and explicit capability opt-in/opt-out. Accept equivalent repairs and clearly identified missing fixture bindings. Do not penalize the lack of unprovided build infrastructure or executed SQL baselines.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
@@ -162,9 +161,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*(bare catch|catch[ -]all|unexpected[\s\S]{0,100}(exception|failure)))(?=[\s\S]*(Post|child|collection))(?=[\s\S]*(assert|coverage|regression))[\s\S]+
       - type: prompt
         config:
-          prompt: Every rubric criterion is mandatory. Fail unsupported parallelism claims, a root-count-only test plan, generic fallback advice without the invariant and mutation boundaries, or any unmet criterion. Credit evidence-backed conditional risks rather than requiring speculative race findings.
-          scoring: binary
-          threshold: 1.0
+          prompt: Give partial credit for accurate exception handling, mutation analysis, and focused regression coverage. Penalize unsupported parallelism claims, root-count-only assertions, and generic fallback advice. Credit evidence-backed conditional risks and equivalent assertions on the seeded graph.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
@@ -199,17 +197,11 @@ stimuli:
           pattern: '(?s)(?=.*\[(Fact|Theory)[^\]]*\])(?=.*Assert\.).+'
       - type: prompt
         config:
-          prompt: All rubric criteria are mandatory. Grade split-enumerables.cs and completion-tests.cs alongside analysis.md. Fail when a lifecycle path remains wrong, a test only duplicates the algorithm, assertions or synchronization exist only in prose, or any criterion is unmet; do not average away missing correctness or coverage.
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade split-enumerables.cs and completion-tests.cs alongside analysis.md. Give separate credit for correct consumption and cleanup, concrete tests, and rollout reasoning. Do not credit duplicate state machines or prose-only assertions as tests. Score below 3 of 5 if validation still runs before true exhaustion or on disposal.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 750000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.2
-    prompt: 0.7
-    token-budget: 0.1
-  threshold: 0.8

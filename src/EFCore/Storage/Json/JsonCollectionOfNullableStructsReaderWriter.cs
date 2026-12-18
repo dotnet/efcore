@@ -33,7 +33,10 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
         => _elementReaderWriter = elementReaderWriter;
 
     /// <inheritdoc />
-    public override IEnumerable<TElement?> FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override IEnumerable<TElement?> FromJsonTyped(
+        ref Utf8JsonReaderManager manager,
+        DbContext? context = null,
+        object? existingObject = null)
     {
         IList<TElement?> collection;
         if (IsReadOnly)
@@ -75,8 +78,8 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
                 case JsonTokenType.False:
                     collection.Add(
                         _elementReaderWriter.GetType() == typeof(JsonCastValueReaderWriter<TElement>)
-                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager)
-                            : _elementReaderWriter.FromJsonTyped(ref manager));
+                            ? (TElement?)((ICompositeJsonValueReaderWriter)_elementReaderWriter).InnerReaderWriter.FromJson(ref manager, context)
+                            : _elementReaderWriter.FromJsonTyped(ref manager, context));
                     break;
                 case JsonTokenType.Null:
                     collection.Add(null);
@@ -103,14 +106,14 @@ public class JsonCollectionOfNullableStructsReaderWriter<TConcreteCollection, TE
     }
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<TElement?> value, DbContext? context = null)
     {
         writer.WriteStartArray();
         foreach (var element in value)
         {
             if (element.HasValue)
             {
-                _elementReaderWriter.ToJsonTyped(writer, element.Value);
+                _elementReaderWriter.ToJsonTyped(writer, element.Value, context);
             }
             else
             {

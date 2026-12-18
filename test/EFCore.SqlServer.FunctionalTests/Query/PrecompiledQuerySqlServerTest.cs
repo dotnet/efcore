@@ -554,6 +554,43 @@ ORDER BY [b].[Name]
 """);
     }
 
+    public override async Task TakeLast_with_constant()
+    {
+        await base.TakeLast_with_constant();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT TOP(@p) [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
+    public override async Task SkipLast_with_parameter()
+    {
+        await base.SkipLast_with_parameter();
+
+        AssertSql(
+            """
+@p='2'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT [p].[Id]
+    FROM [Posts] AS [p]
+    ORDER BY [p].[Id] DESC
+    OFFSET @p ROWS
+) AS [p0]
+ORDER BY [p0].[Id]
+""");
+    }
+
     public override async Task Skip_Take_with_parameters()
     {
         await base.Skip_Take_with_parameters();
@@ -631,7 +668,7 @@ FROM [Blogs] AS [b]
 
         AssertSql(
             """
-SELECT COALESCE([b].[Name], N'') + N'Foo' AS [Foo]
+SELECT ISNULL([b].[Name], N'') + N'Foo' AS [Foo]
 FROM [Blogs] AS [b]
 """);
     }
@@ -1895,7 +1932,7 @@ FROM [Blogs] AS [b]
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
@@ -1939,7 +1976,7 @@ WHERE [b].[Id] = 9 AND [b].[Name] = N'NewValue'
 
 SET NOCOUNT OFF;
 UPDATE [b]
-SET [b].[Name] = COALESCE([b].[Name], N'') + @suffix
+SET [b].[Name] = ISNULL([b].[Name], N'') + @suffix
 FROM [Blogs] AS [b]
 WHERE [b].[Id] > 8
 """,
@@ -2331,7 +2368,7 @@ _ = context.Blogs
 
         AssertSql(
             """
-SELECT COALESCE(STRING_AGG(COALESCE([b].[Name], N''), N', ') WITHIN GROUP (ORDER BY [b].[Name]), N'')
+SELECT COALESCE(STRING_AGG(ISNULL([b].[Name], N''), N', ') WITHIN GROUP (ORDER BY [b].[Name]), N'')
 FROM [Blogs] AS [b]
 GROUP BY [b].[Id]
 """);

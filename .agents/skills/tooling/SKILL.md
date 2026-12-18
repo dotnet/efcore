@@ -32,6 +32,7 @@ Trace an option to the code that consumes it before changing command or operatio
 ## Testing
 
 - CLI tests: `test/dotnet-ef.Tests/`, `test/ef.Tests/`
+- Outer-launcher argument forwarding does not prove inner-command option parsing or output. For a presentation option, propose separate inner-command tests for parsing and for the emitted output, with and without the option and in structured-output mode. Identify the needed executor/reporter seam rather than claiming that a help or forwarding test executes the design-time operation.
 - EFCore.Tasks has no dedicated test project — for task/target changes, create a test project and manually run `dotnet build` / `dotnet publish` with `EFOptimizeContext=true` to verify
 
 ## Validation
