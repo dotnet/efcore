@@ -24,6 +24,12 @@ LIMIT 2
 SELECT "p"."Id", "p"."Value"
 FROM "PlainEntities" AS "p"
 LIMIT 2
+""",
+            //
+            """
+SELECT "d"."Id"
+FROM "DerivedEntities" AS "d"
+LIMIT 2
 """);
     }
 

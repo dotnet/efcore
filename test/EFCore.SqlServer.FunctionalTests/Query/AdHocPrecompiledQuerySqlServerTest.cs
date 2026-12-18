@@ -435,6 +435,11 @@ FROM [GenericEntities] AS [g]
             """
 SELECT TOP(2) [p].[Id], [p].[Value]
 FROM [PlainEntities] AS [p]
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id]
+FROM [DerivedEntities] AS [d]
 """);
     }
 

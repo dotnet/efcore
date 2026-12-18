@@ -1927,7 +1927,10 @@ public class CSharpRuntimeModelCodeGenerator : ICompiledModelCodeGenerator
         if (declaringType.IsGenericType
             && !declaringType.IsGenericTypeDefinition)
         {
-            var genericArguments = string.Join(", ", declaringType.GetGenericArguments().Select(a => _code.Reference(a)));
+            var genericArguments = string.Join(
+                ", ",
+                declaringType.GetGenericArguments().Select(
+                    a => a.DisplayName(fullName: true, compilable: true, globallyQualified: true)));
             declaringType = declaringType.GetGenericTypeDefinition();
 
             if (!unsafeAccessorClassNames.TryGetValue(declaringType, out var className))
