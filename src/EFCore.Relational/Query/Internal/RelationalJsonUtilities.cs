@@ -27,6 +27,20 @@ public static class RelationalJsonUtilities
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public static bool HaveCompatibleValueConverters(ValueConverter? left, ValueConverter? right)
+        => ReferenceEquals(left, right)
+            || (left is not null
+                && right is not null
+                && left.ConvertsNulls == right.ConvertsNulls
+                && ExpressionEqualityComparer.Instance.Equals(left.ConvertToProviderExpression, right.ConvertToProviderExpression)
+                && ExpressionEqualityComparer.Instance.Equals(left.ConvertFromProviderExpression, right.ConvertFromProviderExpression));
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     [return: NotNullIfNotNull(nameof(translation))]
     public static Expression? ApplyJsonResultTypeMapping(
         Expression? source,

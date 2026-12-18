@@ -2479,14 +2479,24 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
+            var jsonResult = innerColumn1.TypeMapping?.IsJson == true || innerColumn2.TypeMapping?.IsJson == true;
+
+            if (innerColumn1.TypeMapping?.Converter?.ConvertsNulls != true
+                && innerColumn2.TypeMapping?.Converter?.ConvertsNulls != true)
+            {
+                if (innerColumn1 is SqlConstantExpression { Value: null } null1 && innerColumn2.TypeMapping is { } nullMapping1)
+                {
+                    innerColumn1 = null1.ApplyTypeMapping(nullMapping1);
+                }
+                else if (innerColumn2 is SqlConstantExpression { Value: null } null2 && innerColumn1.TypeMapping is { } nullMapping2)
+                {
+                    innerColumn2 = null2.ApplyTypeMapping(nullMapping2);
+                }
+            }
 
             if (innerColumn1.TypeMapping is { } mapping1
                 && innerColumn2.TypeMapping is { } mapping2
-                && mapping1.Converter != mapping2.Converter
-                && (!ExpressionEqualityComparer.Instance.Equals(
-                        mapping1.Converter?.ConvertToProviderExpression, mapping2.Converter?.ConvertToProviderExpression)
-                    || !ExpressionEqualityComparer.Instance.Equals(
-                        mapping1.Converter?.ConvertFromProviderExpression, mapping2.Converter?.ConvertFromProviderExpression)))
+                && !RelationalJsonUtilities.HaveCompatibleValueConverters(mapping1.Converter, mapping2.Converter))
             {
                 throw new InvalidOperationException(RelationalStrings.SetOperationsWithDifferentValueConverters);
             }
@@ -2504,10 +2514,15 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             // The first source may not have a type mapping yet, e.g. an inline or parameter collection (VALUES, OPENJSON...), whose
             // type mapping gets inferred from the other source later. Take the type mapping from the other source in that case.
-            if (outerProjection.TypeMapping is null
-                && innerProjection2.Expression.TypeMapping is { } typeMapping2)
+            var resultTypeMapping = innerColumn1.TypeMapping ?? innerColumn2.TypeMapping;
+            if (jsonResult && resultTypeMapping is { IsJson: false })
             {
-                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(typeMapping2);
+                resultTypeMapping = resultTypeMapping.WithTypeMappingInfo(new RelationalTypeMappingInfo(json: true));
+            }
+
+            if (resultTypeMapping != outerProjection.TypeMapping)
+            {
+                outerProjection = (ColumnExpression)outerProjection.ApplyTypeMapping(resultTypeMapping);
             }
 
             if (IsNullableProjection(innerProjection1)
@@ -2547,7 +2562,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 // and therefore doesn't have type mapping (yet - we infer those after the translation is complete)
                 // but for set operation at least one side should have type mapping, otherwise whole thing would have been parameterized out
                 // this can only happen in compiled query, since we always parameterize parameters there - if this happens we throw
-                var outerTypeMapping = innerProjection1.Expression.TypeMapping ?? innerProjection2.Expression.TypeMapping;
+                var outerTypeMapping = outerProjection.TypeMapping;
                 if (outerTypeMapping == null)
                 {
                     throw new InvalidOperationException(

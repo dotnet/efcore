@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
+using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -114,13 +115,7 @@ public static class RelationalExpressionQuotingUtilities
             || defaultMapping.GetType() != typeMapping.GetType()
             || defaultMapping.Converter?.GetType() != typeMapping.Converter?.GetType()
             || (typeMapping.ElementTypeMapping is null
-                && defaultMapping.Converter is { } defaultConverter
-                && typeMapping.Converter is { } converter
-                && !ReferenceEquals(defaultConverter, converter)
-                && (!ExpressionEqualityComparer.Instance.Equals(
-                        defaultConverter.ConvertToProviderExpression, converter.ConvertToProviderExpression)
-                    || !ExpressionEqualityComparer.Instance.Equals(
-                        defaultConverter.ConvertFromProviderExpression, converter.ConvertFromProviderExpression)))
+                && !RelationalJsonUtilities.HaveCompatibleValueConverters(defaultMapping.Converter, typeMapping.Converter))
             || (typeMapping.ElementTypeMapping is null
                 && nativeJsonReaderWriter is null
                 && !AreJsonReadersEquivalent(defaultMapping.JsonValueReaderWriter, typeMapping.JsonValueReaderWriter)))

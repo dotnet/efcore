@@ -875,6 +875,109 @@ FROM "JsonConvertedEntity" AS "j0"
     }
 
     [Fact]
+    public void JsonExtract_set_operations_preserve_provenance_for_composition()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var nativeValues = entities.Select(e => new { Value = (string?)"present", e.ConvertedText });
+        var jsonValues = entities.Select(e => new
+        {
+            Value = (string?)EF.Functions.JsonExtract<string>(e.JsonString, "$.missing"), e.ConvertedText
+        });
+
+        foreach (var query in new[]
+                 {
+                     nativeValues.Concat(jsonValues), jsonValues.Concat(nativeValues),
+                     nativeValues.Union(jsonValues), jsonValues.Union(nativeValues)
+                 })
+        {
+            var results = query.Select(e => e.Value ?? e.ConvertedText).ToList();
+
+            Assert.Equal(new[] { "fallback", "present" }, results.Order(StringComparer.Ordinal));
+            Assert.Throws<InvalidOperationException>(
+                () => query.Where(e => (e.Value ?? e.ConvertedText) == "fallback").ToQueryString());
+        }
+
+        AssertSql(
+            """
+SELECT 'present' AS "Value", "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT CAST(json_extract("j0"."JsonString", '$.missing') AS TEXT) AS "Value", "j0"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT) AS "Value", "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT 'present' AS "Value", "j0"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT 'present' AS "Value", "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION
+SELECT CAST(json_extract("j0"."JsonString", '$.missing') AS TEXT) AS "Value", "j0"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT CAST(json_extract("j"."JsonString", '$.missing') AS TEXT) AS "Value", "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION
+SELECT 'present' AS "Value", "j0"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""");
+    }
+
+    public override async Task Set_operations_with_converted_projection_and_null(bool async)
+    {
+        await base.Set_operations_with_converted_projection_and_null(async);
+
+        AssertSql(
+            """
+SELECT "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT NULL AS "ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT NULL AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION ALL
+SELECT "j0"."ConvertedText" AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT "j"."ConvertedText"
+FROM "JsonConvertedEntity" AS "j"
+UNION
+SELECT NULL AS "ConvertedText"
+FROM "JsonConvertedEntity" AS "j0"
+""",
+            //
+            """
+SELECT NULL AS "c"
+FROM "JsonConvertedEntity" AS "j"
+UNION
+SELECT "j0"."ConvertedText" AS "c"
+FROM "JsonConvertedEntity" AS "j0"
+""");
+    }
+
+    public override void Set_operations_with_incompatible_null_converters_are_not_translated()
+    {
+        base.Set_operations_with_incompatible_null_converters_are_not_translated();
+
+        AssertSql();
+    }
+
+    [Fact]
     public void JsonExtract_set_operations_with_converted_projection_are_not_translated()
     {
         using var context = CreateContext();

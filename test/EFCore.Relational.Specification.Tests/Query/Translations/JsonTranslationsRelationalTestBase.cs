@@ -4,6 +4,7 @@
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query.Translations;
 
@@ -80,6 +81,47 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
                 .Select(e => e.Id),
             ss => ss.Set<JsonTranslationsEntity>().Select(e => e.Id));
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Set_operations_with_converted_projection_and_null(bool async)
+    {
+        await using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var convertedValues = entities.Select(e => e.ConvertedText);
+        var nullValues = entities.Select(e => (string?)null);
+
+        foreach (var query in new[]
+                 {
+                     convertedValues.Concat(nullValues), nullValues.Concat(convertedValues),
+                     convertedValues.Union(nullValues), nullValues.Union(convertedValues)
+                 })
+        {
+            var results = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal(new string?[] { null, "fallback" }, results.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public virtual void Set_operations_with_incompatible_null_converters_are_not_translated()
+    {
+        using var context = CreateContext();
+        var entities = context.Set<JsonConvertedEntity>();
+        var preserving = entities.Select(e => e.NullPreservingText);
+        var converting = entities.Select(e => e.NullConvertingText);
+        var nullValues = entities.Select(e => (string?)null);
+
+        foreach (var query in new[]
+                 {
+                     preserving.Concat(converting), converting.Concat(preserving),
+                     nullValues.Concat(converting), converting.Concat(nullValues)
+                 })
+        {
+            Assert.Equal(
+                RelationalStrings.SetOperationsWithDifferentValueConverters,
+                Assert.Throws<InvalidOperationException>(() => query.ToQueryString()).Message);
+        }
+    }
+
     // Deliberately stricter than RFC 8259: SQL Server's single-argument ISJSON() only considers objects and arrays to be valid JSON,
     // while SQLite's json_valid() also accepts bare scalars such as 8. The seeded data contains no bare scalars, so this check matches
     // both providers.
@@ -138,6 +180,8 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
         public string JsonString { get; set; } = null!;
         public long ConvertedNumber { get; set; }
         public string ConvertedText { get; set; } = null!;
+        public string? NullPreservingText { get; set; }
+        public string? NullConvertingText { get; set; }
     }
 
     public class JsonTranslationsQueryContext(DbContextOptions options) : PoolableDbContext(options)
@@ -159,6 +203,12 @@ public abstract class JsonTranslationsRelationalTestBase<TFixture>(TFixture fixt
                     .HasConversion(v => v + 1, v => v - 1);
                 b.Property(e => e.ConvertedText)
                     .HasConversion(v => "x" + v, v => v.Substring(1));
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                b.Property(e => e.NullPreservingText)
+                    .HasConversion(new ValueConverter<string?, string?>(v => v, v => v ?? "converted-null", convertsNulls: false));
+                b.Property(e => e.NullConvertingText)
+                    .HasConversion(new ValueConverter<string?, string?>(v => v, v => v ?? "converted-null", convertsNulls: true));
+#pragma warning restore EF1001
             });
         }
     }
