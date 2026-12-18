@@ -65,6 +65,7 @@ public class RelationalDataReader : IDisposable, IAsyncDisposable
         _stopwatch = SharedStopwatch.StartNew();
     }
 
+    // Intentionally internal: RelationalCommandErrorReporter is an internal type because it contains a SharedStopwatch.
     internal void ConfigureCommandErrorReporter(RelationalCommandErrorReporter? commandErrorReporter)
         => _commandErrorReporter = commandErrorReporter;
 
