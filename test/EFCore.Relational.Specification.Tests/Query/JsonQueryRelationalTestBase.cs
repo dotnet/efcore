@@ -1216,6 +1216,32 @@ public abstract class JsonQueryRelationalTestBase<TFixture>(TFixture fixture) : 
         Assert.Equal(1, await context.Set<Context37009.Entity>().CountAsync(e => e.Json.NestedCollection.Any(x => x.Int == 2)));
     }
 
+    [Fact]
+    public virtual async Task Comparing_nested_JSON_structures_with_indentation_is_not_supported()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context37009>(
+            onConfiguring: b => b.UseJsonWriterOptions(new JsonWriterOptions { Indented = true }),
+            onModelCreating: b => b.Entity<Context37009.Entity>().ComplexProperty(e => e.Json, p =>
+            {
+                p.ToJson();
+                p.ComplexProperty(v => v.Nested);
+                p.ComplexCollection(v => v.NestedCollection);
+            }));
+
+        await using var context = contextFactory.CreateDbContext();
+        var nested = new Context37009.JsonNestedType { Int = 1 };
+        var collection = new List<Context37009.JsonNestedType> { nested };
+
+        Assert.Equal(
+            RelationalStrings.JsonNestedStructuralComparisonWithIndentation,
+            Assert.Throws<InvalidOperationException>(
+                () => context.Entities.Where(e => e.Json.Nested == nested).ToQueryString()).Message);
+        Assert.Equal(
+            RelationalStrings.JsonNestedStructuralComparisonWithIndentation,
+            Assert.Throws<InvalidOperationException>(
+                () => context.Entities.Where(e => e.Json.NestedCollection == collection).ToQueryString()).Message);
+    }
+
     protected class Context37009(DbContextOptions options) : DbContext(options)
     {
         public DbSet<Entity> Entities

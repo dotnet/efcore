@@ -40,7 +40,12 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             ?? throw new UnreachableException();
 
         private static readonly ConstructorInfo JsonReaderDataConstructor
-            = typeof(JsonReaderData).GetConstructor([typeof(ReadOnlyMemory<byte>)]) ?? throw new UnreachableException();
+            = typeof(JsonReaderData).GetConstructor([typeof(ReadOnlyMemory<byte>), typeof(JsonReaderOptions)])
+                ?? throw new UnreachableException();
+
+        private static readonly MethodInfo GetJsonReaderOptionsMethod
+            = typeof(JsonValueReaderWriter).GetMethod(nameof(JsonValueReaderWriter.GetReaderOptions))
+                ?? throw new UnreachableException();
 
         private static readonly PropertyInfo JsonReaderDataBytesConsumedProperty
             = typeof(JsonReaderData).GetProperty(nameof(JsonReaderData.BytesConsumed)) ?? throw new UnreachableException();
@@ -338,7 +343,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     var shaperLambda = StructuralTypeJsonShaperLambda(structuralTypeShaperExpression);
 
                     var shaper = Block(
-                        [resultVariable], Assign(_jsonReaderDataParameter, New(JsonReaderDataConstructor, _dataParameter)), Assign(
+                        [resultVariable],
+                        AssignJsonReaderData(),
+                        Assign(
                             resultVariable,
                             Invoke(
                                 shaperLambda,
@@ -359,7 +366,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                     var shaper = Block(
                         [resultVariable, valueJsonReaderManager],
-                        Assign(_jsonReaderDataParameter, New(JsonReaderDataConstructor, _dataParameter)),
+                        AssignJsonReaderData(),
                         Assign(valueJsonReaderManager, NewJsonReaderManager()),
                         Call(valueJsonReaderManager, Utf8JsonReaderManagerMoveNextMethod), Assign(
                             resultVariable,
@@ -1479,6 +1486,16 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         private int GetProjectionIndex(ProjectionBindingExpression projectionBindingExpression)
             => projectionBindingExpression.ProjectionMember != null ? ((SelectExpression)projectionBindingExpression.QueryExpression) .GetMappedProjection(projectionBindingExpression.ProjectionMember).GetConstantValue<int>() : (projectionBindingExpression.Index ?? throw new InvalidOperationException(CoreStrings.TranslationFailed(projectionBindingExpression.Print())));
+
+        private BinaryExpression AssignJsonReaderData()
+            => Assign(
+                _jsonReaderDataParameter,
+                New(
+                    JsonReaderDataConstructor,
+                    _dataParameter,
+                    Call(
+                        GetJsonReaderOptionsMethod,
+                        Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)))));
 
         private NewExpression NewJsonReaderManager()
             => New(

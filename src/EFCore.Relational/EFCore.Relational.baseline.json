@@ -6347,6 +6347,9 @@
           "Member": "string GenerateCreateSavepointStatement(string name);"
         },
         {
+          "Member": "string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
           "Member": "string GenerateParameterName(string name);"
         },
         {
@@ -15253,6 +15256,9 @@
           "Member": "virtual string GenerateCreateSavepointStatement(string name);"
         },
         {
+          "Member": "virtual string GenerateJsonPath(Microsoft.EntityFrameworkCore.Infrastructure.StructuredJsonPath path);"
+        },
+        {
           "Member": "virtual string GenerateParameterName(string name);"
         },
         {
@@ -15306,6 +15312,11 @@
         },
         {
           "Member": "static bool operator !=(Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? left, Microsoft.EntityFrameworkCore.Storage.RelationalSqlGenerationHelperDependencies? right);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "Microsoft.EntityFrameworkCore.Infrastructure.ICoreSingletonOptions CoreOptions { get; init; }"
         }
       ]
     },
@@ -16406,6 +16417,9 @@
         },
         {
           "Member": "static string JsonExecuteUpdateNotSupportedWithOwnedEntities { get; }"
+        },
+        {
+          "Member": "static string JsonNestedStructuralComparisonWithIndentation { get; }"
         },
         {
           "Member": "static string JsonNodeMustBeHandledByProviderSpecificVisitor { get; }"

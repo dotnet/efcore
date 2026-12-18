@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
@@ -88,6 +87,12 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual SqlParameter CreateParameter(string name, object? value, DbContext? context = null)
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        => CreateParameter(name, value, JsonValueReaderWriter.GetWriterOptions(context), context);
+#pragma warning restore EF1001
+
+    /// <inheritdoc cref="CreateParameter(string, object, DbContext)" />
+    public virtual SqlParameter CreateParameter(string name, object? value, JsonWriterOptions writerOptions, DbContext? context = null)
     {
         var normalized = NormalizeValue(value);
 
@@ -99,10 +104,8 @@ public class CosmosTypeMapping : CoreTypeMapping
             && (!JsonValueReaderWriter!.ValueType.IsInstanceOfType(normalized)
                 || (JsonValueReaderWriter.ValueType == typeof(object) && ElementTypeMapping is not null)))
         {
-            return TryCreateElementwiseParameter(name, normalized, context)
-                ?? new SqlValueParameter(
-                    name,
-                    Converter == null ? ConvertToProviderValue(value) : Converter.ConvertToProvider(normalized, context));
+            return TryCreateElementwiseParameter(name, normalized, writerOptions, context)
+                ?? new SqlValueParameter(name, ConvertToProviderValue(value, context), writerOptions);
         }
 
 #pragma warning disable EF1001 // Internal EF Core API usage.
@@ -110,11 +113,12 @@ public class CosmosTypeMapping : CoreTypeMapping
             name,
             normalized is null && !JsonValueReaderWriter!.HandlesNullWrites
                 ? "null"u8.ToArray()
-                : JsonValueReaderWriter!.ToJsonBytes(normalized, CosmosClientWrapper.JsonWriterOptions, context));
+                : JsonValueReaderWriter!.ToJsonBytes(normalized, writerOptions, context));
 #pragma warning restore EF1001
     }
 
-    private SqlParameter? TryCreateElementwiseParameter(string name, object value, DbContext? context = null)
+    private SqlParameter? TryCreateElementwiseParameter(
+        string name, object value, JsonWriterOptions writerOptions, DbContext? context)
     {
         var elementReaderWriter = ElementTypeMapping?.JsonValueReaderWriter;
         if (elementReaderWriter is null
@@ -127,7 +131,7 @@ public class CosmosTypeMapping : CoreTypeMapping
         var elementType = elementReaderWriter.ValueType;
 
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, writerOptions))
         {
             writer.WriteStartArray();
             foreach (var element in elements)
@@ -159,12 +163,12 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual object? ConvertToProviderValue(object? value)
+    public virtual object? ConvertToProviderValue(object? value, DbContext? context = null)
     {
         value = NormalizeValue(value);
         if (Converter != null && (value is not null || Converter.ConvertsNulls))
         {
-            value = Converter.ConvertToProvider(value, null);
+            value = Converter.ConvertToProvider(value, context);
         }
 
         return value;
@@ -177,13 +181,17 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        => GenerateSqlLiteral(value, JsonValueReaderWriter.GetWriterOptions(context), context);
+#pragma warning restore EF1001
+
+    /// <inheritdoc cref="GenerateSqlLiteral(object, DbContext)" />
+    public virtual string GenerateSqlLiteral(object? value, JsonWriterOptions writerOptions, DbContext? context = null)
     {
         value = NormalizeValue(value);
-#pragma warning disable EF1001 // Internal EF Core API usage.
         return value is not null || JsonValueReaderWriter!.HandlesNullWrites
-            ? Encoding.UTF8.GetString(JsonValueReaderWriter!.ToJsonBytes(value, CosmosClientWrapper.JsonWriterOptions, context).Span)
+            ? JsonValueReaderWriter!.ToJsonString(value, context, writerOptions)
             : "null";
-#pragma warning restore EF1001
     }
 
     private object? NormalizeValue(object? value)

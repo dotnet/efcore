@@ -1,8 +1,10 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
@@ -12,11 +14,13 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 ///     any release. You should only use it directly in your code with extreme caution and knowing that
 ///     doing so can result in application failures when updating to a new Entity Framework Core release.
 /// </summary>
-public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IModel model) : ExpressionVisitor
+public class CosmosQuerySqlGenerator(
+    ITypeMappingSource typeMappingSource, IModel model, ICoreSingletonOptions? coreOptions = null) : ExpressionVisitor
 {
     private readonly IndentedStringBuilder _sqlBuilder = new();
     private IReadOnlyDictionary<string, object?> _parameterValues = null!;
     private DbContext? _context;
+    private JsonWriterOptions _writerOptions;
 
     /// <summary>
     ///     The Cosmos SqlParameters which will get sent in the CosmosQuery.
@@ -50,6 +54,9 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
         _context = context;
         try
         {
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            _writerOptions = coreOptions?.JsonWriterOptions ?? JsonValueReaderWriter.GetWriterOptions(context);
+#pragma warning restore EF1001
             _sqlBuilder.Clear();
             _parameterValues = parameterValues;
             _sqlParameters = [];
@@ -484,8 +491,8 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
                     var value = parameterValues[i];
                     _sqlParameters.Add(
                         value is not null && typeMappingSource.FindMapping(value.GetType(), model) is CosmosTypeMapping typeMapping
-                            ? typeMapping.CreateParameter(parameterName, value, _context)
-                            : new SqlValueParameter(parameterName, value));
+                            ? typeMapping.CreateParameter(parameterName, value, _writerOptions, _context)
+                            : new SqlValueParameter(parameterName, value, _writerOptions));
                     substitutions[i] = parameterName;
                 }
 
@@ -500,7 +507,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
                     var value = constantValues[i];
                     var typeMapping = typeMappingSource.FindMapping(value.GetType(), model);
                     Check.DebugAssert(typeMapping is not null, "Could not find type mapping for FromSql parameter");
-                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value, _context);
+                    substitutions[i] = ((CosmosTypeMapping)typeMapping).GenerateSqlLiteral(value, _writerOptions, _context);
                 }
 
                 break;
@@ -737,7 +744,9 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
         }
         else
         {
-            _sqlBuilder.Append(((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(sqlConstantExpression.Value, _context));
+            _sqlBuilder.Append(
+                ((CosmosTypeMapping)sqlConstantExpression.TypeMapping).GenerateSqlLiteral(
+                    sqlConstantExpression.Value, _writerOptions, _context));
         }
 
         return sqlConstantExpression;
@@ -835,7 +844,7 @@ public class CosmosQuerySqlGenerator(ITypeMappingSource typeMappingSource, IMode
 
             var value = _parameterValues[sqlParameterExpression.Name];
 
-            sqlParameter = typeMapping.CreateParameter(parameterName, value, _context);
+            sqlParameter = typeMapping.CreateParameter(parameterName, value, _writerOptions, _context);
 
             _sqlParametersByOriginalName[key] = sqlParameter;
             _sqlParameters.Add(sqlParameter);

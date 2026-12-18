@@ -39,6 +39,7 @@ public class CosmosStructuralTypeSerializer
 
     private readonly IProperty? _ordinalKeyProperty;
     private readonly string? _container;
+    private readonly JsonWriterOptions _writerOptions;
 
     /// <summary>
     ///     Any properties that have to be written to the document (excluding the discriminator property)
@@ -54,9 +55,11 @@ public class CosmosStructuralTypeSerializer
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public CosmosStructuralTypeSerializer(ICosmosStructuralTypeSerializerProvider provider, ITypeBase structuralType)
+    public CosmosStructuralTypeSerializer(
+        ICosmosStructuralTypeSerializerProvider provider, ITypeBase structuralType, JsonWriterOptions? writerOptions = null)
     {
         _structuralType = structuralType;
+        _writerOptions = writerOptions ?? JsonValueReaderWriter.DefaultWriterOptions;
 
         _discriminatorProperty = structuralType.FindDiscriminatorProperty() is { } dp
             ? (dp, dp.GetJsonPropertyName(),
@@ -126,7 +129,7 @@ public class CosmosStructuralTypeSerializer
     {
         var internalEntry = (IInternalEntry)entry;
         var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, _writerOptions))
         {
             var context = new EntrySerializationContext(internalEntry);
             WriteStructuralType(writer, context);
@@ -147,7 +150,7 @@ public class CosmosStructuralTypeSerializer
     private ReadOnlyMemory<byte> SerializeCore(object? instance, bool collection, DbContext? dbContext)
     {
         var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, CosmosClientWrapper.JsonWriterOptions))
+        using (var writer = new Utf8JsonWriter(stream, _writerOptions))
         {
             if (collection)
             {

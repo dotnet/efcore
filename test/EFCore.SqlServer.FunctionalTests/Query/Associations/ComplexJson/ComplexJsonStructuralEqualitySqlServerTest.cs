@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Microsoft.EntityFrameworkCore.Query.Associations.ComplexJson;
 
 public class ComplexJsonStructuralEqualitySqlServerTest(ComplexJsonSqlServerFixture fixture, ITestOutputHelper testOutputHelper)
@@ -149,7 +151,7 @@ WHERE CAST(JSON_QUERY([r].[RequiredAssociate], '$.RequiredNestedAssociate') AS n
                 """
 SELECT [r].[Id], [r].[Name], [r].[AssociateCollection], [r].[OptionalAssociate], [r].[RequiredAssociate]
 FROM [RootEntity] AS [r]
-WHERE JSON_QUERY([r].[RequiredAssociate], '$.RequiredNestedAssociate') = '{"Id":1000,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_RequiredNestedAssociate","String":"foo"}'
+WHERE JSON_QUERY([r].[RequiredAssociate], '$.RequiredNestedAssociate') = N'{"Id":1000,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_RequiredNestedAssociate","String":"foo"}'
 """);
         }
     }
@@ -225,7 +227,7 @@ WHERE CAST(JSON_QUERY([r].[RequiredAssociate], '$.NestedCollection') AS nvarchar
                 """
 SELECT [r].[Id], [r].[Name], [r].[AssociateCollection], [r].[OptionalAssociate], [r].[RequiredAssociate]
 FROM [RootEntity] AS [r]
-WHERE JSON_QUERY([r].[RequiredAssociate], '$.NestedCollection') = '[{"Id":1002,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_NestedCollection_1","String":"foo"},{"Id":1003,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_NestedCollection_2","String":"foo"}]'
+WHERE JSON_QUERY([r].[RequiredAssociate], '$.NestedCollection') = N'[{"Id":1002,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_NestedCollection_1","String":"foo"},{"Id":1003,"Int":8,"Ints":[1,2,3],"Name":"Root1_RequiredAssociate_NestedCollection_2","String":"foo"}]'
 """);
         }
     }
@@ -492,6 +494,31 @@ WHERE EXISTS (
     WHERE [a].[Id] > @get_Item_Id AND [a].[Id] = @entity_equality_get_Item_Id AND [a].[Int] = @entity_equality_get_Item_Int AND [a].[Ints] = @entity_equality_get_Item_Ints AND [a].[Name] = @entity_equality_get_Item_Name AND [a].[String] = @entity_equality_get_Item_String AND [a].[NestedCollection] = @entity_equality_get_Item_NestedCollection AND [a].[OptionalNestedAssociate] = @entity_equality_get_Item_OptionalNestedAssociate AND [a].[RequiredNestedAssociate] = @entity_equality_get_Item_RequiredNestedAssociate)
 """);
         }
+    }
+
+    [Fact]
+    public async Task Contains_with_nested_and_composed_operators_with_indentation_throws()
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<RootEntity>(b =>
+            {
+                b.Ignore(e => e.RootReferencingEntity);
+                b.ComplexProperty(e => e.RequiredAssociate, rb => rb.ToJson());
+                b.ComplexProperty(e => e.OptionalAssociate, rb => rb.ToJson());
+                b.ComplexCollection(e => e.AssociateCollection, rb => rb.ToJson());
+            }),
+            onConfiguring: b => b.UseSqlServerCompatibilityLevel(160)
+                .UseJsonWriterOptions(new JsonWriterOptions { Indented = true }));
+        await using var context = contextFactory.CreateDbContext();
+
+        var collection = Fixture.Data.RootEntities.Single(e => e.Name == "Root3_With_different_values").AssociateCollection;
+
+        Assert.Equal(
+            RelationalStrings.JsonNestedStructuralComparisonWithIndentation,
+            Assert.Throws<InvalidOperationException>(
+                () => context.Set<RootEntity>()
+                    .Where(e => e.AssociateCollection.Where(r => r.Id > collection[0].Id).Contains(collection[1]))
+                    .ToQueryString()).Message);
     }
 
     #endregion Contains

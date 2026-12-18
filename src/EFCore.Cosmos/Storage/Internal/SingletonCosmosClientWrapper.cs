@@ -23,9 +23,13 @@ public class SingletonCosmosClientWrapper : ISingletonCosmosClientWrapper
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public SingletonCosmosClientWrapper(ICosmosSingletonOptions options)
+    public SingletonCosmosClientWrapper(ICosmosSingletonOptions options, ICoreSingletonOptions coreOptions)
     {
-        var configuration = new CosmosClientOptions { ApplicationName = UserAgent, Serializer = new JsonCosmosSerializer() };
+        var configuration = new CosmosClientOptions
+        {
+            ApplicationName = UserAgent,
+            Serializer = new JsonCosmosSerializer(coreOptions.JsonReaderOptions, coreOptions.JsonWriterOptions)
+        };
 
         if (options.Region != null)
         {

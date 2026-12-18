@@ -122,9 +122,9 @@ public class SqlServerStructuralJsonTypeMapping : StructuralJsonTypeMapping
         => StoreTypeNameBase switch
         {
             var storeType when storeType.Equals("json", StringComparison.OrdinalIgnoreCase)
-                => $"CAST('{EscapeSqlLiteral((string)value)}' AS json)",
+                => $"CAST(N'{EscapeSqlLiteral((string)value)}' AS json)",
             var storeType when storeType.Equals("nvarchar", StringComparison.OrdinalIgnoreCase)
-                => $"'{EscapeSqlLiteral((string)value)}'",
+                => $"N'{EscapeSqlLiteral((string)value)}'",
 
             _ => throw new UnreachableException()
         };
