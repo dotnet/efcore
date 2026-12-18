@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 
@@ -113,6 +114,66 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             .ParameterizedCollectionMode;
     }
 
+    // FromSql uses the default mapping of an entity type, but if all the entity types in it (the hierarchy and the owned types that
+    // share it) are queried through the same single table (or view), the columns are read with the names of the columns of the
+    // table, which is what reading the table (e.g. "SELECT * FROM ...") returns. Not if an entity type is queried through a defining
+    // query or a function (owned types are joined through it), or is mapped to both a table and a view (the SQL could read either),
+    // or if the table is shared with other entity types than these and the owned types they own (table splitting), as its rows then
+    // need conditions on columns the SQL doesn't have to return. Nor if the names of two columns of the table differ only by case,
+    // as FromSql reads the columns by name ignoring case.
+    private static ITableBase GetFromSqlTable(ITableBase defaultTable)
+    {
+        ITableBase? table = null;
+        foreach (var entityTypeMapping in defaultTable.EntityTypeMappings)
+        {
+            var mappedEntityType = (IEntityType)entityTypeMapping.TypeBase;
+            var mappedTables = mappedEntityType.GetQueryMappings().Select(m => m.Table).Distinct().Take(2).ToList();
+            if (mappedTables.Count != 1
+                || mappedTables[0] is not (ITable or IView)
+                || (mappedTables[0] is IView && mappedEntityType.GetTableMappings().Any())
+                || (table != null && table != mappedTables[0]))
+            {
+                return defaultTable;
+            }
+
+            table = mappedTables[0];
+        }
+
+        if (table == null)
+        {
+            return defaultTable;
+        }
+
+        var defaultEntityTypes = defaultTable.EntityTypeMappings.Select(m => m.TypeBase).ToHashSet();
+        var tableEntityTypes = table.EntityTypeMappings.Select(m => m.TypeBase).ToHashSet();
+        foreach (var tableEntityType in tableEntityTypes)
+        {
+            // An owned type of an owned type (or deeper) is in the default mapping of its owner
+            var entityType = (IEntityType)tableEntityType;
+            while (!defaultEntityTypes.Contains(entityType))
+            {
+                if (entityType.FindOwnership()?.PrincipalEntityType is not { } owner
+                    || !tableEntityTypes.Contains(owner))
+                {
+                    return defaultTable;
+                }
+
+                entityType = owner;
+            }
+        }
+
+        var columnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var column in table.Columns)
+        {
+            if (!columnNames.Add(column.Name))
+            {
+                return defaultTable;
+            }
+        }
+
+        return table;
+    }
+
     /// <inheritdoc />
     protected override Expression VisitExtension(Expression node)
     {
@@ -120,8 +181,9 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         {
             case FromSqlQueryRootExpression fromSqlQueryRootExpression:
             {
-                var table = fromSqlQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
-                var alias = _sqlAliasManager.GenerateTableAlias(table);
+                var defaultTable = fromSqlQueryRootExpression.EntityType.GetDefaultMappings().Single().Table;
+                var table = GetFromSqlTable(defaultTable);
+                var alias = _sqlAliasManager.GenerateTableAlias(defaultTable);
 
                 return CreateShapedQueryExpression(
                     fromSqlQueryRootExpression.EntityType,

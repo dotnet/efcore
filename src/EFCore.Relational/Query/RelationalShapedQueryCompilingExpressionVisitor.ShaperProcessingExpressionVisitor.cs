@@ -2676,19 +2676,11 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         {
             Check.DebugAssert(structuralType.IsMappedToJson());
 
-            if (jsonColumn is null)
-            {
-                var jsonColumnName = structuralType.GetContainerColumnName()!;
-                jsonColumn = structuralType.ContainingEntityType.GetQueryMappings()
-                        .Select(m => structuralType is IComplexType complexType
-                            ? m.Table.FindColumn(complexType.ComplexProperty)
-                            : m.Table.FindColumn(jsonColumnName))
-                        .FirstOrDefault(c => c is not null)
-                    ?? throw new UnreachableException(
-                        $"Could not find JSON container column '{jsonColumnName}' for entity type '{structuralType.DisplayName()}'.");
-            }
-
-            var jsonColumnTypeMapping = jsonColumn.StoreTypeMapping;
+            // Without the JSON column, the type mapping of the SQL expression that projects it is used: it's the one of the column of
+            // what's being queried (e.g. a table, or the FromSql query of an entity type that isn't mapped to a table)
+            var jsonColumnTypeMapping = jsonColumn?.StoreTypeMapping
+                ?? _selectExpression.Projection[jsonColumnIndex].Expression.TypeMapping
+                ?? throw new UnreachableException($"Missing type mapping of the JSON column of '{structuralType.DisplayName()}'.");
 
             var jsonStreamVariable = Variable(typeof(Stream), "jsonStream");
             var jsonReaderDataVariable = Variable(typeof(JsonReaderData), "jsonReader");
