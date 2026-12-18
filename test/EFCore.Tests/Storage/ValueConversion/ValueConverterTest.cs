@@ -3,6 +3,10 @@
 
 using System.Collections;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -556,6 +560,97 @@ public class ValueConverterTest
             new DerivedCollectionToJsonStringConverter(
                 new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance)),
             "[7,4]");
+
+    [Fact]
+    public void Composing_converter_keeps_collection_comparer_when_model_type_can_hold_its_snapshot()
+    {
+        var comparer = new ListOfValueTypesComparer<List<int>, int>(new ValueComparer<int>(false));
+        var mapping = new InMemoryTypeMapping(typeof(IEnumerable<int>), comparer, comparer);
+
+        var composed = mapping.WithComposedConverter(
+            new ValueConverter<List<int>, IEnumerable<int>>(v => v, v => v.ToList()));
+
+        Assert.Same(comparer, composed.Comparer);
+        Assert.Same(comparer, composed.KeyComparer);
+    }
+
+    [Fact]
+    public void Composing_converter_drops_collection_comparer_when_model_type_cannot_hold_its_snapshot()
+    {
+        var comparer = new ListOfValueTypesComparer<List<int>, int>(new ValueComparer<int>(false));
+        var mapping = new InMemoryTypeMapping(typeof(IEnumerable<int>), comparer, comparer);
+
+        // IEnumerable<int> is assignable from int[], but the comparer snapshots into a List<int>
+        var composed = mapping.WithComposedConverter(
+            new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()));
+
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(composed.Comparer);
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(composed.KeyComparer);
+    }
+
+    [Fact]
+    public void Composing_converter_checks_the_comparer_and_the_key_comparer_independently()
+    {
+        var listComparer = new ListOfValueTypesComparer<List<int>, int>(new ValueComparer<int>(false));
+        var arrayComparer = new ListOfValueTypesComparer<int[], int>(new ValueComparer<int>(false));
+        var mapping = new InMemoryTypeMapping(typeof(IEnumerable<int>), listComparer, arrayComparer);
+
+        var composed = mapping.WithComposedConverter(
+            new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()));
+
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(composed.Comparer);
+        Assert.Same(arrayComparer, composed.KeyComparer);
+    }
+
+    [Fact]
+    public void Composing_converters_in_succession_drops_collection_comparer_that_cannot_hold_its_snapshot()
+    {
+        var comparer = new ListOfValueTypesComparer<List<int>, int>(new ValueComparer<int>(false));
+        var mapping = new InMemoryTypeMapping(
+            typeof(IEnumerable<int>), comparer, comparer,
+            new JsonCollectionOfStructsReaderWriter<List<int>, int>(JsonInt32ReaderWriter.Instance));
+
+        var once = mapping.WithComposedConverter(
+            new ValueConverter<IEnumerable<int>, IEnumerable<int>>(v => v, v => v));
+
+        // The comparer still applies, and the composed JSON reader/writer no longer exposes the collection that it creates
+        Assert.Same(comparer, once.Comparer);
+        Assert.IsNotAssignableFrom<IJsonCollectionReaderWriter>(once.JsonValueReaderWriter);
+
+        var twice = once.WithComposedConverter(
+            new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()));
+
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(twice.Comparer);
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(twice.KeyComparer);
+    }
+
+    [Fact]
+    public void Composing_converter_drops_collection_comparer_that_cannot_hold_its_snapshot_with_custom_JSON_reader_writer()
+    {
+        var comparer = new ListOfValueTypesComparer<List<int>, int>(new ValueComparer<int>(false));
+        var mapping = new InMemoryTypeMapping(typeof(IEnumerable<int>), comparer, comparer, new CustomEnumerableReaderWriter());
+
+        var composed = mapping.WithComposedConverter(
+            new ValueConverter<int[], IEnumerable<int>>(v => v, v => v.ToArray()));
+
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(composed.Comparer);
+        Assert.IsNotType<ListOfValueTypesComparer<List<int>, int>>(composed.KeyComparer);
+    }
+
+    private class CustomEnumerableReaderWriter : JsonValueReaderWriter<IEnumerable<int>>
+    {
+        public override IEnumerable<int> FromJsonTyped(
+            ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => throw new NotSupportedException();
+
+        public override void ToJsonTyped(Utf8JsonWriter writer, IEnumerable<int> value, DbContext? context = null)
+            => throw new NotSupportedException();
+
+        private readonly Expression<Func<CustomEnumerableReaderWriter>> _instanceLambda = () => new CustomEnumerableReaderWriter();
+
+        public override Expression ConstructorExpression
+            => _instanceLambda.Body;
+    }
 
     private class DerivedCollectionToJsonStringConverter(JsonValueReaderWriter readerWriter)
         : CollectionToJsonStringConverter<int>(readerWriter);

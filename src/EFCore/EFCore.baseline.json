@@ -17117,7 +17117,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfNullableValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement?>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfNullableValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17130,7 +17130,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : class",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfReferenceTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<object>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : class",
       "Methods": [
         {
           "Member": "ListOfReferenceTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"
@@ -17143,7 +17143,7 @@
       ]
     },
     {
-      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer> where TElement : struct",
+      "Type": "sealed class Microsoft.EntityFrameworkCore.ChangeTracking.ListOfValueTypesComparer<TConcreteList, TElement> : Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<System.Collections.Generic.IEnumerable<TElement>>, Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer>, Microsoft.EntityFrameworkCore.ChangeTracking.Internal.IListComparer where TElement : struct",
       "Methods": [
         {
           "Member": "ListOfValueTypesComparer(Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer elementComparer);"

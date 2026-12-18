@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
@@ -122,18 +123,23 @@ public abstract class CoreTypeMapping
         {
             // The existing comparers are for values of the current model type, so they can't be used when the new converter's model
             // type isn't one. Their own type isn't enough to tell, since the comparer for a collection of references compares objects.
-            // The comparer of a collection also snapshots into the collection type that its JSON reader/writer creates, e.g. an array
-            // for a collection converted to an array, so it can't be used either if the new model type can't hold that collection.
             var keepComparers = converter == null
-                || ((Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType)
-                    && (JsonValueReaderWriter is not IJsonCollectionReaderWriter collectionReaderWriter
-                        || converter.ModelClrType.IsAssignableFrom(collectionReaderWriter.CollectionType)));
+                || (Converter?.ModelClrType ?? ClrType).IsAssignableFrom(converter.ModelClrType);
+
+            // The comparer of a collection also snapshots into a specific collection type, e.g. an array for a collection converted
+            // to an array, so it can't be used either if the new model type can't hold that collection. Each comparer is checked
+            // on its own, since the comparer and the key comparer needn't snapshot into the same type.
+            bool CanKeep(ValueComparer? existingComparer)
+                => keepComparers
+                    && (converter == null
+                        || existingComparer is not IListComparer listComparer
+                        || converter.ModelClrType.IsAssignableFrom(listComparer.SnapshotType));
 
             return new CoreTypeMappingParameters(
                 ClrType,
                 converter?.ComposeWith(Converter) ?? Converter,
-                comparer ?? (keepComparers ? Comparer : null),
-                keyComparer ?? (keepComparers ? KeyComparer : null),
+                comparer ?? (CanKeep(Comparer) ? Comparer : null),
+                keyComparer ?? (CanKeep(KeyComparer) ? KeyComparer : null),
                 ProviderValueComparer,
                 ValueGeneratorFactory,
                 elementMapping ?? ElementTypeMapping,

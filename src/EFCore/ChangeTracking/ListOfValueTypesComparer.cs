@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.ObjectModel;
+using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking;
 
@@ -20,7 +21,8 @@ namespace Microsoft.EntityFrameworkCore.ChangeTracking;
 /// </remarks>
 /// <typeparam name="TConcreteList">The collection type to create an index of, if needed.</typeparam>
 /// <typeparam name="TElement">The element type.</typeparam>
-public sealed class ListOfValueTypesComparer<TConcreteList, TElement> : ValueComparer<IEnumerable<TElement>>, IInfrastructure<ValueComparer>
+public sealed class ListOfValueTypesComparer<TConcreteList, TElement> : ValueComparer<IEnumerable<TElement>>, IInfrastructure<ValueComparer>,
+    IListComparer
     where TElement : struct
 {
     private static readonly bool IsArray = typeof(TConcreteList).IsArray;
@@ -58,6 +60,9 @@ public sealed class ListOfValueTypesComparer<TConcreteList, TElement> : ValueCom
 
     ValueComparer IInfrastructure<ValueComparer>.Instance
         => ElementComparer;
+
+    Type IListComparer.SnapshotType
+        => typeof(TConcreteList);
 
     private static Expression<Func<IEnumerable<TElement>?, IEnumerable<TElement>?, bool>> CompareLambda(ValueComparer elementComparer)
     {
