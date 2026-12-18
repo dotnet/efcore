@@ -127,7 +127,14 @@ public class ColumnModification : IColumnModification
         get => Entry == null
             ? _originalValue
             : Entry.SharedIdentityEntry == null
-                ? GetOriginalValue(Entry, Property!)
+                // A column only used by an optional dependent that is being added to an existing row doesn't have a value yet
+                ? IsCondition
+                && !IsKey
+                && Entry.EntityState == EntityState.Added
+                && Column is IColumn { PropertyMappings.Count: 1 } column
+                && column.Table.IsOptional(Entry.EntityType)
+                    ? null
+                    : GetOriginalValue(Entry, Property!)
                 : GetOriginalValue(Entry.SharedIdentityEntry, Property!);
         set
         {
