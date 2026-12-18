@@ -1211,7 +1211,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: false);
+        ((SelectExpression)source1.QueryExpression).ApplyUnion(
+            (SelectExpression)source2.QueryExpression,
+            distinct: false,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: false));
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));
@@ -1251,8 +1254,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             return TranslateAny(source, anyLambda);
         }
 
+        // Where the item or the values are value-converted and their provider values cannot be compared for equality, compare the
+        // values as the database would hold them with no value converter.
+        var unalignedProjection = projection;
+        (translatedItem, projection) = _sqlTranslator.AlignProviderValues(translatedItem, projection, ordering: false);
+
         // Pattern-match Contains over ValuesExpression, translating to simplified 'item IN (1, 2, 3)' with constant elements.
-        if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter))
+        // Elements that are not constants or parameters have type mappings of their own and are not given the item's. Where the
+        // values were aligned with the item the elements would have to be too, which the subquery over the values does.
+        if (TryExtractBareInlineCollectionValues(source, out var values, out var valuesParameter)
+            && (ReferenceEquals(projection, unalignedProjection)
+                || values is null
+                || values.All(v => v is SqlConstantExpression or SqlParameterExpression)))
         {
             var inExpression = (values, valuesParameter) switch
             {
@@ -1314,7 +1327,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             _queryCompilationContext.Logger.DistinctAfterOrderByWithoutRowLimitingOperatorWarning();
         }
 
-        selectExpression.ApplyDistinct();
+        // Remove duplicates of the model values, not of their provider values, where equal values can be stored differently.
+        selectExpression.ApplyDistinct(_sqlTranslator.ConvertToEquatable);
         return source;
     }
 
@@ -1348,7 +1362,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).ApplyExcept((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyExcept(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         // Since except has result from source1, we don't need to change shaper
         return source1;
@@ -1679,6 +1696,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                 return null;
             }
 
+            translation = _sqlTranslator.ConvertToOrderable(translation);
+
             if (!orderings.Any(o => o.Expression.Equals(translation)))
             {
                 orderings.Add(new OrderingExpression(translation, ascending != analyzer.IsLast));
@@ -1796,6 +1815,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
                     return null;
                 }
 
+                // Group by the model value, not by its provider value, where equal values can be stored differently.
+                if (translation is SqlExpression sqlKey)
+                {
+                    translation = _sqlTranslator.ConvertToEquatable(sqlKey);
+                }
+
                 return translation.Type == expression.Type
                     ? translation
                     : Expression.Convert(translation, expression.Type);
@@ -1817,7 +1842,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).ApplyIntersect((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyIntersect(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         // For intersect since result comes from both sides, if one of them is non-nullable then both are non-nullable
         return source1.UpdateShaperExpression(
@@ -2191,7 +2219,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;
@@ -2201,6 +2229,18 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
 
         return source;
     }
+
+    /// <summary>
+    ///     Translates the key selector of an ordering operator. Where the key is value-converted and its provider value does
+    ///     not sort like the model values, the result is the key as the database would hold it with no value converter.
+    /// </summary>
+    /// <param name="source">The source being ordered.</param>
+    /// <param name="keySelector">The key selector.</param>
+    /// <returns>The translated key, or <see langword="null" /> if the key selector could not be translated.</returns>
+    protected virtual SqlExpression? TranslateOrderingKey(ShapedQueryExpression source, LambdaExpression keySelector)
+        => TranslateLambdaExpression(source, keySelector) is { } translation
+            ? _sqlTranslator.ConvertToOrderable(translation)
+            : null;
 
     /// <inheritdoc />
     protected override ShapedQueryExpression? TranslateReverse(ShapedQueryExpression source)
@@ -3277,7 +3317,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         LambdaExpression keySelector,
         bool ascending)
     {
-        var translation = TranslateLambdaExpression(source, keySelector);
+        var translation = TranslateOrderingKey(source, keySelector);
         if (translation == null)
         {
             return null;
@@ -3294,7 +3334,10 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
         source1 = TranslateSetOperationOperand(source1);
         source2 = TranslateSetOperationOperand(source2);
 
-        ((SelectExpression)source1.QueryExpression).ApplyUnion((SelectExpression)source2.QueryExpression, distinct: true);
+        ((SelectExpression)source1.QueryExpression).ApplyUnion(
+            (SelectExpression)source2.QueryExpression,
+            distinct: true,
+            (first, second) => _sqlTranslator.AlignSetOperationValues(first, second, distinct: true));
 
         return source1.UpdateShaperExpression(
             MatchShaperNullabilityForSetOperation(source1.ShaperExpression, source2.ShaperExpression, makeNullable: true));

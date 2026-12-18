@@ -418,7 +418,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             _ => node.NodeType
         };
 
-        return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : uncheckedNodeTypeVariant == ExpressionType.Coalesce ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!) : _sqlExpressionFactory.MakeBinary( uncheckedNodeTypeVariant, sqlLeft!, sqlRight!, typeMapping: null) ?? QueryCompilationContext.NotTranslatedExpression;
+        return TranslationFailed(node.Left, visitedLeft, out var sqlLeft) || TranslationFailed(node.Right, visitedRight, out var sqlRight) ? QueryCompilationContext.NotTranslatedExpression : uncheckedNodeTypeVariant == ExpressionType.Coalesce ? _sqlExpressionFactory.Coalesce(sqlLeft!, sqlRight!) : MakeBinary(uncheckedNodeTypeVariant, sqlLeft!, sqlRight!) ?? QueryCompilationContext.NotTranslatedExpression;
 
         Expression ProcessGetType(StructuralTypeReferenceExpression typeReference, Type comparisonType, bool match)
         {
@@ -856,6 +856,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 if (left is SqlExpression leftSql
                     && right is SqlExpression rightSql)
                 {
+                    (leftSql, rightSql) = AlignProviderValues(leftSql, rightSql, ordering: false);
                     sqlObject = leftSql;
                     scalarArguments = [rightSql];
                 }
@@ -898,6 +899,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                 if (left is SqlExpression leftSql
                     && right is SqlExpression rightSql)
                 {
+                    (leftSql, rightSql) = AlignProviderValues(leftSql, rightSql, ordering: false);
                     scalarArguments = [leftSql, rightSql];
                 }
                 else
@@ -1086,6 +1088,35 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
 
                 break;
             }
+        }
+
+        // CompareTo and Compare are translated into comparisons of their two operands.
+        if (enumerableExpression is null
+            && method.ReturnType == typeof(int)
+            && ((method.Name == nameof(IComparable.CompareTo)
+                    && sqlObject is not null
+                    && scalarArguments.Count == 1
+                    && typeof(IComparable).IsAssignableFrom(method.DeclaringType))
+                || (method.Name == nameof(string.Compare)
+                    && method.IsStatic
+                    && scalarArguments.Count == 2
+                    && method.GetParameters() is [var firstParameter, var secondParameter]
+                    && firstParameter.ParameterType == method.DeclaringType
+                    && secondParameter.ParameterType == method.DeclaringType))
+            && _model.FindDbFunction(method) is null)
+        {
+            var (left, right) = AlignProviderValues(sqlObject ?? scalarArguments[0], scalarArguments[^1], ordering: true);
+
+            if (sqlObject is null)
+            {
+                scalarArguments[0] = left;
+            }
+            else
+            {
+                sqlObject = left;
+            }
+
+            scalarArguments[^1] = right;
         }
 
         RefusedGroupingAggregate? refusedGroupingAggregate = null;
@@ -1868,8 +1899,18 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
         refusedGroupingAggregate = null;
 
         var selector = TranslateAggregateArgument(enumerableExpression.Selector);
-        if (selector is SqlExpression)
+        if (selector is SqlExpression sqlSelector)
         {
+            if (method.Name is nameof(Queryable.Min) or nameof(Queryable.Max)
+                && (method.DeclaringType == typeof(Queryable) || method.DeclaringType == typeof(Enumerable)))
+            {
+                selector = ConvertToOrderable(sqlSelector);
+            }
+            else if (enumerableExpression.IsDistinct)
+            {
+                selector = ConvertToEquatable(sqlSelector);
+            }
+
             enumerableExpression = enumerableExpression.ApplySelector(selector);
         }
 
@@ -1983,6 +2024,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
                     || (function is { Arguments: { } arguments, ArgumentsPropagateNullability: { } propagate }
                         && arguments.Where((argument, i) => propagate[i] && MayBeNull(argument)).Any()),
                 SqlUnaryExpression { OperatorType: ExpressionType.Convert or ExpressionType.Negate } unary => MayBeNull(unary.Operand),
+                CollateExpression collate => MayBeNull(collate.Operand),
+                ClrTypeChangeExpression clrTypeChange => MayBeNull(clrTypeChange.Operand),
                 SqlUnaryExpression { OperatorType: ExpressionType.Equal or ExpressionType.NotEqual } => false,
                 SqlBinaryExpression
                     {
@@ -2245,7 +2288,7 @@ public partial class RelationalSqlTranslatingExpressionVisitor : ExpressionVisit
             return null;
         }
 
-        var orderingExpression = new OrderingExpression(keySelector, ascending);
+        var orderingExpression = new OrderingExpression(ConvertToOrderable(keySelector), ascending);
         return thenBy
             ? enumerableExpression.AppendOrdering(orderingExpression)
             : enumerableExpression.ApplyOrdering(orderingExpression);

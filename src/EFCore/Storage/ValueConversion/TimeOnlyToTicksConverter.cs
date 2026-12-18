@@ -33,7 +33,8 @@ public class TimeOnlyToTicksConverter : ValueConverter<TimeOnly, long>
     ///     facets for the converted data.
     /// </param>
     public TimeOnlyToTicksConverter(ConverterMappingHints? mappingHints)
-        : base(v => v.Ticks, v => new TimeOnly(v), mappingHints)
+        : base(v => v.Ticks, v => new TimeOnly(v), mappingHints,
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true, ProviderValueFormat.Ticks))
     {
     }
 

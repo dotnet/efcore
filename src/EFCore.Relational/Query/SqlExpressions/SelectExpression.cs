@@ -70,6 +70,9 @@ public sealed partial class SelectExpression : TableExpressionBase
     // Pushdown should null it out as if GroupBy was present was pushed down.
     private List<(ColumnExpression Column, ValueComparer Comparer)>? _preGroupByIdentifier;
 
+    // Whether the values that DISTINCT was applied to identify a row although they are not all columns, see ApplyDistinct.
+    private bool _distinctValuesIdentify;
+
     // A value computed by the database which identifies each row's group for a final GroupBy, used in place of the grouping terms when
     // the groupings are assembled on the client. Comparing the grouping terms on the client uses CLR equality, which can disagree with
     // the database's (a case-insensitive collation, trailing spaces); the database's own value can't. Same lifetime as
@@ -293,7 +296,42 @@ public sealed partial class SelectExpression : TableExpressionBase
     ///     Applies DISTINCT operator to the projections of the <see cref="SelectExpression" />.
     /// </summary>
     public void ApplyDistinct()
+        => ApplyDistinct(valueConverter: null);
+
+    internal void ApplyDistinct(Func<SqlExpression, SqlExpression>? valueConverter)
     {
+        // Each projected value becomes one whose duplicates are the duplicates of the model value.
+        var convertedValues = new HashSet<SqlExpression>(ReferenceEqualityComparer.Instance);
+        if (valueConverter is not null)
+        {
+            for (var i = 0; i < _clientProjections.Count; i++)
+            {
+                if (_clientProjections[i] is SqlExpression sqlExpression)
+                {
+                    _clientProjections[i] = Convert(sqlExpression);
+                }
+            }
+
+            foreach (var (projectionMember, expression) in _projectionMapping.ToList())
+            {
+                if (expression is SqlExpression sqlExpression)
+                {
+                    _projectionMapping[projectionMember] = Convert(sqlExpression);
+                }
+            }
+
+            SqlExpression Convert(SqlExpression value)
+            {
+                var converted = valueConverter(value);
+                if (!ReferenceEquals(converted, value))
+                {
+                    convertedValues.Add(converted);
+                }
+
+                return converted;
+            }
+        }
+
         if (_clientProjections.Count > 0
             && _clientProjections.Any(e => e is ShapedQueryExpression { ResultCardinality: ResultCardinality.Enumerable }))
         {
@@ -460,6 +498,13 @@ public sealed partial class SelectExpression : TableExpressionBase
                     {
                         _identifier.AddRange(typeProjectionIdentifiers.Zip(typeProjectionValueComparers));
                         _identifier.AddRange(otherExpressions.Select(e => ((ColumnExpression)e, e.TypeMapping!.KeyComparer)));
+                    }
+                    else if (typeProjectionIdentifiers.Count == 0
+                             && otherExpressions.All(e => e is ColumnExpression || convertedValues.Contains(e)))
+                    {
+                        // A column that was converted so that its model values are what is made distinct is no longer a column, but
+                        // it identifies a row as much as the column did. It is one again when this is pushed down into a subquery.
+                        _distinctValuesIdentify = true;
                     }
                 }
             }
@@ -2364,7 +2409,13 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyExcept(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Except, source2, distinct);
+        => ApplySetOperation(SetOperationType.Except, source2, distinct, valueAligner: null);
+
+    internal void ApplyExcept(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Except, source2, distinct, valueAligner);
 
     /// <summary>
     ///     Applies INTERSECT operation to the <see cref="SelectExpression" />.
@@ -2372,7 +2423,13 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyIntersect(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Intersect, source2, distinct);
+        => ApplySetOperation(SetOperationType.Intersect, source2, distinct, valueAligner: null);
+
+    internal void ApplyIntersect(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Intersect, source2, distinct, valueAligner);
 
     /// <summary>
     ///     Applies UNION operation to the <see cref="SelectExpression" />.
@@ -2380,12 +2437,21 @@ public sealed partial class SelectExpression : TableExpressionBase
     /// <param name="source2">A <see cref="SelectExpression" /> to perform the operation.</param>
     /// <param name="distinct">A bool value indicating if resulting table source should remove duplicates.</param>
     public void ApplyUnion(SelectExpression source2, bool distinct)
-        => ApplySetOperation(SetOperationType.Union, source2, distinct);
+        => ApplySetOperation(SetOperationType.Union, source2, distinct, valueAligner: null);
 
+    internal void ApplyUnion(
+        SelectExpression source2,
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)> valueAligner)
+        => ApplySetOperation(SetOperationType.Union, source2, distinct, valueAligner);
+
+    // The value aligner is supplied by the translator to make value-converted values from the two sides the same kind of
+    // value. The select expression has no access to the type mapping source that this needs.
     private void ApplySetOperation(
         SetOperationType setOperationType,
         SelectExpression select2,
-        bool distinct)
+        bool distinct,
+        Func<SqlExpression, SqlExpression, (SqlExpression, SqlExpression)>? valueAligner)
     {
         var select1 = new SelectExpression(
             alias: null, tables: _tables.ToList(), groupBy: _groupBy.ToList(), projections: [], orderings: _orderings.ToList(),
@@ -2479,6 +2545,11 @@ public sealed partial class SelectExpression : TableExpressionBase
 
             var innerColumn1 = (SqlExpression)expression1;
             var innerColumn2 = (SqlExpression)expression2;
+
+            if (valueAligner is not null)
+            {
+                (innerColumn1, innerColumn2) = valueAligner(innerColumn1, innerColumn2);
+            }
 
             var projectionAlias = GenerateUniqueColumnAlias(
                 GetProjectionAlias(projectionMember)
@@ -4466,6 +4537,9 @@ public sealed partial class SelectExpression : TableExpressionBase
         _preGroupByIdentifier = null;
         _groupIdentifier = null;
 
+        var distinctValuesIdentify = _distinctValuesIdentify;
+        _distinctValuesIdentify = false;
+
         _tables.Add(subquery);
 
         var projectionMap = new Dictionary<SqlExpression, ColumnExpression>(ReferenceEqualityComparer.Instance);
@@ -4576,6 +4650,17 @@ public sealed partial class SelectExpression : TableExpressionBase
             }
 
             _identifier.Add((outerColumn, Comparer: comparer));
+        }
+
+        if (distinctValuesIdentify
+            && _identifier.Count == 0)
+        {
+            // The distinct values of the subquery, each of which is a column here.
+            var distinctValues = _clientProjections.Count > 0 ? _clientProjections : _projectionMapping.Values.ToList();
+            if (distinctValues.All(e => e is ColumnExpression { TypeMapping: not null }))
+            {
+                _identifier.AddRange(distinctValues.Select(e => ((ColumnExpression)e, ((ColumnExpression)e).TypeMapping!.KeyComparer)));
+            }
         }
 
         var childIdentifiers = _childIdentifiers.ToList();

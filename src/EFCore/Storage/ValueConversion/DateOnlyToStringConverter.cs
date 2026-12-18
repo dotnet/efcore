@@ -38,7 +38,8 @@ public class DateOnlyToStringConverter : StringDateOnlyConverter<DateOnly, strin
         : base(
             ToString(),
             ToDateOnly(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
     {
     }
 

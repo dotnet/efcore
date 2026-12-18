@@ -61,6 +61,106 @@ public class SqlServerSqlTranslatingExpressionVisitor(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    protected override SqlExpression? TranslateFromProviderValue(
+        SqlExpression providerValue,
+        ProviderValueFormat format,
+        Type modelClrType,
+        RelationalTypeMapping convertedTypeMapping)
+        // TRY_CONVERT reads the invariant text of a number or a DateTimeOffset as the same value. Text that it cannot read, which
+        // the converter did not write, becomes a null where CAST would fail the query: 'NaN' and 'Infinity' for a floating-point
+        // number, or an enum name that is no longer one. 'NaN' and 'Infinity' are values that the converter writes, so for a
+        // floating-point number the result can be null where the text is not. Other types have not been checked.
+        => format == ProviderValueFormat.InvariantText
+            && (modelClrType.IsEnum ? modelClrType.GetEnumUnderlyingType() : modelClrType) is var valueType
+            && (valueType.IsNumeric() || valueType == typeof(DateTimeOffset))
+            && FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping) is { } unconvertedTypeMapping
+                ? _sqlExpressionFactory.Function(
+                    "TRY_CONVERT",
+                    [_sqlExpressionFactory.Fragment(unconvertedTypeMapping.StoreType), providerValue],
+                    nullable: true,
+                    argumentsPropagateNullability: [false, valueType != typeof(double) && valueType != typeof(float)],
+                    modelClrType,
+                    unconvertedTypeMapping)
+                : base.TranslateFromProviderValue(providerValue, format, modelClrType, convertedTypeMapping);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression? TranslateToProviderValue(
+        SqlExpression unconvertedValue,
+        ProviderValueFormat format,
+        RelationalTypeMapping convertedTypeMapping)
+    {
+        if (format != ProviderValueFormat.Ticks
+            || unconvertedValue.Type.UnwrapNullableType() != typeof(DateTime))
+        {
+            return base.TranslateToProviderValue(unconvertedValue, format, convertedTypeMapping);
+        }
+
+        // DATEDIFF_BIG(microsecond, '0001-01-01', x) * 10 + DATEPART(nanosecond, x) % 1000 / 100, which is exact: a difference
+        // in nanoseconds would overflow, and one in microseconds drops the last digit of a datetime2(7).
+        var longTypeMapping = _typeMappingSource.FindMapping(typeof(long))!;
+        var intTypeMapping = _typeMappingSource.FindMapping(typeof(int))!;
+        var microseconds = _sqlExpressionFactory.Function(
+            "DATEDIFF_BIG",
+            [
+                _sqlExpressionFactory.Fragment("microsecond"),
+                _sqlExpressionFactory.Fragment("CAST('0001-01-01' AS datetime2)"),
+                unconvertedValue
+            ],
+            nullable: true, argumentsPropagateNullability: [false, false, true], typeof(long), longTypeMapping);
+        var nanoseconds = _sqlExpressionFactory.Function(
+            "DATEPART",
+            [_sqlExpressionFactory.Fragment("nanosecond"), unconvertedValue],
+            nullable: true, argumentsPropagateNullability: [false, true], typeof(int), intTypeMapping);
+        var ticks = _sqlExpressionFactory.Multiply(microseconds, _sqlExpressionFactory.Constant(10L, longTypeMapping), longTypeMapping);
+
+        // A date has no time, and DATEPART rejects a time part for it.
+        if (!string.Equals(unconvertedValue.TypeMapping?.StoreTypeNameBase, "date", StringComparison.OrdinalIgnoreCase))
+        {
+            ticks = _sqlExpressionFactory.Add(
+                ticks,
+                _sqlExpressionFactory.Divide(
+                    _sqlExpressionFactory.Modulo(nanoseconds, _sqlExpressionFactory.Constant(1000, intTypeMapping), intTypeMapping),
+                    _sqlExpressionFactory.Constant(100, intTypeMapping), intTypeMapping),
+                longTypeMapping);
+        }
+
+        return new ClrTypeChangeExpression(ticks, unconvertedValue.Type, convertedTypeMapping);
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override RelationalTypeMapping? FindUnconvertedTypeMapping(
+        Type modelClrType,
+        RelationalTypeMapping convertedTypeMapping)
+    {
+        if (modelClrType != typeof(decimal))
+        {
+            return base.FindUnconvertedTypeMapping(modelClrType, convertedTypeMapping);
+        }
+
+        // A cast to decimal needs a precision and scale. The type mapping keeps the ones configured for the value, although
+        // its store type has no use for them. The default of decimal(18, 2), or a scale of zero, would round or overflow the
+        // values, so without both there is nothing to convert to.
+        return convertedTypeMapping is { Precision: { } precision, Scale: { } scale }
+            ? _typeMappingSource.FindMapping(typeof(decimal), storeTypeName: null, precision: precision, scale: scale)
+            : null;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     protected override Expression VisitMember(MemberExpression node)
     {
         switch (node)

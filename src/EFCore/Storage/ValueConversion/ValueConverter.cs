@@ -81,6 +81,54 @@ public abstract class ValueConverter
         LambdaExpression convertFromProviderExpression,
         bool convertsNulls,
         ConverterMappingHints? mappingHints = null)
+        : this(convertToProviderExpression, convertFromProviderExpression, convertsNulls, mappingHints, providerValueSemantics: null)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter" /> class.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+    /// </remarks>
+    /// <param name="convertToProviderExpression">
+    ///     The expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
+    /// </param>
+    /// <param name="convertFromProviderExpression">
+    ///     The expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
+    /// </param>
+    /// <param name="mappingHints">
+    ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
+    ///     facets for the converted data.
+    /// </param>
+    /// <param name="providerValueSemantics">
+    ///     How the provider values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the provider values.
+    /// </param>
+    protected ValueConverter(
+        LambdaExpression convertToProviderExpression,
+        LambdaExpression convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : this(convertToProviderExpression, convertFromProviderExpression, convertsNulls: false, mappingHints, providerValueSemantics)
+    {
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    protected ValueConverter(
+        LambdaExpression convertToProviderExpression,
+        LambdaExpression convertFromProviderExpression,
+        bool convertsNulls,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
     {
         Check.NotNull(convertToProviderExpression);
         Check.NotNull(convertFromProviderExpression);
@@ -89,6 +137,33 @@ public abstract class ValueConverter
         ConvertFromProviderExpression = EnsureContextParameter(convertFromProviderExpression);
         ConvertsNulls = convertsNulls;
         MappingHints = mappingHints;
+
+        if (providerValueSemantics?.Format is ProviderValueMapFormat map)
+        {
+            var modelClrType = convertToProviderExpression.Parameters[0].Type.UnwrapNullableType();
+            var providerClrType = convertToProviderExpression.ReturnType.UnwrapNullableType();
+            foreach (var (providerValue, modelValue) in map.Entries)
+            {
+                if (!providerClrType.IsInstanceOfType(providerValue)
+                    || !modelClrType.IsInstanceOfType(modelValue))
+                {
+                    throw new ArgumentException(
+                        CoreStrings.ProviderValueMapWrongType(
+                            providerValue, modelValue, providerClrType.ShortDisplayName(), modelClrType.ShortDisplayName()),
+                        nameof(providerValueSemantics));
+                }
+            }
+
+            if (map.OtherValuesModelValue is { } otherValuesModelValue
+                && !modelClrType.IsInstanceOfType(otherValuesModelValue))
+            {
+                throw new ArgumentException(
+                    CoreStrings.ProviderValueMapWrongOtherValuesType(otherValuesModelValue, modelClrType.ShortDisplayName()),
+                    nameof(providerValueSemantics));
+            }
+        }
+
+        ProviderValueSemantics = providerValueSemantics;
     }
 
     private static LambdaExpression EnsureContextParameter(LambdaExpression expression)
@@ -179,6 +254,23 @@ public abstract class ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     public virtual ConverterMappingHints? MappingHints { get; }
+
+    /// <summary>
+    ///     How the provider values relate to the model values for equality and ordering, which query translation uses to compare
+    ///     and order by the model values. <see langword="null" /> if the converter says nothing, in which case queries compare
+    ///     and order by the provider values.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This describes values that are not <see langword="null" />. Query translation does not use it for a converter
+    ///         that <see cref="ConvertsNulls" />, which decides what <see langword="null" /> is in the database.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information
+    ///         and examples.
+    ///     </para>
+    /// </remarks>
+    public virtual ProviderValueSemantics? ProviderValueSemantics { get; }
 
     /// <summary>
     ///     If <see langword="true" />, then the nulls will be passed to the converter for conversion. Otherwise null
@@ -284,7 +376,8 @@ public abstract class ValueConverter
     public abstract Expression ConstructorExpression { get; }
 
     /// <summary>
-    ///     The expression representing construction of this object without <see cref="ConverterMappingHints" />.
+    ///     The expression representing construction of this object without <see cref="ConverterMappingHints" /> and without
+    ///     <see cref="ProviderValueSemantics" />, for where the object is only used to convert values.
     /// </summary>
     [EntityFrameworkInternal, Experimental(EFDiagnostics.PrecompiledQueryExperimental)]
     public virtual Expression ConstructorExpressionWithoutMappingHints

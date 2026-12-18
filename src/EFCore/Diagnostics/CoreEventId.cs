@@ -77,6 +77,8 @@ public static class CoreEventId
         QueryCanceled = CoreBaseId + 115,
         StringEnumValueInJson = CoreBaseId + 116,
         InconsistentOwnedDataWarning = CoreBaseId + 117,
+        ProviderValueConvertedInQuery = CoreBaseId + 118,
+        ProviderValueUsedInQueryWarning = CoreBaseId + 119,
 
         // Infrastructure events
         SensitiveDataLoggingEnabledWarning = CoreBaseId + 400,
@@ -357,6 +359,40 @@ public static class CoreEventId
     /// </remarks>
     public static readonly EventId InconsistentOwnedDataWarning
         = MakeQueryId(Id.InconsistentOwnedDataWarning);
+
+    /// <summary>
+    ///     A query converts the provider value of a value-converted value in the database, so that the value is used as the
+    ///     model value and not as the provider value that the value converter writes. An index on the value cannot be used
+    ///     for this.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
+    ///     </para>
+    ///     <para>
+    ///         This event uses the <see cref="ProviderValueConversionEventData" /> payload when used with a
+    ///         <see cref="DiagnosticSource" />.
+    ///     </para>
+    /// </remarks>
+    public static readonly EventId ProviderValueConvertedInQuery
+        = MakeQueryId(Id.ProviderValueConvertedInQuery);
+
+    /// <summary>
+    ///     A query uses a value-converted value by its provider value, for example to compare or order it, although the
+    ///     provider value does not behave like the model value there, because the database provider cannot convert it in the
+    ///     database. The result can differ from that of a query over the model values.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         This event is in the <see cref="DbLoggerCategory.Query" /> category.
+    ///     </para>
+    ///     <para>
+    ///         This event uses the <see cref="ProviderValueConversionEventData" /> payload when used with a
+    ///         <see cref="DiagnosticSource" />.
+    ///     </para>
+    /// </remarks>
+    public static readonly EventId ProviderValueUsedInQueryWarning
+        = MakeQueryId(Id.ProviderValueUsedInQueryWarning);
 
     private static readonly string _infraPrefix = DbLoggerCategory.Infrastructure.Name + ".";
 

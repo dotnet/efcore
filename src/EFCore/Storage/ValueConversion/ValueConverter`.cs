@@ -58,6 +58,36 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     }
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class.
+    /// </summary>
+    /// <remarks>
+    ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="mappingHints">
+    ///     Hints that can be used by the <see cref="ITypeMappingSource" /> to create data types with appropriate
+    ///     facets for the converted data.
+    /// </param>
+    /// <param name="providerValueSemantics">
+    ///     How the provider values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the provider values.
+    /// </param>
+    public ValueConverter(
+        Expression<Func<TModel, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, TModel>> convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls: false,
+            providerValueSemantics)
+    {
+    }
+
+    /// <summary>
     ///     <para>
     ///         Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class, allowing conversion of
     ///         nulls.
@@ -177,6 +207,37 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     }
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class with conversions
+    ///     that receive the current context, when available.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="mappingHints">Hints for the provider type mapping.</param>
+    /// <param name="providerValueSemantics">
+    ///     How the provider values relate to the model values for equality and ordering, or <see langword="null" /> to have queries
+    ///     compare and order by the provider values.
+    /// </param>
+    public ValueConverter(
+        Expression<Func<TModel, DbContext?, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, DbContext?, TModel>> convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        ProviderValueSemantics? providerValueSemantics)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls: false,
+            providerValueSemantics)
+    {
+    }
+
+    /// <summary>
     ///     <para>
     ///         Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class, allowing conversion of
     ///         nulls and conversions that receive the current context, when available.
@@ -254,12 +315,14 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         LambdaExpression convertToProviderExpression,
         LambdaExpression convertFromProviderExpression,
         ConverterMappingHints? mappingHints,
-        bool convertsNulls)
+        bool convertsNulls,
+        ProviderValueSemantics? providerValueSemantics = null)
         : base(
             convertToProviderExpression,
             convertFromProviderExpression,
             convertsNulls,
-            mappingHints)
+            mappingHints,
+            providerValueSemantics)
     {
     }
 
@@ -402,8 +465,18 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
             typeof(bool)
         ])!;
 
+    private static readonly ConstructorInfo ConstructorInfoWithProviderValueSemantics
+        = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+    [
+        typeof(Expression<Func<TModel, DbContext?, TProvider>>),
+        typeof(Expression<Func<TProvider, DbContext?, TModel>>),
+        typeof(ConverterMappingHints),
+        typeof(ProviderValueSemantics)
+    ])!;
+
     private Expression ConstructorExpressionCore(bool includeMappingHints)
     {
+        // The copy without mapping hints is only used to convert values, so it carries nothing that describes them.
         if (!includeMappingHints)
         {
             return ConvertsNulls
@@ -426,6 +499,18 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
                 Expression.Constant(MappingHints.Scale, typeof(int?)),
                 Expression.Constant(MappingHints.IsUnicode, typeof(bool?)))
             : Expression.Default(typeof(ConverterMappingHints));
+
+        // Nothing is claimed about a converter that converts nulls, so there are no semantics to carry.
+        if (ProviderValueSemantics is { } providerValueSemantics
+            && !ConvertsNulls)
+        {
+            return Expression.New(
+                ConstructorInfoWithProviderValueSemantics,
+                ConvertToProviderExpression,
+                ConvertFromProviderExpression,
+                mappingHintsExpression,
+                providerValueSemantics.ConstructorExpression);
+        }
 
         return ConvertsNulls
             ? Expression.New(

@@ -38,7 +38,8 @@ public class DateTimeToStringConverter : StringDateTimeConverter<DateTime, strin
         : base(
             ToString(),
             ToDateTime(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            new ProviderValueSemantics(preservesEquality: true, preservesOrder: true))
     {
     }
 

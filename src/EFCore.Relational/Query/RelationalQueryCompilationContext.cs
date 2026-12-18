@@ -17,6 +17,9 @@ namespace Microsoft.EntityFrameworkCore.Query;
 /// </summary>
 public class RelationalQueryCompilationContext : QueryCompilationContext
 {
+    // The map behind each list of provider values that the query has as a runtime parameter, by the name of the parameter.
+    internal Dictionary<string, ProviderValueMapFormat> ProviderValueLists { get; } = [];
+
     /// <summary>
     ///     Creates a new instance of the <see cref="RelationalQueryCompilationContext" /> class.
     /// </summary>

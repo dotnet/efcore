@@ -26,6 +26,18 @@ LIMIT 2
 """);
     }
 
+    public override async Task Enum_as_string_greater_than_parameter(bool async)
+    {
+        // The enum column that is stored as text is itself not supported in a precompiled query here yet.
+        await TestEnumAsStringGreaterThanParameter(
+            async,
+            errors => Assert.Equal(
+                RelationalStrings.NonDefaultTypeMappingInPrecompiledQuery("SqliteStringTypeMapping"),
+                errors.Single().Exception.Message));
+
+        AssertSql();
+    }
+
     public override async Task Captured_JSON_setters_use_model_reader(bool async)
     {
         await base.Captured_JSON_setters_use_model_reader(async);

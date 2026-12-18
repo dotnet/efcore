@@ -38,7 +38,8 @@ public class NumberToStringConverter<TNumber> : StringNumberConverter<TNumber, s
         : base(
             ToString(),
             ToNumber(),
-            DefaultHints.With(mappingHints))
+            DefaultHints.With(mappingHints),
+            ProviderValueSemanticsFactory.ForNumberAsString(typeof(TNumber)))
     {
     }
 
