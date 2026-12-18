@@ -292,7 +292,8 @@ public abstract class NorthwindIncludeQueryTestBase<TFixture>(TFixture fixture) 
         => AssertQuery(
             async,
             ss => from c in ss.Set<Customer>().Include(c => c.Orders)
-                  from o in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).OrderBy(o => c.CustomerID).Take(5)
+                  from o in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
+                      .OrderBy(o => c.CustomerID).ThenBy(o => o.OrderID).Take(5)
                   where c.CustomerID.StartsWith("F")
                   select c,
             elementAsserter: (e, a) => AssertInclude(e, a, new ExpectedInclude<Customer>(c => c.Orders)));
@@ -303,7 +304,7 @@ public abstract class NorthwindIncludeQueryTestBase<TFixture>(TFixture fixture) 
             async,
             ss => from c in ss.Set<Customer>().Include(c => c.Orders)
                   from o in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID)
-                      .OrderBy(o => c.CustomerID).Take(5).DefaultIfEmpty()
+                      .OrderBy(o => c.CustomerID).ThenBy(o => o.OrderID).Take(5).DefaultIfEmpty()
                   where c.CustomerID.StartsWith("F")
                   select c,
             elementAsserter: (e, a) => AssertInclude(e, a, new ExpectedInclude<Customer>(c => c.Orders)));
@@ -314,7 +315,7 @@ public abstract class NorthwindIncludeQueryTestBase<TFixture>(TFixture fixture) 
             async,
             ss => from c in ss.Set<Customer>().Include(c => c.Orders)
                   from o in ss.Set<Order>().Where(o => o.CustomerID != c.CustomerID)
-                      .OrderBy(o => c.CustomerID).Take(5).DefaultIfEmpty()
+                      .OrderBy(o => c.CustomerID).ThenBy(o => o.OrderID).Take(5).DefaultIfEmpty()
                   where c.CustomerID.StartsWith("F")
                   select c,
             elementAsserter: (e, a) => AssertInclude(e, a, new ExpectedInclude<Customer>(c => c.Orders)));
