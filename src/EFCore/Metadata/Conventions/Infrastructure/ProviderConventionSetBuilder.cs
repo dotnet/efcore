@@ -105,7 +105,8 @@ public class ProviderConventionSetBuilder : IProviderConventionSetBuilder
     }
 
     /// <summary>
-    ///     Replaces an existing convention with a derived convention.
+    ///     Replaces registrations of the first convention type derived from <typeparamref name="TImplementation" />,
+    ///     or of that type and its base types if no derived type is registered in the list.
     /// </summary>
     /// <typeparam name="TConvention">The type of convention being replaced.</typeparam>
     /// <typeparam name="TImplementation">The type of the old convention.</typeparam>
