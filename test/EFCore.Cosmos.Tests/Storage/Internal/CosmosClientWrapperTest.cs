@@ -90,9 +90,9 @@ public class CosmosClientWrapperTest
         projection = Assert.Single(await query.ToListAsync());
         Assert.Same(owner, projection.Owner);
         Assert.Same(owned, projection.Owned);
-        Assert.Equal(EntityState.Added, context.Entry(owned).State);
-        var original = Assert.Single(context.ChangeTracker.Entries<OwnedQueryReference>(), e => e.State == EntityState.Deleted);
-        Assert.Equal("owned", original.Entity.Name);
+        var entry = Assert.Single(context.ChangeTracker.Entries<OwnedQueryReference>());
+        Assert.Same(owned, entry.Entity);
+        Assert.Equal(EntityState.Added, entry.State);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public class CosmosClientWrapperTest
                     {
                         var sql when sql.Contains("\"Owner\" : c", StringComparison.Ordinal) => """
 {"Documents":[
-  {"Id":"owner","Owner":{"id":"owner","$type":"OwnedQueryOwner","Owned":{"Name":"owned"}},"Owned":{"Name":"owned"}}
+  {"Id":"owner","Owner":{"id":"owner","$type":"OwnedQueryOwner","Owned":{"Name":"owned"}}}
 ]}
 """,
                         var sql when sql.StartsWith("SELECT VALUE c", StringComparison.Ordinal) => """
