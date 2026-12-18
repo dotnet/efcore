@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
@@ -53,9 +54,9 @@ public class CosmosQuerySqlGenerator(
         _context = context;
         try
         {
-            _writerOptions = coreOptions?.JsonWriterOptions
-                ?? context?.GetService<ICoreSingletonOptions>().JsonWriterOptions
-                ?? CosmosClientWrapper.JsonWriterOptions;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            _writerOptions = coreOptions?.JsonWriterOptions ?? JsonValueReaderWriter.GetWriterOptions(context);
+#pragma warning restore EF1001
             _sqlBuilder.Clear();
             _parameterValues = parameterValues;
             _sqlParameters = [];

@@ -3,6 +3,7 @@
 
 using Microsoft.EntityFrameworkCore.Cosmos.Diagnostics.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Extensions.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 using CosmosSqlQuery = Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal.CosmosSqlQuery;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
@@ -199,8 +200,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                         var data = CosmosResponseStreamHelper.ExtractContentAsMemory(responseMessage.Content);
 
+#pragma warning disable EF1001 // Internal EF Core API usage.
                         data = ShaperProcessingExpressionVisitor.ExtractDocuments(
-                            data, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context));
+                            data, JsonValueReaderWriter.GetReaderOptions(_cosmosQueryContext.Context));
+#pragma warning restore EF1001
 
                         while (ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
                                    _cosmosQueryContext, data,

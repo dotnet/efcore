@@ -23,16 +23,6 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
     [EntityFrameworkInternal]
     public sealed partial class ShaperProcessingExpressionVisitor : ExpressionVisitor
     {
-        /// <summary>
-        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-        ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-        ///     any release. You should only use it directly in your code with extreme caution and knowing that
-        ///     doing so can result in application failures when updating to a new Entity Framework Core release.
-        /// </summary>
-        [EntityFrameworkInternal]
-        public static JsonReaderData CreateJsonReaderData(Stream stream, DbContext context)
-            => new(stream, context.GetService<ICoreSingletonOptions>().JsonReaderOptions);
-
         private static readonly MethodInfo ThrowReadValueExceptionMethod =
             typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ThrowReadValueException))!;
 
@@ -1025,8 +1015,10 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // JsonValueReaderWriter (which doesn't handle the 'null' token). The stored value may be a JSON 'null'
             // token (e.g. the literal string "null"), which must be materialized as null for an optional property,
             // rather than letting the reader/writer throw. See issues #34881 and #38454.
-            var readerOptions = context?.GetService<ICoreSingletonOptions>().JsonReaderOptions ?? default;
-            var manager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json), readerOptions), null);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+            var manager = new Utf8JsonReaderManager(
+                new JsonReaderData(Encoding.UTF8.GetBytes(json), JsonValueReaderWriter.GetReaderOptions(context)), null);
+#pragma warning restore EF1001
             manager.MoveNext();
 
             return manager.CurrentReader.TokenType == JsonTokenType.Null

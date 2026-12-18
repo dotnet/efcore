@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.SqlServer.Internal;
@@ -960,9 +961,7 @@ public class SqlServerQuerySqlGenerator(
 
     private void GenerateJsonPath(IReadOnlyList<PathSegment> path)
     {
-        var useUnicodeLiteral = path.Any(
-            pathSegment => pathSegment.PropertyName is { } propertyName
-                && propertyName.Any(c => !char.IsAscii(c)));
+        var useUnicodeLiteral = path.Any(pathSegment => pathSegment.PropertyName is { } propertyName && !Ascii.IsValid(propertyName));
 
         Sql.Append(useUnicodeLiteral ? "N'$" : "'$");
 

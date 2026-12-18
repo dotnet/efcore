@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
@@ -198,8 +199,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                         }
 
                         var currentData = _enumerator.Current;
+#pragma warning disable EF1001 // Internal EF Core API usage.
                         _data = ShaperProcessingExpressionVisitor.ExtractDocuments(
-                            currentData, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context));
+                            currentData, JsonValueReaderWriter.GetReaderOptions(_cosmosQueryContext.Context));
+#pragma warning restore EF1001
                     }
 
                     if (!ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
@@ -236,13 +239,15 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             private async ValueTask<ReadOnlyMemory<byte>> ReadExtremumAsync(string projection)
             {
                 var ties = _queryingEnumerable._tieBreakers;
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                var readerOptions = JsonValueReaderWriter.GetReaderOptions(_cosmosQueryContext.Context);
+#pragma warning restore EF1001
                 Shaper<Candidate> readCandidate = ReadCandidate;
                 Candidate winner = default;
                 while (await _enumerator!.MoveNextAsync().ConfigureAwait(false))
                 {
                     var winnerChanged = false;
-                    var data = ShaperProcessingExpressionVisitor.ExtractDocuments(
-                        _enumerator.Current, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context));
+                    var data = ShaperProcessingExpressionVisitor.ExtractDocuments(_enumerator.Current, readerOptions);
                     while (ShaperProcessingExpressionVisitor.TryMaterializeNextJsonCollectionItem(
                                _cosmosQueryContext, data, readCandidate, 0, out var consumed, out Candidate candidate))
                     {
@@ -257,18 +262,13 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                             return candidate.Data;
                         }
 
-                        if (!winner.Key.IsEmpty
-                            && !SameKey(
-                                candidate.Key, winner.Key,
-                                ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context)))
+                        if (!winner.Key.IsEmpty && !SameKey(candidate.Key, winner.Key, readerOptions))
                         {
                             return winner.Data;
                         }
 
                         if (winner.Data.IsEmpty || (winner.Key.IsEmpty && !candidate.Key.IsEmpty)
-                            || (ties != null && ComesFirst(
-                                candidate.SortValues!, winner.SortValues!, ties,
-                                ShaperProcessingExpressionVisitor.GetJsonReaderOptions(_cosmosQueryContext.Context))))
+                            || (ties != null && ComesFirst(candidate.SortValues!, winner.SortValues!, ties, readerOptions)))
                         {
                             winner = candidate;
                             winnerChanged = true;
@@ -288,8 +288,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
                 Candidate ReadCandidate(QueryContext context, ReadOnlyMemory<byte> data, int ordinal, out int bytesConsumed)
                 {
-                    var reader = new Utf8JsonReader(
-                        data.Span, ShaperProcessingExpressionVisitor.GetJsonReaderOptions(context.Context));
+                    var reader = new Utf8JsonReader(data.Span, readerOptions);
                     reader.Read();
                     ReadOnlyMemory<byte> key = default;
                     var sortValues = ties == null ? null : new ReadOnlyMemory<byte>[ties.Length];

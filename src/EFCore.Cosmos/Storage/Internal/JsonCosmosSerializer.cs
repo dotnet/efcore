@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
@@ -23,7 +24,9 @@ public class JsonCosmosSerializer : CosmosSerializer
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public JsonCosmosSerializer()
-        : this(default, CosmosClientWrapper.JsonWriterOptions)
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        : this(default, JsonValueReaderWriter.DefaultWriterOptions)
+#pragma warning restore EF1001
     {
     }
 

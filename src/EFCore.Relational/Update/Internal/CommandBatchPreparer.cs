@@ -319,8 +319,7 @@ public class CommandBatchPreparer : ICommandBatchPreparer
                     (t, comparer) => Dependencies.ModificationCommandFactory.CreateModificationCommand(
                         new ModificationCommandParameters(
                             t, _sensitiveLoggingEnabled, _detailedErrorsEnabled, comparer, generateParameterName,
-                            Dependencies.UpdateLogger)
-                        { JsonWriterOptions = (Dependencies.Options.FindExtension<CoreOptionsExtension>() ?? new()).JsonWriterOptions }));
+                            Dependencies.UpdateLogger)));
                 isMainEntry = sharedCommandsMap.IsMainEntry(entry);
             }
             else
@@ -328,8 +327,7 @@ public class CommandBatchPreparer : ICommandBatchPreparer
                 command = Dependencies.ModificationCommandFactory.CreateModificationCommand(
                     new ModificationCommandParameters(
                         table, sprocMapping?.StoreStoredProcedure, _sensitiveLoggingEnabled, _detailedErrorsEnabled,
-                        comparer: null, generateParameterName, Dependencies.UpdateLogger)
-                    { JsonWriterOptions = (Dependencies.Options.FindExtension<CoreOptionsExtension>() ?? new()).JsonWriterOptions });
+                        comparer: null, generateParameterName, Dependencies.UpdateLogger));
             }
 
             command.AddEntry(entry, isMainEntry);

@@ -122,7 +122,7 @@ public class SqlServerSqlGenerationHelper : RelationalSqlGenerationHelper
     {
         var jsonPath = base.GenerateJsonPath(path);
 
-        return path.Segments.Any(segment => segment.PropertyName is { } propertyName && propertyName.Any(c => !char.IsAscii(c)))
+        return path.Segments.Any(segment => segment.PropertyName is { } propertyName && !Ascii.IsValid(propertyName))
             ? "N" + jsonPath
             : jsonPath;
     }

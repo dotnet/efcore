@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore.Storage.Json;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
 
@@ -77,7 +78,9 @@ public class SqlValueParameter(string name, object? value, JsonWriterOptions? wr
     public override string ToJsonString()
     {
         using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream, writerOptions ?? CosmosClientWrapper.JsonWriterOptions))
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        using (var writer = new Utf8JsonWriter(stream, writerOptions ?? JsonValueReaderWriter.DefaultWriterOptions))
+#pragma warning restore EF1001
         {
             JsonSerializer.Serialize(writer, Value);
         }

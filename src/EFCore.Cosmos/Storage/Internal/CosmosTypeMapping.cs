@@ -87,8 +87,9 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual SqlParameter CreateParameter(string name, object? value, DbContext? context = null)
-        => CreateParameter(
-            name, value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? CosmosClientWrapper.JsonWriterOptions, context);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        => CreateParameter(name, value, JsonValueReaderWriter.GetWriterOptions(context), context);
+#pragma warning restore EF1001
 
     /// <inheritdoc cref="CreateParameter(string, object, DbContext)" />
     public virtual SqlParameter CreateParameter(string name, object? value, JsonWriterOptions writerOptions, DbContext? context = null)
@@ -180,8 +181,9 @@ public class CosmosTypeMapping : CoreTypeMapping
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public virtual string GenerateSqlLiteral(object? value, DbContext? context = null)
-        => GenerateSqlLiteral(
-            value, context?.GetService<ICoreSingletonOptions>().JsonWriterOptions ?? CosmosClientWrapper.JsonWriterOptions, context);
+#pragma warning disable EF1001 // Internal EF Core API usage.
+        => GenerateSqlLiteral(value, JsonValueReaderWriter.GetWriterOptions(context), context);
+#pragma warning restore EF1001
 
     /// <inheritdoc cref="GenerateSqlLiteral(object, DbContext)" />
     public virtual string GenerateSqlLiteral(object? value, JsonWriterOptions writerOptions, DbContext? context = null)
