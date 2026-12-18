@@ -31,6 +31,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
     private readonly ISqlServerSingletonOptions _sqlServerSingletonOptions;
 
     private HashSet<ColumnExpression>? _columnsWithMultipleSetters;
+    private HashSet<ColumnExpression>? _columnsFilteredNotNull;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1012,6 +1013,14 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         // retranslate, using the less efficient JSON_MODIFY() instead for those columns.
         _columnsWithMultipleSetters = [];
 
+        // modify() also fails on a NULL value, so it can only be used on a nullable column when the query's filter already rules out NULL
+        // for it (e.g. Where(b => b.OptionalComplex != null)).
+        _columnsFilteredNotNull = [];
+        if (source.QueryExpression is SelectExpression { Predicate: { } predicate })
+        {
+            CollectColumnsFilteredNotNull(predicate, _columnsFilteredNotNull);
+        }
+
         var translatedSetters = base.TranslateSetters(source, setters, out targetTable);
 
         _columnsWithMultipleSetters = [with(translatedSetters.GroupBy(s => s.Column).Where(g => g.Count() > 1).Select(g => g.Key))];
@@ -1021,6 +1030,41 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         }
 
         return translatedSetters;
+
+        static void CollectColumnsFilteredNotNull(SqlExpression predicate, HashSet<ColumnExpression> columns)
+        {
+            switch (predicate)
+            {
+                case SqlBinaryExpression { OperatorType: ExpressionType.AndAlso } andAlso:
+                    CollectColumnsFilteredNotNull(andAlso.Left, columns);
+                    CollectColumnsFilteredNotNull(andAlso.Right, columns);
+                    break;
+
+                // A non-NULL JSON value (at any path) implies that the JSON column itself isn't NULL.
+                case SqlBinaryExpression { OperatorType: ExpressionType.NotEqual, Left: var left, Right: SqlConstantExpression { Value: null } }
+                    when GetColumn(left) is { } column:
+                    columns.Add(column);
+                    break;
+
+                case SqlBinaryExpression { OperatorType: ExpressionType.NotEqual, Left: SqlConstantExpression { Value: null }, Right: var right }
+                    when GetColumn(right) is { } column:
+                    columns.Add(column);
+                    break;
+
+                case SqlUnaryExpression { OperatorType: ExpressionType.NotEqual, Operand: var operand }
+                    when GetColumn(operand) is { } column:
+                    columns.Add(column);
+                    break;
+            }
+
+            static ColumnExpression? GetColumn(SqlExpression expression)
+                => expression switch
+                {
+                    ColumnExpression column => column,
+                    JsonScalarExpression { Json: ColumnExpression column } => column,
+                    _ => null
+                };
+        }
     }
 #pragma warning restore EF1001 // Internal EF Core API usage.
 
@@ -1113,7 +1157,10 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         // To work around this limitation, we do a first translation pass which may generate multiple modify invocations on the same JSON column (and
         // which would fail if sent to SQL Server); we then detect this case in TranslateExecuteUpdate, populate _columnsWithMultipleSetters with the
         // problematic columns, and then retranslate, using the less efficient JSON_MODIFY() instead for those columns.
+        // modify also fails on a NULL value, so nullable columns (e.g. optional complex properties) use JSON_MODIFY(), which returns NULL,
+        // unless the query's filter already rules out NULL for the column.
         if (jsonColumn.TypeMapping!.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
+            && (!jsonColumn.IsNullable || _columnsFilteredNotNull?.Any(c => c.TableAlias == jsonColumn.TableAlias && c.Name == jsonColumn.Name) == true)
             && (_columnsWithMultipleSetters is null || !_columnsWithMultipleSetters.Contains(jsonColumn)))
         {
             // UPDATE ... SET [x].modify('$.a.b', 'foo')

@@ -131,6 +131,53 @@ FROM [RootEntity] AS [r]
         }
     }
 
+    public override async Task Update_property_inside_optional_associate_filtered_not_null()
+    {
+        await base.Update_property_inside_optional_associate_filtered_not_null();
+
+        AssertExecuteUpdateSql(
+            """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [OptionalAssociate].modify('$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE [r].[OptionalAssociate] IS NOT NULL
+""");
+    }
+
+    public override async Task Update_property_inside_optional_associate_filter_not_ruling_out_null()
+    {
+        await base.Update_property_inside_optional_associate_filter_not_ruling_out_null();
+
+        AssertExecuteUpdateSql(
+            """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE [r].[OptionalAssociate] IS NOT NULL OR [r].[Id] > 0
+""");
+    }
+
+    public override async Task Update_property_inside_optional_associate_with_null_rows()
+    {
+        await base.Update_property_inside_optional_associate_with_null_rows();
+
+        AssertExecuteUpdateSql(
+            """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+""");
+    }
+
     public override async Task Update_property_on_projected_associate()
     {
         await base.Update_property_on_projected_associate();
