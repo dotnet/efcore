@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -489,6 +490,24 @@ class TestContainer
             """new CSharpToLinqTranslatorTest.Blog(8) { Name = "foo" }""");
 
     [Fact]
+    public void ObjectCreation_with_collection_initializer()
+        => AssertExpression(
+            () => new List<int> { 1, 2 },
+            "new List<int> { 1, 2 }");
+
+    [Fact]
+    public void ObjectCreation_with_dictionary_initializer()
+        => AssertExpression(
+            () => new Dictionary<string, int> { { "a", 1 }, { "b", 2 } },
+            """new Dictionary<string, int> { { "a", 1 }, { "b", 2 } }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_overloaded_Add()
+        => AssertExpression(
+            () => new CollectionWithAddOverloads { 1, "a", { "b", 2 } },
+            """new CSharpToLinqTranslatorTest.CollectionWithAddOverloads { 1, "a", { "b", 2 } }""");
+
+    [Fact]
     public void ObjectCreation_with_parameterless_struct_constructor()
         => AssertExpression(
             () => new DateTime(),
@@ -686,6 +705,26 @@ _ = {code};
 
         public int Id { get; set; }
         public string? Name { get; set; }
+    }
+
+    public class CollectionWithAddOverloads : IEnumerable<object>
+    {
+        private readonly List<object> _items = [];
+
+        public void Add(int item)
+            => _items.Add(item);
+
+        public void Add(string item)
+            => _items.Add(item);
+
+        public void Add(string key, int value)
+            => _items.Add((key, value));
+
+        public IEnumerator<object> GetEnumerator()
+            => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
     }
 
     public class SomeGenericType<T1>

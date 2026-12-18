@@ -990,24 +990,34 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                             : Bind(memberInfo, Visit(value));
                     }));
 
-            // Non-assignment initializer => list initializer (new List<int> { 1, 2, 3 })
+            // Non-assignment initializer => collection initializer (new List<int> { 1, 2 }, new Dictionary<string, int> { { "a", 1 } })
             default:
-                // Find the correct Add() method on the collection type
-                // TODO: This doesn't work if there are multiple Add() methods (contrived). Complete solution would be to find the base
-                // TODO: type for all initializer expressions and find an Add overload of that type (or a superclass thereof)
-                var addMethod = type.GetMethods().SingleOrDefault(m => m.Name == "Add" && m.GetParameters().Length == 1);
-                if (addMethod is null)
-                {
-                    throw new InvalidOperationException(
-                        $"Couldn't find single Add method on type '{type.Name}', required for list initializer");
-                }
-
-                // TODO: Dictionary initializer, where each ElementInit has more than one expression
-
                 return ListInit(
                     newExpression,
-                    node.Initializer.Expressions.Select(e => ElementInit(addMethod, Visit(e))));
+                    node.Initializer.Expressions.Select(e => TranslateElementInit(type, e)));
         }
+    }
+
+    private ElementInit TranslateElementInit(Type collectionType, ExpressionSyntax element)
+    {
+        // Roslyn already picked the Add overload for each element, use that instead of looking it up ourselves
+        if (_semanticModel.GetCollectionInitializerSymbolInfo(element).Symbol is not IMethodSymbol addMethodSymbol)
+        {
+            throw new InvalidOperationException($"ObjectCreation: couldn't find Add method for collection initializer element: {element}");
+        }
+
+        var parameterTypes = addMethodSymbol.Parameters.Select(p => ResolveType(p.Type)).ToArray();
+        var addMethod = collectionType.GetMethod(
+                addMethodSymbol.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, parameterTypes)
+            ?? throw new InvalidOperationException(
+                $"ObjectCreation: couldn't find method '{addMethodSymbol.Name}' on type '{collectionType.Name}': {element}");
+
+        IEnumerable<ExpressionSyntax> arguments = element is InitializerExpressionSyntax complexElement
+            && complexElement.IsKind(SyntaxKind.ComplexElementInitializerExpression)
+                ? complexElement.Expressions
+                : [element];
+
+        return ElementInit(addMethod, arguments.Select((a, i) => Visit(a, parameterTypes[i])));
     }
 
     /// <summary>

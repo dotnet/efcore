@@ -2753,7 +2753,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             // C# collection initialization syntax only works when Add is called on an IEnumerable, but LINQ supports arbitrary add
             // methods. Skip these, we'll add them later outside the initializer
             if (!node.NewExpression.Type.IsAssignableTo(typeof(IEnumerable))
-                || node.Initializers.Any(e => e.AddMethod.Name != "Add" || e.Arguments.Count != 1))
+                || node.Initializers.Any(e => e.AddMethod.Name != "Add" || e.Arguments.Count == 0))
             {
                 incompatibleListBindings ??= [];
                 incompatibleListBindings.Add(initializer);
@@ -2791,9 +2791,17 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     /// <inheritdoc />
     protected override ElementInit VisitElementInit(ElementInit node)
     {
-        Check.DebugAssert(node.Arguments.Count == 1);
+        if (node.Arguments is [var argument])
+        {
+            Visit(argument);
 
-        Visit(node.Arguments.Single());
+            return node;
+        }
+
+        // Add with more than one argument, e.g. dictionary's { "a", 1 }
+        Result = InitializerExpression(
+            SyntaxKind.ComplexElementInitializerExpression,
+            SeparatedList(node.Arguments.Select(Translate<ExpressionSyntax>)));
 
         return node;
     }

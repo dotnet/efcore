@@ -2249,6 +2249,27 @@ new List<int>()
 """);
 
     [Fact]
+    public void ListInit_node_with_multiple_arguments()
+        => AssertExpression(
+            ListInit(
+                New(typeof(Dictionary<string, int>)),
+                ElementInit(typeof(Dictionary<string, int>).GetMethod(nameof(Dictionary<string, int>.Add))!, Constant("a"), Constant(8)),
+                ElementInit(typeof(Dictionary<string, int>).GetMethod(nameof(Dictionary<string, int>.Add))!, Constant("b"), Constant(9))),
+            """
+new Dictionary<string, int>()
+{
+    {
+        "a",
+        8
+    },
+    {
+        "b",
+        9
+    }
+}
+""");
+
+    [Fact]
     public void TypeEqual_node()
         => AssertExpression(
             TypeEqual(Parameter(typeof(object), "p"), typeof(int)),
