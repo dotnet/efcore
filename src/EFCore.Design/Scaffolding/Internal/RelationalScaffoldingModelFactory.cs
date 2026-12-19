@@ -18,8 +18,8 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 /// </summary>
 public class RelationalScaffoldingModelFactory : IScaffoldingModelFactory
 {
-    internal const string NavigationNameUniquifyingPattern = "{0}Navigation";
-    internal const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
+    private const string NavigationNameUniquifyingPattern = "{0}Navigation";
+    private const string SelfReferencingPrincipalEndNavigationNamePattern = "Inverse{0}";
 
     private readonly IOperationReporter _reporter;
     private readonly ICandidateNamingService _candidateNamingService;

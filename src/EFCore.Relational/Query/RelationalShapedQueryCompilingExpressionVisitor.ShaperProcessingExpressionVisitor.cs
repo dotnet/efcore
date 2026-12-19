@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -2634,9 +2635,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
         }
 
         /// <summary>
-        ///     Injects JSON shaper code for JSON-mapped complex properties.
+        ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+        ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+        ///     any release. You should only use it directly in your code with extreme caution and knowing that
+        ///     doing so can result in application failures when updating to a new Entity Framework Core release.
         /// </summary>
-        internal void ProcessTopLevelComplexJsonProperties(
+        /// <remarks>
+        ///     Injects JSON shaper code for JSON-mapped complex properties.
+        /// </remarks>
+        [EntityFrameworkInternal]
+        public void ProcessTopLevelComplexJsonProperties(
             StructuralTypeShaperExpression shaper,
             ParameterExpression instanceVariable,
             List<Expression> expressions)
@@ -2672,7 +2680,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             }
         }
 
-        internal ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
+        private ParameterExpression GenerateJsonReader(int jsonColumnIndex, ITypeBase structuralType, IColumnBase? jsonColumn = null)
         {
             Check.DebugAssert(structuralType.IsMappedToJson());
 

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
@@ -136,17 +137,33 @@ public sealed partial class SelectExpression
 
     #region Non-entity nullability markers
 
-    // true when this SelectExpression currently carries any non-entity nullability marker. Used to assert the invariant
-    // that a non-grouping subquery clone never strands a live marker (Clone() deliberately drops markers).
-    internal bool HasNonEntityNullabilityMarkers
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     true when this SelectExpression currently carries any non-entity nullability marker. Used to assert the invariant
+    ///     that a non-grouping subquery clone never strands a live marker (Clone() deliberately drops markers).
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public bool HasNonEntityNullabilityMarkers
         => _nonEntityNullabilityMarkers is { Count: > 0 };
 
-    // Rebuilds a grouping element's shaper against `clone` (a correlated-subquery clone of this SelectExpression) while
-    // carrying any recorded non-entity nullability marker across. Owns the whole protocol -- construct the remapper,
-    // propagate markers before visiting, visit, re-key after visiting -- so callers cannot get the ordering wrong.
-    // Internal infrastructure: only called within EFCore.Relational (ApplyGrouping and the grouping-element subquery
-    // translation in RelationalQueryableMethodTranslatingExpressionVisitor), so it is not part of the public surface.
-    internal Expression RemapGroupingElementShaper(SelectExpression clone, Expression shaperExpression)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Rebuilds a grouping element's shaper against `clone` (a correlated-subquery clone of this SelectExpression) while
+    ///     carrying any recorded non-entity nullability marker across. Owns the whole protocol -- construct the remapper,
+    ///     propagate markers before visiting, visit, re-key after visiting -- so callers cannot get the ordering wrong.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public Expression RemapGroupingElementShaper(SelectExpression clone, Expression shaperExpression)
     {
         var remapper = new GroupingElementShaperRemappingExpressionVisitor(this, clone);
         PropagateNonEntityNullabilityMarkersTo(clone, remapper);

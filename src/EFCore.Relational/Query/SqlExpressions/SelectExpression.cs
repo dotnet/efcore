@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -25,7 +26,14 @@ namespace Microsoft.EntityFrameworkCore.Query.SqlExpressions;
 [DebuggerDisplay("{PrintShortSql(), nq}")]
 public sealed partial class SelectExpression : TableExpressionBase
 {
-    internal const string DiscriminatorColumnAlias = "Discriminator";
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public const string DiscriminatorColumnAlias = "Discriminator";
     private static readonly IdentifierComparer IdentifierComparerInstance = new();
 
     private readonly List<ProjectionExpression> _projection = [];
@@ -38,8 +46,23 @@ public sealed partial class SelectExpression : TableExpressionBase
 
     private readonly SqlAliasManager _sqlAliasManager;
 
-    internal bool IsMutable { get; private set; } = true;
-    internal bool HasClientProjections
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public bool IsMutable { get; private set; } = true;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public bool HasClientProjections
         => _clientProjections.Count > 0;
     private Dictionary<ProjectionMember, Expression> _projectionMapping = [];
     private List<Expression> _clientProjections = [];
@@ -1860,9 +1883,18 @@ public sealed partial class SelectExpression : TableExpressionBase
         }
     }
 
-    // Replaces the grouping with grouping sets, each given as the indexes of the current grouping terms it groups by. Returns the
-    // shaper to translate the rest of the query over, or null if the grouping can't be expressed as grouping sets.
-    internal RelationalGroupByShaperExpression? ApplyGroupingSets(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Replaces the grouping with grouping sets, each given as the indexes of the current grouping terms it groups by. Returns the
+    ///     shaper to translate the rest of the query over, or null if the grouping can't be expressed as grouping sets.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public RelationalGroupByShaperExpression? ApplyGroupingSets(
         RelationalGroupByShaperExpression groupByShaper,
         IReadOnlyList<IReadOnlyList<int>> sets)
     {
@@ -1889,9 +1921,18 @@ public sealed partial class SelectExpression : TableExpressionBase
             groupByShaper.GroupingEnumerable) { OwningSelectExpression = groupByShaper.OwningSelectExpression };
     }
 
-    // A subquery over the elements of a group correlates on every key column, and so can't find the rows of a set that leaves one
-    // out. Any other subquery is declined along with it, to stay on the safe side.
-    internal bool ContainsSubqueryOverGroupingSets()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     A subquery over the elements of a group correlates on every key column, and so can't find the rows of a set that leaves one
+    ///     out. Any other subquery is declined along with it, to stay on the safe side.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public bool ContainsSubqueryOverGroupingSets()
     {
         var visitor = new SubqueryFindingExpressionVisitor();
         foreach (var expression in _projectionMapping.Values.Concat(_clientProjections))
@@ -1904,9 +1945,18 @@ public sealed partial class SelectExpression : TableExpressionBase
         return visitor.Found;
     }
 
-    // Once distinct, the projected values identify a row, which the grouping sets themselves couldn't. Only columns can be
-    // identifiers, so the query is pushed down for them to be that.
-    internal void ApplyDistinctOverGroupingSets()
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Once distinct, the projected values identify a row, which the grouping sets themselves couldn't. Only columns can be
+    ///     identifiers, so the query is pushed down for them to be that.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public void ApplyDistinctOverGroupingSets()
     {
         ApplyDistinct();
         PushdownIntoSubquery();
@@ -2035,11 +2085,19 @@ public sealed partial class SelectExpression : TableExpressionBase
             ? (new ProviderValueProjectionBindingExpression(projectionBinding, typeMapping), typeMapping.ProviderValueComparer)
             : (projectionBinding, comparer);
 
-    // Keeps the first row of each group in place of the grouping. Rows are numbered with
-    // ROW_NUMBER() OVER(PARTITION BY <grouping terms> ORDER BY <orderings>) and filtered to 1, as AddJoin does for a group's element.
-    // `projection` is an expression over the grouping terms (e.g. the key selector), returned remapped to the new columns.
-    // Internal infrastructure: only called from RelationalQueryableMethodTranslatingExpressionVisitor.
-    internal Expression ApplyFirstRowPerGroup(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Keeps the first row of each group in place of the grouping. Rows are numbered with
+    ///     ROW_NUMBER() OVER(PARTITION BY &lt;grouping terms&gt; ORDER BY &lt;orderings&gt;) and filtered to 1, as AddJoin does for a group's element.
+    ///     `projection` is an expression over the grouping terms (e.g. the key selector), returned remapped to the new columns.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public Expression ApplyFirstRowPerGroup(
         Expression projection,
         IReadOnlyList<OrderingExpression> orderings,
         ISqlExpressionFactory sqlExpressionFactory)
@@ -2081,11 +2139,18 @@ public sealed partial class SelectExpression : TableExpressionBase
                 : [new OrderingExpression(new SqlFragmentExpression("(SELECT 1)", typeof(int)), true)];
 
     /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
     ///     Identifies the groups of a final GroupBy by the given value, computed by the database, rather than by comparing the grouping
     ///     terms on the client.
-    /// </summary>
+    /// </remarks>
     /// <param name="groupIdentifier">A value which is equal for rows of the same group, and differs between consecutive groups.</param>
-    internal void ApplyGroupIdentifier(SqlExpression groupIdentifier)
+    [EntityFrameworkInternal]
+    public void ApplyGroupIdentifier(SqlExpression groupIdentifier)
     {
         Check.DebugAssert(_groupBy.Count > 0, "The selectExpression doesn't have grouping terms.");
 
@@ -2252,7 +2317,14 @@ public sealed partial class SelectExpression : TableExpressionBase
     public void ClearOrdering()
         => _orderings.Clear();
 
-    internal void TryApplyExtremalKeyLookup(ISqlExpressionFactory sqlExpressionFactory, SqlExpression limit)
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public void TryApplyExtremalKeyLookup(ISqlExpressionFactory sqlExpressionFactory, SqlExpression limit)
     {
         if (this is
             {
@@ -3510,9 +3582,18 @@ public sealed partial class SelectExpression : TableExpressionBase
     // synthesized internal columns such as "empty"). Decoupled from the PascalCase NullabilityMarkerHolder.Marker field name.
     private const string NullabilityMarkerAlias = "marker";
 
-    // Shared with RelationalProjectionBindingExpressionVisitor so the outer-projection re-binding of the marker keys off the same
-    // synthetic member, ensuring GetProjectionAlias forces the lowercase alias for the marker on the outer SELECT too.
-    internal static readonly MemberInfo NullabilityMarkerMemberInfo
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Shared with RelationalProjectionBindingExpressionVisitor so the outer-projection re-binding of the marker keys off the same
+    ///     synthetic member, ensuring GetProjectionAlias forces the lowercase alias for the marker on the outer SELECT too.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public static readonly MemberInfo NullabilityMarkerMemberInfo
         = typeof(NullabilityMarkerHolder).GetField(nameof(NullabilityMarkerHolder.Marker))!;
 
     // A synthetic projection member used as the key for the #30915 nullability marker in the nullable side's _projectionMapping.
@@ -4315,15 +4396,23 @@ public sealed partial class SelectExpression : TableExpressionBase
     public void PushdownIntoSubquery()
         => PushdownIntoSubqueryInternal();
 
-    // Lowers a single-result subquery held as a client projection (e.g. the group element of
-    // GroupBy(k).Select(g => g.First())) into this SelectExpression as a prunable to-one OUTER APPLY —
-    // the same lowering ApplyProjection defers to the end of translation, but on demand, so that the
-    // result can still be composed over (joined, re-projected) instead of failing with
-    // "ProjectionBindingExpression could not be translated". The inner projections are appended to
-    // `clientProjectionList` (the projection binder's working list, which replaces this
-    // SelectExpression's projections once the binder completes) and the remapped inner shaper is returned.
-    // Internal infrastructure: only called from RelationalProjectionBindingExpressionVisitor.
-    internal Expression LowerSingleResultSubquery(
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    /// <remarks>
+    ///     Lowers a single-result subquery held as a client projection (e.g. the group element of
+    ///     GroupBy(k).Select(g => g.First())) into this SelectExpression as a prunable to-one OUTER APPLY —
+    ///     the same lowering ApplyProjection defers to the end of translation, but on demand, so that the
+    ///     result can still be composed over (joined, re-projected) instead of failing with
+    ///     "ProjectionBindingExpression could not be translated". The inner projections are appended to
+    ///     `clientProjectionList` (the projection binder's working list, which replaces this
+    ///     SelectExpression's projections once the binder completes) and the remapped inner shaper is returned.
+    /// </remarks>
+    [EntityFrameworkInternal]
+    public Expression LowerSingleResultSubquery(
         ShapedQueryExpression shapedQueryExpression,
         List<Expression> clientProjectionList)
     {
