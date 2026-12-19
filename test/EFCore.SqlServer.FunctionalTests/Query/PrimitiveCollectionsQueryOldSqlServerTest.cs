@@ -1760,6 +1760,268 @@ ORDER BY [p].[Id]
     public override Task Inline_collection_Join_ordered_column_collection()
         => AssertCompatibilityLevelTooLow(() => base.Inline_collection_Join_ordered_column_collection());
 
+    public override Task Concat_of_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_then_Contains());
+
+    public override Task Union_of_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Union_of_column_collections_then_Contains());
+
+    public override Task Concat_of_anonymous_types_with_column_collection_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_anonymous_types_with_column_collection_then_Contains());
+
+    public override Task Concat_of_column_collections_then_Where_Count()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_then_Where_Count());
+
+    public override Task Concat_of_string_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_string_column_collections_then_Contains());
+
+    public override Task Concat_of_column_collections_then_Contains_parameter()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_then_Contains_parameter());
+
+    public override Task Concat_of_column_collections_then_Contains_then_Select_Count()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_then_Contains_then_Select_Count());
+
+    public override Task Distinct_of_column_collection_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Distinct_of_column_collection_then_Contains());
+
+    public override async Task Concat_of_column_collections_then_Select_Contains_with_client_argument()
+    {
+        await base.Concat_of_column_collections_then_Select_Contains_with_client_argument();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
+""");
+    }
+
+    public override Task Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection()
+        => AssertTranslationFailed(base.Concat_of_column_collections_then_Select_subquery_with_Contains_on_projected_collection);
+
+    public override async Task Distinct_of_projected_parameter_collection_then_Contains()
+    {
+        await base.Distinct_of_projected_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values='[1,10,111]' (Size = 4000)
+@values1='1'
+@values2='10'
+@values3='111'
+
+SELECT DISTINCT [p].[Id], @values AS [Values]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override async Task Concat_of_column_collections_then_Select_TakeLast()
+    {
+        await base.Concat_of_column_collections_then_Select_TakeLast();
+
+        AssertSql(
+            """
+SELECT [p].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p]
+UNION ALL
+SELECT [p0].[Ints]
+FROM [PrimitiveCollectionsEntity] AS [p0]
+""");
+    }
+
+    public override Task Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_anonymous_types_with_entity_and_column_collection_then_Contains());
+
+    public override Task Concat_of_nullable_column_collections_then_Contains_null()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_nullable_column_collections_then_Contains_null());
+
+    public override Task Concat_of_nullable_column_collections_then_Contains_nullable_parameter()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_nullable_column_collections_then_Contains_nullable_parameter());
+
+    public override Task Except_of_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Except_of_column_collections_then_Contains());
+
+    public override Task Intersect_of_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Intersect_of_column_collections_then_Contains());
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Contains()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values='[1,2,3]' (Size = 4000)
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT DISTINCT [p].[Id], @values AS [Values]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    WHERE [p].[Id] IN (@values1, @values2, @values3)
+) AS [p0]
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Any_with_predicate()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Any_with_predicate();
+
+        AssertSql(
+            """
+@values='[1,2,3]' (Size = 4000)
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT DISTINCT [p].[Id], @values AS [Values]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    WHERE [p].[Id] IN (@values1, @values2, @values3)
+) AS [p0]
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_parameter_collection_then_Count_with_predicate()
+    {
+        await base.Distinct_of_projection_with_parameter_collection_then_Count_with_predicate();
+
+        AssertSql(
+            """
+@values='[2,3,4]' (Size = 4000)
+@values1='2'
+@values2='3'
+@values3='4'
+
+SELECT [p0].[Id]
+FROM (
+    SELECT DISTINCT [p].[Id], @values AS [Values]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    WHERE (
+        SELECT COUNT(*)
+        FROM (VALUES (@values1), (@values2), (@values3)) AS [v]([Value])
+        WHERE [v].[Value] > [p].[Id]) = 2
+) AS [p0]
+""");
+    }
+
+    public override async Task Distinct_of_projection_with_inline_collection_then_Contains()
+    {
+        await base.Distinct_of_projection_with_inline_collection_then_Contains();
+
+        AssertSql(
+            """
+SELECT [p0].[Id]
+FROM (
+    SELECT DISTINCT [p].[Id], N'[1,2]' AS [Values]
+    FROM [PrimitiveCollectionsEntity] AS [p]
+    WHERE [p].[Id] IN (1, 2)
+) AS [p0]
+""");
+    }
+
+    public override async Task DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains()
+    {
+        await base.DefaultIfEmpty_of_projection_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p].[Id]
+FROM (
+    SELECT 1 AS empty
+) AS [e]
+LEFT JOIN [PrimitiveCollectionsEntity] AS [p] ON 1 = 1
+WHERE [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override async Task GroupBy_result_selector_with_parameter_collection_then_Contains()
+    {
+        await base.GroupBy_result_selector_with_parameter_collection_then_Contains();
+
+        AssertSql(
+            """
+@values1='1'
+@values2='2'
+@values3='3'
+
+SELECT [p].[Id]
+FROM [PrimitiveCollectionsEntity] AS [p]
+GROUP BY [p].[Id]
+HAVING [p].[Id] IN (@values1, @values2, @values3)
+""");
+    }
+
+    public override Task Concat_of_List_column_collections_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_List_column_collections_then_Contains());
+
+    public override Task Concat_of_column_collections_with_same_element_conversion_then_Contains()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_with_same_element_conversion_then_Contains());
+
+    public override async Task Concat_of_column_collections_with_different_element_provider_types_throws()
+    {
+        await base.Concat_of_column_collections_with_different_element_provider_types_throws();
+
+        AssertSql(
+            """
+SELECT [t].[Ints]
+FROM [TestEntity] AS [t]
+UNION ALL
+SELECT [t0].[Ints]
+FROM [TestEntityWithConvertedInts] AS [t0]
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_element_converter_on_one_side_throws()
+    {
+        await base.Concat_of_column_collections_with_element_converter_on_one_side_throws();
+
+        AssertSql();
+    }
+
+    public override Task Concat_of_column_collections_with_element_converters_on_both_sides(bool sameInstance)
+        // With separate converter instances, the warning is raised before the translation fails
+        => sameInstance
+            ? AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_with_element_converters_on_both_sides(sameInstance))
+            : base.Concat_of_column_collections_with_element_converters_on_both_sides(sameInstance);
+
+    public override Task Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn()
+        => AssertCompatibilityLevelTooLow(() => base.Concat_of_column_collections_with_the_same_built_in_element_conversion_does_not_warn());
+
+    public override async Task Concat_of_byte_array_columns_then_Contains()
+    {
+        await base.Concat_of_byte_array_columns_then_Contains();
+
+        AssertSql(
+            """
+SELECT [u].[Bytes]
+FROM (
+    SELECT [t].[Bytes]
+    FROM [TestEntityWithBytes] AS [t]
+    UNION ALL
+    SELECT [t0].[Bytes]
+    FROM [TestEntityWithBytes] AS [t0]
+) AS [u]
+WHERE CHARINDEX(0x03, [u].[Bytes]) > 0
+""");
+    }
+
+    public override async Task Concat_of_column_collections_with_different_element_conversions_throws()
+    {
+        await base.Concat_of_column_collections_with_different_element_conversions_throws();
+
+        AssertSql();
+    }
+
     public override Task Parameter_collection_Concat_column_collection()
         => AssertCompatibilityLevelTooLow(() => base.Parameter_collection_Concat_column_collection());
 

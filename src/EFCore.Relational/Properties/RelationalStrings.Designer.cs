@@ -2224,6 +2224,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => GetString("SelectExpressionUpdateNotSupportedWhileMutable");
 
         /// <summary>
+        ///     The primitive collections combined by the set operation have element type mappings that aren't compatible ('{storeType1}' and '{storeType2}'). Use the same element conversion and facets for both collections, or perform the set operation on the elements instead.
+        /// </summary>
+        public static string SetOperationOverCollectionsWithIncompatibleElementMappings(object? storeType1, object? storeType2)
+            => string.Format(
+                GetString("SetOperationOverCollectionsWithIncompatibleElementMappings", nameof(storeType1), nameof(storeType2)),
+                storeType1, storeType2);
+
+        /// <summary>
         ///     Set operations over different entity or complex types are not supported ('{type1}' and '{type2}').
         /// </summary>
         public static string SetOperationOverDifferentStructuralTypes(object? type1, object? type2)
@@ -4751,6 +4759,31 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics.Internal
             }
 
             return (EventDefinition)definition;
+        }
+
+        /// <summary>
+        ///     A set operation combines primitive collections whose elements are converted by different value converter instances ('{converterType1}' and '{converterType2}'). EF can't verify that they convert values in the same way, and uses only one of them for the result. Validate that the converters are compatible.
+        /// </summary>
+        public static EventDefinition<string, string> LogSetOperationOverUnverifiedElementConverters(IDiagnosticsLogger logger)
+        {
+            var definition = ((RelationalLoggingDefinitions)logger.Definitions).LogSetOperationOverUnverifiedElementConverters;
+            if (definition == null)
+            {
+                definition = NonCapturingLazyInitializer.EnsureInitialized(
+                    ref ((RelationalLoggingDefinitions)logger.Definitions).LogSetOperationOverUnverifiedElementConverters,
+                    logger,
+                    static logger => new EventDefinition<string, string>(
+                        logger.Options,
+                        RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning,
+                        LogLevel.Warning,
+                        "RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning",
+                        level => LoggerMessage.Define<string, string>(
+                            level,
+                            RelationalEventId.SetOperationOverUnverifiedElementConvertersWarning,
+                            _resourceManager.GetString("LogSetOperationOverUnverifiedElementConverters")!)));
+            }
+
+            return (EventDefinition<string, string>)definition;
         }
 
         /// <summary>
