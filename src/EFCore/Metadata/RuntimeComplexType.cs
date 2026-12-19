@@ -158,12 +158,12 @@ public class RuntimeComplexType : RuntimeTypeBase, IRuntimeComplexType
     /// </summary>
     public override PropertyCounts CalculateCounts()
     {
-        Check.DebugAssert(ComplexProperty.IsCollection, $"ComplexType {Name} is not a collection");
-
         if (_counts == null)
         {
-            // This will calculate the _counts for all contained complex collections
-            var _ = ContainingEntityType.CalculateCounts();
+            // This will calculate the _counts for all contained complex collections. For non-collection
+            // complex types, the counts are the same as the containing entity type.
+            var counts = ContainingEntityType.CalculateCounts();
+            _counts ??= counts;
         }
 
         return _counts!;

@@ -3134,6 +3134,29 @@ public abstract class PropertyValuesTestBase<TFixture>(TFixture fixture) : IClas
     }
 
     [Fact]
+    public virtual void Setting_complex_current_values_from_DTO_works()
+    {
+        using var context = CreateContext();
+        var supplier = context.Set<Supplier33307>().Single();
+        var entry = context.Entry(supplier);
+
+        entry.CurrentValues.SetValues(
+            new SupplierDto
+            {
+                Id = supplier.Id,
+                Name = "NewName",
+                Address = new AddressDto { Street = "NewStreet", Altitude = 1.5, Number = 7 },
+                Foo = "NewFoo"
+            });
+
+        Assert.Equal("NewName", supplier.Name);
+        Assert.Equal("NewStreet", supplier.Address.Street);
+        Assert.Equal(1.5, supplier.Address.Altitude);
+        Assert.Equal(7, supplier.Address.Number);
+        Assert.Equal("NewFoo", supplier.Foo);
+    }
+
+    [Fact]
     public virtual void SetValues_throws_for_complex_collection_with_non_list_value()
     {
         using var context = CreateContext();
@@ -3909,6 +3932,21 @@ public abstract class PropertyValuesTestBase<TFixture>(TFixture fixture) : IClas
     protected class PastEmployee : Employee
     {
         public DateTime TerminationDate { get; set; }
+    }
+
+    protected class SupplierDto
+    {
+        public int Id { get; set; }
+        public string? Name { get; set; }
+        public AddressDto? Address { get; set; }
+        public string? Foo { get; set; }
+    }
+
+    protected class AddressDto
+    {
+        public string? Street { get; set; }
+        public double? Altitude { get; set; }
+        public int? Number { get; set; }
     }
 
     protected class SchoolDto
