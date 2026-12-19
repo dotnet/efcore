@@ -54,6 +54,8 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
+            _inMemoryShapedQueryCompilingExpressionVisitor.PrepareOwnedEntityTracking(shaperExpression);
+
             var result = Visit(shaperExpression);
             _expressions.Add(result);
             result = Block(_variables, _expressions);
@@ -140,7 +142,7 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
                                     GenerateFixup(
                                             includingClrType, relatedEntityClrType, includeExpression.Navigation, inverseNavigation)
                                         .Compile()),
-                                Constant(_tracking),
+                                Constant(ShouldTrackEntity(includeExpression.Navigation.DeclaringEntityType)),
 #pragma warning disable EF1001 // Internal EF Core API usage.
                                 Constant(includeExpression.SetLoaded)));
 #pragma warning restore EF1001 // Internal EF Core API usage.
@@ -159,7 +161,7 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
                                     GenerateFixup(
                                             includingClrType, relatedEntityClrType, includeExpression.Navigation, inverseNavigation)
                                         .Compile()),
-                                Constant(_tracking)));
+                                Constant(ShouldTrackEntity(includeExpression.Navigation.DeclaringEntityType))));
                     }
 
                     return entity;
@@ -348,6 +350,11 @@ public partial class InMemoryShapedQueryCompilingExpressionVisitor
             }
 
             return collection;
+        }
+
+        private bool ShouldTrackEntity(IEntityType entityType)
+        {
+            return _tracking && _inMemoryShapedQueryCompilingExpressionVisitor.ShouldTrackEntity(entityType);
         }
 
         private static TResult? MaterializeSingleResult<TResult>(
