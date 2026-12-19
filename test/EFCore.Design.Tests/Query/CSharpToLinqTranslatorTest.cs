@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Runtime.CompilerServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -367,6 +368,12 @@ class TestContainer
             () => SomeGenericType<int>.SomeGenericFunction<string>(1, "foo"),
             """CSharpToLinqTranslatorTest.SomeGenericType<int>.SomeGenericFunction<string>(1, "foo")""");
 
+    [Fact]
+    public void Invocation_generic_method_with_array_parameter()
+        => AssertExpression(
+            () => SomeGenericType<int>.SomeGenericArrayFunction<string>(1, new[] { "foo" }),
+            """CSharpToLinqTranslatorTest.SomeGenericType<int>.SomeGenericArrayFunction<string>(1, new[] { "foo" })""");
+
     [Theory, InlineData(
          """
         "hello"
@@ -487,6 +494,42 @@ class TestContainer
         => AssertExpression(
             () => new Blog(8) { Name = "foo" },
             """new CSharpToLinqTranslatorTest.Blog(8) { Name = "foo" }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer()
+        => AssertExpression(
+            () => new List<int> { 1, 2 },
+            "new List<int> { 1, 2 }");
+
+    [Fact]
+    public void ObjectCreation_with_dictionary_initializer()
+        => AssertExpression(
+            () => new Dictionary<string, int> { { "a", 1 }, { "b", 2 } },
+            """new Dictionary<string, int> { { "a", 1 }, { "b", 2 } }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_overloaded_Add()
+        => AssertExpression(
+            () => new CollectionWithAddOverloads { 1, "a", { "b", 2 } },
+            """new CSharpToLinqTranslatorTest.CollectionWithAddOverloads { 1, "a", { "b", 2 } }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_generic_Add()
+        => AssertExpression(
+            () => new CollectionWithGenericAdds<string> { 1, new[] { "a" }, { "b", 2 } },
+            """new CSharpToLinqTranslatorTest.CollectionWithGenericAdds<string> { 1, new[] { "a" }, { "b", 2 } }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_inherited_Add()
+        => AssertExpression(
+            () => new DerivedCollectionWithGenericAdds { 1, { "b", 2 }, true },
+            """new CSharpToLinqTranslatorTest.DerivedCollectionWithGenericAdds { 1, { "b", 2 }, true }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_params_or_optional_Add()
+        => AssertExpression(
+            () => new CollectionWithParamsAndOptionalAdd { 1, { "a", 1, 2 }, "b", { "c", new[] { 3 } } },
+            """new CSharpToLinqTranslatorTest.CollectionWithParamsAndOptionalAdd { 1, { "a", 1, 2 }, "b", { "c", new[] { 3 } } }""");
 
     [Fact]
     public void ObjectCreation_with_parameterless_struct_constructor()
@@ -688,12 +731,85 @@ _ = {code};
         public string? Name { get; set; }
     }
 
+    public class CollectionWithAddOverloads : IEnumerable<object>
+    {
+        private readonly List<object> _items = [];
+
+        public void Add(int item)
+            => _items.Add(item);
+
+        public void Add(string item)
+            => _items.Add(item);
+
+        public void Add(string key, int value)
+            => _items.Add((key, value));
+
+        public IEnumerator<object> GetEnumerator()
+            => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
+    public class CollectionWithGenericAdds<TKey> : IEnumerable<object>
+    {
+        private readonly List<object> _items = [];
+
+        // Same arity and parameter count, but each one's constraint rules out the other one's type argument
+        public void Add<T>(T item)
+            where T : struct
+            => _items.Add(item);
+
+        public void Add<T>(T[] items)
+            where T : class
+            => _items.Add(items);
+
+        public void Add<T>(TKey key, T value)
+            => _items.Add((key, value));
+
+        public IEnumerator<object> GetEnumerator()
+            => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
+    public class DerivedCollectionWithGenericAdds : CollectionWithGenericAdds<string>
+    {
+        public new void Add<T>(T item)
+            where T : struct
+            => base.Add(item);
+
+        public void Add(bool item)
+            => base.Add(item);
+    }
+
+    public class CollectionWithParamsAndOptionalAdd : IEnumerable<object>
+    {
+        private readonly List<object> _items = [];
+
+        public void Add(int item, int other = 5)
+            => _items.Add((item, other));
+
+        public void Add(string key, params int[] values)
+            => _items.Add((key, values));
+
+        public IEnumerator<object> GetEnumerator()
+            => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
     public class SomeGenericType<T1>
     {
         public static int SomeFunction(T1 t1)
             => 0;
 
         public static int SomeGenericFunction<T2>(T1 t1, T2 t2)
+            => 0;
+
+        public static int SomeGenericArrayFunction<T2>(T1 t1, T2[] t2s)
             => 0;
     }
 
