@@ -9,6 +9,7 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 using Microsoft.EntityFrameworkCore.Internal;
 using static System.Linq.Expressions.Expression;
 
@@ -799,11 +800,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                 // Fewer arguments than there are parameters - we have optional parameters.
                 Check.DebugAssert(parameter.IsOptional, "Missing non-optional argument");
 
-                destArguments[paramIndex] = Constant(
-                    parameter.DefaultValue is null && parameter.ParameterType.IsValueType
-                        ? Activator.CreateInstance(parameter.ParameterType)
-                        : parameter.DefaultValue,
-                    parameter.ParameterType);
+                destArguments[paramIndex] = DefaultValueConstant(parameter);
                 continue;
             }
 
@@ -992,33 +989,125 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
 
             // Non-assignment initializer => collection initializer (new List<int> { 1, 2 }, new Dictionary<string, int> { { "a", 1 } })
             default:
+                // Roslyn already did overload resolution for each element's Add, take it from there instead of looking it up ourselves
+                if (_semanticModel.GetOperation(node.Initializer) is not IObjectOrCollectionInitializerOperation initializerOperation)
+                {
+                    throw new UnreachableException($"ObjectCreation: couldn't find operation for collection initializer: {node}");
+                }
+
                 return ListInit(
                     newExpression,
-                    node.Initializer.Expressions.Select(e => TranslateElementInit(type, e)));
+                    node.Initializer.Expressions.Zip(initializerOperation.Initializers, TranslateElementInit));
         }
     }
 
-    private ElementInit TranslateElementInit(Type collectionType, ExpressionSyntax element)
+    private ElementInit TranslateElementInit(ExpressionSyntax element, IOperation elementOperation)
     {
-        // Roslyn already picked the Add overload for each element, use that instead of looking it up ourselves
-        if (_semanticModel.GetCollectionInitializerSymbolInfo(element).Symbol is not IMethodSymbol addMethodSymbol)
+        if (elementOperation is not IInvocationOperation { TargetMethod: var addMethodSymbol } invocation)
         {
-            throw new InvalidOperationException($"ObjectCreation: couldn't find Add method for collection initializer element: {element}");
+            throw new UnreachableException($"ObjectCreation: couldn't find Add method for collection initializer element: {element}");
         }
 
-        var parameterTypes = addMethodSymbol.Parameters.Select(p => ResolveType(p.Type)).ToArray();
-        var addMethod = collectionType.GetMethod(
-                addMethodSymbol.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, parameterTypes)
-            ?? throw new InvalidOperationException(
-                $"ObjectCreation: couldn't find method '{addMethodSymbol.Name}' on type '{collectionType.Name}': {element}");
+        // Look on the type that declares Add, like the compiler does: on the collection type itself we'd get a MethodInfo with a
+        // different ReflectedType for an inherited Add, and both methods when one hides the other
+        const BindingFlags bindingFlags =
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        var declaringType = ResolveType(addMethodSymbol.ContainingType);
+        var addMethod = addMethodSymbol.IsGenericMethod
+            ? FindGenericAddMethod()
+            : declaringType.GetMethod(
+                addMethodSymbol.Name, bindingFlags, addMethodSymbol.Parameters.Select(p => ResolveType(p.Type)).ToArray());
 
-        IEnumerable<ExpressionSyntax> arguments = element is InitializerExpressionSyntax complexElement
+        if (addMethod is null)
+        {
+            throw new UnreachableException(
+                $"ObjectCreation: couldn't find method '{addMethodSymbol.Name}' on type '{declaringType.Name}': {element}");
+        }
+
+        IReadOnlyList<ExpressionSyntax> sourceArguments = element is InitializerExpressionSyntax complexElement
             && complexElement.IsKind(SyntaxKind.ComplexElementInitializerExpression)
                 ? complexElement.Expressions
                 : [element];
 
-        return ElementInit(addMethod, arguments.Select((a, i) => Visit(a, parameterTypes[i])));
+        // Roslyn tells us how each parameter got its value: from the element, from the expanded params form or from its default
+        var parameters = addMethod.GetParameters();
+        var arguments = new Expression[parameters.Length];
+        var sourceIndex = 0;
+        foreach (var argument in invocation.Arguments)
+        {
+            var position = argument.Parameter!.Ordinal;
+            var parameter = parameters[position];
+            switch (argument.ArgumentKind)
+            {
+                case ArgumentKind.Explicit:
+                    arguments[position] = Visit(sourceArguments[sourceIndex++], parameter.ParameterType);
+                    break;
+
+                case ArgumentKind.ParamArray:
+                    var elementType = parameter.ParameterType.GetElementType()!;
+                    arguments[position] = NewArrayInit(
+                        elementType, sourceArguments.Skip(sourceIndex).Select(a => Visit(a, elementType)).ToArray());
+                    sourceIndex = sourceArguments.Count;
+                    break;
+
+                case ArgumentKind.DefaultValue:
+                    arguments[position] = DefaultValueConstant(parameter);
+                    break;
+
+                default:
+                    throw new UnreachableException($"ObjectCreation: unexpected argument kind {argument.ArgumentKind}: {element}");
+            }
+        }
+
+        return ElementInit(addMethod, arguments);
+
+        // E.g. Add<T>(T item): reflection only has the open method. Match it against Roslyn's open method (ConstructedFrom keeps the
+        // containing type closed) and only then close it, closing a wrong candidate could violate its constraints
+        MethodInfo? FindGenericAddMethod()
+        {
+            var openMethodSymbol = addMethodSymbol.ConstructedFrom;
+
+            var candidates = declaringType.GetMethods(bindingFlags)
+                .Where(m =>
+                {
+                    if (m.Name == openMethodSymbol.Name
+                        && m.IsGenericMethodDefinition
+                        && m.GetGenericArguments() is var genericArguments
+                        && genericArguments.Length == openMethodSymbol.TypeParameters.Length
+                        && m.GetParameters() is var candidateParameters
+                        && candidateParameters.Length == openMethodSymbol.Parameters.Length)
+                    {
+                        var genericParameterMap = new Dictionary<string, Type>();
+                        foreach (var (symbol, type) in openMethodSymbol.TypeParameters.Zip(genericArguments))
+                        {
+                            if (symbol.Name != type.Name)
+                            {
+                                return false;
+                            }
+
+                            genericParameterMap[symbol.Name] = type;
+                        }
+
+                        return candidateParameters.Select(p => p.ParameterType)
+                            .SequenceEqual(openMethodSymbol.Parameters.Select(p => ResolveType(p.Type, genericParameterMap)));
+                    }
+
+                    return false;
+                })
+                .ToArray();
+
+            return candidates is [var candidate]
+                ? candidate.MakeGenericMethod(addMethodSymbol.TypeArguments.Select(a => ResolveType(a)).ToArray())
+                : null;
+        }
     }
+
+    private static ConstantExpression DefaultValueConstant(ParameterInfo parameter)
+        => Constant(
+            parameter.DefaultValue is null && parameter.ParameterType.IsValueType
+                ? Activator.CreateInstance(parameter.ParameterType)
+                : parameter.DefaultValue,
+            parameter.ParameterType);
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1290,6 +1379,11 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
 
             case INamedTypeSymbol namedTypeSymbol:
                 return GetClrType(namedTypeSymbol);
+
+            // The element type can be a generic type parameter (T[]), which only the map can resolve
+            case IArrayTypeSymbol arrayTypeSymbol when genericParameterMap is not null:
+                var elementType = ResolveType(arrayTypeSymbol.ElementType, genericParameterMap);
+                return arrayTypeSymbol.IsSZArray ? elementType.MakeArrayType() : elementType.MakeArrayType(arrayTypeSymbol.Rank);
 
             case IArrayTypeSymbol arrayTypeSymbol:
                 // The ContainingAssembly of array type symbols can be null; recurse down the element types (down to the non-array element
