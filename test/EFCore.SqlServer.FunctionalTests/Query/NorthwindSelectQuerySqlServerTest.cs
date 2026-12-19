@@ -3332,6 +3332,176 @@ LEFT JOIN (
 """);
     }
 
+    public override async Task Select_Collection_First_Collection_Select(bool async)
+    {
+        await base.Select_Collection_First_Collection_Select(async);
+
+AssertSql(
+"""
+SELECT [c].[CustomerID], [o4].[ProductID], [o4].[OrderID]
+FROM [Customers] AS [c]
+OUTER APPLY (
+    SELECT [o1].[ProductID], [o1].[OrderID]
+    FROM [Order Details] AS [o1]
+    WHERE (
+        SELECT TOP(1) [o2].[OrderID]
+        FROM [Orders] AS [o2]
+        WHERE [c].[CustomerID] = [o2].[CustomerID]) IS NOT NULL AND (
+        SELECT TOP(1) [o3].[OrderID]
+        FROM [Orders] AS [o3]
+        WHERE [c].[CustomerID] = [o3].[CustomerID]) = [o1].[OrderID]
+) AS [o4]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o4].[OrderID]
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_Select(async);
+
+        AssertSql(
+"""
+SELECT [c].[CustomerID], [o2].[ProductID], [o2].[OrderID], [o4].[c]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o3].[c], [o3].[OrderID], [o3].[CustomerID]
+    FROM (
+        SELECT 1 AS [c], [o1].[OrderID], [o1].[CustomerID], ROW_NUMBER() OVER(PARTITION BY [o1].[CustomerID] ORDER BY [o1].[OrderID]) AS [row]
+        FROM [Orders] AS [o1]
+    ) AS [o3]
+    WHERE [o3].[row] <= 1
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+LEFT JOIN [Order Details] AS [o2] ON [o4].[OrderID] = [o2].[OrderID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o2].[OrderID], [o2].[ProductID]
+""");
+    }
+
+    public override async Task Select_Collection_First_Select_Select(bool async)
+    {
+        await base.Select_Collection_First_Select_Select(async);
+
+        AssertSql(
+"""
+SELECT [c].[CustomerID], [o2].[ProductID], [o2].[OrderID], [o4].[c]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o3].[c], [o3].[OrderID], [o3].[CustomerID]
+    FROM (
+        SELECT 1 AS [c], [o1].[OrderID], [o1].[CustomerID], ROW_NUMBER() OVER(PARTITION BY [o1].[CustomerID] ORDER BY [o1].[OrderID]) AS [row]
+        FROM [Orders] AS [o1]
+    ) AS [o3]
+    WHERE [o3].[row] <= 1
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+LEFT JOIN [Order Details] AS [o2] ON [o4].[OrderID] = [o2].[OrderID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o2].[OrderID], [o2].[ProductID]
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select(bool async)
+    {
+        await base.Select_Collection_Select_First_Select(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o2].[ProductID], [o2].[OrderID], [o4].[c]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o3].[c], [o3].[OrderID], [o3].[CustomerID]
+    FROM (
+        SELECT 1 AS [c], [o1].[OrderID], [o1].[CustomerID], ROW_NUMBER() OVER(PARTITION BY [o1].[CustomerID] ORDER BY [o1].[OrderID]) AS [row]
+        FROM [Orders] AS [o1]
+    ) AS [o3]
+    WHERE [o3].[row] <= 1
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+LEFT JOIN [Order Details] AS [o2] ON [o4].[OrderID] = [o2].[OrderID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o2].[OrderID], [o2].[ProductID]
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_ToList(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_ToList(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o2].[ProductID], [o2].[OrderID], [o4].[c]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o3].[c], [o3].[OrderID], [o3].[CustomerID]
+    FROM (
+        SELECT 1 AS [c], [o1].[OrderID], [o1].[CustomerID], ROW_NUMBER() OVER(PARTITION BY [o1].[CustomerID] ORDER BY [o1].[OrderID]) AS [row]
+        FROM [Orders] AS [o1]
+    ) AS [o3]
+    WHERE [o3].[row] <= 1
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+LEFT JOIN [Order Details] AS [o2] ON [o4].[OrderID] = [o2].[OrderID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o2].[OrderID], [o2].[ProductID]
+""");
+    }
+
+    public override async Task Select_Collection_Select_First_Select_ToArray(bool async)
+    {
+        await base.Select_Collection_Select_First_Select_ToArray(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o2].[ProductID], [o2].[OrderID], [o4].[c]
+FROM [Customers] AS [c]
+LEFT JOIN (
+    SELECT [o3].[c], [o3].[OrderID], [o3].[CustomerID]
+    FROM (
+        SELECT 1 AS [c], [o1].[OrderID], [o1].[CustomerID], ROW_NUMBER() OVER(PARTITION BY [o1].[CustomerID] ORDER BY [o1].[OrderID]) AS [row]
+        FROM [Orders] AS [o1]
+    ) AS [o3]
+    WHERE [o3].[row] <= 1
+) AS [o4] ON [c].[CustomerID] = [o4].[CustomerID]
+LEFT JOIN [Order Details] AS [o2] ON [o4].[OrderID] = [o2].[OrderID]
+WHERE EXISTS (
+    SELECT 1
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND EXISTS (
+        SELECT 1
+        FROM [Order Details] AS [o0]
+        WHERE [o].[OrderID] = [o0].[OrderID]))
+ORDER BY [c].[CustomerID], [o2].[OrderID], [o2].[ProductID]
+""");
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

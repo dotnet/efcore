@@ -2323,6 +2323,48 @@ FROM root c
         AssertSql();
     }
 
+    public override async Task Select_Collection_First_Collection_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_First_Collection_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_First_Select_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_First_Select_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_ToList(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_ToList(async));
+
+        AssertSql();
+    }
+
+    public override async Task Select_Collection_Select_First_Select_ToArray(bool async)
+    {
+        await AssertTranslationFailed(() => base.Select_Collection_Select_First_Select_ToArray(async));
+
+        AssertSql();
+    }
+
     private void AssertSql(params string[] expected)
         => Fixture.TestSqlLoggerFactory.AssertBaseline(expected);
 

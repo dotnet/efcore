@@ -1485,18 +1485,41 @@ public partial class NavigationExpandingExpressionVisitor : ExpressionVisitor
         return source;
     }
 
-    private static NavigationExpansionExpression ProcessSelect(NavigationExpansionExpression source, LambdaExpression selector)
+    private NavigationExpansionExpression ProcessSelect(NavigationExpansionExpression source, LambdaExpression selector)
     {
-        var selectorBody = ReplacingExpressionVisitor.Replace(
-            selector.Parameters[0],
-            source.PendingSelector,
-            selector.Body);
+        if (selector.Parameters[0].Type.IsAssignableFrom(source.PendingSelector.Type))
+        {
+            var selectorBody = ReplacingExpressionVisitor.Replace(
+                selector.Parameters[0],
+                source.PendingSelector,
+                selector.Body);
 
-        selectorBody = new NavigationTreeMemberPruningVisitor().Visit(selectorBody);
+            selectorBody = new NavigationTreeMemberPruningVisitor().Visit(selectorBody);
 
-        source.ApplySelector(selectorBody);
+            source.ApplySelector(selectorBody);
 
-        return source;
+            return source;
+        }
+        else
+        {
+            source = (NavigationExpansionExpression)_pendingSelectorExpandingExpressionVisitor.Visit(source);
+
+            var pendingSelectorUnwrapped = UnwrapCollectionMaterialization(source.PendingSelector);
+
+            var selectCall = Expression.Call(
+                QueryableMethods.Select.MakeGenericMethod(
+                    pendingSelectorUnwrapped.Type.GetGenericArguments()[0], selector.ReturnType),
+                pendingSelectorUnwrapped, selector);
+
+            var currentTree = new NavigationTreeExpression(Expression.Default(selector.ReturnType));
+            var parameterName = GetParameterName(selector.Parameters[0].Name ?? "e");
+
+            var navExpansion = new NavigationExpansionExpression(selectCall, currentTree, currentTree, parameterName);
+
+            source.ApplySelector(navExpansion);
+
+            return source;
+        }
     }
 
     private NavigationExpansionExpression ProcessSelectMany(
