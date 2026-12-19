@@ -4032,6 +4032,7 @@ public partial class ManyTypesEntityType
             elementMapping: IntTypeMapping.Default.Clone(
                 mappingInfo: new RelationalTypeMappingInfo(
                     storeTypeName: "INTEGER")));
+        enumsToInt32ListConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumsToInt32ListConverterProperty", "TestNamespace") });
 
         var @float = runtimeEntityType.AddProperty(
             "Float",

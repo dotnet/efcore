@@ -4039,6 +4039,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<List<CompiledModelTestBase.Enum32>, List<int>>(List<int> (List<CompiledModelTestBase.Enum32> v, DbContext context) => v.Select(int (CompiledModelTestBase.Enum32 e) => ((int)e)).ToList(), List<CompiledModelTestBase.Enum32> (List<int> v, DbContext context) => v.Select(CompiledModelTestBase.Enum32 (int e) => ((CompiledModelTestBase.Enum32)e)).ToList())),
             elementMapping: InMemoryTypeMapping<int>.Default.Clone(
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance));
+        enumsToInt32ListConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumsToInt32ListConverterProperty", "TestNamespace") });
 
         var @float = runtimeEntityType.AddProperty(
             "Float",
