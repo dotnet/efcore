@@ -151,8 +151,9 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         public LambdaExpression ProcessShaper(Expression shaperExpression)
         {
-            // Classify owned types using the complete shaper to determine whether their owners are present.
-            _parentVisitor.PrepareOwnedEntityTracking(shaperExpression);
+            var jsonEntityTypes = new JsonEntityTypeFindingExpressionVisitor();
+            jsonEntityTypes.Visit(shaperExpression);
+            _parentVisitor.PrepareOwnedEntityTracking(shaperExpression, jsonEntityTypes.EntityTypes);
             if (_queryStateManager
                 && _parentVisitor.QueryCompilationContext.QueryTrackingBehavior == QueryTrackingBehavior.NoTrackingWithIdentityResolution)
             {
@@ -1452,6 +1453,33 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         private ParameterExpression[] GetParametersForLambda()
             => [QueryCompilationContext.QueryContextParameter, _jsonReaderDataParameter, _ordinalParameter];
+
+        private sealed class JsonEntityTypeFindingExpressionVisitor : ExpressionVisitor
+        {
+            public HashSet<IEntityType> EntityTypes { get; } = [];
+
+            protected override Expression VisitExtension(Expression node)
+            {
+                if (node is StructuralTypeShaperExpression { StructuralType: IEntityType entityType })
+                {
+                    AddEntityTypes(entityType);
+                }
+
+                return base.VisitExtension(node);
+            }
+
+            private void AddEntityTypes(IEntityType entityType)
+            {
+                if (EntityTypes.Add(entityType))
+                {
+                    foreach (var navigation in entityType.GetDerivedTypesInclusive().SelectMany(type => type.GetNavigations())
+                                 .Where(n => n.ForeignKey.IsOwnership && n == n.ForeignKey.PrincipalToDependent))
+                    {
+                        AddEntityTypes(navigation.TargetEntityType);
+                    }
+                }
+            }
+        }
 
         private static IProperty? GetProjectedKeyProperty(Expression projection)
         {

@@ -232,6 +232,66 @@ ORDER BY c["Id"]
 """);
             });
 
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Nested_owned_collection_projection_tracks_projected_owner_graph(bool ignoreWarning)
+    {
+        var contextFactory = await InitializeNonSharedTest<OwnedProjectionContext>(
+            onConfiguring: options => options.ConfigureWarnings(w =>
+            {
+                if (ignoreWarning)
+                {
+                    w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                }
+                else
+                {
+                    w.Throw(CoreEventId.OwnedEntitiesWithoutOwnerWarning);
+                }
+            }),
+            seed: context => context.SeedAsync());
+
+        using var context = contextFactory.CreateDbContext();
+        context.Attach(new OwnedProjectionOwner { Id = 1 });
+        var results = await context.Set<OwnedProjectionOwner>()
+            .Where(owner => owner.Id <= 2)
+            .OrderBy(owner => owner.Id)
+            .Select(owner => new { Items = owner.Middle!.Items.Take(1).ToList(), Owner = owner })
+            .AsTracking()
+            .ToListAsync();
+
+        Assert.Equal(2, results.Count);
+        for (var i = 0; i < results.Count; i++)
+        {
+            var result = results[i];
+            var middle = Assert.IsType<OwnedProjectionMiddle>(result.Owner.Middle);
+            Assert.Same(result.Owner, middle.Owner);
+            Assert.Equal(new[] { $"Item{i + 1}-1", $"Item{i + 1}-2" }, middle.Items.Select(item => item.Value));
+            Assert.Equal(EntityState.Unchanged, context.Entry(middle).State);
+            Assert.All(
+                middle.Items, item =>
+                {
+                    Assert.Same(middle, item.Parent);
+                    Assert.Equal(EntityState.Unchanged, context.Entry(item).State);
+                });
+
+            var projectedItem = Assert.Single(result.Items);
+            Assert.Equal($"Item{i + 1}-1", projectedItem.Value);
+            Assert.NotSame(middle.Items.First(), projectedItem);
+            Assert.Equal(EntityState.Detached, context.Entry(projectedItem).State);
+        }
+
+        AssertSql(
+            """
+SELECT VALUE
+{
+    "c" : ARRAY_SLICE(c["Middle"]["Items"], 0, 1),
+    "c0" : c
+}
+FROM root c
+WHERE (c["Id"] <= 2)
+ORDER BY c["Id"]
+""");
+    }
+
     [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
     public Task Owned_projection_identity_resolution_requires_complete_key(bool async, bool projectIntermediateKey)
         => Fixture.NoSyncTest(
