@@ -465,6 +465,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<byte[], string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v))));
+        bytesToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesToStringConverterProperty", "TestNamespace") });
 
         var castingConverterProperty = runtimeEntityType.AddProperty(
             "CastingConverterProperty",
@@ -4480,6 +4481,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance,
                 new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v, DbContext context) => v.GetAddressBytes(), IPAddress (byte[] v, DbContext context) => new IPAddress(v))));
+        iPAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToBytesConverterProperty", "TestNamespace") });
 
         var iPAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToStringConverterProperty",
@@ -4522,6 +4524,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v))));
+        iPAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToStringConverterProperty", "TestNamespace") });
 
         var int16 = runtimeEntityType.AddProperty(
             "Int16",
@@ -9713,6 +9716,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, byte[]>(
                 SqliteJsonByteArrayReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v, DbContext context) => v.GetAddressBytes(), PhysicalAddress (byte[] v, DbContext context) => new PhysicalAddress(v))));
+        physicalAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToBytesConverterProperty", "TestNamespace") });
 
         var physicalAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToStringConverterProperty",
@@ -9755,6 +9759,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v))));
+        physicalAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToStringConverterProperty", "TestNamespace") });
 
         var @string = runtimeEntityType.AddProperty(
             "String",

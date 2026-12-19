@@ -67,6 +67,7 @@ public partial class EntityWithFlagEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithFlagUnsafeAccessors.Id", "TestNamespace") });
 
         var flag = runtimeEntityType.AddProperty(
             "Flag",
@@ -113,6 +114,7 @@ public partial class EntityWithFlagEntityType
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A")));
         flag.SetSentinelFromProviderValue("B");
         flag.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        flag.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithFlagUnsafeAccessors.Flag", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

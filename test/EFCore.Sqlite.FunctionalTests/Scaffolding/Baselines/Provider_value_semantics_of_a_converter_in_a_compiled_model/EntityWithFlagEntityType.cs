@@ -68,6 +68,7 @@ public partial class EntityWithFlagEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithFlagUnsafeAccessors.Id", "TestNamespace") });
 
         var flag = runtimeEntityType.AddProperty(
             "Flag",
@@ -108,6 +109,7 @@ public partial class EntityWithFlagEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "A" : "B"))), bool (string v, DbContext context) => v == "A")));
         flag.SetSentinelFromProviderValue("B");
+        flag.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("EntityWithFlagUnsafeAccessors.Flag", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
