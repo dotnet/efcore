@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Storage.Json;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal;
 
@@ -146,6 +147,54 @@ public class CSharpRuntimeModelCodeGeneratorTest
             secondFiles.Single(f => f.Path == "DbContextModel.cs").Code);
     }
 
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_keeps_the_semantics_of_an_enum_with_members_named_by_keywords(bool nativeAot)
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<KeywordEnumOwner>().Property(e => e.Kind).HasConversion(new EnumToStringConverter<KeywordEnum>());
+
+        // The model is compiled, so a member written as KeywordEnum.class would not build.
+        var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot);
+        var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
+
+        using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+        var semantics = compiledModel.FindEntityType(typeof(KeywordEnumOwner))!.FindProperty(nameof(KeywordEnumOwner.Kind))!
+            .GetTypeMapping().ProviderValueSemantics;
+
+        var format = Assert.IsType<ProviderValueMapFormat>(Assert.IsType<ProviderValueSemantics>(semantics).Format);
+        Assert.Contains(format.Entries, e => (string)e.Key == "class" && (KeywordEnum)e.Value == KeywordEnum.@class);
+        Assert.Contains(format.Entries, e => (string)e.Key == "event" && (KeywordEnum)e.Value == KeywordEnum.@event);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Compiled_model_is_generated_when_a_value_map_has_a_model_value_that_cannot_be_written(bool nativeAot)
+    {
+        var builder = SqliteTestHelpers.Instance.CreateConventionBuilder();
+        builder.Entity<MoneyOwner>().Property(e => e.Price).HasConversion(
+            new ValueConverter<Money, string>(
+                (v, context) => v.Code,
+                (v, context) => Money.Parse(v),
+                null,
+                new ProviderValueSemantics(
+                    preservesEquality: true,
+                    preservesOrder: false,
+                    new ProviderValueMapFormat([new KeyValuePair<object, object>("USD", Money.Usd)]))));
+
+        // A class instance is not a constant that generated code can write, so the model is generated as before,
+        // without the semantics, and not with a failure that names neither the property nor the converter.
+        var compiledType = CompileModel(builder.FinalizeModel(designTime: true), nativeAot);
+        var compiledModel = (IModel)compiledType.GetProperty("Instance")!.GetValue(null)!;
+
+        using var runtimeServices = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        runtimeServices.GetRequiredService<IModelRuntimeInitializer>().Initialize(compiledModel);
+        var mapping = compiledModel.FindEntityType(typeof(MoneyOwner))!.FindProperty(nameof(MoneyOwner.Price))!.GetTypeMapping();
+
+        Assert.Null(mapping.ProviderValueSemantics);
+        Assert.Equal("USD", mapping.Converter!.ConvertToProvider(Money.Usd, null));
+        Assert.Same(Money.Usd, mapping.Converter.ConvertFromProvider("USD", null));
+    }
+
     private static Type CompileModel(IModel model, bool nativeAot)
     {
         var options = new CompiledModelCodeGenerationOptions
@@ -178,6 +227,38 @@ public class CSharpRuntimeModelCodeGeneratorTest
     {
         public int Id { get; set; }
         public List<int> Values { get; set; } = [];
+    }
+
+    public enum KeywordEnum
+    {
+        @class = 1,
+        @event = 2
+    }
+
+    public class KeywordEnumOwner
+    {
+        public int Id { get; set; }
+        public KeywordEnum Kind { get; set; }
+    }
+
+    public sealed class Money
+    {
+        public static Money Usd { get; } = new("USD");
+        public static Money Eur { get; } = new("EUR");
+
+        private Money(string code)
+            => Code = code;
+
+        public string Code { get; }
+
+        public static Money Parse(string code)
+            => code == "USD" ? Usd : Eur;
+    }
+
+    public class MoneyOwner
+    {
+        public int Id { get; set; }
+        public Money Price { get; set; } = null!;
     }
 
     public class PrivateSetterEntity

@@ -398,15 +398,37 @@ public class CSharpRuntimeAnnotationCodeGenerator(CSharpRuntimeAnnotationCodeGen
             || jsonReaderWriterProperty == null)
         {
             var missingUnsafeAccessors = new HashSet<string>();
-            mainBuilder
-                .AppendLines(
-                    codeHelper.Expression(
-                        forConversionOnly
-                            ? converter.ConstructorExpressionForConversionOnly
-                            : converter.ConstructorExpressionWithoutMappingHints,
-                        parameters.Namespaces,
-                        missingUnsafeAccessors),
-                    skipFinalNewline: true);
+            string code;
+            if (forConversionOnly)
+            {
+                code = codeHelper.Expression(
+                    converter.ConstructorExpressionForConversionOnly, parameters.Namespaces, missingUnsafeAccessors);
+            }
+            else if (converter.ProviderValueSemantics == null)
+            {
+                code = codeHelper.Expression(
+                    converter.ConstructorExpressionWithoutMappingHints, parameters.Namespaces, missingUnsafeAccessors);
+            }
+            else
+            {
+                var namespaces = new HashSet<string>(parameters.Namespaces);
+                try
+                {
+                    code = codeHelper.Expression(
+                        converter.ConstructorExpressionWithoutMappingHints, namespaces, missingUnsafeAccessors);
+                    parameters.Namespaces.UnionWith(namespaces);
+                }
+                catch (NotSupportedException)
+                {
+                    // The semantics can hold a model value that is not a constant that code can be generated for, such as
+                    // an instance of a class. The model then keeps the converter, as it did before it kept the semantics.
+                    missingUnsafeAccessors.Clear();
+                    code = codeHelper.Expression(
+                        converter.ConstructorExpressionForConversionOnly, parameters.Namespaces, missingUnsafeAccessors);
+                }
+            }
+
+            mainBuilder.AppendLines(code, skipFinalNewline: true);
 
             Check.DebugAssert(
                 missingUnsafeAccessors.Count == 0,
