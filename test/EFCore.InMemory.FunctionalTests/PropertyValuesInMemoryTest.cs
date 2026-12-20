@@ -37,6 +37,10 @@ public class PropertyValuesInMemoryTest(PropertyValuesInMemoryTest.PropertyValue
         => Assert.ThrowsAnyAsync<Exception>( // In-memory database cannot query complex types
             () => base.Values_can_be_reloaded_from_database_for_entity_in_any_state_with_inheritance(state, async));
 
+    public override void Setting_complex_current_values_from_DTO_works()
+        => Assert.ThrowsAny<Exception>( // In-memory database cannot query complex types
+            base.Setting_complex_current_values_from_DTO_works);
+
     // Complex collection tests - InMemory provider doesn't support complex collections yet
     public override Task Complex_collection_current_values_can_be_accessed_as_a_property_dictionary()
         => Assert.ThrowsAsync<InvalidOperationException>(base.Complex_collection_current_values_can_be_accessed_as_a_property_dictionary);
