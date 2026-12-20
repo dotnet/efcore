@@ -3905,16 +3905,18 @@ CREATE TABLE DefaultComputedValues (
     [Fact]
     public void Bound_defaults_are_value_generated_on_add()
         => Test(
-            @"
-CREATE DEFAULT dbo.BoundColumnDefault AS (0);
-CREATE DEFAULT dbo.BoundTypeDefault AS (1);
-CREATE TYPE dbo.BoundDefaultType FROM int;
-EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';
+            [
+                "CREATE DEFAULT dbo.BoundColumnDefault AS (0);",
+                "CREATE DEFAULT dbo.BoundTypeDefault AS (1);",
+                "CREATE TYPE dbo.BoundDefaultType FROM int;",
+                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';",
+                @"
 CREATE TABLE dbo.BoundDefaults (
     BoundColumn int NOT NULL,
     BoundTypeColumn dbo.BoundDefaultType NOT NULL
 );
-EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';",
+EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';"
+            ],
             [],
             [],
             (dbModel, scaffoldingFactory) =>
