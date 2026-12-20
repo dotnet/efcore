@@ -66,6 +66,7 @@ public partial class ObjectEntityType
         id.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<global::System.Guid>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonGuidReaderWriter.Instance);
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<global::System.Guid>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ObjectUnsafeAccessors.Id", "TestNamespace") });
 
         var created = runtimeEntityType.AddProperty(
             "Created",
@@ -101,6 +102,7 @@ public partial class ObjectEntityType
             storeGenerationIndex: -1);
         created.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<global::System.DateTime>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonDateTimeReaderWriter.Instance);
+        created.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ObjectUnsafeAccessors.Created", "TestNamespace") });
 
         var versionId = runtimeEntityType.AddProperty(
             "VersionId",
@@ -168,6 +170,7 @@ public partial class ObjectEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        version.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ObjectUnsafeAccessors.Version", "TestNamespace") });
         return runtimeForeignKey;
     }
 

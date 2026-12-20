@@ -118,6 +118,7 @@ public partial class DataEntityType
                 JsonStringReaderWriter.Instance,
                 BytesToStringConverter.Instance));
         blob.AddAnnotation("Cosmos:PropertyName", "JsonBlob");
+        blob.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DataUnsafeAccessors.Blob", "TestNamespace") });
 
         var bytes = runtimeEntityType.AddProperty(
             "Bytes",

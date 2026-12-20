@@ -68,6 +68,7 @@ public partial class PostEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PostUnsafeAccessors.Id", "TestNamespace") });
 
         var blogId = runtimeEntityType.AddProperty(
             "BlogId",
@@ -145,6 +146,7 @@ public partial class PostEntityType
             (CompiledModelRelationalTestBase.Blog entity, ICollection<CompiledModelRelationalTestBase.Post> collection) => BlogUnsafeAccessors.Posts(entity) = ((ICollection<CompiledModelRelationalTestBase.Post>)collection),
             ICollection<CompiledModelRelationalTestBase.Post> (CompiledModelRelationalTestBase.Blog entity, Action<CompiledModelRelationalTestBase.Blog, ICollection<CompiledModelRelationalTestBase.Post>> setter) => ClrCollectionAccessorFactory.CreateAndSetHashSet<CompiledModelRelationalTestBase.Blog, ICollection<CompiledModelRelationalTestBase.Post>, CompiledModelRelationalTestBase.Post>(entity, setter),
             ICollection<CompiledModelRelationalTestBase.Post> () => ((ICollection<CompiledModelRelationalTestBase.Post>)(((ICollection<CompiledModelRelationalTestBase.Post>)(new HashSet<CompiledModelRelationalTestBase.Post>(ReferenceEqualityComparer.Instance))))));
+        posts.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("BlogUnsafeAccessors.Posts", "TestNamespace") });
         return runtimeForeignKey;
     }
 

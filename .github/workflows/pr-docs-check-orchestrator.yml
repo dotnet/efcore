@@ -40,8 +40,8 @@ jobs:
     uses: dotnet/arcade-skills/.github/workflows/pr-docs-check-orchestrator.yml@788171a952e00c2680e9b063637744b85ffdddca
     with:
       marker-id: efcore-pr-docs-check
-      # Dependency-update bots never need product documentation.
-      exclude-authors: app/dependabot,app/dotnet-maestro
+      # Dependency-update and automated merge bots never need product documentation.
+      exclude-authors: app/dependabot,app/dotnet-maestro,app/github-actions
       pr-numbers: ${{ inputs.pr_numbers || '' }}
       dry-run: ${{ inputs.dry_run || false }}
       lookback-hours: ${{ inputs.lookback_hours || 168 }}

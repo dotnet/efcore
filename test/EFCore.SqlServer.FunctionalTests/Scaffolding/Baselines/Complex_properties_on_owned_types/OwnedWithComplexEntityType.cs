@@ -152,6 +152,7 @@ public partial class OwnedWithComplexEntityType
                     dbType: System.Data.DbType.String),
                 storeTypePostfix: StoreTypePostfix.None);
             city.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+            city.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LocationComplexUnsafeAccessors.City", "TestNamespace") });
 
             CoordinatesComplexProperty.Create(complexType);
             complexType.AddAnnotation("Relational:FunctionName", null);
@@ -160,6 +161,7 @@ public partial class OwnedWithComplexEntityType
             complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedWithComplexUnsafeAccessors.Location", "TestNamespace") });
             return complexProperty;
         }
 
@@ -262,6 +264,7 @@ public partial class OwnedWithComplexEntityType
                     storeGenerationIndex: -1);
                 latitude.TypeMapping = SqlServerDecimalTypeMapping.Default;
                 latitude.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+                latitude.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CoordinatesComplexUnsafeAccessors.Latitude", "TestNamespace") });
 
                 var longitude = complexType.AddProperty(
                     "Longitude",
@@ -311,6 +314,7 @@ public partial class OwnedWithComplexEntityType
                     storeGenerationIndex: -1);
                 longitude.TypeMapping = SqlServerDecimalTypeMapping.Default;
                 longitude.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+                longitude.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("CoordinatesComplexUnsafeAccessors.Longitude", "TestNamespace") });
 
                 complexType.AddAnnotation("Relational:FunctionName", null);
                 complexType.AddAnnotation("Relational:Schema", null);
@@ -318,6 +322,7 @@ public partial class OwnedWithComplexEntityType
                 complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
                 complexType.AddAnnotation("Relational:ViewName", null);
                 complexType.AddAnnotation("Relational:ViewSchema", null);
+                complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LocationComplexUnsafeAccessors.Coordinates", "TestNamespace") });
                 return complexProperty;
             }
         }
@@ -428,6 +433,7 @@ public partial class OwnedWithComplexEntityType
                     dbType: System.Data.DbType.String),
                 storeTypePostfix: StoreTypePostfix.None);
             text.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+            text.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TagComplexUnsafeAccessors.Text", "TestNamespace") });
 
             complexType.SetOriginalValuesFactory(
                 ISnapshot (IInternalEntry source) =>
@@ -465,6 +471,7 @@ public partial class OwnedWithComplexEntityType
             complexType.AddAnnotation("Relational:TableName", "OwnerWithComplex");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedWithComplexUnsafeAccessors.Tags", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -514,6 +521,7 @@ public partial class OwnedWithComplexEntityType
             shadowIndex: -1,
             relationshipIndex: 1,
             storeGenerationIndex: -1);
+        jsonOwned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnerWithComplexUnsafeAccessors.JsonOwned", "TestNamespace") });
         return runtimeForeignKey;
     }
 

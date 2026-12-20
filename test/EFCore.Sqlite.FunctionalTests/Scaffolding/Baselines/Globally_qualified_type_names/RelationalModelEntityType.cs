@@ -64,6 +64,7 @@ public partial class RelationalModelEntityType
             mappingInfo: new global::Microsoft.EntityFrameworkCore.Storage.RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("RelationalModelUnsafeAccessors.Id", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var created = runtimeEntityType.AddProperty(
             "Created",
@@ -98,6 +99,7 @@ public partial class RelationalModelEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         created.TypeMapping = global::Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal.SqliteDateTimeTypeMapping.Default;
+        created.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("RelationalModelUnsafeAccessors.Created", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

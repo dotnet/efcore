@@ -63,6 +63,7 @@ public partial class RuntimeEntityTypeEntityType
         id.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("RuntimeEntityTypeUnsafeAccessors.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

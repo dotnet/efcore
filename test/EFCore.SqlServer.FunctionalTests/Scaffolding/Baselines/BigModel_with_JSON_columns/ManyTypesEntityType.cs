@@ -80,6 +80,7 @@ public partial class ManyTypesEntityType
         id.SetCurrentValueComparer(new CurrentProviderValueComparer<CompiledModelTestBase.ManyTypesId, int>(id));
         id.SetSentinelFromProviderValue(0);
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Id", "TestNamespace") });
 
         var @bool = runtimeEntityType.AddProperty(
             "Bool",
@@ -115,6 +116,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @bool.TypeMapping = SqlServerBoolTypeMapping.Default;
         @bool.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @bool.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Bool", "TestNamespace") });
 
         var boolArray = runtimeEntityType.AddProperty(
             "BoolArray",
@@ -163,6 +165,7 @@ public partial class ManyTypesEntityType
         var boolArrayElementType = boolArray.SetElementType(typeof(bool));
         boolArrayElementType.TypeMapping = boolArray.TypeMapping.ElementTypeMapping;
         boolArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        boolArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolArray", "TestNamespace") });
 
         var boolReadOnlyCollection = runtimeEntityType.AddProperty(
             "BoolReadOnlyCollection",
@@ -211,6 +214,7 @@ public partial class ManyTypesEntityType
         var boolReadOnlyCollectionElementType = boolReadOnlyCollection.SetElementType(typeof(bool));
         boolReadOnlyCollectionElementType.TypeMapping = boolReadOnlyCollection.TypeMapping.ElementTypeMapping;
         boolReadOnlyCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        boolReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._boolReadOnlyCollection", "TestNamespace") });
 
         var boolToStringConverterProperty = runtimeEntityType.AddProperty(
             "BoolToStringConverterProperty",
@@ -257,6 +261,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
         boolToStringConverterProperty.SetSentinelFromProviderValue("A");
         boolToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        boolToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToStringConverterProperty", "TestNamespace") });
 
         var boolToTwoValuesConverterProperty = runtimeEntityType.AddProperty(
             "BoolToTwoValuesConverterProperty",
@@ -298,6 +303,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1)));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
         boolToTwoValuesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        boolToTwoValuesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToTwoValuesConverterProperty", "TestNamespace") });
 
         var boolToZeroOneConverterProperty = runtimeEntityType.AddProperty(
             "BoolToZeroOneConverterProperty",
@@ -340,6 +346,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1)));
         boolToZeroOneConverterProperty.SetSentinelFromProviderValue((short)0);
         boolToZeroOneConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        boolToZeroOneConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToZeroOneConverterProperty", "TestNamespace") });
 
         var bytes = runtimeEntityType.AddProperty(
             "Bytes",
@@ -377,6 +384,7 @@ public partial class ManyTypesEntityType
                 storeTypeName: "varbinary(max)"),
             storeTypePostfix: StoreTypePostfix.None);
         bytes.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        bytes.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Bytes", "TestNamespace") });
 
         var bytesArray = runtimeEntityType.AddProperty(
             "BytesArray",
@@ -428,6 +436,7 @@ public partial class ManyTypesEntityType
         var bytesArrayElementType = bytesArray.SetElementType(typeof(byte[]));
         bytesArrayElementType.TypeMapping = bytesArray.TypeMapping.ElementTypeMapping;
         bytesArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        bytesArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesArray", "TestNamespace") });
 
         var bytesToStringConverterProperty = runtimeEntityType.AddProperty(
             "BytesToStringConverterProperty",
@@ -476,6 +485,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v))));
         bytesToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        bytesToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesToStringConverterProperty", "TestNamespace") });
 
         var castingConverterProperty = runtimeEntityType.AddProperty(
             "CastingConverterProperty",
@@ -518,6 +528,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v))));
         castingConverterProperty.SetSentinelFromProviderValue(0m);
         castingConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        castingConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CastingConverterProperty", "TestNamespace") });
 
         var @char = runtimeEntityType.AddProperty(
             "Char",
@@ -564,6 +575,7 @@ public partial class ManyTypesEntityType
                 CharToStringConverter.Instance));
         @char.SetSentinelFromProviderValue("\0");
         @char.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @char.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Char", "TestNamespace") });
 
         var charArray = runtimeEntityType.AddProperty(
             "CharArray",
@@ -627,6 +639,7 @@ public partial class ManyTypesEntityType
         var charArrayElementType = charArray.SetElementType(typeof(char));
         charArrayElementType.TypeMapping = charArray.TypeMapping.ElementTypeMapping;
         charArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        charArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CharArray", "TestNamespace") });
 
         var charToStringConverterProperty = runtimeEntityType.AddProperty(
             "CharToStringConverterProperty",
@@ -676,6 +689,7 @@ public partial class ManyTypesEntityType
         charToStringConverterProperty.SetSentinelFromProviderValue("\0");
         charToStringConverterProperty.AddAnnotation("Relational:IsFixedLength", true);
         charToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        charToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CharToStringConverterProperty", "TestNamespace") });
 
         var dateOnly = runtimeEntityType.AddProperty(
             "DateOnly",
@@ -711,6 +725,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateOnly.TypeMapping = SqlServerDateOnlyTypeMapping.Default;
         dateOnly.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnly", "TestNamespace") });
 
         var dateOnlyArray = runtimeEntityType.AddProperty(
             "DateOnlyArray",
@@ -759,6 +774,7 @@ public partial class ManyTypesEntityType
         var dateOnlyArrayElementType = dateOnlyArray.SetElementType(typeof(DateOnly));
         dateOnlyArrayElementType.TypeMapping = dateOnlyArray.TypeMapping.ElementTypeMapping;
         dateOnlyArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnlyArray", "TestNamespace") });
 
         var dateOnlyToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateOnlyToStringConverterProperty",
@@ -806,6 +822,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         dateOnlyToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01");
         dateOnlyToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateOnlyToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnlyToStringConverterProperty", "TestNamespace") });
 
         var dateTime = runtimeEntityType.AddProperty(
             "DateTime",
@@ -841,6 +858,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateTime.TypeMapping = SqlServerDateTimeTypeMapping.Default;
         dateTime.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTime.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTime", "TestNamespace") });
 
         var dateTimeArray = runtimeEntityType.AddProperty(
             "DateTimeArray",
@@ -889,6 +907,7 @@ public partial class ManyTypesEntityType
         var dateTimeArrayElementType = dateTimeArray.SetElementType(typeof(DateTime));
         dateTimeArrayElementType.TypeMapping = dateTimeArray.TypeMapping.ElementTypeMapping;
         dateTimeArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeArray", "TestNamespace") });
 
         var dateTimeOffsetToBinaryConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToBinaryConverterProperty",
@@ -931,6 +950,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeOffsetToBinaryConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeOffsetToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBinaryConverterProperty", "TestNamespace") });
 
         var dateTimeOffsetToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToBytesConverterProperty",
@@ -976,6 +996,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v, context), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v, context))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         dateTimeOffsetToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeOffsetToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBytesConverterProperty", "TestNamespace") });
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToStringConverterProperty",
@@ -1023,6 +1044,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeOffsetToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00+00:00");
         dateTimeOffsetToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeOffsetToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToStringConverterProperty", "TestNamespace") });
 
         var dateTimeToBinaryConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToBinaryConverterProperty",
@@ -1065,6 +1087,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
         dateTimeToBinaryConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToBinaryConverterProperty", "TestNamespace") });
 
         var dateTimeToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToStringConverterProperty",
@@ -1112,6 +1135,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00");
         dateTimeToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToStringConverterProperty", "TestNamespace") });
 
         var dateTimeToTicksConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToTicksConverterProperty",
@@ -1147,6 +1171,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateTimeToTicksConverterProperty.TypeMapping = SqlServerDateTimeTypeMapping.Default;
         dateTimeToTicksConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        dateTimeToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToTicksConverterProperty", "TestNamespace") });
 
         var @decimal = runtimeEntityType.AddProperty(
             "Decimal",
@@ -1182,6 +1207,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @decimal.TypeMapping = SqlServerDecimalTypeMapping.Default;
         @decimal.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @decimal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Decimal", "TestNamespace") });
 
         var decimalArray = runtimeEntityType.AddProperty(
             "DecimalArray",
@@ -1230,6 +1256,7 @@ public partial class ManyTypesEntityType
         var decimalArrayElementType = decimalArray.SetElementType(typeof(decimal));
         decimalArrayElementType.TypeMapping = decimalArray.TypeMapping.ElementTypeMapping;
         decimalArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        decimalArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalArray", "TestNamespace") });
 
         var decimalNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DecimalNumberToBytesConverterProperty",
@@ -1275,6 +1302,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<decimal, byte[]>(byte[] (decimal v, DbContext context) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v, DbContext context) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)))));
         decimalNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         decimalNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        decimalNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalNumberToBytesConverterProperty", "TestNamespace") });
 
         var decimalNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "DecimalNumberToStringConverterProperty",
@@ -1322,6 +1350,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         decimalNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         decimalNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        decimalNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalNumberToStringConverterProperty", "TestNamespace") });
 
         var @double = runtimeEntityType.AddProperty(
             "Double",
@@ -1357,6 +1386,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @double.TypeMapping = SqlServerDoubleTypeMapping.Default;
         @double.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @double.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Double", "TestNamespace") });
 
         var doubleArray = runtimeEntityType.AddProperty(
             "DoubleArray",
@@ -1405,6 +1435,7 @@ public partial class ManyTypesEntityType
         var doubleArrayElementType = doubleArray.SetElementType(typeof(double));
         doubleArrayElementType.TypeMapping = doubleArray.TypeMapping.ElementTypeMapping;
         doubleArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        doubleArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleArray", "TestNamespace") });
 
         var doubleNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DoubleNumberToBytesConverterProperty",
@@ -1450,6 +1481,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<double, byte[]>(byte[] (double v, DbContext context) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v, DbContext context) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)))));
         doubleNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
         doubleNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        doubleNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleNumberToBytesConverterProperty", "TestNamespace") });
 
         var doubleNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "DoubleNumberToStringConverterProperty",
@@ -1497,6 +1529,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         doubleNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         doubleNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        doubleNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleNumberToStringConverterProperty", "TestNamespace") });
 
         var enum16 = runtimeEntityType.AddProperty(
             "Enum16",
@@ -1538,6 +1571,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance));
         enum16.SetSentinelFromProviderValue((short)0);
         enum16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16", "TestNamespace") });
 
         var enum16Array = runtimeEntityType.AddProperty(
             "Enum16Array",
@@ -1596,6 +1630,7 @@ public partial class ManyTypesEntityType
         var enum16ArrayElementType = enum16Array.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16ArrayElementType.TypeMapping = enum16Array.TypeMapping.ElementTypeMapping;
         enum16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16Array", "TestNamespace") });
 
         var enum16AsString = runtimeEntityType.AddProperty(
             "Enum16AsString",
@@ -1643,6 +1678,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance));
         enum16AsString.SetSentinelFromProviderValue("Default");
         enum16AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsString", "TestNamespace") });
 
         var enum16AsStringArray = runtimeEntityType.AddProperty(
             "Enum16AsStringArray",
@@ -1707,6 +1743,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum16AsStringArrayElementType.TypeMapping = enum16AsStringArray.TypeMapping.ElementTypeMapping;
         enum16AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsStringArray", "TestNamespace") });
 
         var enum16AsStringCollection = runtimeEntityType.AddProperty(
             "Enum16AsStringCollection",
@@ -1771,6 +1808,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum16AsStringCollectionElementType.TypeMapping = enum16AsStringCollection.TypeMapping.ElementTypeMapping;
         enum16AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsStringCollection", "TestNamespace") });
 
         var enum16Collection = runtimeEntityType.AddProperty(
             "Enum16Collection",
@@ -1829,6 +1867,7 @@ public partial class ManyTypesEntityType
         var enum16CollectionElementType = enum16Collection.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16CollectionElementType.TypeMapping = enum16Collection.TypeMapping.ElementTypeMapping;
         enum16Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16Collection", "TestNamespace") });
 
         var enum32 = runtimeEntityType.AddProperty(
             "Enum32",
@@ -1870,6 +1909,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance));
         enum32.SetSentinelFromProviderValue(0);
         enum32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32", "TestNamespace") });
 
         var enum32Array = runtimeEntityType.AddProperty(
             "Enum32Array",
@@ -1928,6 +1968,7 @@ public partial class ManyTypesEntityType
         var enum32ArrayElementType = enum32Array.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32ArrayElementType.TypeMapping = enum32Array.TypeMapping.ElementTypeMapping;
         enum32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32Array", "TestNamespace") });
 
         var enum32AsString = runtimeEntityType.AddProperty(
             "Enum32AsString",
@@ -1975,6 +2016,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance));
         enum32AsString.SetSentinelFromProviderValue("Default");
         enum32AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsString", "TestNamespace") });
 
         var enum32AsStringArray = runtimeEntityType.AddProperty(
             "Enum32AsStringArray",
@@ -2039,6 +2081,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum32AsStringArrayElementType.TypeMapping = enum32AsStringArray.TypeMapping.ElementTypeMapping;
         enum32AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsStringArray", "TestNamespace") });
 
         var enum32AsStringCollection = runtimeEntityType.AddProperty(
             "Enum32AsStringCollection",
@@ -2103,6 +2146,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum32AsStringCollectionElementType.TypeMapping = enum32AsStringCollection.TypeMapping.ElementTypeMapping;
         enum32AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsStringCollection", "TestNamespace") });
 
         var enum32Collection = runtimeEntityType.AddProperty(
             "Enum32Collection",
@@ -2161,6 +2205,7 @@ public partial class ManyTypesEntityType
         var enum32CollectionElementType = enum32Collection.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32CollectionElementType.TypeMapping = enum32Collection.TypeMapping.ElementTypeMapping;
         enum32Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32Collection", "TestNamespace") });
 
         var enum64 = runtimeEntityType.AddProperty(
             "Enum64",
@@ -2202,6 +2247,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance));
         enum64.SetSentinelFromProviderValue(0L);
         enum64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64", "TestNamespace") });
 
         var enum64Array = runtimeEntityType.AddProperty(
             "Enum64Array",
@@ -2260,6 +2306,7 @@ public partial class ManyTypesEntityType
         var enum64ArrayElementType = enum64Array.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64ArrayElementType.TypeMapping = enum64Array.TypeMapping.ElementTypeMapping;
         enum64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64Array", "TestNamespace") });
 
         var enum64AsString = runtimeEntityType.AddProperty(
             "Enum64AsString",
@@ -2307,6 +2354,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance));
         enum64AsString.SetSentinelFromProviderValue("Default");
         enum64AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsString", "TestNamespace") });
 
         var enum64AsStringArray = runtimeEntityType.AddProperty(
             "Enum64AsStringArray",
@@ -2371,6 +2419,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum64AsStringArrayElementType.TypeMapping = enum64AsStringArray.TypeMapping.ElementTypeMapping;
         enum64AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsStringArray", "TestNamespace") });
 
         var enum64AsStringCollection = runtimeEntityType.AddProperty(
             "Enum64AsStringCollection",
@@ -2435,6 +2484,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum64AsStringCollectionElementType.TypeMapping = enum64AsStringCollection.TypeMapping.ElementTypeMapping;
         enum64AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsStringCollection", "TestNamespace") });
 
         var enum64Collection = runtimeEntityType.AddProperty(
             "Enum64Collection",
@@ -2493,6 +2543,7 @@ public partial class ManyTypesEntityType
         var enum64CollectionElementType = enum64Collection.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64CollectionElementType.TypeMapping = enum64Collection.TypeMapping.ElementTypeMapping;
         enum64Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64Collection", "TestNamespace") });
 
         var enum8 = runtimeEntityType.AddProperty(
             "Enum8",
@@ -2534,6 +2585,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum8, short>.Instance));
         enum8.SetSentinelFromProviderValue((short)0);
         enum8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8", "TestNamespace") });
 
         var enum8Array = runtimeEntityType.AddProperty(
             "Enum8Array",
@@ -2592,6 +2644,7 @@ public partial class ManyTypesEntityType
         var enum8ArrayElementType = enum8Array.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8ArrayElementType.TypeMapping = enum8Array.TypeMapping.ElementTypeMapping;
         enum8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8Array", "TestNamespace") });
 
         var enum8AsString = runtimeEntityType.AddProperty(
             "Enum8AsString",
@@ -2639,6 +2692,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance));
         enum8AsString.SetSentinelFromProviderValue("Default");
         enum8AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsString", "TestNamespace") });
 
         var enum8AsStringArray = runtimeEntityType.AddProperty(
             "Enum8AsStringArray",
@@ -2703,6 +2757,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum8AsStringArrayElementType.TypeMapping = enum8AsStringArray.TypeMapping.ElementTypeMapping;
         enum8AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsStringArray", "TestNamespace") });
 
         var enum8AsStringCollection = runtimeEntityType.AddProperty(
             "Enum8AsStringCollection",
@@ -2767,6 +2822,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enum8AsStringCollectionElementType.TypeMapping = enum8AsStringCollection.TypeMapping.ElementTypeMapping;
         enum8AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsStringCollection", "TestNamespace") });
 
         var enum8Collection = runtimeEntityType.AddProperty(
             "Enum8Collection",
@@ -2825,6 +2881,7 @@ public partial class ManyTypesEntityType
         var enum8CollectionElementType = enum8Collection.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8CollectionElementType.TypeMapping = enum8Collection.TypeMapping.ElementTypeMapping;
         enum8Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enum8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8Collection", "TestNamespace") });
 
         var enumToNumberConverterProperty = runtimeEntityType.AddProperty(
             "EnumToNumberConverterProperty",
@@ -2867,6 +2924,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value))));
         enumToNumberConverterProperty.SetSentinelFromProviderValue(0);
         enumToNumberConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumToNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumToNumberConverterProperty", "TestNamespace") });
 
         var enumToStringConverterProperty = runtimeEntityType.AddProperty(
             "EnumToStringConverterProperty",
@@ -2914,6 +2972,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v))));
         enumToStringConverterProperty.SetSentinelFromProviderValue("Default");
         enumToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumToStringConverterProperty", "TestNamespace") });
 
         var enumU16 = runtimeEntityType.AddProperty(
             "EnumU16",
@@ -2955,6 +3014,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU16, int>.Instance));
         enumU16.SetSentinelFromProviderValue(0);
         enumU16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16", "TestNamespace") });
 
         var enumU16Array = runtimeEntityType.AddProperty(
             "EnumU16Array",
@@ -3013,6 +3073,7 @@ public partial class ManyTypesEntityType
         var enumU16ArrayElementType = enumU16Array.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16ArrayElementType.TypeMapping = enumU16Array.TypeMapping.ElementTypeMapping;
         enumU16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16Array", "TestNamespace") });
 
         var enumU16AsString = runtimeEntityType.AddProperty(
             "EnumU16AsString",
@@ -3060,6 +3121,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance));
         enumU16AsString.SetSentinelFromProviderValue("Min");
         enumU16AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsString", "TestNamespace") });
 
         var enumU16AsStringArray = runtimeEntityType.AddProperty(
             "EnumU16AsStringArray",
@@ -3124,6 +3186,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU16AsStringArrayElementType.TypeMapping = enumU16AsStringArray.TypeMapping.ElementTypeMapping;
         enumU16AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsStringArray", "TestNamespace") });
 
         var enumU16AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU16AsStringCollection",
@@ -3188,6 +3251,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU16AsStringCollectionElementType.TypeMapping = enumU16AsStringCollection.TypeMapping.ElementTypeMapping;
         enumU16AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsStringCollection", "TestNamespace") });
 
         var enumU16Collection = runtimeEntityType.AddProperty(
             "EnumU16Collection",
@@ -3246,6 +3310,7 @@ public partial class ManyTypesEntityType
         var enumU16CollectionElementType = enumU16Collection.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16CollectionElementType.TypeMapping = enumU16Collection.TypeMapping.ElementTypeMapping;
         enumU16Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16Collection", "TestNamespace") });
 
         var enumU32 = runtimeEntityType.AddProperty(
             "EnumU32",
@@ -3287,6 +3352,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU32, long>.Instance));
         enumU32.SetSentinelFromProviderValue(0L);
         enumU32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32", "TestNamespace") });
 
         var enumU32Array = runtimeEntityType.AddProperty(
             "EnumU32Array",
@@ -3345,6 +3411,7 @@ public partial class ManyTypesEntityType
         var enumU32ArrayElementType = enumU32Array.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32ArrayElementType.TypeMapping = enumU32Array.TypeMapping.ElementTypeMapping;
         enumU32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32Array", "TestNamespace") });
 
         var enumU32AsString = runtimeEntityType.AddProperty(
             "EnumU32AsString",
@@ -3392,6 +3459,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance));
         enumU32AsString.SetSentinelFromProviderValue("Min");
         enumU32AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsString", "TestNamespace") });
 
         var enumU32AsStringArray = runtimeEntityType.AddProperty(
             "EnumU32AsStringArray",
@@ -3456,6 +3524,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU32AsStringArrayElementType.TypeMapping = enumU32AsStringArray.TypeMapping.ElementTypeMapping;
         enumU32AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsStringArray", "TestNamespace") });
 
         var enumU32AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU32AsStringCollection",
@@ -3520,6 +3589,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU32AsStringCollectionElementType.TypeMapping = enumU32AsStringCollection.TypeMapping.ElementTypeMapping;
         enumU32AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsStringCollection", "TestNamespace") });
 
         var enumU32Collection = runtimeEntityType.AddProperty(
             "EnumU32Collection",
@@ -3578,6 +3648,7 @@ public partial class ManyTypesEntityType
         var enumU32CollectionElementType = enumU32Collection.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32CollectionElementType.TypeMapping = enumU32Collection.TypeMapping.ElementTypeMapping;
         enumU32Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32Collection", "TestNamespace") });
 
         var enumU64 = runtimeEntityType.AddProperty(
             "EnumU64",
@@ -3623,6 +3694,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU64, decimal>.Instance));
         enumU64.SetSentinelFromProviderValue(0m);
         enumU64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64", "TestNamespace") });
 
         var enumU64Array = runtimeEntityType.AddProperty(
             "EnumU64Array",
@@ -3685,6 +3757,7 @@ public partial class ManyTypesEntityType
         var enumU64ArrayElementType = enumU64Array.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64ArrayElementType.TypeMapping = enumU64Array.TypeMapping.ElementTypeMapping;
         enumU64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64Array", "TestNamespace") });
 
         var enumU64AsString = runtimeEntityType.AddProperty(
             "EnumU64AsString",
@@ -3732,6 +3805,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance));
         enumU64AsString.SetSentinelFromProviderValue("Min");
         enumU64AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsString", "TestNamespace") });
 
         var enumU64AsStringArray = runtimeEntityType.AddProperty(
             "EnumU64AsStringArray",
@@ -3796,6 +3870,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU64AsStringArrayElementType.TypeMapping = enumU64AsStringArray.TypeMapping.ElementTypeMapping;
         enumU64AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsStringArray", "TestNamespace") });
 
         var enumU64AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU64AsStringCollection",
@@ -3860,6 +3935,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU64AsStringCollectionElementType.TypeMapping = enumU64AsStringCollection.TypeMapping.ElementTypeMapping;
         enumU64AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsStringCollection", "TestNamespace") });
 
         var enumU64Collection = runtimeEntityType.AddProperty(
             "EnumU64Collection",
@@ -3922,6 +3998,7 @@ public partial class ManyTypesEntityType
         var enumU64CollectionElementType = enumU64Collection.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64CollectionElementType.TypeMapping = enumU64Collection.TypeMapping.ElementTypeMapping;
         enumU64Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64Collection", "TestNamespace") });
 
         var enumU8 = runtimeEntityType.AddProperty(
             "EnumU8",
@@ -3963,6 +4040,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance));
         enumU8.SetSentinelFromProviderValue((byte)0);
         enumU8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8", "TestNamespace") });
 
         var enumU8Array = runtimeEntityType.AddProperty(
             "EnumU8Array",
@@ -4021,6 +4099,7 @@ public partial class ManyTypesEntityType
         var enumU8ArrayElementType = enumU8Array.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8ArrayElementType.TypeMapping = enumU8Array.TypeMapping.ElementTypeMapping;
         enumU8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8Array", "TestNamespace") });
 
         var enumU8AsString = runtimeEntityType.AddProperty(
             "EnumU8AsString",
@@ -4068,6 +4147,7 @@ public partial class ManyTypesEntityType
                 EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance));
         enumU8AsString.SetSentinelFromProviderValue("Min");
         enumU8AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsString", "TestNamespace") });
 
         var enumU8AsStringArray = runtimeEntityType.AddProperty(
             "EnumU8AsStringArray",
@@ -4132,6 +4212,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU8AsStringArrayElementType.TypeMapping = enumU8AsStringArray.TypeMapping.ElementTypeMapping;
         enumU8AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsStringArray", "TestNamespace") });
 
         var enumU8AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU8AsStringCollection",
@@ -4196,6 +4277,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         enumU8AsStringCollectionElementType.TypeMapping = enumU8AsStringCollection.TypeMapping.ElementTypeMapping;
         enumU8AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsStringCollection", "TestNamespace") });
 
         var enumU8Collection = runtimeEntityType.AddProperty(
             "EnumU8Collection",
@@ -4254,6 +4336,7 @@ public partial class ManyTypesEntityType
         var enumU8CollectionElementType = enumU8Collection.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8CollectionElementType.TypeMapping = enumU8Collection.TypeMapping.ElementTypeMapping;
         enumU8Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        enumU8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8Collection", "TestNamespace") });
 
         var @float = runtimeEntityType.AddProperty(
             "Float",
@@ -4289,6 +4372,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @float.TypeMapping = SqlServerFloatTypeMapping.Default;
         @float.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @float.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Float", "TestNamespace") });
 
         var floatArray = runtimeEntityType.AddProperty(
             "FloatArray",
@@ -4337,6 +4421,7 @@ public partial class ManyTypesEntityType
         var floatArrayElementType = floatArray.SetElementType(typeof(float));
         floatArrayElementType.TypeMapping = floatArray.TypeMapping.ElementTypeMapping;
         floatArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        floatArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.FloatArray", "TestNamespace") });
 
         var guid = runtimeEntityType.AddProperty(
             "Guid",
@@ -4374,6 +4459,7 @@ public partial class ManyTypesEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "uniqueidentifier"));
         guid.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        guid.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Guid", "TestNamespace") });
 
         var guidArray = runtimeEntityType.AddProperty(
             "GuidArray",
@@ -4424,6 +4510,7 @@ public partial class ManyTypesEntityType
         var guidArrayElementType = guidArray.SetElementType(typeof(Guid));
         guidArrayElementType.TypeMapping = guidArray.TypeMapping.ElementTypeMapping;
         guidArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        guidArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidArray", "TestNamespace") });
 
         var guidToBytesConverterProperty = runtimeEntityType.AddProperty(
             "GuidToBytesConverterProperty",
@@ -4469,6 +4556,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<Guid, byte[]>(byte[] (Guid v, DbContext context) => v.ToByteArray(), Guid (byte[] v, DbContext context) => new Guid(v))));
         guidToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
         guidToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        guidToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidToBytesConverterProperty", "TestNamespace") });
 
         var guidToStringConverterProperty = runtimeEntityType.AddProperty(
             "GuidToStringConverterProperty",
@@ -4516,6 +4604,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v))));
         guidToStringConverterProperty.SetSentinelFromProviderValue("00000000-0000-0000-0000-000000000000");
         guidToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        guidToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidToStringConverterProperty", "TestNamespace") });
 
         var iPAddress = runtimeEntityType.AddProperty(
             "IPAddress",
@@ -4561,6 +4650,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 IPAddressToStringConverter.Instance));
         iPAddress.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        iPAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddress", "TestNamespace") });
 
         var iPAddressArray = runtimeEntityType.AddProperty(
             "IPAddressArray",
@@ -4624,6 +4714,7 @@ public partial class ManyTypesEntityType
         var iPAddressArrayElementType = iPAddressArray.SetElementType(typeof(IPAddress));
         iPAddressArrayElementType.TypeMapping = iPAddressArray.TypeMapping.ElementTypeMapping;
         iPAddressArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        iPAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressArray", "TestNamespace") });
 
         var iPAddressReadOnlyCollection = runtimeEntityType.AddProperty(
             "IPAddressReadOnlyCollection",
@@ -4688,6 +4779,7 @@ public partial class ManyTypesEntityType
             providerClrType: typeof(string));
         iPAddressReadOnlyCollectionElementType.TypeMapping = iPAddressReadOnlyCollection.TypeMapping.ElementTypeMapping;
         iPAddressReadOnlyCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        iPAddressReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._ipAddressReadOnlyCollection", "TestNamespace") });
 
         var iPAddressToBytesConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToBytesConverterProperty",
@@ -4732,6 +4824,7 @@ public partial class ManyTypesEntityType
                 JsonByteArrayReaderWriter.Instance,
                 new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v, DbContext context) => v.GetAddressBytes(), IPAddress (byte[] v, DbContext context) => new IPAddress(v))));
         iPAddressToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        iPAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToBytesConverterProperty", "TestNamespace") });
 
         var iPAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToStringConverterProperty",
@@ -4778,6 +4871,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v))));
         iPAddressToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        iPAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToStringConverterProperty", "TestNamespace") });
 
         var int16 = runtimeEntityType.AddProperty(
             "Int16",
@@ -4813,6 +4907,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int16.TypeMapping = SqlServerShortTypeMapping.Default;
         int16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int16", "TestNamespace") });
 
         var int16Array = runtimeEntityType.AddProperty(
             "Int16Array",
@@ -4861,6 +4956,7 @@ public partial class ManyTypesEntityType
         var int16ArrayElementType = int16Array.SetElementType(typeof(short));
         int16ArrayElementType.TypeMapping = int16Array.TypeMapping.ElementTypeMapping;
         int16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int16Array", "TestNamespace") });
 
         var int32 = runtimeEntityType.AddProperty(
             "Int32",
@@ -4896,6 +4992,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int32.TypeMapping = IntTypeMapping.Default;
         int32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int32", "TestNamespace") });
 
         var int32Array = runtimeEntityType.AddProperty(
             "Int32Array",
@@ -4944,6 +5041,7 @@ public partial class ManyTypesEntityType
         var int32ArrayElementType = int32Array.SetElementType(typeof(int));
         int32ArrayElementType.TypeMapping = int32Array.TypeMapping.ElementTypeMapping;
         int32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int32Array", "TestNamespace") });
 
         var int32ReadOnlyCollection = runtimeEntityType.AddProperty(
             "Int32ReadOnlyCollection",
@@ -4992,6 +5090,7 @@ public partial class ManyTypesEntityType
         var int32ReadOnlyCollectionElementType = int32ReadOnlyCollection.SetElementType(typeof(int));
         int32ReadOnlyCollectionElementType.TypeMapping = int32ReadOnlyCollection.TypeMapping.ElementTypeMapping;
         int32ReadOnlyCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int32ReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._int32ReadOnlyCollection", "TestNamespace") });
 
         var int64 = runtimeEntityType.AddProperty(
             "Int64",
@@ -5027,6 +5126,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int64.TypeMapping = SqlServerLongTypeMapping.Default;
         int64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int64", "TestNamespace") });
 
         var int64Array = runtimeEntityType.AddProperty(
             "Int64Array",
@@ -5075,6 +5175,7 @@ public partial class ManyTypesEntityType
         var int64ArrayElementType = int64Array.SetElementType(typeof(long));
         int64ArrayElementType.TypeMapping = int64Array.TypeMapping.ElementTypeMapping;
         int64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int64Array", "TestNamespace") });
 
         var int8 = runtimeEntityType.AddProperty(
             "Int8",
@@ -5116,6 +5217,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<sbyte, short>.Instance));
         int8.SetSentinelFromProviderValue((short)0);
         int8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int8", "TestNamespace") });
 
         var int8Array = runtimeEntityType.AddProperty(
             "Int8Array",
@@ -5174,6 +5276,7 @@ public partial class ManyTypesEntityType
         var int8ArrayElementType = int8Array.SetElementType(typeof(sbyte));
         int8ArrayElementType.TypeMapping = int8Array.TypeMapping.ElementTypeMapping;
         int8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        int8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int8Array", "TestNamespace") });
 
         var intNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "IntNumberToBytesConverterProperty",
@@ -5219,6 +5322,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<int, byte[]>(byte[] (int v, DbContext context) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v, DbContext context) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)))));
         intNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0 });
         intNumberToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        intNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IntNumberToBytesConverterProperty", "TestNamespace") });
 
         var intNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "IntNumberToStringConverterProperty",
@@ -5266,6 +5370,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         intNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
         intNumberToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        intNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IntNumberToStringConverterProperty", "TestNamespace") });
 
         var nullIntToNullStringConverterProperty = runtimeEntityType.AddProperty(
             "NullIntToNullStringConverterProperty",
@@ -5313,6 +5418,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<int?, string>(string (int? v, DbContext context) => (v == null ? null : ((object)v).ToString()), int? (string v, DbContext context) => (v == null || v == "<null>" ? null : ((int? )(int.Parse(v)))), true)));
         nullIntToNullStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullIntToNullStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullIntToNullStringConverterProperty", "TestNamespace") });
 
         var nullableBool = runtimeEntityType.AddProperty(
             "NullableBool",
@@ -5349,6 +5455,7 @@ public partial class ManyTypesEntityType
         nullableBool.TypeMapping = SqlServerBoolTypeMapping.Default;
         nullableBool.SetComparer(new NullableValueComparer<bool>(nullableBool.TypeMapping.Comparer));
         nullableBool.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableBool.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBool", "TestNamespace") });
 
         var nullableBoolArray = runtimeEntityType.AddProperty(
             "NullableBoolArray",
@@ -5399,6 +5506,7 @@ public partial class ManyTypesEntityType
         nullableBoolArrayElementType.TypeMapping = nullableBoolArray.TypeMapping.ElementTypeMapping;
         nullableBoolArrayElementType.SetComparer(new NullableValueComparer<bool>(nullableBoolArrayElementType.TypeMapping.Comparer));
         nullableBoolArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableBoolArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBoolArray", "TestNamespace") });
 
         var nullableBytes = runtimeEntityType.AddProperty(
             "NullableBytes",
@@ -5437,6 +5545,7 @@ public partial class ManyTypesEntityType
                 storeTypeName: "varbinary(max)"),
             storeTypePostfix: StoreTypePostfix.None);
         nullableBytes.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableBytes.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBytes", "TestNamespace") });
 
         var nullableBytesArray = runtimeEntityType.AddProperty(
             "NullableBytesArray",
@@ -5489,6 +5598,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableBytesArrayElementType.TypeMapping = nullableBytesArray.TypeMapping.ElementTypeMapping;
         nullableBytesArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableBytesArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBytesArray", "TestNamespace") });
 
         var nullableChar = runtimeEntityType.AddProperty(
             "NullableChar",
@@ -5536,6 +5646,7 @@ public partial class ManyTypesEntityType
                 CharToStringConverter.Instance));
         nullableChar.SetComparer(new NullableValueComparer<char>(nullableChar.TypeMapping.Comparer));
         nullableChar.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableChar.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableChar", "TestNamespace") });
 
         var nullableCharArray = runtimeEntityType.AddProperty(
             "NullableCharArray",
@@ -5601,6 +5712,7 @@ public partial class ManyTypesEntityType
         nullableCharArrayElementType.TypeMapping = nullableCharArray.TypeMapping.ElementTypeMapping;
         nullableCharArrayElementType.SetComparer(new NullableValueComparer<char>(nullableCharArrayElementType.TypeMapping.Comparer));
         nullableCharArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableCharArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableCharArray", "TestNamespace") });
 
         var nullableDateOnly = runtimeEntityType.AddProperty(
             "NullableDateOnly",
@@ -5637,6 +5749,7 @@ public partial class ManyTypesEntityType
         nullableDateOnly.TypeMapping = SqlServerDateOnlyTypeMapping.Default;
         nullableDateOnly.SetComparer(new NullableValueComparer<DateOnly>(nullableDateOnly.TypeMapping.Comparer));
         nullableDateOnly.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDateOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateOnly", "TestNamespace") });
 
         var nullableDateOnlyArray = runtimeEntityType.AddProperty(
             "NullableDateOnlyArray",
@@ -5687,6 +5800,7 @@ public partial class ManyTypesEntityType
         nullableDateOnlyArrayElementType.TypeMapping = nullableDateOnlyArray.TypeMapping.ElementTypeMapping;
         nullableDateOnlyArrayElementType.SetComparer(new NullableValueComparer<DateOnly>(nullableDateOnlyArrayElementType.TypeMapping.Comparer));
         nullableDateOnlyArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDateOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateOnlyArray", "TestNamespace") });
 
         var nullableDateTime = runtimeEntityType.AddProperty(
             "NullableDateTime",
@@ -5723,6 +5837,7 @@ public partial class ManyTypesEntityType
         nullableDateTime.TypeMapping = SqlServerDateTimeTypeMapping.Default;
         nullableDateTime.SetComparer(new NullableValueComparer<DateTime>(nullableDateTime.TypeMapping.Comparer));
         nullableDateTime.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDateTime.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateTime", "TestNamespace") });
 
         var nullableDateTimeArray = runtimeEntityType.AddProperty(
             "NullableDateTimeArray",
@@ -5773,6 +5888,7 @@ public partial class ManyTypesEntityType
         nullableDateTimeArrayElementType.TypeMapping = nullableDateTimeArray.TypeMapping.ElementTypeMapping;
         nullableDateTimeArrayElementType.SetComparer(new NullableValueComparer<DateTime>(nullableDateTimeArrayElementType.TypeMapping.Comparer));
         nullableDateTimeArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDateTimeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateTimeArray", "TestNamespace") });
 
         var nullableDecimal = runtimeEntityType.AddProperty(
             "NullableDecimal",
@@ -5809,6 +5925,7 @@ public partial class ManyTypesEntityType
         nullableDecimal.TypeMapping = SqlServerDecimalTypeMapping.Default;
         nullableDecimal.SetComparer(new NullableValueComparer<decimal>(nullableDecimal.TypeMapping.Comparer));
         nullableDecimal.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDecimal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDecimal", "TestNamespace") });
 
         var nullableDecimalArray = runtimeEntityType.AddProperty(
             "NullableDecimalArray",
@@ -5859,6 +5976,7 @@ public partial class ManyTypesEntityType
         nullableDecimalArrayElementType.TypeMapping = nullableDecimalArray.TypeMapping.ElementTypeMapping;
         nullableDecimalArrayElementType.SetComparer(new NullableValueComparer<decimal>(nullableDecimalArrayElementType.TypeMapping.Comparer));
         nullableDecimalArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDecimalArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDecimalArray", "TestNamespace") });
 
         var nullableDouble = runtimeEntityType.AddProperty(
             "NullableDouble",
@@ -5895,6 +6013,7 @@ public partial class ManyTypesEntityType
         nullableDouble.TypeMapping = SqlServerDoubleTypeMapping.Default;
         nullableDouble.SetComparer(new NullableValueComparer<double>(nullableDouble.TypeMapping.Comparer));
         nullableDouble.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDouble.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDouble", "TestNamespace") });
 
         var nullableDoubleArray = runtimeEntityType.AddProperty(
             "NullableDoubleArray",
@@ -5945,6 +6064,7 @@ public partial class ManyTypesEntityType
         nullableDoubleArrayElementType.TypeMapping = nullableDoubleArray.TypeMapping.ElementTypeMapping;
         nullableDoubleArrayElementType.SetComparer(new NullableValueComparer<double>(nullableDoubleArrayElementType.TypeMapping.Comparer));
         nullableDoubleArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableDoubleArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDoubleArray", "TestNamespace") });
 
         var nullableEnum16 = runtimeEntityType.AddProperty(
             "NullableEnum16",
@@ -5987,6 +6107,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance));
         nullableEnum16.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16.TypeMapping.Comparer));
         nullableEnum16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16", "TestNamespace") });
 
         var nullableEnum16Array = runtimeEntityType.AddProperty(
             "NullableEnum16Array",
@@ -6047,6 +6168,7 @@ public partial class ManyTypesEntityType
         nullableEnum16ArrayElementType.TypeMapping = nullableEnum16Array.TypeMapping.ElementTypeMapping;
         nullableEnum16ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16ArrayElementType.TypeMapping.Comparer));
         nullableEnum16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16Array", "TestNamespace") });
 
         var nullableEnum16AsString = runtimeEntityType.AddProperty(
             "NullableEnum16AsString",
@@ -6089,6 +6211,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum16, short>.Instance));
         nullableEnum16AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsString.TypeMapping.Comparer));
         nullableEnum16AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsString", "TestNamespace") });
 
         var nullableEnum16AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum16AsStringArray",
@@ -6149,6 +6272,7 @@ public partial class ManyTypesEntityType
         nullableEnum16AsStringArrayElementType.TypeMapping = nullableEnum16AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum16AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnum16AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsStringArray", "TestNamespace") });
 
         var nullableEnum16AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum16AsStringCollection",
@@ -6209,6 +6333,7 @@ public partial class ManyTypesEntityType
         nullableEnum16AsStringCollectionElementType.TypeMapping = nullableEnum16AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum16AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnum16AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsStringCollection", "TestNamespace") });
 
         var nullableEnum16Collection = runtimeEntityType.AddProperty(
             "NullableEnum16Collection",
@@ -6269,6 +6394,7 @@ public partial class ManyTypesEntityType
         nullableEnum16CollectionElementType.TypeMapping = nullableEnum16Collection.TypeMapping.ElementTypeMapping;
         nullableEnum16CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16CollectionElementType.TypeMapping.Comparer));
         nullableEnum16Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16Collection", "TestNamespace") });
 
         var nullableEnum32 = runtimeEntityType.AddProperty(
             "NullableEnum32",
@@ -6311,6 +6437,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance));
         nullableEnum32.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32.TypeMapping.Comparer));
         nullableEnum32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32", "TestNamespace") });
 
         var nullableEnum32Array = runtimeEntityType.AddProperty(
             "NullableEnum32Array",
@@ -6371,6 +6498,7 @@ public partial class ManyTypesEntityType
         nullableEnum32ArrayElementType.TypeMapping = nullableEnum32Array.TypeMapping.ElementTypeMapping;
         nullableEnum32ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32ArrayElementType.TypeMapping.Comparer));
         nullableEnum32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32Array", "TestNamespace") });
 
         var nullableEnum32AsString = runtimeEntityType.AddProperty(
             "NullableEnum32AsString",
@@ -6413,6 +6541,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum32, int>.Instance));
         nullableEnum32AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsString.TypeMapping.Comparer));
         nullableEnum32AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsString", "TestNamespace") });
 
         var nullableEnum32AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum32AsStringArray",
@@ -6473,6 +6602,7 @@ public partial class ManyTypesEntityType
         nullableEnum32AsStringArrayElementType.TypeMapping = nullableEnum32AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum32AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnum32AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsStringArray", "TestNamespace") });
 
         var nullableEnum32AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum32AsStringCollection",
@@ -6533,6 +6663,7 @@ public partial class ManyTypesEntityType
         nullableEnum32AsStringCollectionElementType.TypeMapping = nullableEnum32AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum32AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnum32AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsStringCollection", "TestNamespace") });
 
         var nullableEnum32Collection = runtimeEntityType.AddProperty(
             "NullableEnum32Collection",
@@ -6593,6 +6724,7 @@ public partial class ManyTypesEntityType
         nullableEnum32CollectionElementType.TypeMapping = nullableEnum32Collection.TypeMapping.ElementTypeMapping;
         nullableEnum32CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32CollectionElementType.TypeMapping.Comparer));
         nullableEnum32Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32Collection", "TestNamespace") });
 
         var nullableEnum64 = runtimeEntityType.AddProperty(
             "NullableEnum64",
@@ -6635,6 +6767,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance));
         nullableEnum64.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64.TypeMapping.Comparer));
         nullableEnum64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64", "TestNamespace") });
 
         var nullableEnum64Array = runtimeEntityType.AddProperty(
             "NullableEnum64Array",
@@ -6695,6 +6828,7 @@ public partial class ManyTypesEntityType
         nullableEnum64ArrayElementType.TypeMapping = nullableEnum64Array.TypeMapping.ElementTypeMapping;
         nullableEnum64ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64ArrayElementType.TypeMapping.Comparer));
         nullableEnum64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64Array", "TestNamespace") });
 
         var nullableEnum64AsString = runtimeEntityType.AddProperty(
             "NullableEnum64AsString",
@@ -6737,6 +6871,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum64, long>.Instance));
         nullableEnum64AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsString.TypeMapping.Comparer));
         nullableEnum64AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsString", "TestNamespace") });
 
         var nullableEnum64AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum64AsStringArray",
@@ -6797,6 +6932,7 @@ public partial class ManyTypesEntityType
         nullableEnum64AsStringArrayElementType.TypeMapping = nullableEnum64AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum64AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnum64AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsStringArray", "TestNamespace") });
 
         var nullableEnum64AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum64AsStringCollection",
@@ -6857,6 +6993,7 @@ public partial class ManyTypesEntityType
         nullableEnum64AsStringCollectionElementType.TypeMapping = nullableEnum64AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum64AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnum64AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsStringCollection", "TestNamespace") });
 
         var nullableEnum64Collection = runtimeEntityType.AddProperty(
             "NullableEnum64Collection",
@@ -6917,6 +7054,7 @@ public partial class ManyTypesEntityType
         nullableEnum64CollectionElementType.TypeMapping = nullableEnum64Collection.TypeMapping.ElementTypeMapping;
         nullableEnum64CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64CollectionElementType.TypeMapping.Comparer));
         nullableEnum64Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64Collection", "TestNamespace") });
 
         var nullableEnum8 = runtimeEntityType.AddProperty(
             "NullableEnum8",
@@ -6959,6 +7097,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum8, short>.Instance));
         nullableEnum8.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8.TypeMapping.Comparer));
         nullableEnum8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8", "TestNamespace") });
 
         var nullableEnum8Array = runtimeEntityType.AddProperty(
             "NullableEnum8Array",
@@ -7019,6 +7158,7 @@ public partial class ManyTypesEntityType
         nullableEnum8ArrayElementType.TypeMapping = nullableEnum8Array.TypeMapping.ElementTypeMapping;
         nullableEnum8ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8ArrayElementType.TypeMapping.Comparer));
         nullableEnum8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8Array", "TestNamespace") });
 
         var nullableEnum8AsString = runtimeEntityType.AddProperty(
             "NullableEnum8AsString",
@@ -7061,6 +7201,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.Enum8, short>.Instance));
         nullableEnum8AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsString.TypeMapping.Comparer));
         nullableEnum8AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsString", "TestNamespace") });
 
         var nullableEnum8AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum8AsStringArray",
@@ -7121,6 +7262,7 @@ public partial class ManyTypesEntityType
         nullableEnum8AsStringArrayElementType.TypeMapping = nullableEnum8AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum8AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnum8AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsStringArray", "TestNamespace") });
 
         var nullableEnum8AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum8AsStringCollection",
@@ -7181,6 +7323,7 @@ public partial class ManyTypesEntityType
         nullableEnum8AsStringCollectionElementType.TypeMapping = nullableEnum8AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum8AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnum8AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsStringCollection", "TestNamespace") });
 
         var nullableEnum8Collection = runtimeEntityType.AddProperty(
             "NullableEnum8Collection",
@@ -7241,6 +7384,7 @@ public partial class ManyTypesEntityType
         nullableEnum8CollectionElementType.TypeMapping = nullableEnum8Collection.TypeMapping.ElementTypeMapping;
         nullableEnum8CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8CollectionElementType.TypeMapping.Comparer));
         nullableEnum8Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnum8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8Collection", "TestNamespace") });
 
         var nullableEnumU16 = runtimeEntityType.AddProperty(
             "NullableEnumU16",
@@ -7283,6 +7427,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU16, int>.Instance));
         nullableEnumU16.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16.TypeMapping.Comparer));
         nullableEnumU16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16", "TestNamespace") });
 
         var nullableEnumU16Array = runtimeEntityType.AddProperty(
             "NullableEnumU16Array",
@@ -7343,6 +7488,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16ArrayElementType.TypeMapping = nullableEnumU16Array.TypeMapping.ElementTypeMapping;
         nullableEnumU16ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16ArrayElementType.TypeMapping.Comparer));
         nullableEnumU16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16Array", "TestNamespace") });
 
         var nullableEnumU16AsString = runtimeEntityType.AddProperty(
             "NullableEnumU16AsString",
@@ -7385,6 +7531,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU16, int>.Instance));
         nullableEnumU16AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsString.TypeMapping.Comparer));
         nullableEnumU16AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsString", "TestNamespace") });
 
         var nullableEnumU16AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU16AsStringArray",
@@ -7445,6 +7592,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16AsStringArrayElementType.TypeMapping = nullableEnumU16AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU16AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnumU16AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsStringArray", "TestNamespace") });
 
         var nullableEnumU16AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU16AsStringCollection",
@@ -7505,6 +7653,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16AsStringCollectionElementType.TypeMapping = nullableEnumU16AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU16AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnumU16AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsStringCollection", "TestNamespace") });
 
         var nullableEnumU16Collection = runtimeEntityType.AddProperty(
             "NullableEnumU16Collection",
@@ -7565,6 +7714,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16CollectionElementType.TypeMapping = nullableEnumU16Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU16CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16CollectionElementType.TypeMapping.Comparer));
         nullableEnumU16Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16Collection", "TestNamespace") });
 
         var nullableEnumU32 = runtimeEntityType.AddProperty(
             "NullableEnumU32",
@@ -7607,6 +7757,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU32, long>.Instance));
         nullableEnumU32.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32.TypeMapping.Comparer));
         nullableEnumU32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32", "TestNamespace") });
 
         var nullableEnumU32Array = runtimeEntityType.AddProperty(
             "NullableEnumU32Array",
@@ -7667,6 +7818,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32ArrayElementType.TypeMapping = nullableEnumU32Array.TypeMapping.ElementTypeMapping;
         nullableEnumU32ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32ArrayElementType.TypeMapping.Comparer));
         nullableEnumU32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32Array", "TestNamespace") });
 
         var nullableEnumU32AsString = runtimeEntityType.AddProperty(
             "NullableEnumU32AsString",
@@ -7709,6 +7861,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU32, long>.Instance));
         nullableEnumU32AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsString.TypeMapping.Comparer));
         nullableEnumU32AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsString", "TestNamespace") });
 
         var nullableEnumU32AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU32AsStringArray",
@@ -7769,6 +7922,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32AsStringArrayElementType.TypeMapping = nullableEnumU32AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU32AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnumU32AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsStringArray", "TestNamespace") });
 
         var nullableEnumU32AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU32AsStringCollection",
@@ -7829,6 +7983,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32AsStringCollectionElementType.TypeMapping = nullableEnumU32AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU32AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnumU32AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsStringCollection", "TestNamespace") });
 
         var nullableEnumU32Collection = runtimeEntityType.AddProperty(
             "NullableEnumU32Collection",
@@ -7889,6 +8044,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32CollectionElementType.TypeMapping = nullableEnumU32Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU32CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32CollectionElementType.TypeMapping.Comparer));
         nullableEnumU32Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32Collection", "TestNamespace") });
 
         var nullableEnumU64 = runtimeEntityType.AddProperty(
             "NullableEnumU64",
@@ -7935,6 +8091,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU64, decimal>.Instance));
         nullableEnumU64.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64.TypeMapping.Comparer));
         nullableEnumU64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64", "TestNamespace") });
 
         var nullableEnumU64Array = runtimeEntityType.AddProperty(
             "NullableEnumU64Array",
@@ -7999,6 +8156,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64ArrayElementType.TypeMapping = nullableEnumU64Array.TypeMapping.ElementTypeMapping;
         nullableEnumU64ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64ArrayElementType.TypeMapping.Comparer));
         nullableEnumU64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64Array", "TestNamespace") });
 
         var nullableEnumU64AsString = runtimeEntityType.AddProperty(
             "NullableEnumU64AsString",
@@ -8045,6 +8203,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU64, decimal>.Instance));
         nullableEnumU64AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsString.TypeMapping.Comparer));
         nullableEnumU64AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsString", "TestNamespace") });
 
         var nullableEnumU64AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU64AsStringArray",
@@ -8109,6 +8268,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64AsStringArrayElementType.TypeMapping = nullableEnumU64AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU64AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnumU64AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsStringArray", "TestNamespace") });
 
         var nullableEnumU64AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU64AsStringCollection",
@@ -8173,6 +8333,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64AsStringCollectionElementType.TypeMapping = nullableEnumU64AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU64AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnumU64AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsStringCollection", "TestNamespace") });
 
         var nullableEnumU64Collection = runtimeEntityType.AddProperty(
             "NullableEnumU64Collection",
@@ -8237,6 +8398,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64CollectionElementType.TypeMapping = nullableEnumU64Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU64CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64CollectionElementType.TypeMapping.Comparer));
         nullableEnumU64Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64Collection", "TestNamespace") });
 
         var nullableEnumU8 = runtimeEntityType.AddProperty(
             "NullableEnumU8",
@@ -8279,6 +8441,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance));
         nullableEnumU8.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8.TypeMapping.Comparer));
         nullableEnumU8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8", "TestNamespace") });
 
         var nullableEnumU8Array = runtimeEntityType.AddProperty(
             "NullableEnumU8Array",
@@ -8339,6 +8502,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8ArrayElementType.TypeMapping = nullableEnumU8Array.TypeMapping.ElementTypeMapping;
         nullableEnumU8ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8ArrayElementType.TypeMapping.Comparer));
         nullableEnumU8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8Array", "TestNamespace") });
 
         var nullableEnumU8AsString = runtimeEntityType.AddProperty(
             "NullableEnumU8AsString",
@@ -8381,6 +8545,7 @@ public partial class ManyTypesEntityType
                 EnumToNumberConverter<CompiledModelTestBase.EnumU8, byte>.Instance));
         nullableEnumU8AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsString.TypeMapping.Comparer));
         nullableEnumU8AsString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsString", "TestNamespace") });
 
         var nullableEnumU8AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU8AsStringArray",
@@ -8441,6 +8606,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8AsStringArrayElementType.TypeMapping = nullableEnumU8AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU8AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsStringArrayElementType.TypeMapping.Comparer));
         nullableEnumU8AsStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsStringArray", "TestNamespace") });
 
         var nullableEnumU8AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU8AsStringCollection",
@@ -8501,6 +8667,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8AsStringCollectionElementType.TypeMapping = nullableEnumU8AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU8AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsStringCollectionElementType.TypeMapping.Comparer));
         nullableEnumU8AsStringCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsStringCollection", "TestNamespace") });
 
         var nullableEnumU8Collection = runtimeEntityType.AddProperty(
             "NullableEnumU8Collection",
@@ -8561,6 +8728,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8CollectionElementType.TypeMapping = nullableEnumU8Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU8CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8CollectionElementType.TypeMapping.Comparer));
         nullableEnumU8Collection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableEnumU8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8Collection", "TestNamespace") });
 
         var nullableFloat = runtimeEntityType.AddProperty(
             "NullableFloat",
@@ -8597,6 +8765,7 @@ public partial class ManyTypesEntityType
         nullableFloat.TypeMapping = SqlServerFloatTypeMapping.Default;
         nullableFloat.SetComparer(new NullableValueComparer<float>(nullableFloat.TypeMapping.Comparer));
         nullableFloat.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableFloat.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableFloat", "TestNamespace") });
 
         var nullableFloatArray = runtimeEntityType.AddProperty(
             "NullableFloatArray",
@@ -8647,6 +8816,7 @@ public partial class ManyTypesEntityType
         nullableFloatArrayElementType.TypeMapping = nullableFloatArray.TypeMapping.ElementTypeMapping;
         nullableFloatArrayElementType.SetComparer(new NullableValueComparer<float>(nullableFloatArrayElementType.TypeMapping.Comparer));
         nullableFloatArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableFloatArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableFloatArray", "TestNamespace") });
 
         var nullableGuid = runtimeEntityType.AddProperty(
             "NullableGuid",
@@ -8685,6 +8855,7 @@ public partial class ManyTypesEntityType
                 storeTypeName: "uniqueidentifier"));
         nullableGuid.SetComparer(new NullableValueComparer<Guid>(nullableGuid.TypeMapping.Comparer));
         nullableGuid.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableGuid.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableGuid", "TestNamespace") });
 
         var nullableGuidArray = runtimeEntityType.AddProperty(
             "NullableGuidArray",
@@ -8737,6 +8908,7 @@ public partial class ManyTypesEntityType
         nullableGuidArrayElementType.TypeMapping = nullableGuidArray.TypeMapping.ElementTypeMapping;
         nullableGuidArrayElementType.SetComparer(new NullableValueComparer<Guid>(nullableGuidArrayElementType.TypeMapping.Comparer));
         nullableGuidArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableGuidArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableGuidArray", "TestNamespace") });
 
         var nullableIPAddress = runtimeEntityType.AddProperty(
             "NullableIPAddress",
@@ -8783,6 +8955,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 IPAddressToStringConverter.Instance));
         nullableIPAddress.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableIPAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableIPAddress", "TestNamespace") });
 
         var nullableIPAddressArray = runtimeEntityType.AddProperty(
             "NullableIPAddressArray",
@@ -8847,6 +9020,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableIPAddressArrayElementType.TypeMapping = nullableIPAddressArray.TypeMapping.ElementTypeMapping;
         nullableIPAddressArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableIPAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableIPAddressArray", "TestNamespace") });
 
         var nullableInt16 = runtimeEntityType.AddProperty(
             "NullableInt16",
@@ -8883,6 +9057,7 @@ public partial class ManyTypesEntityType
         nullableInt16.TypeMapping = SqlServerShortTypeMapping.Default;
         nullableInt16.SetComparer(new NullableValueComparer<short>(nullableInt16.TypeMapping.Comparer));
         nullableInt16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt16", "TestNamespace") });
 
         var nullableInt16Array = runtimeEntityType.AddProperty(
             "NullableInt16Array",
@@ -8933,6 +9108,7 @@ public partial class ManyTypesEntityType
         nullableInt16ArrayElementType.TypeMapping = nullableInt16Array.TypeMapping.ElementTypeMapping;
         nullableInt16ArrayElementType.SetComparer(new NullableValueComparer<short>(nullableInt16ArrayElementType.TypeMapping.Comparer));
         nullableInt16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt16Array", "TestNamespace") });
 
         var nullableInt32 = runtimeEntityType.AddProperty(
             "NullableInt32",
@@ -8969,6 +9145,7 @@ public partial class ManyTypesEntityType
         nullableInt32.TypeMapping = IntTypeMapping.Default;
         nullableInt32.SetComparer(new NullableValueComparer<int>(nullableInt32.TypeMapping.Comparer));
         nullableInt32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt32", "TestNamespace") });
 
         var nullableInt32Array = runtimeEntityType.AddProperty(
             "NullableInt32Array",
@@ -9019,6 +9196,7 @@ public partial class ManyTypesEntityType
         nullableInt32ArrayElementType.TypeMapping = nullableInt32Array.TypeMapping.ElementTypeMapping;
         nullableInt32ArrayElementType.SetComparer(new NullableValueComparer<int>(nullableInt32ArrayElementType.TypeMapping.Comparer));
         nullableInt32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt32Array", "TestNamespace") });
 
         var nullableInt64 = runtimeEntityType.AddProperty(
             "NullableInt64",
@@ -9055,6 +9233,7 @@ public partial class ManyTypesEntityType
         nullableInt64.TypeMapping = SqlServerLongTypeMapping.Default;
         nullableInt64.SetComparer(new NullableValueComparer<long>(nullableInt64.TypeMapping.Comparer));
         nullableInt64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt64", "TestNamespace") });
 
         var nullableInt64Array = runtimeEntityType.AddProperty(
             "NullableInt64Array",
@@ -9105,6 +9284,7 @@ public partial class ManyTypesEntityType
         nullableInt64ArrayElementType.TypeMapping = nullableInt64Array.TypeMapping.ElementTypeMapping;
         nullableInt64ArrayElementType.SetComparer(new NullableValueComparer<long>(nullableInt64ArrayElementType.TypeMapping.Comparer));
         nullableInt64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt64Array", "TestNamespace") });
 
         var nullableInt8 = runtimeEntityType.AddProperty(
             "NullableInt8",
@@ -9147,6 +9327,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<sbyte, short>.Instance));
         nullableInt8.SetComparer(new NullableValueComparer<sbyte>(nullableInt8.TypeMapping.Comparer));
         nullableInt8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt8", "TestNamespace") });
 
         var nullableInt8Array = runtimeEntityType.AddProperty(
             "NullableInt8Array",
@@ -9207,6 +9388,7 @@ public partial class ManyTypesEntityType
         nullableInt8ArrayElementType.TypeMapping = nullableInt8Array.TypeMapping.ElementTypeMapping;
         nullableInt8ArrayElementType.SetComparer(new NullableValueComparer<sbyte>(nullableInt8ArrayElementType.TypeMapping.Comparer));
         nullableInt8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt8Array", "TestNamespace") });
 
         var nullablePhysicalAddress = runtimeEntityType.AddProperty(
             "NullablePhysicalAddress",
@@ -9253,6 +9435,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 PhysicalAddressToStringConverter.Instance));
         nullablePhysicalAddress.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullablePhysicalAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullablePhysicalAddress", "TestNamespace") });
 
         var nullablePhysicalAddressArray = runtimeEntityType.AddProperty(
             "NullablePhysicalAddressArray",
@@ -9317,6 +9500,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullablePhysicalAddressArrayElementType.TypeMapping = nullablePhysicalAddressArray.TypeMapping.ElementTypeMapping;
         nullablePhysicalAddressArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullablePhysicalAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullablePhysicalAddressArray", "TestNamespace") });
 
         var nullableString = runtimeEntityType.AddProperty(
             "NullableString",
@@ -9358,6 +9542,7 @@ public partial class ManyTypesEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         nullableString.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableString", "TestNamespace") });
 
         var nullableStringArray = runtimeEntityType.AddProperty(
             "NullableStringArray",
@@ -9412,6 +9597,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableStringArrayElementType.TypeMapping = nullableStringArray.TypeMapping.ElementTypeMapping;
         nullableStringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableStringArray", "TestNamespace") });
 
         var nullableTimeOnly = runtimeEntityType.AddProperty(
             "NullableTimeOnly",
@@ -9448,6 +9634,7 @@ public partial class ManyTypesEntityType
         nullableTimeOnly.TypeMapping = SqlServerTimeOnlyTypeMapping.Default;
         nullableTimeOnly.SetComparer(new NullableValueComparer<TimeOnly>(nullableTimeOnly.TypeMapping.Comparer));
         nullableTimeOnly.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableTimeOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeOnly", "TestNamespace") });
 
         var nullableTimeOnlyArray = runtimeEntityType.AddProperty(
             "NullableTimeOnlyArray",
@@ -9498,6 +9685,7 @@ public partial class ManyTypesEntityType
         nullableTimeOnlyArrayElementType.TypeMapping = nullableTimeOnlyArray.TypeMapping.ElementTypeMapping;
         nullableTimeOnlyArrayElementType.SetComparer(new NullableValueComparer<TimeOnly>(nullableTimeOnlyArrayElementType.TypeMapping.Comparer));
         nullableTimeOnlyArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableTimeOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeOnlyArray", "TestNamespace") });
 
         var nullableTimeSpan = runtimeEntityType.AddProperty(
             "NullableTimeSpan",
@@ -9534,6 +9722,7 @@ public partial class ManyTypesEntityType
         nullableTimeSpan.TypeMapping = SqlServerTimeSpanTypeMapping.Default;
         nullableTimeSpan.SetComparer(new NullableValueComparer<TimeSpan>(nullableTimeSpan.TypeMapping.Comparer));
         nullableTimeSpan.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableTimeSpan.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeSpan", "TestNamespace") });
 
         var nullableTimeSpanArray = runtimeEntityType.AddProperty(
             "NullableTimeSpanArray",
@@ -9584,6 +9773,7 @@ public partial class ManyTypesEntityType
         nullableTimeSpanArrayElementType.TypeMapping = nullableTimeSpanArray.TypeMapping.ElementTypeMapping;
         nullableTimeSpanArrayElementType.SetComparer(new NullableValueComparer<TimeSpan>(nullableTimeSpanArrayElementType.TypeMapping.Comparer));
         nullableTimeSpanArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableTimeSpanArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeSpanArray", "TestNamespace") });
 
         var nullableUInt16 = runtimeEntityType.AddProperty(
             "NullableUInt16",
@@ -9626,6 +9816,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<ushort, int>.Instance));
         nullableUInt16.SetComparer(new NullableValueComparer<ushort>(nullableUInt16.TypeMapping.Comparer));
         nullableUInt16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt16", "TestNamespace") });
 
         var nullableUInt16Array = runtimeEntityType.AddProperty(
             "NullableUInt16Array",
@@ -9686,6 +9877,7 @@ public partial class ManyTypesEntityType
         nullableUInt16ArrayElementType.TypeMapping = nullableUInt16Array.TypeMapping.ElementTypeMapping;
         nullableUInt16ArrayElementType.SetComparer(new NullableValueComparer<ushort>(nullableUInt16ArrayElementType.TypeMapping.Comparer));
         nullableUInt16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt16Array", "TestNamespace") });
 
         var nullableUInt32 = runtimeEntityType.AddProperty(
             "NullableUInt32",
@@ -9728,6 +9920,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<uint, long>.Instance));
         nullableUInt32.SetComparer(new NullableValueComparer<uint>(nullableUInt32.TypeMapping.Comparer));
         nullableUInt32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt32", "TestNamespace") });
 
         var nullableUInt32Array = runtimeEntityType.AddProperty(
             "NullableUInt32Array",
@@ -9788,6 +9981,7 @@ public partial class ManyTypesEntityType
         nullableUInt32ArrayElementType.TypeMapping = nullableUInt32Array.TypeMapping.ElementTypeMapping;
         nullableUInt32ArrayElementType.SetComparer(new NullableValueComparer<uint>(nullableUInt32ArrayElementType.TypeMapping.Comparer));
         nullableUInt32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt32Array", "TestNamespace") });
 
         var nullableUInt64 = runtimeEntityType.AddProperty(
             "NullableUInt64",
@@ -9834,6 +10028,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<ulong, decimal>.Instance));
         nullableUInt64.SetComparer(new NullableValueComparer<ulong>(nullableUInt64.TypeMapping.Comparer));
         nullableUInt64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt64", "TestNamespace") });
 
         var nullableUInt64Array = runtimeEntityType.AddProperty(
             "NullableUInt64Array",
@@ -9898,6 +10093,7 @@ public partial class ManyTypesEntityType
         nullableUInt64ArrayElementType.TypeMapping = nullableUInt64Array.TypeMapping.ElementTypeMapping;
         nullableUInt64ArrayElementType.SetComparer(new NullableValueComparer<ulong>(nullableUInt64ArrayElementType.TypeMapping.Comparer));
         nullableUInt64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt64Array", "TestNamespace") });
 
         var nullableUInt8 = runtimeEntityType.AddProperty(
             "NullableUInt8",
@@ -9934,6 +10130,7 @@ public partial class ManyTypesEntityType
         nullableUInt8.TypeMapping = SqlServerByteTypeMapping.Default;
         nullableUInt8.SetComparer(new NullableValueComparer<byte>(nullableUInt8.TypeMapping.Comparer));
         nullableUInt8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt8", "TestNamespace") });
 
         var nullableUInt8Array = runtimeEntityType.AddProperty(
             "NullableUInt8Array",
@@ -9984,6 +10181,7 @@ public partial class ManyTypesEntityType
         nullableUInt8ArrayElementType.TypeMapping = nullableUInt8Array.TypeMapping.ElementTypeMapping;
         nullableUInt8ArrayElementType.SetComparer(new NullableValueComparer<byte>(nullableUInt8ArrayElementType.TypeMapping.Comparer));
         nullableUInt8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt8Array", "TestNamespace") });
 
         var nullableUri = runtimeEntityType.AddProperty(
             "NullableUri",
@@ -10030,6 +10228,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 UriToStringConverter.Instance));
         nullableUri.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUri.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUri", "TestNamespace") });
 
         var nullableUriArray = runtimeEntityType.AddProperty(
             "NullableUriArray",
@@ -10094,6 +10293,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableUriArrayElementType.TypeMapping = nullableUriArray.TypeMapping.ElementTypeMapping;
         nullableUriArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        nullableUriArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUriArray", "TestNamespace") });
 
         var physicalAddress = runtimeEntityType.AddProperty(
             "PhysicalAddress",
@@ -10139,6 +10339,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 PhysicalAddressToStringConverter.Instance));
         physicalAddress.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        physicalAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddress", "TestNamespace") });
 
         var physicalAddressArray = runtimeEntityType.AddProperty(
             "PhysicalAddressArray",
@@ -10202,6 +10403,7 @@ public partial class ManyTypesEntityType
         var physicalAddressArrayElementType = physicalAddressArray.SetElementType(typeof(PhysicalAddress));
         physicalAddressArrayElementType.TypeMapping = physicalAddressArray.TypeMapping.ElementTypeMapping;
         physicalAddressArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        physicalAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressArray", "TestNamespace") });
 
         var physicalAddressToBytesConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToBytesConverterProperty",
@@ -10246,6 +10448,7 @@ public partial class ManyTypesEntityType
                 JsonByteArrayReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v, DbContext context) => v.GetAddressBytes(), PhysicalAddress (byte[] v, DbContext context) => new PhysicalAddress(v))));
         physicalAddressToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        physicalAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToBytesConverterProperty", "TestNamespace") });
 
         var physicalAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToStringConverterProperty",
@@ -10292,6 +10495,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v))));
         physicalAddressToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        physicalAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToStringConverterProperty", "TestNamespace") });
 
         var @string = runtimeEntityType.AddProperty(
             "String",
@@ -10331,6 +10535,7 @@ public partial class ManyTypesEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         @string.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        @string.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.String", "TestNamespace") });
 
         var stringArray = runtimeEntityType.AddProperty(
             "StringArray",
@@ -10384,6 +10589,7 @@ public partial class ManyTypesEntityType
         var stringArrayElementType = stringArray.SetElementType(typeof(string));
         stringArrayElementType.TypeMapping = stringArray.TypeMapping.ElementTypeMapping;
         stringArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringArray", "TestNamespace") });
 
         var stringReadOnlyCollection = runtimeEntityType.AddProperty(
             "StringReadOnlyCollection",
@@ -10437,6 +10643,7 @@ public partial class ManyTypesEntityType
         var stringReadOnlyCollectionElementType = stringReadOnlyCollection.SetElementType(typeof(string));
         stringReadOnlyCollectionElementType.TypeMapping = stringReadOnlyCollection.TypeMapping.ElementTypeMapping;
         stringReadOnlyCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._stringReadOnlyCollection", "TestNamespace") });
 
         var stringToBoolConverterProperty = runtimeEntityType.AddProperty(
             "StringToBoolConverterProperty",
@@ -10478,6 +10685,7 @@ public partial class ManyTypesEntityType
                 JsonBoolReaderWriter.Instance,
                 new ValueConverter<string, bool>(bool (string v, DbContext context) => Convert.ToBoolean(v), string (bool v, DbContext context) => Convert.ToString(v))));
         stringToBoolConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToBoolConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToBoolConverterProperty", "TestNamespace") });
 
         var stringToBytesConverterProperty = runtimeEntityType.AddProperty(
             "StringToBytesConverterProperty",
@@ -10522,6 +10730,7 @@ public partial class ManyTypesEntityType
                 JsonByteArrayReaderWriter.Instance,
                 new ValueConverter<string, byte[]>(byte[] (string v, DbContext context) => Encoding.GetEncoding(12000).GetBytes(v), string (byte[] v, DbContext context) => Encoding.GetEncoding(12000).GetString(v))));
         stringToBytesConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToBytesConverterProperty", "TestNamespace") });
 
         var stringToCharConverterProperty = runtimeEntityType.AddProperty(
             "StringToCharConverterProperty",
@@ -10567,6 +10776,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<string, string>(string (string v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)((v.Length < 1 ? '\0' : v[0])))), string (string v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)((v.Length < 1 ? '\0' : v[0])))))));
         stringToCharConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToCharConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToCharConverterProperty", "TestNamespace") });
 
         var stringToDateOnlyConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateOnlyConverterProperty",
@@ -10610,6 +10820,7 @@ public partial class ManyTypesEntityType
                 JsonDateOnlyReaderWriter.Instance,
                 new ValueConverter<string, DateOnly>(DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture))));
         stringToDateOnlyConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToDateOnlyConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateOnlyConverterProperty", "TestNamespace") });
 
         var stringToDateTimeConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateTimeConverterProperty",
@@ -10653,6 +10864,7 @@ public partial class ManyTypesEntityType
                 JsonDateTimeReaderWriter.Instance,
                 new ValueConverter<string, DateTime>(DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture), string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture))));
         stringToDateTimeConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToDateTimeConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateTimeConverterProperty", "TestNamespace") });
 
         var stringToDateTimeOffsetConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateTimeOffsetConverterProperty",
@@ -10696,6 +10908,7 @@ public partial class ManyTypesEntityType
                 JsonDateTimeOffsetReaderWriter.Instance,
                 new ValueConverter<string, DateTimeOffset>(DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture))));
         stringToDateTimeOffsetConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToDateTimeOffsetConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateTimeOffsetConverterProperty", "TestNamespace") });
 
         var stringToDecimalNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToDecimalNumberConverterProperty",
@@ -10739,6 +10952,7 @@ public partial class ManyTypesEntityType
                 JsonDecimalReaderWriter.Instance,
                 new ValueConverter<string, decimal>(decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
         stringToDecimalNumberConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToDecimalNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDecimalNumberConverterProperty", "TestNamespace") });
 
         var stringToDoubleNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToDoubleNumberConverterProperty",
@@ -10782,6 +10996,7 @@ public partial class ManyTypesEntityType
                 JsonDoubleReaderWriter.Instance,
                 new ValueConverter<string, double>(double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)))));
         stringToDoubleNumberConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToDoubleNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDoubleNumberConverterProperty", "TestNamespace") });
 
         var stringToEnumConverterProperty = runtimeEntityType.AddProperty(
             "StringToEnumConverterProperty",
@@ -10823,6 +11038,7 @@ public partial class ManyTypesEntityType
                 JsonInt64ReaderWriter.Instance,
                 new ValueConverter<string, long>(long (string v, DbContext context) => ((long)(StringEnumConverter<string, CompiledModelTestBase.EnumU32, CompiledModelTestBase.EnumU32>.ConvertToEnum(v))), string (long value, DbContext context) => ((object)((CompiledModelTestBase.EnumU32)value)).ToString())));
         stringToEnumConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToEnumConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToEnumConverterProperty", "TestNamespace") });
 
         var stringToGuidConverterProperty = runtimeEntityType.AddProperty(
             "StringToGuidConverterProperty",
@@ -10862,6 +11078,7 @@ public partial class ManyTypesEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         stringToGuidConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToGuidConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToGuidConverterProperty", "TestNamespace") });
 
         var stringToIntNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToIntNumberConverterProperty",
@@ -10905,6 +11122,7 @@ public partial class ManyTypesEntityType
                 JsonInt32ReaderWriter.Instance,
                 new ValueConverter<string, int>(int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
         stringToIntNumberConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToIntNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToIntNumberConverterProperty", "TestNamespace") });
 
         var stringToTimeOnlyConverterProperty = runtimeEntityType.AddProperty(
             "StringToTimeOnlyConverterProperty",
@@ -10948,6 +11166,7 @@ public partial class ManyTypesEntityType
                 JsonTimeOnlyReaderWriter.Instance,
                 new ValueConverter<string, TimeOnly>(TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")))));
         stringToTimeOnlyConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToTimeOnlyConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToTimeOnlyConverterProperty", "TestNamespace") });
 
         var stringToTimeSpanConverterProperty = runtimeEntityType.AddProperty(
             "StringToTimeSpanConverterProperty",
@@ -10991,6 +11210,7 @@ public partial class ManyTypesEntityType
                 JsonTimeSpanReaderWriter.Instance,
                 new ValueConverter<string, TimeSpan>(TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture), string (TimeSpan v, DbContext context) => v.ToString("c"))));
         stringToTimeSpanConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToTimeSpanConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToTimeSpanConverterProperty", "TestNamespace") });
 
         var stringToUriConverterProperty = runtimeEntityType.AddProperty(
             "StringToUriConverterProperty",
@@ -11036,6 +11256,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<string, string>(string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString(), string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString())));
         stringToUriConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        stringToUriConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToUriConverterProperty", "TestNamespace") });
 
         var timeOnly = runtimeEntityType.AddProperty(
             "TimeOnly",
@@ -11071,6 +11292,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         timeOnly.TypeMapping = SqlServerTimeOnlyTypeMapping.Default;
         timeOnly.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnly", "TestNamespace") });
 
         var timeOnlyArray = runtimeEntityType.AddProperty(
             "TimeOnlyArray",
@@ -11119,6 +11341,7 @@ public partial class ManyTypesEntityType
         var timeOnlyArrayElementType = timeOnlyArray.SetElementType(typeof(TimeOnly));
         timeOnlyArrayElementType.TypeMapping = timeOnlyArray.TypeMapping.ElementTypeMapping;
         timeOnlyArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyArray", "TestNamespace") });
 
         var timeOnlyToStringConverterProperty = runtimeEntityType.AddProperty(
             "TimeOnlyToStringConverterProperty",
@@ -11166,6 +11389,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         timeOnlyToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
         timeOnlyToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeOnlyToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyToStringConverterProperty", "TestNamespace") });
 
         var timeOnlyToTicksConverterProperty = runtimeEntityType.AddProperty(
             "TimeOnlyToTicksConverterProperty",
@@ -11208,6 +11432,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v))));
         timeOnlyToTicksConverterProperty.SetSentinelFromProviderValue(0L);
         timeOnlyToTicksConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeOnlyToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyToTicksConverterProperty", "TestNamespace") });
 
         var timeSpan = runtimeEntityType.AddProperty(
             "TimeSpan",
@@ -11243,6 +11468,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         timeSpan.TypeMapping = SqlServerTimeSpanTypeMapping.Default;
         timeSpan.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeSpan.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpan", "TestNamespace") });
 
         var timeSpanArray = runtimeEntityType.AddProperty(
             "TimeSpanArray",
@@ -11291,6 +11517,7 @@ public partial class ManyTypesEntityType
         var timeSpanArrayElementType = timeSpanArray.SetElementType(typeof(TimeSpan));
         timeSpanArrayElementType.TypeMapping = timeSpanArray.TypeMapping.ElementTypeMapping;
         timeSpanArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeSpanArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanArray", "TestNamespace") });
 
         var timeSpanToStringConverterProperty = runtimeEntityType.AddProperty(
             "TimeSpanToStringConverterProperty",
@@ -11338,6 +11565,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<TimeSpan, string>(string (TimeSpan v, DbContext context) => v.ToString("c"), TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture))));
         timeSpanToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
         timeSpanToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeSpanToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanToStringConverterProperty", "TestNamespace") });
 
         var timeSpanToTicksConverterProperty = runtimeEntityType.AddProperty(
             "TimeSpanToTicksConverterProperty",
@@ -11380,6 +11608,7 @@ public partial class ManyTypesEntityType
                 new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v))));
         timeSpanToTicksConverterProperty.SetSentinelFromProviderValue(0L);
         timeSpanToTicksConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        timeSpanToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanToTicksConverterProperty", "TestNamespace") });
 
         var uInt16 = runtimeEntityType.AddProperty(
             "UInt16",
@@ -11421,6 +11650,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<ushort, int>.Instance));
         uInt16.SetSentinelFromProviderValue(0);
         uInt16.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt16", "TestNamespace") });
 
         var uInt16Array = runtimeEntityType.AddProperty(
             "UInt16Array",
@@ -11479,6 +11709,7 @@ public partial class ManyTypesEntityType
         var uInt16ArrayElementType = uInt16Array.SetElementType(typeof(ushort));
         uInt16ArrayElementType.TypeMapping = uInt16Array.TypeMapping.ElementTypeMapping;
         uInt16Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt16Array", "TestNamespace") });
 
         var uInt32 = runtimeEntityType.AddProperty(
             "UInt32",
@@ -11520,6 +11751,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<uint, long>.Instance));
         uInt32.SetSentinelFromProviderValue(0L);
         uInt32.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt32", "TestNamespace") });
 
         var uInt32Array = runtimeEntityType.AddProperty(
             "UInt32Array",
@@ -11578,6 +11810,7 @@ public partial class ManyTypesEntityType
         var uInt32ArrayElementType = uInt32Array.SetElementType(typeof(uint));
         uInt32ArrayElementType.TypeMapping = uInt32Array.TypeMapping.ElementTypeMapping;
         uInt32Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt32Array", "TestNamespace") });
 
         var uInt64 = runtimeEntityType.AddProperty(
             "UInt64",
@@ -11623,6 +11856,7 @@ public partial class ManyTypesEntityType
                 CastingConverter<ulong, decimal>.Instance));
         uInt64.SetSentinelFromProviderValue(0m);
         uInt64.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt64", "TestNamespace") });
 
         var uInt64Array = runtimeEntityType.AddProperty(
             "UInt64Array",
@@ -11685,6 +11919,7 @@ public partial class ManyTypesEntityType
         var uInt64ArrayElementType = uInt64Array.SetElementType(typeof(ulong));
         uInt64ArrayElementType.TypeMapping = uInt64Array.TypeMapping.ElementTypeMapping;
         uInt64Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt64Array", "TestNamespace") });
 
         var uInt8 = runtimeEntityType.AddProperty(
             "UInt8",
@@ -11720,6 +11955,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt8.TypeMapping = SqlServerByteTypeMapping.Default;
         uInt8.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt8", "TestNamespace") });
 
         var uInt8Array = runtimeEntityType.AddProperty(
             "UInt8Array",
@@ -11757,6 +11993,7 @@ public partial class ManyTypesEntityType
                 storeTypeName: "varbinary(max)"),
             storeTypePostfix: StoreTypePostfix.None);
         uInt8Array.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt8Array", "TestNamespace") });
 
         var uInt8ReadOnlyCollection = runtimeEntityType.AddProperty(
             "UInt8ReadOnlyCollection",
@@ -11805,6 +12042,7 @@ public partial class ManyTypesEntityType
         var uInt8ReadOnlyCollectionElementType = uInt8ReadOnlyCollection.SetElementType(typeof(byte));
         uInt8ReadOnlyCollectionElementType.TypeMapping = uInt8ReadOnlyCollection.TypeMapping.ElementTypeMapping;
         uInt8ReadOnlyCollection.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uInt8ReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._uInt8ReadOnlyCollection", "TestNamespace") });
 
         var uri = runtimeEntityType.AddProperty(
             "Uri",
@@ -11850,6 +12088,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 UriToStringConverter.Instance));
         uri.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uri.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Uri", "TestNamespace") });
 
         var uriArray = runtimeEntityType.AddProperty(
             "UriArray",
@@ -11913,6 +12152,7 @@ public partial class ManyTypesEntityType
         var uriArrayElementType = uriArray.SetElementType(typeof(Uri));
         uriArrayElementType.TypeMapping = uriArray.TypeMapping.ElementTypeMapping;
         uriArray.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uriArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UriArray", "TestNamespace") });
 
         var uriToStringConverterProperty = runtimeEntityType.AddProperty(
             "UriToStringConverterProperty",
@@ -11959,6 +12199,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<Uri, string>(string (Uri v, DbContext context) => ((object)v).ToString(), Uri (string v, DbContext context) => new Uri(v, UriKind.RelativeOrAbsolute))));
         uriToStringConverterProperty.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        uriToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UriToStringConverterProperty", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

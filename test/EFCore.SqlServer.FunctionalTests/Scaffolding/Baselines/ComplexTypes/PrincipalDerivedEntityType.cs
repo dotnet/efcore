@@ -138,6 +138,7 @@ public partial class PrincipalDerivedEntityType
             id.TypeMapping = SqlServerByteTypeMapping.Default;
             id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
             id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+            id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
             complexType.AddAnnotation("Relational:ContainerColumnName", "");
             complexType.AddAnnotation("Relational:ContainerColumnType", "json");
@@ -147,6 +148,7 @@ public partial class PrincipalDerivedEntityType
             complexType.AddAnnotation("Relational:TableName", "PrincipalBase");
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -984,6 +986,7 @@ public partial class PrincipalDerivedEntityType
             complexType.AddAnnotation("Relational:ViewName", null);
             complexType.AddAnnotation("Relational:ViewSchema", null);
             complexProperty.AddAnnotation("goo", "ber");
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned", "TestNamespace") });
             return complexProperty;
         }
 

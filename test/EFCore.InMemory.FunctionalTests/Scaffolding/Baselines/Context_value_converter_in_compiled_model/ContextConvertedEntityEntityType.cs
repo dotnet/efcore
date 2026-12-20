@@ -66,6 +66,7 @@ public partial class ContextConvertedEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ContextConvertedEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var value = runtimeEntityType.AddProperty(
             "Value",
@@ -104,6 +105,7 @@ public partial class ContextConvertedEntityEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<string, string>(string (string value, DbContext context) => value + (context == null ? "-" : "+"), string (string value, DbContext context) => value + (context == null ? "-" : "+"))));
+        value.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ContextConvertedEntityUnsafeAccessors.Value", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

@@ -125,7 +125,9 @@ public partial class PrincipalDerivedEntityType
                 storeGenerationIndex: -1);
             id.TypeMapping = CosmosTypeMapping<byte>.Default;
             id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
+            id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -718,6 +720,7 @@ public partial class PrincipalDerivedEntityType
                 storeGeneratedCount: 0));
             complexType.AddAnnotation("go", "brr");
             complexProperty.AddAnnotation("goo", "ber");
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned", "TestNamespace") });
             return complexProperty;
         }
 

@@ -64,6 +64,7 @@ public partial class DependentDerivedEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<int>.Id", "TestNamespace") });
 
         var data = runtimeEntityType.AddProperty(
             "Data",
@@ -104,6 +105,7 @@ public partial class DependentDerivedEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         data.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<int>.Data", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
