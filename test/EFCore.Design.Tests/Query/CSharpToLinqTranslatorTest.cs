@@ -319,6 +319,18 @@ class TestContainer
             "CSharpToLinqTranslatorTest.ParamsAndOptionalMethod(1)");
 
     [Fact]
+    public void Invocation_method_with_argument_conversions()
+        => AssertExpression(
+            () => MethodWithConvertedParameters(ReturnInt(), ReturnInt(), ReturnInt(), ReturnString()),
+            """
+CSharpToLinqTranslatorTest.MethodWithConvertedParameters(
+    CSharpToLinqTranslatorTest.ReturnInt(),
+    CSharpToLinqTranslatorTest.ReturnInt(),
+    CSharpToLinqTranslatorTest.ReturnInt(),
+    CSharpToLinqTranslatorTest.ReturnString())
+""");
+
+    [Fact]
     public void Invocation_static_method()
         => AssertExpression(
             () => DateTime.Parse("2020-01-01"),
@@ -530,6 +542,42 @@ class TestContainer
         => AssertExpression(
             () => new CollectionWithParamsAndOptionalAdd { 1, { "a", 1, 2 }, "b", { "c", new[] { 3 } } },
             """new CSharpToLinqTranslatorTest.CollectionWithParamsAndOptionalAdd { 1, { "a", 1, 2 }, "b", { "c", new[] { 3 } } }""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_numeric_conversion()
+        => AssertExpression(
+            () => new List<long> { ReturnInt() },
+            "new List<long> { CSharpToLinqTranslatorTest.ReturnInt() }");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_nullable_conversion()
+        => AssertExpression(
+            () => new List<int?> { ReturnInt() },
+            "new List<int?> { CSharpToLinqTranslatorTest.ReturnInt() }");
+
+    // The string isn't wrapped in a Convert node, the compiler leaves out reference conversions
+    [Fact]
+    public void ObjectCreation_with_dictionary_initializer_and_boxing()
+        => AssertExpression(
+            () => new Dictionary<string, object> { { "a", ReturnInt() }, { "b", ReturnString() } },
+            """
+new Dictionary<string, object>
+{
+    { "a", CSharpToLinqTranslatorTest.ReturnInt() },
+    { "b", CSharpToLinqTranslatorTest.ReturnString() }
+}
+""");
+
+    [Fact]
+    public void ObjectCreation_with_collection_initializer_and_boxing_in_params_Add()
+        => AssertExpression(
+            () => new CollectionWithObjectParamsAdd { { "a", ReturnInt(), ReturnString() } },
+            """
+new CSharpToLinqTranslatorTest.CollectionWithObjectParamsAdd
+{
+    { "a", CSharpToLinqTranslatorTest.ReturnInt(), CSharpToLinqTranslatorTest.ReturnString() }
+}
+""");
 
     [Fact]
     public void ObjectCreation_with_parameterless_struct_constructor()
@@ -801,6 +849,20 @@ _ = {code};
             => GetEnumerator();
     }
 
+    public class CollectionWithObjectParamsAdd : IEnumerable<object>
+    {
+        private readonly List<object> _items = [];
+
+        public void Add(string key, params object[] values)
+            => _items.Add((key, values));
+
+        public IEnumerator<object> GetEnumerator()
+            => _items.GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
+
     public class SomeGenericType<T1>
     {
         public static int SomeFunction(T1 t1)
@@ -812,6 +874,15 @@ _ = {code};
         public static int SomeGenericArrayFunction<T2>(T1 t1, T2[] t2s)
             => 0;
     }
+
+    public static int ReturnInt()
+        => 1;
+
+    public static string ReturnString()
+        => "a";
+
+    public static int MethodWithConvertedParameters(object boxed, long widened, params object[] values)
+        => 0;
 
     public static int ParamsAndOptionalMethod(int a, int b = 3, params int[] c)
         => throw new NotSupportedException();

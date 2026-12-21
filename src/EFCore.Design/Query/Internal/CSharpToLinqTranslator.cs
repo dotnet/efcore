@@ -147,7 +147,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             return Visit(node);
         }
 
-        var result = node switch
+        return node switch
         {
             ArgumentSyntax s => VisitArgument(s, expectedType),
 
@@ -156,10 +156,21 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
             SimpleLambdaExpressionSyntax s => VisitLambdaExpression(s, expectedType),
             ParenthesizedLambdaExpressionSyntax s => VisitLambdaExpression(s, expectedType),
 
+            ExpressionSyntax s => VisitWithExpectedType(s, expectedType),
+
             _ => Visit(node),
         };
+    }
 
-        return result is null ? null : ApplyImplicitSpanConversion(result, expectedType);
+    private Expression VisitWithExpectedType(ExpressionSyntax node, Type expectedType)
+    {
+        var result = ApplyImplicitSpanConversion(Visit(node), expectedType);
+
+        // Like the compiler, only add Convert nodes for conversions which aren't reference conversions (boxing, numeric, nullable...)
+        return result.Type != expectedType
+            && _semanticModel.GetConversion(node) is { IsIdentity: false, IsReference: false } conversion
+                ? ApplyConversion(result, expectedType, conversion)
+                : result;
     }
 
     private static Expression ApplyImplicitSpanConversion(Expression result, Type expectedType)
@@ -787,7 +798,7 @@ public class CSharpToLinqTranslator : CSharpSyntaxVisitor<Expression>
                     var arg = node.ArgumentList.Arguments[sourceArgIndex];
                     Check.DebugAssert(arg.NameColon is null, "Named argument in params");
 
-                    paramsArguments[paramsArgIndex] = Visit(arg);
+                    paramsArguments[paramsArgIndex] = Visit(arg, elementType);
                 }
 
                 destArguments[paramIndex] = NewArrayInit(elementType, paramsArguments);

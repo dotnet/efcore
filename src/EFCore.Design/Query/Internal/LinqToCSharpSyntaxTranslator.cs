@@ -2791,17 +2791,14 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     /// <inheritdoc />
     protected override ElementInit VisitElementInit(ElementInit node)
     {
-        if (node.Arguments is [var argument])
-        {
-            Visit(argument);
+        using var _ = ChangeContext(ExpressionContext.Expression);
 
-            return node;
-        }
+        var arguments = TranslateList(node.Arguments);
 
-        // Add with more than one argument, e.g. dictionary's { "a", 1 }
-        Result = InitializerExpression(
-            SyntaxKind.ComplexElementInitializerExpression,
-            SeparatedList(node.Arguments.Select(Translate<ExpressionSyntax>)));
+        // Add with more than one argument needs braces, e.g. dictionary's { "a", 1 }
+        Result = arguments is [var argument]
+            ? argument
+            : InitializerExpression(SyntaxKind.ComplexElementInitializerExpression, SeparatedList(arguments));
 
         return node;
     }

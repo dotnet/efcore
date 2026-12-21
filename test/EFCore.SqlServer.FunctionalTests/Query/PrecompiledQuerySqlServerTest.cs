@@ -336,6 +336,18 @@ ORDER BY [b].[Id]
 """);
     }
 
+    public override async Task DictionaryInit_with_object_values()
+    {
+        await base.DictionaryInit_with_object_values();
+
+        AssertSql(
+            """
+SELECT [b].[Id], [b].[Name]
+FROM [Blogs] AS [b]
+ORDER BY [b].[Id]
+""");
+    }
+
     public override async Task MethodCallExpression_no_evaluatability()
     {
         await base.MethodCallExpression_no_evaluatability();
