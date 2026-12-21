@@ -67,8 +67,6 @@ internal class RootCommand : CommandBase
         var framework = _framework!.Value() ?? config?.Framework;
         var configuration = _configuration!.Value() ?? config?.Configuration;
         var runtime = _runtime!.Value() ?? config?.Runtime;
-        var context = ResolveContext(_args!, config?.Context);
-        var remainingArguments = CreateRemainingArguments(_args!, context);
 
         if (config?.Verbose == true && !ContainsOption(_args!, "-v", "--verbose"))
         {
@@ -108,6 +106,8 @@ internal class RootCommand : CommandBase
             framework,
             configuration,
             runtime);
+
+        var remainingArguments = CreateRemainingArguments(_args!, config, project.ProjectDir!);
 
         if (!_noBuild!.HasValue())
         {
@@ -278,10 +278,8 @@ internal class RootCommand : CommandBase
         return Exe.Run(executable, processArguments, startupProject.ProjectDir);
     }
 
-    internal static bool IsMigrationsBundle(IReadOnlyList<string> commands)
-        => commands.Count >= 2
-            && string.Equals(commands[0], "migrations", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(commands[1], "bundle", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsMigrationsBundle(IList<string> commands)
+        => IsCommand(commands, "migrations", "bundle");
 
     // The startup project's host context, forwarded so `migrations bundle` can launch its out-of-process
     // discovery child the same way this tool launched ef.dll. See https://github.com/dotnet/efcore/issues/25555.
@@ -419,16 +417,49 @@ internal class RootCommand : CommandBase
                 ? configValue
                 : null;
 
+    // `migrations remove` searches the project directory anyway, and its --output-dir requires EF Core 12, so it only gets
+    // the configured directory when that is outside the project.
+    internal static string? ResolveOutputDir(IList<string> args, string? configValue, string projectDir)
+        => configValue != null
+            && (IsCommand(args, "migrations", "add")
+                || (IsCommand(args, "migrations", "remove") && !IsInDirectory(projectDir, configValue))
+                || (IsCommand(args, "database", "update") && ContainsOption(args, "--add"))
+                || IsCommand(args, "dbcontext", "scaffold")
+                || IsCommand(args, "dbcontext", "optimize"))
+            && !ContainsOption(args, "-o", "--output-dir")
+                ? configValue
+                : null;
+
+    // Resolves the path the same way as ef.dll resolves --output-dir: against the project directory.
+    internal static bool IsInDirectory(string directory, string path)
+    {
+        var relativePath = Path.GetRelativePath(directory, Path.Combine(directory, path));
+
+        return !Path.IsPathRooted(relativePath)
+            && relativePath != ".."
+            && !relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
     internal static List<string> CreateRemainingArguments(
         IList<string> args,
-        string? context)
+        DotNetEfConfig? config,
+        string projectDir)
     {
         var remainingArguments = new List<string>(args);
 
+        var context = ResolveContext(args, config?.Context);
         if (context != null)
         {
             remainingArguments.Add("--context");
             remainingArguments.Add(context);
+        }
+
+        var outputDir = ResolveOutputDir(args, config?.OutputDir, projectDir);
+        if (outputDir != null)
+        {
+            Reporter.WriteInformation(Resources.UsingOutputDir(outputDir, config!.Path));
+            remainingArguments.Add("--output-dir");
+            remainingArguments.Add(outputDir);
         }
 
         return remainingArguments;
@@ -436,7 +467,7 @@ internal class RootCommand : CommandBase
 
     private static bool AppliesToContext(IList<string> args)
         => args.Count >= 2
-            && (args[0], args[1]) switch
+            && (args[0].ToLowerInvariant(), args[1].ToLowerInvariant()) switch
             {
                 ("database", "drop") => true,
                 ("database", "update") => true,
@@ -451,6 +482,12 @@ internal class RootCommand : CommandBase
                 ("migrations", "script") => true,
                 _ => false
             };
+
+    // Command names are not case-sensitive, unlike option names.
+    private static bool IsCommand(IList<string> args, string command, string subcommand)
+        => args.Count >= 2
+            && string.Equals(args[0], command, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(args[1], subcommand, StringComparison.OrdinalIgnoreCase);
 
     private static bool ContainsOption(
         IList<string> args,

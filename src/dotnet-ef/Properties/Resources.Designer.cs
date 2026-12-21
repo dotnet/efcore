@@ -672,6 +672,14 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
                 file);
 
         /// <summary>
+        ///     Using output directory '{outputDir}' from '{configFile}'.
+        /// </summary>
+        public static string UsingOutputDir(object? outputDir, object? configFile)
+            => string.Format(
+                GetString("UsingOutputDir", nameof(outputDir), nameof(configFile)),
+                outputDir, configFile);
+
+        /// <summary>
         ///     Using project '{project}'.
         /// </summary>
         public static string UsingProject(object? project)
