@@ -249,9 +249,19 @@ public sealed class MergeExpression : Expression, IRelationalQuotableExpression,
             hash.Add(setter);
         }
 
+        foreach (var setter in WhenMatched ?? [])
+        {
+            hash.Add(setter);
+        }
+
         foreach (var setter in WhenNotMatched)
         {
             hash.Add(setter);
+        }
+
+        foreach (var projection in Returning ?? [])
+        {
+            hash.Add(projection);
         }
 
         return hash.ToHashCode();
