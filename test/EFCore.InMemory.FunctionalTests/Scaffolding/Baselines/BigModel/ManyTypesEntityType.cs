@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.InMemory.Storage.Internal;
@@ -71,12 +72,13 @@ public partial class ManyTypesEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.ManyTypesId>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.ManyTypesId, int>(int (CompiledModelTestBase.ManyTypesId v) => v.Id, CompiledModelTestBase.ManyTypesId (int v) => new CompiledModelTestBase.ManyTypesId(v)),
+            converter: new ValueConverter<CompiledModelTestBase.ManyTypesId, int>(int (CompiledModelTestBase.ManyTypesId v, DbContext context) => v.Id, CompiledModelTestBase.ManyTypesId (int v, DbContext context) => new CompiledModelTestBase.ManyTypesId(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.ManyTypesId, int>(
                 JsonInt32ReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.ManyTypesId, int>(int (CompiledModelTestBase.ManyTypesId v) => v.Id, CompiledModelTestBase.ManyTypesId (int v) => new CompiledModelTestBase.ManyTypesId(v))));
+                new ValueConverter<CompiledModelTestBase.ManyTypesId, int>(int (CompiledModelTestBase.ManyTypesId v, DbContext context) => v.Id, CompiledModelTestBase.ManyTypesId (int v, DbContext context) => new CompiledModelTestBase.ManyTypesId(v))));
         id.SetCurrentValueComparer(new CurrentProviderValueComparer<CompiledModelTestBase.ManyTypesId, int>(id));
         id.SetSentinelFromProviderValue(0);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Id", "TestNamespace") });
 
         var @bool = runtimeEntityType.AddProperty(
             "Bool",
@@ -112,6 +114,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @bool.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
+        @bool.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Bool", "TestNamespace") });
 
         var boolArray = runtimeEntityType.AddProperty(
             "BoolArray",
@@ -155,6 +158,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonBoolReaderWriter.Instance));
         var boolArrayElementType = boolArray.SetElementType(typeof(bool));
         boolArrayElementType.TypeMapping = boolArray.TypeMapping.ElementTypeMapping;
+        boolArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolArray", "TestNamespace") });
 
         var boolNestedCollection = runtimeEntityType.AddProperty(
             "BoolNestedCollection",
@@ -207,6 +211,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonBoolReaderWriter.Instance)));
         var boolNestedCollectionElementType = boolNestedCollection.SetElementType(typeof(bool[]));
         boolNestedCollectionElementType.TypeMapping = boolNestedCollection.TypeMapping.ElementTypeMapping;
+        boolNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolNestedCollection", "TestNamespace") });
 
         var boolReadOnlyCollection = runtimeEntityType.AddProperty(
             "BoolReadOnlyCollection",
@@ -250,6 +255,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonBoolReaderWriter.Instance));
         var boolReadOnlyCollectionElementType = boolReadOnlyCollection.SetElementType(typeof(bool));
         boolReadOnlyCollectionElementType.TypeMapping = boolReadOnlyCollection.TypeMapping.ElementTypeMapping;
+        boolReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._boolReadOnlyCollection", "TestNamespace") });
 
         var boolToStringConverterProperty = runtimeEntityType.AddProperty(
             "BoolToStringConverterProperty",
@@ -285,11 +291,12 @@ public partial class ManyTypesEntityType
         boolToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0]))),
+            converter: new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0]))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<bool, string>(string (bool v) => ((string)((v ? "B" : "A"))), bool (string v) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
+                new ValueConverter<bool, string>(string (bool v, DbContext context) => ((string)((v ? "B" : "A"))), bool (string v, DbContext context) => !(string.IsNullOrEmpty(v)) && ((int)(v.ToUpperInvariant()[0])) == ((int)("B".ToUpperInvariant()[0])))));
         boolToStringConverterProperty.SetSentinelFromProviderValue("A");
+        boolToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToStringConverterProperty", "TestNamespace") });
 
         var boolToTwoValuesConverterProperty = runtimeEntityType.AddProperty(
             "BoolToTwoValuesConverterProperty",
@@ -325,11 +332,12 @@ public partial class ManyTypesEntityType
         boolToTwoValuesConverterProperty.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<byte>.Default,
-            converter: new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1),
+            converter: new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, byte>(
                 JsonByteReaderWriter.Instance,
-                new ValueConverter<bool, byte>(byte (bool v) => ((byte)((v ? 1 : 0))), bool (byte v) => v == 1)));
+                new ValueConverter<bool, byte>(byte (bool v, DbContext context) => ((byte)((v ? 1 : 0))), bool (byte v, DbContext context) => v == 1)));
         boolToTwoValuesConverterProperty.SetSentinelFromProviderValue((byte)0);
+        boolToTwoValuesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToTwoValuesConverterProperty", "TestNamespace") });
 
         var boolToZeroOneConverterProperty = runtimeEntityType.AddProperty(
             "BoolToZeroOneConverterProperty",
@@ -366,11 +374,12 @@ public partial class ManyTypesEntityType
         boolToZeroOneConverterProperty.TypeMapping = InMemoryTypeMapping<short>.Default.Clone(
             comparer: DefaultValueComparer<bool>.Default,
             providerValueComparer: DefaultValueComparer<short>.Default,
-            converter: new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1),
+            converter: new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<bool, short>(
                 JsonInt16ReaderWriter.Instance,
-                new ValueConverter<bool, short>(short (bool v) => ((short)((v ? 1 : 0))), bool (short v) => v == 1)));
+                new ValueConverter<bool, short>(short (bool v, DbContext context) => ((short)((v ? 1 : 0))), bool (short v, DbContext context) => v == 1)));
         boolToZeroOneConverterProperty.SetSentinelFromProviderValue((short)0);
+        boolToZeroOneConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BoolToZeroOneConverterProperty", "TestNamespace") });
 
         var bytes = runtimeEntityType.AddProperty(
             "Bytes",
@@ -405,6 +414,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         bytes.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance);
+        bytes.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Bytes", "TestNamespace") });
 
         var bytesArray = runtimeEntityType.AddProperty(
             "BytesArray",
@@ -448,6 +458,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance));
         var bytesArrayElementType = bytesArray.SetElementType(typeof(byte[]));
         bytesArrayElementType.TypeMapping = bytesArray.TypeMapping.ElementTypeMapping;
+        bytesArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesArray", "TestNamespace") });
 
         var bytesNestedCollection = runtimeEntityType.AddProperty(
             "BytesNestedCollection",
@@ -500,6 +511,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance)));
         var bytesNestedCollectionElementType = bytesNestedCollection.SetElementType(typeof(byte[][]));
         bytesNestedCollectionElementType.TypeMapping = bytesNestedCollection.TypeMapping.ElementTypeMapping;
+        bytesNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesNestedCollection", "TestNamespace") });
 
         var bytesToStringConverterProperty = runtimeEntityType.AddProperty(
             "BytesToStringConverterProperty",
@@ -538,10 +550,11 @@ public partial class ManyTypesEntityType
             comparer: ValueComparer<byte[]>.Default,
             keyComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v)),
+            converter: new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<byte[], string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<byte[], string>(string (byte[] v) => Convert.ToBase64String(v), byte[] (string v) => Convert.FromBase64String(v))));
+                new ValueConverter<byte[], string>(string (byte[] v, DbContext context) => Convert.ToBase64String(v), byte[] (string v, DbContext context) => Convert.FromBase64String(v))));
+        bytesToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.BytesToStringConverterProperty", "TestNamespace") });
 
         var castingConverterProperty = runtimeEntityType.AddProperty(
             "CastingConverterProperty",
@@ -578,11 +591,12 @@ public partial class ManyTypesEntityType
         castingConverterProperty.TypeMapping = InMemoryTypeMapping<decimal>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<decimal>.Default,
-            converter: new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v)),
+            converter: new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, decimal>(
                 JsonDecimalReaderWriter.Instance,
-                new ValueConverter<int, decimal>(decimal (int v) => ((decimal)v), int (decimal v) => ((int)v))));
+                new ValueConverter<int, decimal>(decimal (int v, DbContext context) => ((decimal)v), int (decimal v, DbContext context) => ((int)v))));
         castingConverterProperty.SetSentinelFromProviderValue(0m);
+        castingConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CastingConverterProperty", "TestNamespace") });
 
         var @char = runtimeEntityType.AddProperty(
             "Char",
@@ -618,6 +632,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @char.TypeMapping = InMemoryTypeMapping<char>.Default.Clone(
             jsonValueReaderWriter: JsonCharReaderWriter.Instance);
+        @char.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Char", "TestNamespace") });
 
         var charArray = runtimeEntityType.AddProperty(
             "CharArray",
@@ -661,6 +676,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonCharReaderWriter.Instance));
         var charArrayElementType = charArray.SetElementType(typeof(char));
         charArrayElementType.TypeMapping = charArray.TypeMapping.ElementTypeMapping;
+        charArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CharArray", "TestNamespace") });
 
         var charNestedCollection = runtimeEntityType.AddProperty(
             "CharNestedCollection",
@@ -713,6 +729,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonCharReaderWriter.Instance)));
         var charNestedCollectionElementType = charNestedCollection.SetElementType(typeof(char[]));
         charNestedCollectionElementType.TypeMapping = charNestedCollection.TypeMapping.ElementTypeMapping;
+        charNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CharNestedCollection", "TestNamespace") });
 
         var charToStringConverterProperty = runtimeEntityType.AddProperty(
             "CharToStringConverterProperty",
@@ -749,11 +766,12 @@ public partial class ManyTypesEntityType
         charToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<char>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0])),
+            converter: new ValueConverter<char, string>(string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0])),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<char, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<char, string>(string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v) => (v.Length < 1 ? '\0' : v[0]))));
+                new ValueConverter<char, string>(string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0]))));
         charToStringConverterProperty.SetSentinelFromProviderValue("\0");
+        charToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.CharToStringConverterProperty", "TestNamespace") });
 
         var dateOnly = runtimeEntityType.AddProperty(
             "DateOnly",
@@ -789,6 +807,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateOnly.TypeMapping = InMemoryTypeMapping<DateOnly>.Default.Clone(
             jsonValueReaderWriter: JsonDateOnlyReaderWriter.Instance);
+        dateOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnly", "TestNamespace") });
 
         var dateOnlyArray = runtimeEntityType.AddProperty(
             "DateOnlyArray",
@@ -832,6 +851,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonDateOnlyReaderWriter.Instance));
         var dateOnlyArrayElementType = dateOnlyArray.SetElementType(typeof(DateOnly));
         dateOnlyArrayElementType.TypeMapping = dateOnlyArray.TypeMapping.ElementTypeMapping;
+        dateOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnlyArray", "TestNamespace") });
 
         var dateOnlyToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateOnlyToStringConverterProperty",
@@ -868,11 +888,12 @@ public partial class ManyTypesEntityType
         dateOnlyToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
+            converter: new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateOnly, string>(string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
+                new ValueConverter<DateOnly, string>(string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture), DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         dateOnlyToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01");
+        dateOnlyToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateOnlyToStringConverterProperty", "TestNamespace") });
 
         var dateTime = runtimeEntityType.AddProperty(
             "DateTime",
@@ -908,6 +929,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateTime.TypeMapping = InMemoryTypeMapping<DateTime>.Default.Clone(
             jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance);
+        dateTime.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTime", "TestNamespace") });
 
         var dateTimeArray = runtimeEntityType.AddProperty(
             "DateTimeArray",
@@ -951,6 +973,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance));
         var dateTimeArrayElementType = dateTimeArray.SetElementType(typeof(DateTime));
         dateTimeArrayElementType.TypeMapping = dateTimeArray.TypeMapping.ElementTypeMapping;
+        dateTimeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeArray", "TestNamespace") });
 
         var dateTimeOffsetToBinaryConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToBinaryConverterProperty",
@@ -987,11 +1010,12 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v)),
+            converter: new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v))));
+                new ValueConverter<DateTimeOffset, long>(long (DateTimeOffset v, DbContext context) => DateTimeOffsetToBinaryConverter.ToLong(v), DateTimeOffset (long v, DbContext context) => DateTimeOffsetToBinaryConverter.ToDateTimeOffset(v))));
         dateTimeOffsetToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
+        dateTimeOffsetToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBinaryConverterProperty", "TestNamespace") });
 
         var dateTimeOffsetToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToBytesConverterProperty",
@@ -1028,11 +1052,12 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v)),
+            converter: new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v, context), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v, context)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v) => DateTimeOffsetToBytesConverter.ToBytes(v), DateTimeOffset (byte[] v) => DateTimeOffsetToBytesConverter.FromBytes(v))));
+                new ValueConverter<DateTimeOffset, byte[]>(byte[] (DateTimeOffset v, DbContext context) => DateTimeOffsetToBytesConverter.ToBytes(v, context), DateTimeOffset (byte[] v, DbContext context) => DateTimeOffsetToBytesConverter.FromBytes(v, context))));
         dateTimeOffsetToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        dateTimeOffsetToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToBytesConverterProperty", "TestNamespace") });
 
         var dateTimeOffsetToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeOffsetToStringConverterProperty",
@@ -1069,11 +1094,12 @@ public partial class ManyTypesEntityType
         dateTimeOffsetToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultDateTimeOffsetValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTimeOffset, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))));
+                new ValueConverter<DateTimeOffset, string>(string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture), DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeOffsetToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00+00:00");
+        dateTimeOffsetToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeOffsetToStringConverterProperty", "TestNamespace") });
 
         var dateTimeToBinaryConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToBinaryConverterProperty",
@@ -1110,11 +1136,12 @@ public partial class ManyTypesEntityType
         dateTimeToBinaryConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v)),
+            converter: new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<DateTime, long>(long (DateTime v) => v.ToBinary(), DateTime (long v) => DateTime.FromBinary(v))));
+                new ValueConverter<DateTime, long>(long (DateTime v, DbContext context) => v.ToBinary(), DateTime (long v, DbContext context) => DateTime.FromBinary(v))));
         dateTimeToBinaryConverterProperty.SetSentinelFromProviderValue(0L);
+        dateTimeToBinaryConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToBinaryConverterProperty", "TestNamespace") });
 
         var dateTimeToStringConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToStringConverterProperty",
@@ -1151,11 +1178,12 @@ public partial class ManyTypesEntityType
         dateTimeToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<DateTime>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<DateTime, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<DateTime, string>(string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture))));
+                new ValueConverter<DateTime, string>(string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture), DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture))));
         dateTimeToStringConverterProperty.SetSentinelFromProviderValue("0001-01-01 00:00:00");
+        dateTimeToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToStringConverterProperty", "TestNamespace") });
 
         var dateTimeToTicksConverterProperty = runtimeEntityType.AddProperty(
             "DateTimeToTicksConverterProperty",
@@ -1191,6 +1219,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         dateTimeToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<DateTime>.Default.Clone(
             jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance);
+        dateTimeToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DateTimeToTicksConverterProperty", "TestNamespace") });
 
         var @decimal = runtimeEntityType.AddProperty(
             "Decimal",
@@ -1226,6 +1255,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @decimal.TypeMapping = InMemoryTypeMapping<decimal>.Default.Clone(
             jsonValueReaderWriter: JsonDecimalReaderWriter.Instance);
+        @decimal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Decimal", "TestNamespace") });
 
         var decimalArray = runtimeEntityType.AddProperty(
             "DecimalArray",
@@ -1269,6 +1299,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonDecimalReaderWriter.Instance));
         var decimalArrayElementType = decimalArray.SetElementType(typeof(decimal));
         decimalArrayElementType.TypeMapping = decimalArray.TypeMapping.ElementTypeMapping;
+        decimalArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalArray", "TestNamespace") });
 
         var decimalNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DecimalNumberToBytesConverterProperty",
@@ -1305,11 +1336,12 @@ public partial class ManyTypesEntityType
         decimalNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v))),
+            converter: new ValueConverter<decimal, byte[]>(byte[] (decimal v, DbContext context) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v, DbContext context) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<decimal, byte[]>(byte[] (decimal v) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)))));
+                new ValueConverter<decimal, byte[]>(byte[] (decimal v, DbContext context) => NumberToBytesConverter<decimal>.DecimalToBytes(v), decimal (byte[] v, DbContext context) => (v == null ? 0M : NumberToBytesConverter<decimal>.BytesToDecimal(v)))));
         decimalNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        decimalNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalNumberToBytesConverterProperty", "TestNamespace") });
 
         var decimalNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "DecimalNumberToStringConverterProperty",
@@ -1346,11 +1378,12 @@ public partial class ManyTypesEntityType
         decimalNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<decimal>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<decimal, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<decimal, string>(string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
+                new ValueConverter<decimal, string>(string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         decimalNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
+        decimalNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DecimalNumberToStringConverterProperty", "TestNamespace") });
 
         var @double = runtimeEntityType.AddProperty(
             "Double",
@@ -1386,6 +1419,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @double.TypeMapping = InMemoryTypeMapping<double>.Default.Clone(
             jsonValueReaderWriter: JsonDoubleReaderWriter.Instance);
+        @double.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Double", "TestNamespace") });
 
         var doubleArray = runtimeEntityType.AddProperty(
             "DoubleArray",
@@ -1429,6 +1463,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonDoubleReaderWriter.Instance));
         var doubleArrayElementType = doubleArray.SetElementType(typeof(double));
         doubleArrayElementType.TypeMapping = doubleArray.TypeMapping.ElementTypeMapping;
+        doubleArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleArray", "TestNamespace") });
 
         var doubleNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "DoubleNumberToBytesConverterProperty",
@@ -1465,11 +1500,12 @@ public partial class ManyTypesEntityType
         doubleNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0))),
+            converter: new ValueConverter<double, byte[]>(byte[] (double v, DbContext context) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v, DbContext context) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<double, byte[]>(byte[] (double v) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)))));
+                new ValueConverter<double, byte[]>(byte[] (double v, DbContext context) => NumberToBytesConverter<double>.ReverseLong(BitConverter.GetBytes(v)), double (byte[] v, DbContext context) => (v == null ? 0D : BitConverter.ToDouble(NumberToBytesConverter<double>.ReverseLong(v), 0)))));
         doubleNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0 });
+        doubleNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleNumberToBytesConverterProperty", "TestNamespace") });
 
         var doubleNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "DoubleNumberToStringConverterProperty",
@@ -1506,11 +1542,12 @@ public partial class ManyTypesEntityType
         doubleNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultDoubleValueComparer.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<double, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<double, string>(string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
+                new ValueConverter<double, string>(string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)), double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         doubleNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
+        doubleNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.DoubleNumberToStringConverterProperty", "TestNamespace") });
 
         var enum16 = runtimeEntityType.AddProperty(
             "Enum16",
@@ -1546,6 +1583,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enum16.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum16>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum16>.Instance);
+        enum16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16", "TestNamespace") });
 
         var enum16Array = runtimeEntityType.AddProperty(
             "Enum16Array",
@@ -1589,6 +1627,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum16>.Instance));
         var enum16ArrayElementType = enum16Array.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16ArrayElementType.TypeMapping = enum16Array.TypeMapping.ElementTypeMapping;
+        enum16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16Array", "TestNamespace") });
 
         var enum16AsString = runtimeEntityType.AddProperty(
             "Enum16AsString",
@@ -1630,6 +1669,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.Enum16>.Instance));
         enum16AsString.SetSentinelFromProviderValue("Default");
+        enum16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsString", "TestNamespace") });
 
         var enum16AsStringArray = runtimeEntityType.AddProperty(
             "Enum16AsStringArray",
@@ -1683,6 +1723,7 @@ public partial class ManyTypesEntityType
         var enum16AsStringArrayElementType = enum16AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum16),
             providerClrType: typeof(string));
         enum16AsStringArrayElementType.TypeMapping = enum16AsStringArray.TypeMapping.ElementTypeMapping;
+        enum16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsStringArray", "TestNamespace") });
 
         var enum16AsStringCollection = runtimeEntityType.AddProperty(
             "Enum16AsStringCollection",
@@ -1736,6 +1777,7 @@ public partial class ManyTypesEntityType
         var enum16AsStringCollectionElementType = enum16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum16),
             providerClrType: typeof(string));
         enum16AsStringCollectionElementType.TypeMapping = enum16AsStringCollection.TypeMapping.ElementTypeMapping;
+        enum16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16AsStringCollection", "TestNamespace") });
 
         var enum16Collection = runtimeEntityType.AddProperty(
             "Enum16Collection",
@@ -1779,6 +1821,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum16>.Instance));
         var enum16CollectionElementType = enum16Collection.SetElementType(typeof(CompiledModelTestBase.Enum16));
         enum16CollectionElementType.TypeMapping = enum16Collection.TypeMapping.ElementTypeMapping;
+        enum16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum16Collection", "TestNamespace") });
 
         var enum32 = runtimeEntityType.AddProperty(
             "Enum32",
@@ -1814,6 +1857,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enum32.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum32>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance);
+        enum32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32", "TestNamespace") });
 
         var enum32Array = runtimeEntityType.AddProperty(
             "Enum32Array",
@@ -1857,6 +1901,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance));
         var enum32ArrayElementType = enum32Array.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32ArrayElementType.TypeMapping = enum32Array.TypeMapping.ElementTypeMapping;
+        enum32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32Array", "TestNamespace") });
 
         var enum32AsString = runtimeEntityType.AddProperty(
             "Enum32AsString",
@@ -1898,6 +1943,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.Enum32>.Instance));
         enum32AsString.SetSentinelFromProviderValue("Default");
+        enum32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsString", "TestNamespace") });
 
         var enum32AsStringArray = runtimeEntityType.AddProperty(
             "Enum32AsStringArray",
@@ -1951,6 +1997,7 @@ public partial class ManyTypesEntityType
         var enum32AsStringArrayElementType = enum32AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum32),
             providerClrType: typeof(string));
         enum32AsStringArrayElementType.TypeMapping = enum32AsStringArray.TypeMapping.ElementTypeMapping;
+        enum32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsStringArray", "TestNamespace") });
 
         var enum32AsStringCollection = runtimeEntityType.AddProperty(
             "Enum32AsStringCollection",
@@ -2004,6 +2051,7 @@ public partial class ManyTypesEntityType
         var enum32AsStringCollectionElementType = enum32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum32),
             providerClrType: typeof(string));
         enum32AsStringCollectionElementType.TypeMapping = enum32AsStringCollection.TypeMapping.ElementTypeMapping;
+        enum32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32AsStringCollection", "TestNamespace") });
 
         var enum32Collection = runtimeEntityType.AddProperty(
             "Enum32Collection",
@@ -2047,6 +2095,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance));
         var enum32CollectionElementType = enum32Collection.SetElementType(typeof(CompiledModelTestBase.Enum32));
         enum32CollectionElementType.TypeMapping = enum32Collection.TypeMapping.ElementTypeMapping;
+        enum32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32Collection", "TestNamespace") });
 
         var enum32NestedCollection = runtimeEntityType.AddProperty(
             "Enum32NestedCollection",
@@ -2110,6 +2159,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance))));
         var enum32NestedCollectionElementType = enum32NestedCollection.SetElementType(typeof(List<CompiledModelTestBase.Enum32>[]));
         enum32NestedCollectionElementType.TypeMapping = enum32NestedCollection.TypeMapping.ElementTypeMapping;
+        enum32NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum32NestedCollection", "TestNamespace") });
 
         var enum64 = runtimeEntityType.AddProperty(
             "Enum64",
@@ -2145,6 +2195,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enum64.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum64>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum64>.Instance);
+        enum64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64", "TestNamespace") });
 
         var enum64Array = runtimeEntityType.AddProperty(
             "Enum64Array",
@@ -2188,6 +2239,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum64>.Instance));
         var enum64ArrayElementType = enum64Array.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64ArrayElementType.TypeMapping = enum64Array.TypeMapping.ElementTypeMapping;
+        enum64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64Array", "TestNamespace") });
 
         var enum64AsString = runtimeEntityType.AddProperty(
             "Enum64AsString",
@@ -2229,6 +2281,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.Enum64>.Instance));
         enum64AsString.SetSentinelFromProviderValue("Default");
+        enum64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsString", "TestNamespace") });
 
         var enum64AsStringArray = runtimeEntityType.AddProperty(
             "Enum64AsStringArray",
@@ -2282,6 +2335,7 @@ public partial class ManyTypesEntityType
         var enum64AsStringArrayElementType = enum64AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum64),
             providerClrType: typeof(string));
         enum64AsStringArrayElementType.TypeMapping = enum64AsStringArray.TypeMapping.ElementTypeMapping;
+        enum64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsStringArray", "TestNamespace") });
 
         var enum64AsStringCollection = runtimeEntityType.AddProperty(
             "Enum64AsStringCollection",
@@ -2335,6 +2389,7 @@ public partial class ManyTypesEntityType
         var enum64AsStringCollectionElementType = enum64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum64),
             providerClrType: typeof(string));
         enum64AsStringCollectionElementType.TypeMapping = enum64AsStringCollection.TypeMapping.ElementTypeMapping;
+        enum64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64AsStringCollection", "TestNamespace") });
 
         var enum64Collection = runtimeEntityType.AddProperty(
             "Enum64Collection",
@@ -2378,6 +2433,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum64>.Instance));
         var enum64CollectionElementType = enum64Collection.SetElementType(typeof(CompiledModelTestBase.Enum64));
         enum64CollectionElementType.TypeMapping = enum64Collection.TypeMapping.ElementTypeMapping;
+        enum64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum64Collection", "TestNamespace") });
 
         var enum8 = runtimeEntityType.AddProperty(
             "Enum8",
@@ -2413,6 +2469,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enum8.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum8>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance);
+        enum8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8", "TestNamespace") });
 
         var enum8Array = runtimeEntityType.AddProperty(
             "Enum8Array",
@@ -2456,6 +2513,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance));
         var enum8ArrayElementType = enum8Array.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8ArrayElementType.TypeMapping = enum8Array.TypeMapping.ElementTypeMapping;
+        enum8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8Array", "TestNamespace") });
 
         var enum8AsString = runtimeEntityType.AddProperty(
             "Enum8AsString",
@@ -2497,6 +2555,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.Enum8>.Instance));
         enum8AsString.SetSentinelFromProviderValue("Default");
+        enum8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsString", "TestNamespace") });
 
         var enum8AsStringArray = runtimeEntityType.AddProperty(
             "Enum8AsStringArray",
@@ -2550,6 +2609,7 @@ public partial class ManyTypesEntityType
         var enum8AsStringArrayElementType = enum8AsStringArray.SetElementType(typeof(CompiledModelTestBase.Enum8),
             providerClrType: typeof(string));
         enum8AsStringArrayElementType.TypeMapping = enum8AsStringArray.TypeMapping.ElementTypeMapping;
+        enum8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsStringArray", "TestNamespace") });
 
         var enum8AsStringCollection = runtimeEntityType.AddProperty(
             "Enum8AsStringCollection",
@@ -2603,6 +2663,7 @@ public partial class ManyTypesEntityType
         var enum8AsStringCollectionElementType = enum8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.Enum8),
             providerClrType: typeof(string));
         enum8AsStringCollectionElementType.TypeMapping = enum8AsStringCollection.TypeMapping.ElementTypeMapping;
+        enum8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8AsStringCollection", "TestNamespace") });
 
         var enum8Collection = runtimeEntityType.AddProperty(
             "Enum8Collection",
@@ -2646,6 +2707,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance));
         var enum8CollectionElementType = enum8Collection.SetElementType(typeof(CompiledModelTestBase.Enum8));
         enum8CollectionElementType.TypeMapping = enum8Collection.TypeMapping.ElementTypeMapping;
+        enum8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8Collection", "TestNamespace") });
 
         var enum8NestedCollection = runtimeEntityType.AddProperty(
             "Enum8NestedCollection",
@@ -2698,6 +2760,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance)));
         var enum8NestedCollectionElementType = enum8NestedCollection.SetElementType(typeof(CompiledModelTestBase.Enum8[]));
         enum8NestedCollectionElementType.TypeMapping = enum8NestedCollection.TypeMapping.ElementTypeMapping;
+        enum8NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Enum8NestedCollection", "TestNamespace") });
 
         var enumToNumberConverterProperty = runtimeEntityType.AddProperty(
             "EnumToNumberConverterProperty",
@@ -2734,11 +2797,12 @@ public partial class ManyTypesEntityType
         enumToNumberConverterProperty.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value)),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, int>(
                 JsonInt32ReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value) => ((int)value), CompiledModelTestBase.Enum32 (int value) => ((CompiledModelTestBase.Enum32)value))));
+                new ValueConverter<CompiledModelTestBase.Enum32, int>(int (CompiledModelTestBase.Enum32 value, DbContext context) => ((int)value), CompiledModelTestBase.Enum32 (int value, DbContext context) => ((CompiledModelTestBase.Enum32)value))));
         enumToNumberConverterProperty.SetSentinelFromProviderValue(0);
+        enumToNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumToNumberConverterProperty", "TestNamespace") });
 
         var enumToStringConverterProperty = runtimeEntityType.AddProperty(
             "EnumToStringConverterProperty",
@@ -2775,11 +2839,12 @@ public partial class ManyTypesEntityType
         enumToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<CompiledModelTestBase.Enum32>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v)),
+            converter: new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelTestBase.Enum32, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v))));
+                new ValueConverter<CompiledModelTestBase.Enum32, string>(string (CompiledModelTestBase.Enum32 v, DbContext context) => ((object)v).ToString(), CompiledModelTestBase.Enum32 (string v, DbContext context) => StringEnumConverter<CompiledModelTestBase.Enum32, string, CompiledModelTestBase.Enum32>.ConvertToEnum(v))));
         enumToStringConverterProperty.SetSentinelFromProviderValue("Default");
+        enumToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumToStringConverterProperty", "TestNamespace") });
 
         var enumU16 = runtimeEntityType.AddProperty(
             "EnumU16",
@@ -2815,6 +2880,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enumU16.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU16>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU16>.Instance);
+        enumU16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16", "TestNamespace") });
 
         var enumU16Array = runtimeEntityType.AddProperty(
             "EnumU16Array",
@@ -2858,6 +2924,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU16>.Instance));
         var enumU16ArrayElementType = enumU16Array.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16ArrayElementType.TypeMapping = enumU16Array.TypeMapping.ElementTypeMapping;
+        enumU16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16Array", "TestNamespace") });
 
         var enumU16AsString = runtimeEntityType.AddProperty(
             "EnumU16AsString",
@@ -2899,6 +2966,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.EnumU16>.Instance));
         enumU16AsString.SetSentinelFromProviderValue("Min");
+        enumU16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsString", "TestNamespace") });
 
         var enumU16AsStringArray = runtimeEntityType.AddProperty(
             "EnumU16AsStringArray",
@@ -2952,6 +3020,7 @@ public partial class ManyTypesEntityType
         var enumU16AsStringArrayElementType = enumU16AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU16),
             providerClrType: typeof(string));
         enumU16AsStringArrayElementType.TypeMapping = enumU16AsStringArray.TypeMapping.ElementTypeMapping;
+        enumU16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsStringArray", "TestNamespace") });
 
         var enumU16AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU16AsStringCollection",
@@ -3005,6 +3074,7 @@ public partial class ManyTypesEntityType
         var enumU16AsStringCollectionElementType = enumU16AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU16),
             providerClrType: typeof(string));
         enumU16AsStringCollectionElementType.TypeMapping = enumU16AsStringCollection.TypeMapping.ElementTypeMapping;
+        enumU16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16AsStringCollection", "TestNamespace") });
 
         var enumU16Collection = runtimeEntityType.AddProperty(
             "EnumU16Collection",
@@ -3048,6 +3118,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU16>.Instance));
         var enumU16CollectionElementType = enumU16Collection.SetElementType(typeof(CompiledModelTestBase.EnumU16));
         enumU16CollectionElementType.TypeMapping = enumU16Collection.TypeMapping.ElementTypeMapping;
+        enumU16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU16Collection", "TestNamespace") });
 
         var enumU32 = runtimeEntityType.AddProperty(
             "EnumU32",
@@ -3083,6 +3154,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enumU32.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU32>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance);
+        enumU32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32", "TestNamespace") });
 
         var enumU32Array = runtimeEntityType.AddProperty(
             "EnumU32Array",
@@ -3126,6 +3198,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance));
         var enumU32ArrayElementType = enumU32Array.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32ArrayElementType.TypeMapping = enumU32Array.TypeMapping.ElementTypeMapping;
+        enumU32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32Array", "TestNamespace") });
 
         var enumU32AsString = runtimeEntityType.AddProperty(
             "EnumU32AsString",
@@ -3167,6 +3240,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.EnumU32>.Instance));
         enumU32AsString.SetSentinelFromProviderValue("Min");
+        enumU32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsString", "TestNamespace") });
 
         var enumU32AsStringArray = runtimeEntityType.AddProperty(
             "EnumU32AsStringArray",
@@ -3220,6 +3294,7 @@ public partial class ManyTypesEntityType
         var enumU32AsStringArrayElementType = enumU32AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU32),
             providerClrType: typeof(string));
         enumU32AsStringArrayElementType.TypeMapping = enumU32AsStringArray.TypeMapping.ElementTypeMapping;
+        enumU32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsStringArray", "TestNamespace") });
 
         var enumU32AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU32AsStringCollection",
@@ -3273,6 +3348,7 @@ public partial class ManyTypesEntityType
         var enumU32AsStringCollectionElementType = enumU32AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU32),
             providerClrType: typeof(string));
         enumU32AsStringCollectionElementType.TypeMapping = enumU32AsStringCollection.TypeMapping.ElementTypeMapping;
+        enumU32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32AsStringCollection", "TestNamespace") });
 
         var enumU32Collection = runtimeEntityType.AddProperty(
             "EnumU32Collection",
@@ -3316,6 +3392,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance));
         var enumU32CollectionElementType = enumU32Collection.SetElementType(typeof(CompiledModelTestBase.EnumU32));
         enumU32CollectionElementType.TypeMapping = enumU32Collection.TypeMapping.ElementTypeMapping;
+        enumU32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU32Collection", "TestNamespace") });
 
         var enumU64 = runtimeEntityType.AddProperty(
             "EnumU64",
@@ -3351,6 +3428,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enumU64.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU64>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance);
+        enumU64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64", "TestNamespace") });
 
         var enumU64Array = runtimeEntityType.AddProperty(
             "EnumU64Array",
@@ -3394,6 +3472,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance));
         var enumU64ArrayElementType = enumU64Array.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64ArrayElementType.TypeMapping = enumU64Array.TypeMapping.ElementTypeMapping;
+        enumU64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64Array", "TestNamespace") });
 
         var enumU64AsString = runtimeEntityType.AddProperty(
             "EnumU64AsString",
@@ -3435,6 +3514,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.EnumU64>.Instance));
         enumU64AsString.SetSentinelFromProviderValue("Min");
+        enumU64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsString", "TestNamespace") });
 
         var enumU64AsStringArray = runtimeEntityType.AddProperty(
             "EnumU64AsStringArray",
@@ -3488,6 +3568,7 @@ public partial class ManyTypesEntityType
         var enumU64AsStringArrayElementType = enumU64AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU64),
             providerClrType: typeof(string));
         enumU64AsStringArrayElementType.TypeMapping = enumU64AsStringArray.TypeMapping.ElementTypeMapping;
+        enumU64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsStringArray", "TestNamespace") });
 
         var enumU64AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU64AsStringCollection",
@@ -3541,6 +3622,7 @@ public partial class ManyTypesEntityType
         var enumU64AsStringCollectionElementType = enumU64AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU64),
             providerClrType: typeof(string));
         enumU64AsStringCollectionElementType.TypeMapping = enumU64AsStringCollection.TypeMapping.ElementTypeMapping;
+        enumU64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64AsStringCollection", "TestNamespace") });
 
         var enumU64Collection = runtimeEntityType.AddProperty(
             "EnumU64Collection",
@@ -3584,6 +3666,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance));
         var enumU64CollectionElementType = enumU64Collection.SetElementType(typeof(CompiledModelTestBase.EnumU64));
         enumU64CollectionElementType.TypeMapping = enumU64Collection.TypeMapping.ElementTypeMapping;
+        enumU64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64Collection", "TestNamespace") });
 
         var enumU64NestedCollection = runtimeEntityType.AddProperty(
             "EnumU64NestedCollection",
@@ -3636,6 +3719,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance)));
         var enumU64NestedCollectionElementType = enumU64NestedCollection.SetElementType(typeof(CompiledModelTestBase.EnumU64[]));
         enumU64NestedCollectionElementType.TypeMapping = enumU64NestedCollection.TypeMapping.ElementTypeMapping;
+        enumU64NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU64NestedCollection", "TestNamespace") });
 
         var enumU8 = runtimeEntityType.AddProperty(
             "EnumU8",
@@ -3671,6 +3755,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         enumU8.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU8>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU8>.Instance);
+        enumU8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8", "TestNamespace") });
 
         var enumU8Array = runtimeEntityType.AddProperty(
             "EnumU8Array",
@@ -3714,6 +3799,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU8>.Instance));
         var enumU8ArrayElementType = enumU8Array.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8ArrayElementType.TypeMapping = enumU8Array.TypeMapping.ElementTypeMapping;
+        enumU8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8Array", "TestNamespace") });
 
         var enumU8AsString = runtimeEntityType.AddProperty(
             "EnumU8AsString",
@@ -3755,6 +3841,7 @@ public partial class ManyTypesEntityType
                 JsonStringReaderWriter.Instance,
                 EnumToStringConverter<CompiledModelTestBase.EnumU8>.Instance));
         enumU8AsString.SetSentinelFromProviderValue("Min");
+        enumU8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsString", "TestNamespace") });
 
         var enumU8AsStringArray = runtimeEntityType.AddProperty(
             "EnumU8AsStringArray",
@@ -3808,6 +3895,7 @@ public partial class ManyTypesEntityType
         var enumU8AsStringArrayElementType = enumU8AsStringArray.SetElementType(typeof(CompiledModelTestBase.EnumU8),
             providerClrType: typeof(string));
         enumU8AsStringArrayElementType.TypeMapping = enumU8AsStringArray.TypeMapping.ElementTypeMapping;
+        enumU8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsStringArray", "TestNamespace") });
 
         var enumU8AsStringCollection = runtimeEntityType.AddProperty(
             "EnumU8AsStringCollection",
@@ -3861,6 +3949,7 @@ public partial class ManyTypesEntityType
         var enumU8AsStringCollectionElementType = enumU8AsStringCollection.SetElementType(typeof(CompiledModelTestBase.EnumU8),
             providerClrType: typeof(string));
         enumU8AsStringCollectionElementType.TypeMapping = enumU8AsStringCollection.TypeMapping.ElementTypeMapping;
+        enumU8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8AsStringCollection", "TestNamespace") });
 
         var enumU8Collection = runtimeEntityType.AddProperty(
             "EnumU8Collection",
@@ -3904,6 +3993,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU8>.Instance));
         var enumU8CollectionElementType = enumU8Collection.SetElementType(typeof(CompiledModelTestBase.EnumU8));
         enumU8CollectionElementType.TypeMapping = enumU8Collection.TypeMapping.ElementTypeMapping;
+        enumU8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.EnumU8Collection", "TestNamespace") });
 
         var @float = runtimeEntityType.AddProperty(
             "Float",
@@ -3939,6 +4029,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @float.TypeMapping = InMemoryTypeMapping<float>.Default.Clone(
             jsonValueReaderWriter: JsonFloatReaderWriter.Instance);
+        @float.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Float", "TestNamespace") });
 
         var floatArray = runtimeEntityType.AddProperty(
             "FloatArray",
@@ -3982,6 +4073,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonFloatReaderWriter.Instance));
         var floatArrayElementType = floatArray.SetElementType(typeof(float));
         floatArrayElementType.TypeMapping = floatArray.TypeMapping.ElementTypeMapping;
+        floatArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.FloatArray", "TestNamespace") });
 
         var guid = runtimeEntityType.AddProperty(
             "Guid",
@@ -4017,6 +4109,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         guid.TypeMapping = InMemoryTypeMapping<Guid>.Default.Clone(
             jsonValueReaderWriter: JsonGuidReaderWriter.Instance);
+        guid.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Guid", "TestNamespace") });
 
         var guidArray = runtimeEntityType.AddProperty(
             "GuidArray",
@@ -4060,6 +4153,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonGuidReaderWriter.Instance));
         var guidArrayElementType = guidArray.SetElementType(typeof(Guid));
         guidArrayElementType.TypeMapping = guidArray.TypeMapping.ElementTypeMapping;
+        guidArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidArray", "TestNamespace") });
 
         var guidNestedCollection = runtimeEntityType.AddProperty(
             "GuidNestedCollection",
@@ -4123,6 +4217,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonGuidReaderWriter.Instance))));
         var guidNestedCollectionElementType = guidNestedCollection.SetElementType(typeof(Guid[][]));
         guidNestedCollectionElementType.TypeMapping = guidNestedCollection.TypeMapping.ElementTypeMapping;
+        guidNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidNestedCollection", "TestNamespace") });
 
         var guidToBytesConverterProperty = runtimeEntityType.AddProperty(
             "GuidToBytesConverterProperty",
@@ -4159,11 +4254,12 @@ public partial class ManyTypesEntityType
         guidToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v)),
+            converter: new ValueConverter<Guid, byte[]>(byte[] (Guid v, DbContext context) => v.ToByteArray(), Guid (byte[] v, DbContext context) => new Guid(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<Guid, byte[]>(byte[] (Guid v) => v.ToByteArray(), Guid (byte[] v) => new Guid(v))));
+                new ValueConverter<Guid, byte[]>(byte[] (Guid v, DbContext context) => v.ToByteArray(), Guid (byte[] v, DbContext context) => new Guid(v))));
         guidToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+        guidToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidToBytesConverterProperty", "TestNamespace") });
 
         var guidToStringConverterProperty = runtimeEntityType.AddProperty(
             "GuidToStringConverterProperty",
@@ -4200,11 +4296,12 @@ public partial class ManyTypesEntityType
         guidToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<Guid>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v)),
+            converter: new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Guid, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<Guid, string>(string (Guid v) => v.ToString("D"), Guid (string v) => new Guid(v))));
+                new ValueConverter<Guid, string>(string (Guid v, DbContext context) => v.ToString("D"), Guid (string v, DbContext context) => new Guid(v))));
         guidToStringConverterProperty.SetSentinelFromProviderValue("00000000-0000-0000-0000-000000000000");
+        guidToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.GuidToStringConverterProperty", "TestNamespace") });
 
         var iPAddress = runtimeEntityType.AddProperty(
             "IPAddress",
@@ -4244,6 +4341,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
                 IPAddressToStringConverter.Instance));
+        iPAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddress", "TestNamespace") });
 
         var iPAddressArray = runtimeEntityType.AddProperty(
             "IPAddressArray",
@@ -4296,6 +4394,7 @@ public partial class ManyTypesEntityType
                     IPAddressToStringConverter.Instance)));
         var iPAddressArrayElementType = iPAddressArray.SetElementType(typeof(IPAddress));
         iPAddressArrayElementType.TypeMapping = iPAddressArray.TypeMapping.ElementTypeMapping;
+        iPAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressArray", "TestNamespace") });
 
         var iPAddressReadOnlyCollection = runtimeEntityType.AddProperty(
             "IPAddressReadOnlyCollection",
@@ -4349,6 +4448,7 @@ public partial class ManyTypesEntityType
         var iPAddressReadOnlyCollectionElementType = iPAddressReadOnlyCollection.SetElementType(typeof(IPAddress),
             providerClrType: typeof(string));
         iPAddressReadOnlyCollectionElementType.TypeMapping = iPAddressReadOnlyCollection.TypeMapping.ElementTypeMapping;
+        iPAddressReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._ipAddressReadOnlyCollection", "TestNamespace") });
 
         var iPAddressToBytesConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToBytesConverterProperty",
@@ -4385,10 +4485,11 @@ public partial class ManyTypesEntityType
         iPAddressToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v)),
+            converter: new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v, DbContext context) => v.GetAddressBytes(), IPAddress (byte[] v, DbContext context) => new IPAddress(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v) => v.GetAddressBytes(), IPAddress (byte[] v) => new IPAddress(v))));
+                new ValueConverter<IPAddress, byte[]>(byte[] (IPAddress v, DbContext context) => v.GetAddressBytes(), IPAddress (byte[] v, DbContext context) => new IPAddress(v))));
+        iPAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToBytesConverterProperty", "TestNamespace") });
 
         var iPAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "IPAddressToStringConverterProperty",
@@ -4425,10 +4526,11 @@ public partial class ManyTypesEntityType
         iPAddressToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<IPAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v)),
+            converter: new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<IPAddress, string>(string (IPAddress v) => ((object)v).ToString(), IPAddress (string v) => IPAddress.Parse(v))));
+                new ValueConverter<IPAddress, string>(string (IPAddress v, DbContext context) => ((object)v).ToString(), IPAddress (string v, DbContext context) => IPAddress.Parse(v))));
+        iPAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IPAddressToStringConverterProperty", "TestNamespace") });
 
         var int16 = runtimeEntityType.AddProperty(
             "Int16",
@@ -4464,6 +4566,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int16.TypeMapping = InMemoryTypeMapping<short>.Default.Clone(
             jsonValueReaderWriter: JsonInt16ReaderWriter.Instance);
+        int16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int16", "TestNamespace") });
 
         var int16Array = runtimeEntityType.AddProperty(
             "Int16Array",
@@ -4507,6 +4610,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonInt16ReaderWriter.Instance));
         var int16ArrayElementType = int16Array.SetElementType(typeof(short));
         int16ArrayElementType.TypeMapping = int16Array.TypeMapping.ElementTypeMapping;
+        int16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int16Array", "TestNamespace") });
 
         var int32 = runtimeEntityType.AddProperty(
             "Int32",
@@ -4542,6 +4646,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int32.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
+        int32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int32", "TestNamespace") });
 
         var int32Array = runtimeEntityType.AddProperty(
             "Int32Array",
@@ -4585,6 +4690,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance));
         var int32ArrayElementType = int32Array.SetElementType(typeof(int));
         int32ArrayElementType.TypeMapping = int32Array.TypeMapping.ElementTypeMapping;
+        int32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int32Array", "TestNamespace") });
 
         var int32NestedCollection = runtimeEntityType.AddProperty(
             "Int32NestedCollection",
@@ -4637,6 +4743,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonInt32ReaderWriter.Instance)));
         var int32NestedCollectionElementType = int32NestedCollection.SetElementType(typeof(int[]));
         int32NestedCollectionElementType.TypeMapping = int32NestedCollection.TypeMapping.ElementTypeMapping;
+        int32NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int32NestedCollection", "TestNamespace") });
 
         var int32ReadOnlyCollection = runtimeEntityType.AddProperty(
             "Int32ReadOnlyCollection",
@@ -4680,6 +4787,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance));
         var int32ReadOnlyCollectionElementType = int32ReadOnlyCollection.SetElementType(typeof(int));
         int32ReadOnlyCollectionElementType.TypeMapping = int32ReadOnlyCollection.TypeMapping.ElementTypeMapping;
+        int32ReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._int32ReadOnlyCollection", "TestNamespace") });
 
         var int64 = runtimeEntityType.AddProperty(
             "Int64",
@@ -4715,6 +4823,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int64.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             jsonValueReaderWriter: JsonInt64ReaderWriter.Instance);
+        int64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int64", "TestNamespace") });
 
         var int64Array = runtimeEntityType.AddProperty(
             "Int64Array",
@@ -4758,6 +4867,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonInt64ReaderWriter.Instance));
         var int64ArrayElementType = int64Array.SetElementType(typeof(long));
         int64ArrayElementType.TypeMapping = int64Array.TypeMapping.ElementTypeMapping;
+        int64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int64Array", "TestNamespace") });
 
         var int64NestedCollection = runtimeEntityType.AddProperty(
             "Int64NestedCollection",
@@ -4821,6 +4931,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonInt64ReaderWriter.Instance))));
         var int64NestedCollectionElementType = int64NestedCollection.SetElementType(typeof(IList<long[]>));
         int64NestedCollectionElementType.TypeMapping = int64NestedCollection.TypeMapping.ElementTypeMapping;
+        int64NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int64NestedCollection", "TestNamespace") });
 
         var int8 = runtimeEntityType.AddProperty(
             "Int8",
@@ -4856,6 +4967,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         int8.TypeMapping = InMemoryTypeMapping<sbyte>.Default.Clone(
             jsonValueReaderWriter: JsonSByteReaderWriter.Instance);
+        int8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int8", "TestNamespace") });
 
         var int8Array = runtimeEntityType.AddProperty(
             "Int8Array",
@@ -4899,6 +5011,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonSByteReaderWriter.Instance));
         var int8ArrayElementType = int8Array.SetElementType(typeof(sbyte));
         int8ArrayElementType.TypeMapping = int8Array.TypeMapping.ElementTypeMapping;
+        int8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int8Array", "TestNamespace") });
 
         var int8NestedCollection = runtimeEntityType.AddProperty(
             "Int8NestedCollection",
@@ -4962,6 +5075,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonSByteReaderWriter.Instance))));
         var int8NestedCollectionElementType = int8NestedCollection.SetElementType(typeof(sbyte[][]));
         int8NestedCollectionElementType.TypeMapping = int8NestedCollection.TypeMapping.ElementTypeMapping;
+        int8NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Int8NestedCollection", "TestNamespace") });
 
         var intNumberToBytesConverterProperty = runtimeEntityType.AddProperty(
             "IntNumberToBytesConverterProperty",
@@ -4998,11 +5112,12 @@ public partial class ManyTypesEntityType
         intNumberToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0))),
+            converter: new ValueConverter<int, byte[]>(byte[] (int v, DbContext context) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v, DbContext context) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<int, byte[]>(byte[] (int v) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)))));
+                new ValueConverter<int, byte[]>(byte[] (int v, DbContext context) => NumberToBytesConverter<int>.ReverseInt(BitConverter.GetBytes(v)), int (byte[] v, DbContext context) => (v == null ? 0 : BitConverter.ToInt32(NumberToBytesConverter<int>.ReverseInt((v.Length == 0 ? new byte[4] : v)), 0)))));
         intNumberToBytesConverterProperty.SetSentinelFromProviderValue(new byte[] { 0, 0, 0, 0 });
+        intNumberToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IntNumberToBytesConverterProperty", "TestNamespace") });
 
         var intNumberToStringConverterProperty = runtimeEntityType.AddProperty(
             "IntNumberToStringConverterProperty",
@@ -5039,11 +5154,12 @@ public partial class ManyTypesEntityType
         intNumberToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<int, string>(string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
+                new ValueConverter<int, string>(string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)), int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture))));
         intNumberToStringConverterProperty.SetSentinelFromProviderValue("0");
+        intNumberToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.IntNumberToStringConverterProperty", "TestNamespace") });
 
         var nullIntToNullStringConverterProperty = runtimeEntityType.AddProperty(
             "NullIntToNullStringConverterProperty",
@@ -5081,10 +5197,11 @@ public partial class ManyTypesEntityType
         nullIntToNullStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<int?>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<int?, string>(string (int? v) => (v == null ? null : ((object)v).ToString()), int? (string v) => (v == null || v == "<null>" ? null : ((int? )(int.Parse(v)))), true),
+            converter: new ValueConverter<int?, string>(string (int? v, DbContext context) => (v == null ? null : ((object)v).ToString()), int? (string v, DbContext context) => (v == null || v == "<null>" ? null : ((int? )(int.Parse(v)))), true),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<int?, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<int?, string>(string (int? v) => (v == null ? null : ((object)v).ToString()), int? (string v) => (v == null || v == "<null>" ? null : ((int? )(int.Parse(v)))), true)));
+                new ValueConverter<int?, string>(string (int? v, DbContext context) => (v == null ? null : ((object)v).ToString()), int? (string v, DbContext context) => (v == null || v == "<null>" ? null : ((int? )(int.Parse(v)))), true)));
+        nullIntToNullStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullIntToNullStringConverterProperty", "TestNamespace") });
 
         var nullableBool = runtimeEntityType.AddProperty(
             "NullableBool",
@@ -5121,6 +5238,7 @@ public partial class ManyTypesEntityType
         nullableBool.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
         nullableBool.SetComparer(new NullableValueComparer<bool>(nullableBool.TypeMapping.Comparer));
+        nullableBool.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBool", "TestNamespace") });
 
         var nullableBoolArray = runtimeEntityType.AddProperty(
             "NullableBoolArray",
@@ -5166,6 +5284,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableBoolArrayElementType.TypeMapping = nullableBoolArray.TypeMapping.ElementTypeMapping;
         nullableBoolArrayElementType.SetComparer(new NullableValueComparer<bool>(nullableBoolArrayElementType.TypeMapping.Comparer));
+        nullableBoolArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBoolArray", "TestNamespace") });
 
         var nullableBytes = runtimeEntityType.AddProperty(
             "NullableBytes",
@@ -5201,6 +5320,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         nullableBytes.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance);
+        nullableBytes.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBytes", "TestNamespace") });
 
         var nullableBytesArray = runtimeEntityType.AddProperty(
             "NullableBytesArray",
@@ -5245,6 +5365,7 @@ public partial class ManyTypesEntityType
         var nullableBytesArrayElementType = nullableBytesArray.SetElementType(typeof(byte[]),
             nullable: true);
         nullableBytesArrayElementType.TypeMapping = nullableBytesArray.TypeMapping.ElementTypeMapping;
+        nullableBytesArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBytesArray", "TestNamespace") });
 
         var nullableBytesNestedCollection = runtimeEntityType.AddProperty(
             "NullableBytesNestedCollection",
@@ -5297,6 +5418,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance)));
         var nullableBytesNestedCollectionElementType = nullableBytesNestedCollection.SetElementType(typeof(byte[][]));
         nullableBytesNestedCollectionElementType.TypeMapping = nullableBytesNestedCollection.TypeMapping.ElementTypeMapping;
+        nullableBytesNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableBytesNestedCollection", "TestNamespace") });
 
         var nullableChar = runtimeEntityType.AddProperty(
             "NullableChar",
@@ -5333,6 +5455,7 @@ public partial class ManyTypesEntityType
         nullableChar.TypeMapping = InMemoryTypeMapping<char>.Default.Clone(
             jsonValueReaderWriter: JsonCharReaderWriter.Instance);
         nullableChar.SetComparer(new NullableValueComparer<char>(nullableChar.TypeMapping.Comparer));
+        nullableChar.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableChar", "TestNamespace") });
 
         var nullableCharArray = runtimeEntityType.AddProperty(
             "NullableCharArray",
@@ -5378,6 +5501,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableCharArrayElementType.TypeMapping = nullableCharArray.TypeMapping.ElementTypeMapping;
         nullableCharArrayElementType.SetComparer(new NullableValueComparer<char>(nullableCharArrayElementType.TypeMapping.Comparer));
+        nullableCharArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableCharArray", "TestNamespace") });
 
         var nullableDateOnly = runtimeEntityType.AddProperty(
             "NullableDateOnly",
@@ -5414,6 +5538,7 @@ public partial class ManyTypesEntityType
         nullableDateOnly.TypeMapping = InMemoryTypeMapping<DateOnly>.Default.Clone(
             jsonValueReaderWriter: JsonDateOnlyReaderWriter.Instance);
         nullableDateOnly.SetComparer(new NullableValueComparer<DateOnly>(nullableDateOnly.TypeMapping.Comparer));
+        nullableDateOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateOnly", "TestNamespace") });
 
         var nullableDateOnlyArray = runtimeEntityType.AddProperty(
             "NullableDateOnlyArray",
@@ -5459,6 +5584,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableDateOnlyArrayElementType.TypeMapping = nullableDateOnlyArray.TypeMapping.ElementTypeMapping;
         nullableDateOnlyArrayElementType.SetComparer(new NullableValueComparer<DateOnly>(nullableDateOnlyArrayElementType.TypeMapping.Comparer));
+        nullableDateOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateOnlyArray", "TestNamespace") });
 
         var nullableDateTime = runtimeEntityType.AddProperty(
             "NullableDateTime",
@@ -5495,6 +5621,7 @@ public partial class ManyTypesEntityType
         nullableDateTime.TypeMapping = InMemoryTypeMapping<DateTime>.Default.Clone(
             jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance);
         nullableDateTime.SetComparer(new NullableValueComparer<DateTime>(nullableDateTime.TypeMapping.Comparer));
+        nullableDateTime.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateTime", "TestNamespace") });
 
         var nullableDateTimeArray = runtimeEntityType.AddProperty(
             "NullableDateTimeArray",
@@ -5540,6 +5667,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableDateTimeArrayElementType.TypeMapping = nullableDateTimeArray.TypeMapping.ElementTypeMapping;
         nullableDateTimeArrayElementType.SetComparer(new NullableValueComparer<DateTime>(nullableDateTimeArrayElementType.TypeMapping.Comparer));
+        nullableDateTimeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDateTimeArray", "TestNamespace") });
 
         var nullableDecimal = runtimeEntityType.AddProperty(
             "NullableDecimal",
@@ -5576,6 +5704,7 @@ public partial class ManyTypesEntityType
         nullableDecimal.TypeMapping = InMemoryTypeMapping<decimal>.Default.Clone(
             jsonValueReaderWriter: JsonDecimalReaderWriter.Instance);
         nullableDecimal.SetComparer(new NullableValueComparer<decimal>(nullableDecimal.TypeMapping.Comparer));
+        nullableDecimal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDecimal", "TestNamespace") });
 
         var nullableDecimalArray = runtimeEntityType.AddProperty(
             "NullableDecimalArray",
@@ -5621,6 +5750,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableDecimalArrayElementType.TypeMapping = nullableDecimalArray.TypeMapping.ElementTypeMapping;
         nullableDecimalArrayElementType.SetComparer(new NullableValueComparer<decimal>(nullableDecimalArrayElementType.TypeMapping.Comparer));
+        nullableDecimalArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDecimalArray", "TestNamespace") });
 
         var nullableDouble = runtimeEntityType.AddProperty(
             "NullableDouble",
@@ -5657,6 +5787,7 @@ public partial class ManyTypesEntityType
         nullableDouble.TypeMapping = InMemoryTypeMapping<double>.Default.Clone(
             jsonValueReaderWriter: JsonDoubleReaderWriter.Instance);
         nullableDouble.SetComparer(new NullableValueComparer<double>(nullableDouble.TypeMapping.Comparer));
+        nullableDouble.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDouble", "TestNamespace") });
 
         var nullableDoubleArray = runtimeEntityType.AddProperty(
             "NullableDoubleArray",
@@ -5702,6 +5833,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableDoubleArrayElementType.TypeMapping = nullableDoubleArray.TypeMapping.ElementTypeMapping;
         nullableDoubleArrayElementType.SetComparer(new NullableValueComparer<double>(nullableDoubleArrayElementType.TypeMapping.Comparer));
+        nullableDoubleArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableDoubleArray", "TestNamespace") });
 
         var nullableEnum16 = runtimeEntityType.AddProperty(
             "NullableEnum16",
@@ -5738,6 +5870,7 @@ public partial class ManyTypesEntityType
         nullableEnum16.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum16>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum16>.Instance);
         nullableEnum16.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16.TypeMapping.Comparer));
+        nullableEnum16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16", "TestNamespace") });
 
         var nullableEnum16Array = runtimeEntityType.AddProperty(
             "NullableEnum16Array",
@@ -5783,6 +5916,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum16ArrayElementType.TypeMapping = nullableEnum16Array.TypeMapping.ElementTypeMapping;
         nullableEnum16ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16ArrayElementType.TypeMapping.Comparer));
+        nullableEnum16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16Array", "TestNamespace") });
 
         var nullableEnum16AsString = runtimeEntityType.AddProperty(
             "NullableEnum16AsString",
@@ -5819,6 +5953,7 @@ public partial class ManyTypesEntityType
         nullableEnum16AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum16>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum16>.Instance);
         nullableEnum16AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsString.TypeMapping.Comparer));
+        nullableEnum16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsString", "TestNamespace") });
 
         var nullableEnum16AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum16AsStringArray",
@@ -5864,6 +5999,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum16AsStringArrayElementType.TypeMapping = nullableEnum16AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum16AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnum16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsStringArray", "TestNamespace") });
 
         var nullableEnum16AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum16AsStringCollection",
@@ -5909,6 +6045,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum16AsStringCollectionElementType.TypeMapping = nullableEnum16AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum16AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnum16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16AsStringCollection", "TestNamespace") });
 
         var nullableEnum16Collection = runtimeEntityType.AddProperty(
             "NullableEnum16Collection",
@@ -5954,6 +6091,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum16CollectionElementType.TypeMapping = nullableEnum16Collection.TypeMapping.ElementTypeMapping;
         nullableEnum16CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum16>(nullableEnum16CollectionElementType.TypeMapping.Comparer));
+        nullableEnum16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum16Collection", "TestNamespace") });
 
         var nullableEnum32 = runtimeEntityType.AddProperty(
             "NullableEnum32",
@@ -5990,6 +6128,7 @@ public partial class ManyTypesEntityType
         nullableEnum32.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum32>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance);
         nullableEnum32.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32.TypeMapping.Comparer));
+        nullableEnum32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32", "TestNamespace") });
 
         var nullableEnum32Array = runtimeEntityType.AddProperty(
             "NullableEnum32Array",
@@ -6035,6 +6174,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum32ArrayElementType.TypeMapping = nullableEnum32Array.TypeMapping.ElementTypeMapping;
         nullableEnum32ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32ArrayElementType.TypeMapping.Comparer));
+        nullableEnum32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32Array", "TestNamespace") });
 
         var nullableEnum32AsString = runtimeEntityType.AddProperty(
             "NullableEnum32AsString",
@@ -6071,6 +6211,7 @@ public partial class ManyTypesEntityType
         nullableEnum32AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum32>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance);
         nullableEnum32AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsString.TypeMapping.Comparer));
+        nullableEnum32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsString", "TestNamespace") });
 
         var nullableEnum32AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum32AsStringArray",
@@ -6116,6 +6257,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum32AsStringArrayElementType.TypeMapping = nullableEnum32AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum32AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnum32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsStringArray", "TestNamespace") });
 
         var nullableEnum32AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum32AsStringCollection",
@@ -6161,6 +6303,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum32AsStringCollectionElementType.TypeMapping = nullableEnum32AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum32AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnum32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32AsStringCollection", "TestNamespace") });
 
         var nullableEnum32Collection = runtimeEntityType.AddProperty(
             "NullableEnum32Collection",
@@ -6206,6 +6349,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum32CollectionElementType.TypeMapping = nullableEnum32Collection.TypeMapping.ElementTypeMapping;
         nullableEnum32CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum32>(nullableEnum32CollectionElementType.TypeMapping.Comparer));
+        nullableEnum32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32Collection", "TestNamespace") });
 
         var nullableEnum32NestedCollection = runtimeEntityType.AddProperty(
             "NullableEnum32NestedCollection",
@@ -6269,6 +6413,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum32>.Instance))));
         var nullableEnum32NestedCollectionElementType = nullableEnum32NestedCollection.SetElementType(typeof(CompiledModelTestBase.Enum32?[][]));
         nullableEnum32NestedCollectionElementType.TypeMapping = nullableEnum32NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableEnum32NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum32NestedCollection", "TestNamespace") });
 
         var nullableEnum64 = runtimeEntityType.AddProperty(
             "NullableEnum64",
@@ -6305,6 +6450,7 @@ public partial class ManyTypesEntityType
         nullableEnum64.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum64>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum64>.Instance);
         nullableEnum64.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64.TypeMapping.Comparer));
+        nullableEnum64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64", "TestNamespace") });
 
         var nullableEnum64Array = runtimeEntityType.AddProperty(
             "NullableEnum64Array",
@@ -6350,6 +6496,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum64ArrayElementType.TypeMapping = nullableEnum64Array.TypeMapping.ElementTypeMapping;
         nullableEnum64ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64ArrayElementType.TypeMapping.Comparer));
+        nullableEnum64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64Array", "TestNamespace") });
 
         var nullableEnum64AsString = runtimeEntityType.AddProperty(
             "NullableEnum64AsString",
@@ -6386,6 +6533,7 @@ public partial class ManyTypesEntityType
         nullableEnum64AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum64>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum64>.Instance);
         nullableEnum64AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsString.TypeMapping.Comparer));
+        nullableEnum64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsString", "TestNamespace") });
 
         var nullableEnum64AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum64AsStringArray",
@@ -6431,6 +6579,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum64AsStringArrayElementType.TypeMapping = nullableEnum64AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum64AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnum64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsStringArray", "TestNamespace") });
 
         var nullableEnum64AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum64AsStringCollection",
@@ -6476,6 +6625,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum64AsStringCollectionElementType.TypeMapping = nullableEnum64AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum64AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnum64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64AsStringCollection", "TestNamespace") });
 
         var nullableEnum64Collection = runtimeEntityType.AddProperty(
             "NullableEnum64Collection",
@@ -6521,6 +6671,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum64CollectionElementType.TypeMapping = nullableEnum64Collection.TypeMapping.ElementTypeMapping;
         nullableEnum64CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum64>(nullableEnum64CollectionElementType.TypeMapping.Comparer));
+        nullableEnum64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum64Collection", "TestNamespace") });
 
         var nullableEnum8 = runtimeEntityType.AddProperty(
             "NullableEnum8",
@@ -6557,6 +6708,7 @@ public partial class ManyTypesEntityType
         nullableEnum8.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum8>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance);
         nullableEnum8.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8.TypeMapping.Comparer));
+        nullableEnum8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8", "TestNamespace") });
 
         var nullableEnum8Array = runtimeEntityType.AddProperty(
             "NullableEnum8Array",
@@ -6602,6 +6754,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum8ArrayElementType.TypeMapping = nullableEnum8Array.TypeMapping.ElementTypeMapping;
         nullableEnum8ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8ArrayElementType.TypeMapping.Comparer));
+        nullableEnum8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8Array", "TestNamespace") });
 
         var nullableEnum8AsString = runtimeEntityType.AddProperty(
             "NullableEnum8AsString",
@@ -6638,6 +6791,7 @@ public partial class ManyTypesEntityType
         nullableEnum8AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.Enum8>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance);
         nullableEnum8AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsString.TypeMapping.Comparer));
+        nullableEnum8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsString", "TestNamespace") });
 
         var nullableEnum8AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnum8AsStringArray",
@@ -6683,6 +6837,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum8AsStringArrayElementType.TypeMapping = nullableEnum8AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnum8AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnum8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsStringArray", "TestNamespace") });
 
         var nullableEnum8AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnum8AsStringCollection",
@@ -6728,6 +6883,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum8AsStringCollectionElementType.TypeMapping = nullableEnum8AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnum8AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnum8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8AsStringCollection", "TestNamespace") });
 
         var nullableEnum8Collection = runtimeEntityType.AddProperty(
             "NullableEnum8Collection",
@@ -6773,6 +6929,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnum8CollectionElementType.TypeMapping = nullableEnum8Collection.TypeMapping.ElementTypeMapping;
         nullableEnum8CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.Enum8>(nullableEnum8CollectionElementType.TypeMapping.Comparer));
+        nullableEnum8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8Collection", "TestNamespace") });
 
         var nullableEnum8NestedCollection = runtimeEntityType.AddProperty(
             "NullableEnum8NestedCollection",
@@ -6825,6 +6982,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.Enum8>.Instance)));
         var nullableEnum8NestedCollectionElementType = nullableEnum8NestedCollection.SetElementType(typeof(CompiledModelTestBase.Enum8?[]));
         nullableEnum8NestedCollectionElementType.TypeMapping = nullableEnum8NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableEnum8NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnum8NestedCollection", "TestNamespace") });
 
         var nullableEnumU16 = runtimeEntityType.AddProperty(
             "NullableEnumU16",
@@ -6861,6 +7019,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU16>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU16>.Instance);
         nullableEnumU16.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16.TypeMapping.Comparer));
+        nullableEnumU16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16", "TestNamespace") });
 
         var nullableEnumU16Array = runtimeEntityType.AddProperty(
             "NullableEnumU16Array",
@@ -6906,6 +7065,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU16ArrayElementType.TypeMapping = nullableEnumU16Array.TypeMapping.ElementTypeMapping;
         nullableEnumU16ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16ArrayElementType.TypeMapping.Comparer));
+        nullableEnumU16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16Array", "TestNamespace") });
 
         var nullableEnumU16AsString = runtimeEntityType.AddProperty(
             "NullableEnumU16AsString",
@@ -6942,6 +7102,7 @@ public partial class ManyTypesEntityType
         nullableEnumU16AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU16>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU16>.Instance);
         nullableEnumU16AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsString.TypeMapping.Comparer));
+        nullableEnumU16AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsString", "TestNamespace") });
 
         var nullableEnumU16AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU16AsStringArray",
@@ -6987,6 +7148,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU16AsStringArrayElementType.TypeMapping = nullableEnumU16AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU16AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnumU16AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsStringArray", "TestNamespace") });
 
         var nullableEnumU16AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU16AsStringCollection",
@@ -7032,6 +7194,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU16AsStringCollectionElementType.TypeMapping = nullableEnumU16AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU16AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnumU16AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16AsStringCollection", "TestNamespace") });
 
         var nullableEnumU16Collection = runtimeEntityType.AddProperty(
             "NullableEnumU16Collection",
@@ -7077,6 +7240,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU16CollectionElementType.TypeMapping = nullableEnumU16Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU16CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU16>(nullableEnumU16CollectionElementType.TypeMapping.Comparer));
+        nullableEnumU16Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU16Collection", "TestNamespace") });
 
         var nullableEnumU32 = runtimeEntityType.AddProperty(
             "NullableEnumU32",
@@ -7113,6 +7277,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU32>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance);
         nullableEnumU32.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32.TypeMapping.Comparer));
+        nullableEnumU32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32", "TestNamespace") });
 
         var nullableEnumU32Array = runtimeEntityType.AddProperty(
             "NullableEnumU32Array",
@@ -7158,6 +7323,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU32ArrayElementType.TypeMapping = nullableEnumU32Array.TypeMapping.ElementTypeMapping;
         nullableEnumU32ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32ArrayElementType.TypeMapping.Comparer));
+        nullableEnumU32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32Array", "TestNamespace") });
 
         var nullableEnumU32AsString = runtimeEntityType.AddProperty(
             "NullableEnumU32AsString",
@@ -7194,6 +7360,7 @@ public partial class ManyTypesEntityType
         nullableEnumU32AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU32>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance);
         nullableEnumU32AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsString.TypeMapping.Comparer));
+        nullableEnumU32AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsString", "TestNamespace") });
 
         var nullableEnumU32AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU32AsStringArray",
@@ -7239,6 +7406,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU32AsStringArrayElementType.TypeMapping = nullableEnumU32AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU32AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnumU32AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsStringArray", "TestNamespace") });
 
         var nullableEnumU32AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU32AsStringCollection",
@@ -7284,6 +7452,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU32AsStringCollectionElementType.TypeMapping = nullableEnumU32AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU32AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnumU32AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32AsStringCollection", "TestNamespace") });
 
         var nullableEnumU32Collection = runtimeEntityType.AddProperty(
             "NullableEnumU32Collection",
@@ -7329,6 +7498,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU32CollectionElementType.TypeMapping = nullableEnumU32Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU32CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU32>(nullableEnumU32CollectionElementType.TypeMapping.Comparer));
+        nullableEnumU32Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU32Collection", "TestNamespace") });
 
         var nullableEnumU64 = runtimeEntityType.AddProperty(
             "NullableEnumU64",
@@ -7365,6 +7535,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU64>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance);
         nullableEnumU64.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64.TypeMapping.Comparer));
+        nullableEnumU64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64", "TestNamespace") });
 
         var nullableEnumU64Array = runtimeEntityType.AddProperty(
             "NullableEnumU64Array",
@@ -7410,6 +7581,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU64ArrayElementType.TypeMapping = nullableEnumU64Array.TypeMapping.ElementTypeMapping;
         nullableEnumU64ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64ArrayElementType.TypeMapping.Comparer));
+        nullableEnumU64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64Array", "TestNamespace") });
 
         var nullableEnumU64AsString = runtimeEntityType.AddProperty(
             "NullableEnumU64AsString",
@@ -7446,6 +7618,7 @@ public partial class ManyTypesEntityType
         nullableEnumU64AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU64>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance);
         nullableEnumU64AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsString.TypeMapping.Comparer));
+        nullableEnumU64AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsString", "TestNamespace") });
 
         var nullableEnumU64AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU64AsStringArray",
@@ -7491,6 +7664,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU64AsStringArrayElementType.TypeMapping = nullableEnumU64AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU64AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnumU64AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsStringArray", "TestNamespace") });
 
         var nullableEnumU64AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU64AsStringCollection",
@@ -7536,6 +7710,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU64AsStringCollectionElementType.TypeMapping = nullableEnumU64AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU64AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnumU64AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64AsStringCollection", "TestNamespace") });
 
         var nullableEnumU64Collection = runtimeEntityType.AddProperty(
             "NullableEnumU64Collection",
@@ -7581,6 +7756,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU64CollectionElementType.TypeMapping = nullableEnumU64Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU64CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU64>(nullableEnumU64CollectionElementType.TypeMapping.Comparer));
+        nullableEnumU64Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64Collection", "TestNamespace") });
 
         var nullableEnumU64NestedCollection = runtimeEntityType.AddProperty(
             "NullableEnumU64NestedCollection",
@@ -7633,6 +7809,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU64>.Instance)));
         var nullableEnumU64NestedCollectionElementType = nullableEnumU64NestedCollection.SetElementType(typeof(CompiledModelTestBase.EnumU64?[]));
         nullableEnumU64NestedCollectionElementType.TypeMapping = nullableEnumU64NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableEnumU64NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU64NestedCollection", "TestNamespace") });
 
         var nullableEnumU8 = runtimeEntityType.AddProperty(
             "NullableEnumU8",
@@ -7669,6 +7846,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU8>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU8>.Instance);
         nullableEnumU8.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8.TypeMapping.Comparer));
+        nullableEnumU8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8", "TestNamespace") });
 
         var nullableEnumU8Array = runtimeEntityType.AddProperty(
             "NullableEnumU8Array",
@@ -7714,6 +7892,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU8ArrayElementType.TypeMapping = nullableEnumU8Array.TypeMapping.ElementTypeMapping;
         nullableEnumU8ArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8ArrayElementType.TypeMapping.Comparer));
+        nullableEnumU8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8Array", "TestNamespace") });
 
         var nullableEnumU8AsString = runtimeEntityType.AddProperty(
             "NullableEnumU8AsString",
@@ -7750,6 +7929,7 @@ public partial class ManyTypesEntityType
         nullableEnumU8AsString.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU8>.Default.Clone(
             jsonValueReaderWriter: JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU8>.Instance);
         nullableEnumU8AsString.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsString.TypeMapping.Comparer));
+        nullableEnumU8AsString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsString", "TestNamespace") });
 
         var nullableEnumU8AsStringArray = runtimeEntityType.AddProperty(
             "NullableEnumU8AsStringArray",
@@ -7795,6 +7975,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU8AsStringArrayElementType.TypeMapping = nullableEnumU8AsStringArray.TypeMapping.ElementTypeMapping;
         nullableEnumU8AsStringArrayElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsStringArrayElementType.TypeMapping.Comparer));
+        nullableEnumU8AsStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsStringArray", "TestNamespace") });
 
         var nullableEnumU8AsStringCollection = runtimeEntityType.AddProperty(
             "NullableEnumU8AsStringCollection",
@@ -7840,6 +8021,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU8AsStringCollectionElementType.TypeMapping = nullableEnumU8AsStringCollection.TypeMapping.ElementTypeMapping;
         nullableEnumU8AsStringCollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8AsStringCollectionElementType.TypeMapping.Comparer));
+        nullableEnumU8AsStringCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8AsStringCollection", "TestNamespace") });
 
         var nullableEnumU8Collection = runtimeEntityType.AddProperty(
             "NullableEnumU8Collection",
@@ -7885,6 +8067,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableEnumU8CollectionElementType.TypeMapping = nullableEnumU8Collection.TypeMapping.ElementTypeMapping;
         nullableEnumU8CollectionElementType.SetComparer(new NullableValueComparer<CompiledModelTestBase.EnumU8>(nullableEnumU8CollectionElementType.TypeMapping.Comparer));
+        nullableEnumU8Collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableEnumU8Collection", "TestNamespace") });
 
         var nullableFloat = runtimeEntityType.AddProperty(
             "NullableFloat",
@@ -7921,6 +8104,7 @@ public partial class ManyTypesEntityType
         nullableFloat.TypeMapping = InMemoryTypeMapping<float>.Default.Clone(
             jsonValueReaderWriter: JsonFloatReaderWriter.Instance);
         nullableFloat.SetComparer(new NullableValueComparer<float>(nullableFloat.TypeMapping.Comparer));
+        nullableFloat.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableFloat", "TestNamespace") });
 
         var nullableFloatArray = runtimeEntityType.AddProperty(
             "NullableFloatArray",
@@ -7966,6 +8150,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableFloatArrayElementType.TypeMapping = nullableFloatArray.TypeMapping.ElementTypeMapping;
         nullableFloatArrayElementType.SetComparer(new NullableValueComparer<float>(nullableFloatArrayElementType.TypeMapping.Comparer));
+        nullableFloatArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableFloatArray", "TestNamespace") });
 
         var nullableGuid = runtimeEntityType.AddProperty(
             "NullableGuid",
@@ -8002,6 +8187,7 @@ public partial class ManyTypesEntityType
         nullableGuid.TypeMapping = InMemoryTypeMapping<Guid>.Default.Clone(
             jsonValueReaderWriter: JsonGuidReaderWriter.Instance);
         nullableGuid.SetComparer(new NullableValueComparer<Guid>(nullableGuid.TypeMapping.Comparer));
+        nullableGuid.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableGuid", "TestNamespace") });
 
         var nullableGuidArray = runtimeEntityType.AddProperty(
             "NullableGuidArray",
@@ -8047,6 +8233,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableGuidArrayElementType.TypeMapping = nullableGuidArray.TypeMapping.ElementTypeMapping;
         nullableGuidArrayElementType.SetComparer(new NullableValueComparer<Guid>(nullableGuidArrayElementType.TypeMapping.Comparer));
+        nullableGuidArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableGuidArray", "TestNamespace") });
 
         var nullableGuidNestedCollection = runtimeEntityType.AddProperty(
             "NullableGuidNestedCollection",
@@ -8099,6 +8286,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonGuidReaderWriter.Instance)));
         var nullableGuidNestedCollectionElementType = nullableGuidNestedCollection.SetElementType(typeof(Guid?[]));
         nullableGuidNestedCollectionElementType.TypeMapping = nullableGuidNestedCollection.TypeMapping.ElementTypeMapping;
+        nullableGuidNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableGuidNestedCollection", "TestNamespace") });
 
         var nullableIPAddress = runtimeEntityType.AddProperty(
             "NullableIPAddress",
@@ -8139,6 +8327,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<IPAddress, string>(
                 JsonStringReaderWriter.Instance,
                 IPAddressToStringConverter.Instance));
+        nullableIPAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableIPAddress", "TestNamespace") });
 
         var nullableIPAddressArray = runtimeEntityType.AddProperty(
             "NullableIPAddressArray",
@@ -8192,6 +8381,7 @@ public partial class ManyTypesEntityType
         var nullableIPAddressArrayElementType = nullableIPAddressArray.SetElementType(typeof(IPAddress),
             nullable: true);
         nullableIPAddressArrayElementType.TypeMapping = nullableIPAddressArray.TypeMapping.ElementTypeMapping;
+        nullableIPAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableIPAddressArray", "TestNamespace") });
 
         var nullableInt16 = runtimeEntityType.AddProperty(
             "NullableInt16",
@@ -8228,6 +8418,7 @@ public partial class ManyTypesEntityType
         nullableInt16.TypeMapping = InMemoryTypeMapping<short>.Default.Clone(
             jsonValueReaderWriter: JsonInt16ReaderWriter.Instance);
         nullableInt16.SetComparer(new NullableValueComparer<short>(nullableInt16.TypeMapping.Comparer));
+        nullableInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt16", "TestNamespace") });
 
         var nullableInt16Array = runtimeEntityType.AddProperty(
             "NullableInt16Array",
@@ -8273,6 +8464,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableInt16ArrayElementType.TypeMapping = nullableInt16Array.TypeMapping.ElementTypeMapping;
         nullableInt16ArrayElementType.SetComparer(new NullableValueComparer<short>(nullableInt16ArrayElementType.TypeMapping.Comparer));
+        nullableInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt16Array", "TestNamespace") });
 
         var nullableInt32 = runtimeEntityType.AddProperty(
             "NullableInt32",
@@ -8309,6 +8501,7 @@ public partial class ManyTypesEntityType
         nullableInt32.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         nullableInt32.SetComparer(new NullableValueComparer<int>(nullableInt32.TypeMapping.Comparer));
+        nullableInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt32", "TestNamespace") });
 
         var nullableInt32Array = runtimeEntityType.AddProperty(
             "NullableInt32Array",
@@ -8354,6 +8547,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableInt32ArrayElementType.TypeMapping = nullableInt32Array.TypeMapping.ElementTypeMapping;
         nullableInt32ArrayElementType.SetComparer(new NullableValueComparer<int>(nullableInt32ArrayElementType.TypeMapping.Comparer));
+        nullableInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt32Array", "TestNamespace") });
 
         var nullableInt32NestedCollection = runtimeEntityType.AddProperty(
             "NullableInt32NestedCollection",
@@ -8406,6 +8600,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonInt32ReaderWriter.Instance)));
         var nullableInt32NestedCollectionElementType = nullableInt32NestedCollection.SetElementType(typeof(int?[]));
         nullableInt32NestedCollectionElementType.TypeMapping = nullableInt32NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableInt32NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt32NestedCollection", "TestNamespace") });
 
         var nullableInt64 = runtimeEntityType.AddProperty(
             "NullableInt64",
@@ -8442,6 +8637,7 @@ public partial class ManyTypesEntityType
         nullableInt64.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             jsonValueReaderWriter: JsonInt64ReaderWriter.Instance);
         nullableInt64.SetComparer(new NullableValueComparer<long>(nullableInt64.TypeMapping.Comparer));
+        nullableInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt64", "TestNamespace") });
 
         var nullableInt64Array = runtimeEntityType.AddProperty(
             "NullableInt64Array",
@@ -8487,6 +8683,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableInt64ArrayElementType.TypeMapping = nullableInt64Array.TypeMapping.ElementTypeMapping;
         nullableInt64ArrayElementType.SetComparer(new NullableValueComparer<long>(nullableInt64ArrayElementType.TypeMapping.Comparer));
+        nullableInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt64Array", "TestNamespace") });
 
         var nullableInt64NestedCollection = runtimeEntityType.AddProperty(
             "NullableInt64NestedCollection",
@@ -8550,6 +8747,7 @@ public partial class ManyTypesEntityType
                         jsonValueReaderWriter: JsonInt64ReaderWriter.Instance))));
         var nullableInt64NestedCollectionElementType = nullableInt64NestedCollection.SetElementType(typeof(long?[][]));
         nullableInt64NestedCollectionElementType.TypeMapping = nullableInt64NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableInt64NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt64NestedCollection", "TestNamespace") });
 
         var nullableInt8 = runtimeEntityType.AddProperty(
             "NullableInt8",
@@ -8586,6 +8784,7 @@ public partial class ManyTypesEntityType
         nullableInt8.TypeMapping = InMemoryTypeMapping<sbyte>.Default.Clone(
             jsonValueReaderWriter: JsonSByteReaderWriter.Instance);
         nullableInt8.SetComparer(new NullableValueComparer<sbyte>(nullableInt8.TypeMapping.Comparer));
+        nullableInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt8", "TestNamespace") });
 
         var nullableInt8Array = runtimeEntityType.AddProperty(
             "NullableInt8Array",
@@ -8631,6 +8830,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableInt8ArrayElementType.TypeMapping = nullableInt8Array.TypeMapping.ElementTypeMapping;
         nullableInt8ArrayElementType.SetComparer(new NullableValueComparer<sbyte>(nullableInt8ArrayElementType.TypeMapping.Comparer));
+        nullableInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableInt8Array", "TestNamespace") });
 
         var nullablePhysicalAddress = runtimeEntityType.AddProperty(
             "NullablePhysicalAddress",
@@ -8671,6 +8871,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
                 PhysicalAddressToStringConverter.Instance));
+        nullablePhysicalAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullablePhysicalAddress", "TestNamespace") });
 
         var nullablePhysicalAddressArray = runtimeEntityType.AddProperty(
             "NullablePhysicalAddressArray",
@@ -8724,6 +8925,7 @@ public partial class ManyTypesEntityType
         var nullablePhysicalAddressArrayElementType = nullablePhysicalAddressArray.SetElementType(typeof(PhysicalAddress),
             nullable: true);
         nullablePhysicalAddressArrayElementType.TypeMapping = nullablePhysicalAddressArray.TypeMapping.ElementTypeMapping;
+        nullablePhysicalAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullablePhysicalAddressArray", "TestNamespace") });
 
         var nullablePhysicalAddressNestedCollection = runtimeEntityType.AddProperty(
             "NullablePhysicalAddressNestedCollection",
@@ -8804,6 +9006,7 @@ public partial class ManyTypesEntityType
                             PhysicalAddressToStringConverter.Instance)))));
         var nullablePhysicalAddressNestedCollectionElementType = nullablePhysicalAddressNestedCollection.SetElementType(typeof(PhysicalAddress[][]));
         nullablePhysicalAddressNestedCollectionElementType.TypeMapping = nullablePhysicalAddressNestedCollection.TypeMapping.ElementTypeMapping;
+        nullablePhysicalAddressNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullablePhysicalAddressNestedCollection", "TestNamespace") });
 
         var nullableString = runtimeEntityType.AddProperty(
             "NullableString",
@@ -8840,6 +9043,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         nullableString.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        nullableString.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableString", "TestNamespace") });
 
         var nullableStringArray = runtimeEntityType.AddProperty(
             "NullableStringArray",
@@ -8884,6 +9088,7 @@ public partial class ManyTypesEntityType
         var nullableStringArrayElementType = nullableStringArray.SetElementType(typeof(string),
             nullable: true);
         nullableStringArrayElementType.TypeMapping = nullableStringArray.TypeMapping.ElementTypeMapping;
+        nullableStringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableStringArray", "TestNamespace") });
 
         var nullableStringNestedCollection = runtimeEntityType.AddProperty(
             "NullableStringNestedCollection",
@@ -8936,6 +9141,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonStringReaderWriter.Instance)));
         var nullableStringNestedCollectionElementType = nullableStringNestedCollection.SetElementType(typeof(string[]));
         nullableStringNestedCollectionElementType.TypeMapping = nullableStringNestedCollection.TypeMapping.ElementTypeMapping;
+        nullableStringNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableStringNestedCollection", "TestNamespace") });
 
         var nullableTimeOnly = runtimeEntityType.AddProperty(
             "NullableTimeOnly",
@@ -8972,6 +9178,7 @@ public partial class ManyTypesEntityType
         nullableTimeOnly.TypeMapping = InMemoryTypeMapping<TimeOnly>.Default.Clone(
             jsonValueReaderWriter: JsonTimeOnlyReaderWriter.Instance);
         nullableTimeOnly.SetComparer(new NullableValueComparer<TimeOnly>(nullableTimeOnly.TypeMapping.Comparer));
+        nullableTimeOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeOnly", "TestNamespace") });
 
         var nullableTimeOnlyArray = runtimeEntityType.AddProperty(
             "NullableTimeOnlyArray",
@@ -9017,6 +9224,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableTimeOnlyArrayElementType.TypeMapping = nullableTimeOnlyArray.TypeMapping.ElementTypeMapping;
         nullableTimeOnlyArrayElementType.SetComparer(new NullableValueComparer<TimeOnly>(nullableTimeOnlyArrayElementType.TypeMapping.Comparer));
+        nullableTimeOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeOnlyArray", "TestNamespace") });
 
         var nullableTimeSpan = runtimeEntityType.AddProperty(
             "NullableTimeSpan",
@@ -9053,6 +9261,7 @@ public partial class ManyTypesEntityType
         nullableTimeSpan.TypeMapping = InMemoryTypeMapping<TimeSpan>.Default.Clone(
             jsonValueReaderWriter: JsonTimeSpanReaderWriter.Instance);
         nullableTimeSpan.SetComparer(new NullableValueComparer<TimeSpan>(nullableTimeSpan.TypeMapping.Comparer));
+        nullableTimeSpan.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeSpan", "TestNamespace") });
 
         var nullableTimeSpanArray = runtimeEntityType.AddProperty(
             "NullableTimeSpanArray",
@@ -9098,6 +9307,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableTimeSpanArrayElementType.TypeMapping = nullableTimeSpanArray.TypeMapping.ElementTypeMapping;
         nullableTimeSpanArrayElementType.SetComparer(new NullableValueComparer<TimeSpan>(nullableTimeSpanArrayElementType.TypeMapping.Comparer));
+        nullableTimeSpanArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableTimeSpanArray", "TestNamespace") });
 
         var nullableUInt16 = runtimeEntityType.AddProperty(
             "NullableUInt16",
@@ -9134,6 +9344,7 @@ public partial class ManyTypesEntityType
         nullableUInt16.TypeMapping = InMemoryTypeMapping<ushort>.Default.Clone(
             jsonValueReaderWriter: JsonUInt16ReaderWriter.Instance);
         nullableUInt16.SetComparer(new NullableValueComparer<ushort>(nullableUInt16.TypeMapping.Comparer));
+        nullableUInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt16", "TestNamespace") });
 
         var nullableUInt16Array = runtimeEntityType.AddProperty(
             "NullableUInt16Array",
@@ -9179,6 +9390,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableUInt16ArrayElementType.TypeMapping = nullableUInt16Array.TypeMapping.ElementTypeMapping;
         nullableUInt16ArrayElementType.SetComparer(new NullableValueComparer<ushort>(nullableUInt16ArrayElementType.TypeMapping.Comparer));
+        nullableUInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt16Array", "TestNamespace") });
 
         var nullableUInt32 = runtimeEntityType.AddProperty(
             "NullableUInt32",
@@ -9215,6 +9427,7 @@ public partial class ManyTypesEntityType
         nullableUInt32.TypeMapping = InMemoryTypeMapping<uint>.Default.Clone(
             jsonValueReaderWriter: JsonUInt32ReaderWriter.Instance);
         nullableUInt32.SetComparer(new NullableValueComparer<uint>(nullableUInt32.TypeMapping.Comparer));
+        nullableUInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt32", "TestNamespace") });
 
         var nullableUInt32Array = runtimeEntityType.AddProperty(
             "NullableUInt32Array",
@@ -9260,6 +9473,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableUInt32ArrayElementType.TypeMapping = nullableUInt32Array.TypeMapping.ElementTypeMapping;
         nullableUInt32ArrayElementType.SetComparer(new NullableValueComparer<uint>(nullableUInt32ArrayElementType.TypeMapping.Comparer));
+        nullableUInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt32Array", "TestNamespace") });
 
         var nullableUInt64 = runtimeEntityType.AddProperty(
             "NullableUInt64",
@@ -9296,6 +9510,7 @@ public partial class ManyTypesEntityType
         nullableUInt64.TypeMapping = InMemoryTypeMapping<ulong>.Default.Clone(
             jsonValueReaderWriter: JsonUInt64ReaderWriter.Instance);
         nullableUInt64.SetComparer(new NullableValueComparer<ulong>(nullableUInt64.TypeMapping.Comparer));
+        nullableUInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt64", "TestNamespace") });
 
         var nullableUInt64Array = runtimeEntityType.AddProperty(
             "NullableUInt64Array",
@@ -9341,6 +9556,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableUInt64ArrayElementType.TypeMapping = nullableUInt64Array.TypeMapping.ElementTypeMapping;
         nullableUInt64ArrayElementType.SetComparer(new NullableValueComparer<ulong>(nullableUInt64ArrayElementType.TypeMapping.Comparer));
+        nullableUInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt64Array", "TestNamespace") });
 
         var nullableUInt8 = runtimeEntityType.AddProperty(
             "NullableUInt8",
@@ -9377,6 +9593,7 @@ public partial class ManyTypesEntityType
         nullableUInt8.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
             jsonValueReaderWriter: JsonByteReaderWriter.Instance);
         nullableUInt8.SetComparer(new NullableValueComparer<byte>(nullableUInt8.TypeMapping.Comparer));
+        nullableUInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt8", "TestNamespace") });
 
         var nullableUInt8Array = runtimeEntityType.AddProperty(
             "NullableUInt8Array",
@@ -9422,6 +9639,7 @@ public partial class ManyTypesEntityType
             nullable: true);
         nullableUInt8ArrayElementType.TypeMapping = nullableUInt8Array.TypeMapping.ElementTypeMapping;
         nullableUInt8ArrayElementType.SetComparer(new NullableValueComparer<byte>(nullableUInt8ArrayElementType.TypeMapping.Comparer));
+        nullableUInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt8Array", "TestNamespace") });
 
         var nullableUInt8NestedCollection = runtimeEntityType.AddProperty(
             "NullableUInt8NestedCollection",
@@ -9474,6 +9692,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonByteReaderWriter.Instance)));
         var nullableUInt8NestedCollectionElementType = nullableUInt8NestedCollection.SetElementType(typeof(byte?[]));
         nullableUInt8NestedCollectionElementType.TypeMapping = nullableUInt8NestedCollection.TypeMapping.ElementTypeMapping;
+        nullableUInt8NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUInt8NestedCollection", "TestNamespace") });
 
         var nullableUri = runtimeEntityType.AddProperty(
             "NullableUri",
@@ -9514,6 +9733,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Uri, string>(
                 JsonStringReaderWriter.Instance,
                 UriToStringConverter.Instance));
+        nullableUri.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUri", "TestNamespace") });
 
         var nullableUriArray = runtimeEntityType.AddProperty(
             "NullableUriArray",
@@ -9567,6 +9787,7 @@ public partial class ManyTypesEntityType
         var nullableUriArrayElementType = nullableUriArray.SetElementType(typeof(Uri),
             nullable: true);
         nullableUriArrayElementType.TypeMapping = nullableUriArray.TypeMapping.ElementTypeMapping;
+        nullableUriArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.NullableUriArray", "TestNamespace") });
 
         var physicalAddress = runtimeEntityType.AddProperty(
             "PhysicalAddress",
@@ -9606,6 +9827,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
                 PhysicalAddressToStringConverter.Instance));
+        physicalAddress.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddress", "TestNamespace") });
 
         var physicalAddressArray = runtimeEntityType.AddProperty(
             "PhysicalAddressArray",
@@ -9658,6 +9880,7 @@ public partial class ManyTypesEntityType
                     PhysicalAddressToStringConverter.Instance)));
         var physicalAddressArrayElementType = physicalAddressArray.SetElementType(typeof(PhysicalAddress));
         physicalAddressArrayElementType.TypeMapping = physicalAddressArray.TypeMapping.ElementTypeMapping;
+        physicalAddressArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressArray", "TestNamespace") });
 
         var physicalAddressToBytesConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToBytesConverterProperty",
@@ -9694,10 +9917,11 @@ public partial class ManyTypesEntityType
         physicalAddressToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v)),
+            converter: new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v, DbContext context) => v.GetAddressBytes(), PhysicalAddress (byte[] v, DbContext context) => new PhysicalAddress(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v) => v.GetAddressBytes(), PhysicalAddress (byte[] v) => new PhysicalAddress(v))));
+                new ValueConverter<PhysicalAddress, byte[]>(byte[] (PhysicalAddress v, DbContext context) => v.GetAddressBytes(), PhysicalAddress (byte[] v, DbContext context) => new PhysicalAddress(v))));
+        physicalAddressToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToBytesConverterProperty", "TestNamespace") });
 
         var physicalAddressToStringConverterProperty = runtimeEntityType.AddProperty(
             "PhysicalAddressToStringConverterProperty",
@@ -9734,10 +9958,11 @@ public partial class ManyTypesEntityType
         physicalAddressToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<PhysicalAddress>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v)),
+            converter: new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<PhysicalAddress, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v) => ((object)v).ToString(), PhysicalAddress (string v) => PhysicalAddress.Parse(v))));
+                new ValueConverter<PhysicalAddress, string>(string (PhysicalAddress v, DbContext context) => ((object)v).ToString(), PhysicalAddress (string v, DbContext context) => PhysicalAddress.Parse(v))));
+        physicalAddressToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.PhysicalAddressToStringConverterProperty", "TestNamespace") });
 
         var @string = runtimeEntityType.AddProperty(
             "String",
@@ -9772,6 +9997,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         @string.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        @string.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.String", "TestNamespace") });
 
         var stringArray = runtimeEntityType.AddProperty(
             "StringArray",
@@ -9815,6 +10041,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonStringReaderWriter.Instance));
         var stringArrayElementType = stringArray.SetElementType(typeof(string));
         stringArrayElementType.TypeMapping = stringArray.TypeMapping.ElementTypeMapping;
+        stringArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringArray", "TestNamespace") });
 
         var stringNestedCollection = runtimeEntityType.AddProperty(
             "StringNestedCollection",
@@ -9867,6 +10094,7 @@ public partial class ManyTypesEntityType
                     jsonValueReaderWriter: JsonStringReaderWriter.Instance)));
         var stringNestedCollectionElementType = stringNestedCollection.SetElementType(typeof(string[]));
         stringNestedCollectionElementType.TypeMapping = stringNestedCollection.TypeMapping.ElementTypeMapping;
+        stringNestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringNestedCollection", "TestNamespace") });
 
         var stringReadOnlyCollection = runtimeEntityType.AddProperty(
             "StringReadOnlyCollection",
@@ -9910,6 +10138,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonStringReaderWriter.Instance));
         var stringReadOnlyCollectionElementType = stringReadOnlyCollection.SetElementType(typeof(string));
         stringReadOnlyCollectionElementType.TypeMapping = stringReadOnlyCollection.TypeMapping.ElementTypeMapping;
+        stringReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._stringReadOnlyCollection", "TestNamespace") });
 
         var stringToBoolConverterProperty = runtimeEntityType.AddProperty(
             "StringToBoolConverterProperty",
@@ -9946,10 +10175,11 @@ public partial class ManyTypesEntityType
         stringToBoolConverterProperty.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<bool>.Default,
-            converter: new ValueConverter<string, bool>(bool (string v) => Convert.ToBoolean(v), string (bool v) => Convert.ToString(v)),
+            converter: new ValueConverter<string, bool>(bool (string v, DbContext context) => Convert.ToBoolean(v), string (bool v, DbContext context) => Convert.ToString(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, bool>(
                 JsonBoolReaderWriter.Instance,
-                new ValueConverter<string, bool>(bool (string v) => Convert.ToBoolean(v), string (bool v) => Convert.ToString(v))));
+                new ValueConverter<string, bool>(bool (string v, DbContext context) => Convert.ToBoolean(v), string (bool v, DbContext context) => Convert.ToString(v))));
+        stringToBoolConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToBoolConverterProperty", "TestNamespace") });
 
         var stringToBytesConverterProperty = runtimeEntityType.AddProperty(
             "StringToBytesConverterProperty",
@@ -9986,10 +10216,11 @@ public partial class ManyTypesEntityType
         stringToBytesConverterProperty.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: ValueComparer<byte[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<string, byte[]>(byte[] (string v) => Encoding.GetEncoding(12000).GetBytes(v), string (byte[] v) => Encoding.GetEncoding(12000).GetString(v)),
+            converter: new ValueConverter<string, byte[]>(byte[] (string v, DbContext context) => Encoding.GetEncoding(12000).GetBytes(v), string (byte[] v, DbContext context) => Encoding.GetEncoding(12000).GetString(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, byte[]>(
                 JsonByteArrayReaderWriter.Instance,
-                new ValueConverter<string, byte[]>(byte[] (string v) => Encoding.GetEncoding(12000).GetBytes(v), string (byte[] v) => Encoding.GetEncoding(12000).GetString(v))));
+                new ValueConverter<string, byte[]>(byte[] (string v, DbContext context) => Encoding.GetEncoding(12000).GetBytes(v), string (byte[] v, DbContext context) => Encoding.GetEncoding(12000).GetString(v))));
+        stringToBytesConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToBytesConverterProperty", "TestNamespace") });
 
         var stringToCharConverterProperty = runtimeEntityType.AddProperty(
             "StringToCharConverterProperty",
@@ -10026,10 +10257,11 @@ public partial class ManyTypesEntityType
         stringToCharConverterProperty.TypeMapping = InMemoryTypeMapping<char>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<char>.Default,
-            converter: new ValueConverter<string, char>(char (string v) => (v.Length < 1 ? '\0' : v[0]), string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
+            converter: new ValueConverter<string, char>(char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0]), string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, char>(
                 JsonCharReaderWriter.Instance,
-                new ValueConverter<string, char>(char (string v) => (v.Length < 1 ? '\0' : v[0]), string (char v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+                new ValueConverter<string, char>(char (string v, DbContext context) => (v.Length < 1 ? '\0' : v[0]), string (char v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+        stringToCharConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToCharConverterProperty", "TestNamespace") });
 
         var stringToDateOnlyConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateOnlyConverterProperty",
@@ -10066,10 +10298,11 @@ public partial class ManyTypesEntityType
         stringToDateOnlyConverterProperty.TypeMapping = InMemoryTypeMapping<DateOnly>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<DateOnly>.Default,
-            converter: new ValueConverter<string, DateOnly>(DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<string, DateOnly>(DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, DateOnly>(
                 JsonDateOnlyReaderWriter.Instance,
-                new ValueConverter<string, DateOnly>(DateOnly (string v) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (DateOnly v) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture))));
+                new ValueConverter<string, DateOnly>(DateOnly (string v, DbContext context) => DateOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (DateOnly v, DbContext context) => v.ToString("yyyy\\-MM\\-dd", CultureInfo.InvariantCulture))));
+        stringToDateOnlyConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateOnlyConverterProperty", "TestNamespace") });
 
         var stringToDateTimeConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateTimeConverterProperty",
@@ -10106,10 +10339,11 @@ public partial class ManyTypesEntityType
         stringToDateTimeConverterProperty.TypeMapping = InMemoryTypeMapping<DateTime>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<DateTime>.Default,
-            converter: new ValueConverter<string, DateTime>(DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<string, DateTime>(DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture), string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, DateTime>(
                 JsonDateTimeReaderWriter.Instance,
-                new ValueConverter<string, DateTime>(DateTime (string v) => DateTime.Parse(v, CultureInfo.InvariantCulture), string (DateTime v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture))));
+                new ValueConverter<string, DateTime>(DateTime (string v, DbContext context) => DateTime.Parse(v, CultureInfo.InvariantCulture), string (DateTime v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFF", CultureInfo.InvariantCulture))));
+        stringToDateTimeConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateTimeConverterProperty", "TestNamespace") });
 
         var stringToDateTimeOffsetConverterProperty = runtimeEntityType.AddProperty(
             "StringToDateTimeOffsetConverterProperty",
@@ -10146,10 +10380,11 @@ public partial class ManyTypesEntityType
         stringToDateTimeOffsetConverterProperty.TypeMapping = InMemoryTypeMapping<DateTimeOffset>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultDateTimeOffsetValueComparer.Default,
-            converter: new ValueConverter<string, DateTimeOffset>(DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<string, DateTimeOffset>(DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, DateTimeOffset>(
                 JsonDateTimeOffsetReaderWriter.Instance,
-                new ValueConverter<string, DateTimeOffset>(DateTimeOffset (string v) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), string (DateTimeOffset v) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture))));
+                new ValueConverter<string, DateTimeOffset>(DateTimeOffset (string v, DbContext context) => DateTimeOffset.Parse(v, CultureInfo.InvariantCulture), string (DateTimeOffset v, DbContext context) => v.ToString("yyyy\\-MM\\-dd HH\\:mm\\:ss.FFFFFFFzzz", CultureInfo.InvariantCulture))));
+        stringToDateTimeOffsetConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDateTimeOffsetConverterProperty", "TestNamespace") });
 
         var stringToDecimalNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToDecimalNumberConverterProperty",
@@ -10186,10 +10421,11 @@ public partial class ManyTypesEntityType
         stringToDecimalNumberConverterProperty.TypeMapping = InMemoryTypeMapping<decimal>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<decimal>.Default,
-            converter: new ValueConverter<string, decimal>(decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
+            converter: new ValueConverter<string, decimal>(decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, decimal>(
                 JsonDecimalReaderWriter.Instance,
-                new ValueConverter<string, decimal>(decimal (string v) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (decimal v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+                new ValueConverter<string, decimal>(decimal (string v, DbContext context) => decimal.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (decimal v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+        stringToDecimalNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDecimalNumberConverterProperty", "TestNamespace") });
 
         var stringToDoubleNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToDoubleNumberConverterProperty",
@@ -10226,10 +10462,11 @@ public partial class ManyTypesEntityType
         stringToDoubleNumberConverterProperty.TypeMapping = InMemoryTypeMapping<double>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultDoubleValueComparer.Default,
-            converter: new ValueConverter<string, double>(double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v))),
+            converter: new ValueConverter<string, double>(double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, double>(
                 JsonDoubleReaderWriter.Instance,
-                new ValueConverter<string, double>(double (string v) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)))));
+                new ValueConverter<string, double>(double (string v, DbContext context) => double.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (double v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0:R}", ((object)v)))));
+        stringToDoubleNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToDoubleNumberConverterProperty", "TestNamespace") });
 
         var stringToEnumConverterProperty = runtimeEntityType.AddProperty(
             "StringToEnumConverterProperty",
@@ -10266,10 +10503,11 @@ public partial class ManyTypesEntityType
         stringToEnumConverterProperty.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.EnumU32>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: ValueComparer<CompiledModelTestBase.EnumU32>.Default,
-            converter: new ValueConverter<string, CompiledModelTestBase.EnumU32>(CompiledModelTestBase.EnumU32 (string v) => StringEnumConverter<string, CompiledModelTestBase.EnumU32, CompiledModelTestBase.EnumU32>.ConvertToEnum(v), string (CompiledModelTestBase.EnumU32 v) => ((object)v).ToString()),
+            converter: new ValueConverter<string, CompiledModelTestBase.EnumU32>(CompiledModelTestBase.EnumU32 (string v, DbContext context) => StringEnumConverter<string, CompiledModelTestBase.EnumU32, CompiledModelTestBase.EnumU32>.ConvertToEnum(v), string (CompiledModelTestBase.EnumU32 v, DbContext context) => ((object)v).ToString()),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, CompiledModelTestBase.EnumU32>(
                 JsonUnsignedEnumReaderWriter<CompiledModelTestBase.EnumU32>.Instance,
-                new ValueConverter<string, CompiledModelTestBase.EnumU32>(CompiledModelTestBase.EnumU32 (string v) => StringEnumConverter<string, CompiledModelTestBase.EnumU32, CompiledModelTestBase.EnumU32>.ConvertToEnum(v), string (CompiledModelTestBase.EnumU32 v) => ((object)v).ToString())));
+                new ValueConverter<string, CompiledModelTestBase.EnumU32>(CompiledModelTestBase.EnumU32 (string v, DbContext context) => StringEnumConverter<string, CompiledModelTestBase.EnumU32, CompiledModelTestBase.EnumU32>.ConvertToEnum(v), string (CompiledModelTestBase.EnumU32 v, DbContext context) => ((object)v).ToString())));
+        stringToEnumConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToEnumConverterProperty", "TestNamespace") });
 
         var stringToGuidConverterProperty = runtimeEntityType.AddProperty(
             "StringToGuidConverterProperty",
@@ -10304,6 +10542,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         stringToGuidConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        stringToGuidConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToGuidConverterProperty", "TestNamespace") });
 
         var stringToIntNumberConverterProperty = runtimeEntityType.AddProperty(
             "StringToIntNumberConverterProperty",
@@ -10340,10 +10579,11 @@ public partial class ManyTypesEntityType
         stringToIntNumberConverterProperty.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<int>.Default,
-            converter: new ValueConverter<string, int>(int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
+            converter: new ValueConverter<string, int>(int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, int>(
                 JsonInt32ReaderWriter.Instance,
-                new ValueConverter<string, int>(int (string v) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (int v) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+                new ValueConverter<string, int>(int (string v, DbContext context) => int.Parse(v, NumberStyles.Any, CultureInfo.InvariantCulture), string (int v, DbContext context) => string.Format(CultureInfo.InvariantCulture, "{0}", ((object)v)))));
+        stringToIntNumberConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToIntNumberConverterProperty", "TestNamespace") });
 
         var stringToTimeOnlyConverterProperty = runtimeEntityType.AddProperty(
             "StringToTimeOnlyConverterProperty",
@@ -10380,10 +10620,11 @@ public partial class ManyTypesEntityType
         stringToTimeOnlyConverterProperty.TypeMapping = InMemoryTypeMapping<TimeOnly>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<TimeOnly>.Default,
-            converter: new ValueConverter<string, TimeOnly>(TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o"))),
+            converter: new ValueConverter<string, TimeOnly>(TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o"))),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, TimeOnly>(
                 JsonTimeOnlyReaderWriter.Instance,
-                new ValueConverter<string, TimeOnly>(TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")))));
+                new ValueConverter<string, TimeOnly>(TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None), string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")))));
+        stringToTimeOnlyConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToTimeOnlyConverterProperty", "TestNamespace") });
 
         var stringToTimeSpanConverterProperty = runtimeEntityType.AddProperty(
             "StringToTimeSpanConverterProperty",
@@ -10420,10 +10661,11 @@ public partial class ManyTypesEntityType
         stringToTimeSpanConverterProperty.TypeMapping = InMemoryTypeMapping<TimeSpan>.Default.Clone(
             comparer: DefaultValueComparer<string>.Default,
             providerValueComparer: DefaultValueComparer<TimeSpan>.Default,
-            converter: new ValueConverter<string, TimeSpan>(TimeSpan (string v) => TimeSpan.Parse(v, CultureInfo.InvariantCulture), string (TimeSpan v) => v.ToString("c")),
+            converter: new ValueConverter<string, TimeSpan>(TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture), string (TimeSpan v, DbContext context) => v.ToString("c")),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, TimeSpan>(
                 JsonTimeSpanReaderWriter.Instance,
-                new ValueConverter<string, TimeSpan>(TimeSpan (string v) => TimeSpan.Parse(v, CultureInfo.InvariantCulture), string (TimeSpan v) => v.ToString("c"))));
+                new ValueConverter<string, TimeSpan>(TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture), string (TimeSpan v, DbContext context) => v.ToString("c"))));
+        stringToTimeSpanConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToTimeSpanConverterProperty", "TestNamespace") });
 
         var stringToUriConverterProperty = runtimeEntityType.AddProperty(
             "StringToUriConverterProperty",
@@ -10459,10 +10701,11 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         stringToUriConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<string, string>(string (string v) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString(), string (string v) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString()),
+            converter: new ValueConverter<string, string>(string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString(), string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString()),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<string, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<string, string>(string (string v) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString(), string (string v) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString())));
+                new ValueConverter<string, string>(string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString(), string (string v, DbContext context) => ((object)new Uri(v, UriKind.RelativeOrAbsolute)).ToString())));
+        stringToUriConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.StringToUriConverterProperty", "TestNamespace") });
 
         var timeOnly = runtimeEntityType.AddProperty(
             "TimeOnly",
@@ -10498,6 +10741,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         timeOnly.TypeMapping = InMemoryTypeMapping<TimeOnly>.Default.Clone(
             jsonValueReaderWriter: JsonTimeOnlyReaderWriter.Instance);
+        timeOnly.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnly", "TestNamespace") });
 
         var timeOnlyArray = runtimeEntityType.AddProperty(
             "TimeOnlyArray",
@@ -10541,6 +10785,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonTimeOnlyReaderWriter.Instance));
         var timeOnlyArrayElementType = timeOnlyArray.SetElementType(typeof(TimeOnly));
         timeOnlyArrayElementType.TypeMapping = timeOnlyArray.TypeMapping.ElementTypeMapping;
+        timeOnlyArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyArray", "TestNamespace") });
 
         var timeOnlyToStringConverterProperty = runtimeEntityType.AddProperty(
             "TimeOnlyToStringConverterProperty",
@@ -10577,11 +10822,12 @@ public partial class ManyTypesEntityType
         timeOnlyToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
+            converter: new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<TimeOnly, string>(string (TimeOnly v) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
+                new ValueConverter<TimeOnly, string>(string (TimeOnly v, DbContext context) => (v.Ticks % 10000000L == 0L ? string.Format(CultureInfo.InvariantCulture, "{0:HH\\:mm\\:ss}", ((object)v)) : v.ToString("o")), TimeOnly (string v, DbContext context) => TimeOnly.Parse(v, CultureInfo.InvariantCulture, DateTimeStyles.None))));
         timeOnlyToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
+        timeOnlyToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyToStringConverterProperty", "TestNamespace") });
 
         var timeOnlyToTicksConverterProperty = runtimeEntityType.AddProperty(
             "TimeOnlyToTicksConverterProperty",
@@ -10618,11 +10864,12 @@ public partial class ManyTypesEntityType
         timeOnlyToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeOnly>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v)),
+            converter: new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeOnly, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeOnly, long>(long (TimeOnly v) => v.Ticks, TimeOnly (long v) => new TimeOnly(v))));
+                new ValueConverter<TimeOnly, long>(long (TimeOnly v, DbContext context) => v.Ticks, TimeOnly (long v, DbContext context) => new TimeOnly(v))));
         timeOnlyToTicksConverterProperty.SetSentinelFromProviderValue(0L);
+        timeOnlyToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeOnlyToTicksConverterProperty", "TestNamespace") });
 
         var timeSpan = runtimeEntityType.AddProperty(
             "TimeSpan",
@@ -10658,6 +10905,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         timeSpan.TypeMapping = InMemoryTypeMapping<TimeSpan>.Default.Clone(
             jsonValueReaderWriter: JsonTimeSpanReaderWriter.Instance);
+        timeSpan.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpan", "TestNamespace") });
 
         var timeSpanArray = runtimeEntityType.AddProperty(
             "TimeSpanArray",
@@ -10701,6 +10949,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonTimeSpanReaderWriter.Instance));
         var timeSpanArrayElementType = timeSpanArray.SetElementType(typeof(TimeSpan));
         timeSpanArrayElementType.TypeMapping = timeSpanArray.TypeMapping.ElementTypeMapping;
+        timeSpanArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanArray", "TestNamespace") });
 
         var timeSpanToStringConverterProperty = runtimeEntityType.AddProperty(
             "TimeSpanToStringConverterProperty",
@@ -10737,11 +10986,12 @@ public partial class ManyTypesEntityType
         timeSpanToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<TimeSpan, string>(string (TimeSpan v) => v.ToString("c"), TimeSpan (string v) => TimeSpan.Parse(v, CultureInfo.InvariantCulture)),
+            converter: new ValueConverter<TimeSpan, string>(string (TimeSpan v, DbContext context) => v.ToString("c"), TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<TimeSpan, string>(string (TimeSpan v) => v.ToString("c"), TimeSpan (string v) => TimeSpan.Parse(v, CultureInfo.InvariantCulture))));
+                new ValueConverter<TimeSpan, string>(string (TimeSpan v, DbContext context) => v.ToString("c"), TimeSpan (string v, DbContext context) => TimeSpan.Parse(v, CultureInfo.InvariantCulture))));
         timeSpanToStringConverterProperty.SetSentinelFromProviderValue("00:00:00");
+        timeSpanToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanToStringConverterProperty", "TestNamespace") });
 
         var timeSpanToTicksConverterProperty = runtimeEntityType.AddProperty(
             "TimeSpanToTicksConverterProperty",
@@ -10778,11 +11028,12 @@ public partial class ManyTypesEntityType
         timeSpanToTicksConverterProperty.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             comparer: DefaultValueComparer<TimeSpan>.Default,
             providerValueComparer: DefaultValueComparer<long>.Default,
-            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v)),
+            converter: new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<TimeSpan, long>(
                 JsonInt64ReaderWriter.Instance,
-                new ValueConverter<TimeSpan, long>(long (TimeSpan v) => v.Ticks, TimeSpan (long v) => new TimeSpan(v))));
+                new ValueConverter<TimeSpan, long>(long (TimeSpan v, DbContext context) => v.Ticks, TimeSpan (long v, DbContext context) => new TimeSpan(v))));
         timeSpanToTicksConverterProperty.SetSentinelFromProviderValue(0L);
+        timeSpanToTicksConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.TimeSpanToTicksConverterProperty", "TestNamespace") });
 
         var uInt16 = runtimeEntityType.AddProperty(
             "UInt16",
@@ -10818,6 +11069,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt16.TypeMapping = InMemoryTypeMapping<ushort>.Default.Clone(
             jsonValueReaderWriter: JsonUInt16ReaderWriter.Instance);
+        uInt16.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt16", "TestNamespace") });
 
         var uInt16Array = runtimeEntityType.AddProperty(
             "UInt16Array",
@@ -10861,6 +11113,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUInt16ReaderWriter.Instance));
         var uInt16ArrayElementType = uInt16Array.SetElementType(typeof(ushort));
         uInt16ArrayElementType.TypeMapping = uInt16Array.TypeMapping.ElementTypeMapping;
+        uInt16Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt16Array", "TestNamespace") });
 
         var uInt32 = runtimeEntityType.AddProperty(
             "UInt32",
@@ -10896,6 +11149,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt32.TypeMapping = InMemoryTypeMapping<uint>.Default.Clone(
             jsonValueReaderWriter: JsonUInt32ReaderWriter.Instance);
+        uInt32.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt32", "TestNamespace") });
 
         var uInt32Array = runtimeEntityType.AddProperty(
             "UInt32Array",
@@ -10939,6 +11193,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUInt32ReaderWriter.Instance));
         var uInt32ArrayElementType = uInt32Array.SetElementType(typeof(uint));
         uInt32ArrayElementType.TypeMapping = uInt32Array.TypeMapping.ElementTypeMapping;
+        uInt32Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt32Array", "TestNamespace") });
 
         var uInt64 = runtimeEntityType.AddProperty(
             "UInt64",
@@ -10974,6 +11229,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt64.TypeMapping = InMemoryTypeMapping<ulong>.Default.Clone(
             jsonValueReaderWriter: JsonUInt64ReaderWriter.Instance);
+        uInt64.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt64", "TestNamespace") });
 
         var uInt64Array = runtimeEntityType.AddProperty(
             "UInt64Array",
@@ -11017,6 +11273,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonUInt64ReaderWriter.Instance));
         var uInt64ArrayElementType = uInt64Array.SetElementType(typeof(ulong));
         uInt64ArrayElementType.TypeMapping = uInt64Array.TypeMapping.ElementTypeMapping;
+        uInt64Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt64Array", "TestNamespace") });
 
         var uInt8 = runtimeEntityType.AddProperty(
             "UInt8",
@@ -11052,6 +11309,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt8.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
             jsonValueReaderWriter: JsonByteReaderWriter.Instance);
+        uInt8.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt8", "TestNamespace") });
 
         var uInt8Array = runtimeEntityType.AddProperty(
             "UInt8Array",
@@ -11086,6 +11344,7 @@ public partial class ManyTypesEntityType
             storeGenerationIndex: -1);
         uInt8Array.TypeMapping = InMemoryTypeMapping<byte[]>.Default.Clone(
             jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance);
+        uInt8Array.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt8Array", "TestNamespace") });
 
         var uInt8NestedCollection = runtimeEntityType.AddProperty(
             "UInt8NestedCollection",
@@ -11129,6 +11388,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonByteArrayReaderWriter.Instance));
         var uInt8NestedCollectionElementType = uInt8NestedCollection.SetElementType(typeof(byte[]));
         uInt8NestedCollectionElementType.TypeMapping = uInt8NestedCollection.TypeMapping.ElementTypeMapping;
+        uInt8NestedCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UInt8NestedCollection", "TestNamespace") });
 
         var uInt8ReadOnlyCollection = runtimeEntityType.AddProperty(
             "UInt8ReadOnlyCollection",
@@ -11172,6 +11432,7 @@ public partial class ManyTypesEntityType
                 jsonValueReaderWriter: JsonByteReaderWriter.Instance));
         var uInt8ReadOnlyCollectionElementType = uInt8ReadOnlyCollection.SetElementType(typeof(byte));
         uInt8ReadOnlyCollectionElementType.TypeMapping = uInt8ReadOnlyCollection.TypeMapping.ElementTypeMapping;
+        uInt8ReadOnlyCollection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors._uInt8ReadOnlyCollection", "TestNamespace") });
 
         var uri = runtimeEntityType.AddProperty(
             "Uri",
@@ -11211,6 +11472,7 @@ public partial class ManyTypesEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Uri, string>(
                 JsonStringReaderWriter.Instance,
                 UriToStringConverter.Instance));
+        uri.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.Uri", "TestNamespace") });
 
         var uriArray = runtimeEntityType.AddProperty(
             "UriArray",
@@ -11263,6 +11525,7 @@ public partial class ManyTypesEntityType
                     UriToStringConverter.Instance)));
         var uriArrayElementType = uriArray.SetElementType(typeof(Uri));
         uriArrayElementType.TypeMapping = uriArray.TypeMapping.ElementTypeMapping;
+        uriArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UriArray", "TestNamespace") });
 
         var uriToStringConverterProperty = runtimeEntityType.AddProperty(
             "UriToStringConverterProperty",
@@ -11299,10 +11562,11 @@ public partial class ManyTypesEntityType
         uriToStringConverterProperty.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             comparer: ValueComparer<Uri>.Default,
             providerValueComparer: DefaultValueComparer<string>.Default,
-            converter: new ValueConverter<Uri, string>(string (Uri v) => ((object)v).ToString(), Uri (string v) => new Uri(v, UriKind.RelativeOrAbsolute)),
+            converter: new ValueConverter<Uri, string>(string (Uri v, DbContext context) => ((object)v).ToString(), Uri (string v, DbContext context) => new Uri(v, UriKind.RelativeOrAbsolute)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<Uri, string>(
                 JsonStringReaderWriter.Instance,
-                new ValueConverter<Uri, string>(string (Uri v) => ((object)v).ToString(), Uri (string v) => new Uri(v, UriKind.RelativeOrAbsolute))));
+                new ValueConverter<Uri, string>(string (Uri v, DbContext context) => ((object)v).ToString(), Uri (string v, DbContext context) => new Uri(v, UriKind.RelativeOrAbsolute))));
+        uriToStringConverterProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("ManyTypesUnsafeAccessors.UriToStringConverterProperty", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

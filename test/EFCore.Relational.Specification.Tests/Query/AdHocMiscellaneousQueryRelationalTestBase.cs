@@ -22,6 +22,145 @@ namespace Microsoft.EntityFrameworkCore.Query
             DbContextOptionsBuilder optionsBuilder,
             ParameterTranslationMode parameterizedCollectionMode);
 
+        #region 39782
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Projection_cast_between_time_types_with_same_store_type(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<TimeContext39782>(
+                seed: async context =>
+                {
+                    context.Events.AddRange(
+                        new TimeContext39782.Event { Time = new TimeOnly(1, 2, 3) },
+                        new TimeContext39782.Event { Time = new TimeOnly(12, 34, 56) });
+                    await context.SaveChangesAsync();
+                });
+            using var context = contextFactory.CreateDbContext();
+            ClearLog();
+
+            var query = context.Events.OrderBy(e => e.Id).Select(e => (TimeSpan)(object)e.Time);
+            var results = async ? await query.ToListAsync() : query.ToList();
+            Assert.Equal([new TimeSpan(1, 2, 3), new TimeSpan(12, 34, 56)], results);
+        }
+
+        protected class TimeContext39782(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Event> Events => Set<Event>();
+
+            public class Event
+            {
+                public int Id { get; set; }
+                public TimeOnly Time { get; set; }
+            }
+        }
+
+        #endregion
+
+        #region Buffered queries
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Projection_with_nullable_and_converted_values(bool async)
+        {
+            var factory = await CreateBufferedFactory();
+            await using var context = factory.CreateDbContext();
+            var query = context.Rows.OrderBy(e => e.Id).Select(e => new { e.Id, e.Name, e.Number, e.Status });
+            var rows = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Collection(
+                rows,
+                row => { Assert.Equal(1, row.Id); Assert.Equal("one", row.Name); Assert.Null(row.Number); Assert.Equal(BufferedStatus.First, row.Status); },
+                row => { Assert.Equal(2, row.Id); Assert.Equal("two", row.Name); Assert.Equal(42, row.Number); Assert.Equal(BufferedStatus.Second, row.Status); });
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task FromSql_with_reordered_columns(bool async)
+        {
+            var factory = await CreateBufferedFactory();
+            await using var context = factory.CreateDbContext();
+            var query = context.Rows.FromSqlRaw("""SELECT "Status", "Number", "Name", "Id" FROM "Rows" """).AsNoTracking();
+            var rows = async ? await query.ToListAsync() : query.ToList();
+            rows.Sort((left, right) => left.Id.CompareTo(right.Id));
+
+            Assert.Collection(
+                rows,
+                row => { Assert.Equal(1, row.Id); Assert.Equal("one", row.Name); Assert.Null(row.Number); Assert.Equal(BufferedStatus.First, row.Status); },
+                row => { Assert.Equal(2, row.Id); Assert.Equal("two", row.Name); Assert.Equal(42, row.Number); Assert.Equal(BufferedStatus.Second, row.Status); });
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Split_query_with_collection(bool async)
+        {
+            var factory = await CreateBufferedFactory();
+            await using var context = factory.CreateDbContext();
+            var query = context.Rows.AsNoTracking().Include(e => e.Children).AsSplitQuery().OrderBy(e => e.Id);
+            var rows = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Collection(
+                rows,
+                row => { Assert.Equal(1, row.Id); Assert.Equal("child", Assert.Single(row.Children).Name); },
+                row => { Assert.Equal(2, row.Id); Assert.Empty(row.Children); });
+        }
+
+        private Task<ContextFactory<BufferedContext>> CreateBufferedFactory()
+            => InitializeNonSharedTest<BufferedContext>(
+                addServices: services => services.AddScoped<IExecutionStrategyFactory, BufferingStrategyFactory>(),
+                seed: async context =>
+                {
+                    context.Rows.AddRange(
+                        new BufferedRow { Id = 1, Name = "one", Status = BufferedStatus.First, Children = [new BufferedChild { Id = 3, Name = "child" }] },
+                        new BufferedRow { Id = 2, Name = "two", Number = 42, Status = BufferedStatus.Second });
+                    await context.SaveChangesAsync();
+                },
+                createTestStore: () => NonSharedTestStoreFactory.Create("BufferedQuery"));
+
+        public class BufferedContext(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<BufferedRow> Rows => Set<BufferedRow>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+            {
+                modelBuilder.Entity<BufferedRow>().Property(e => e.Id).ValueGeneratedNever();
+                modelBuilder.Entity<BufferedRow>().Property(e => e.Status).HasConversion<string>();
+                modelBuilder.Entity<BufferedChild>().Property(e => e.Id).ValueGeneratedNever();
+            }
+        }
+
+        public class BufferedRow
+        {
+            public int Id { get; set; }
+            public string Name { get; set; } = null!;
+            public int? Number { get; set; }
+            public BufferedStatus Status { get; set; }
+            public List<BufferedChild> Children { get; set; } = [];
+        }
+
+        public class BufferedChild
+        {
+            public int Id { get; set; }
+            public int BufferedRowId { get; set; }
+            public string Name { get; set; } = null!;
+        }
+
+        public enum BufferedStatus
+        {
+            First,
+            Second
+        }
+
+        public class BufferingStrategyFactory(ExecutionStrategyDependencies dependencies) : IExecutionStrategyFactory
+        {
+            public IExecutionStrategy Create()
+                => new BufferingStrategy(dependencies);
+        }
+
+        public class BufferingStrategy(ExecutionStrategyDependencies dependencies) : ExecutionStrategy(dependencies, 1, TimeSpan.Zero)
+        {
+            protected override bool ShouldRetryOn(Exception exception)
+                => false;
+        }
+
+        #endregion
+
         #region 2951
 
         [Fact]
@@ -343,6 +482,70 @@ namespace Microsoft.EntityFrameworkCore.Query
             {
                 public int Id { get; set; }
                 public string? Name { get; set; }
+            }
+        }
+
+        #endregion
+
+        #region 32735
+
+        [Theory]
+        [InlineData(ParameterTranslationMode.Constant)]
+        [InlineData(ParameterTranslationMode.Parameter)]
+        [InlineData(ParameterTranslationMode.MultipleParameters)]
+        public virtual async Task Contains_does_not_match_string_values_that_do_not_fit(ParameterTranslationMode mode)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context32735>(
+                onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+                seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var codes = new[] { "INVALID", "AB" };
+            var items = await context.SampleItems.Where(x => codes.Contains(x.Code)).ToListAsync();
+
+            Assert.Equal(2, Assert.Single(items).Id);
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task Contains_does_not_match_filtered_string_values_that_do_not_fit(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<Context32735>(
+                onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+                seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var codes = new[] { "INVALID", "AB" };
+            var query = context.SampleItems.Where(x => codes.Where(code => code == x.Code).Contains(x.Code));
+            var items = async ? await query.ToListAsync() : query.ToList();
+
+            Assert.Equal(2, Assert.Single(items).Id);
+        }
+
+        protected class Context32735(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<SampleItem> SampleItems { get; set; } = null!;
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<SampleItem>(b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Code).HasMaxLength(2);
+                    b.Property(e => e.Value).HasPrecision(10, 0);
+                });
+
+            public Task SeedAsync()
+            {
+                SampleItems.AddRange(
+                    new SampleItem { Id = 1, Code = "IN", Value = 10m },
+                    new SampleItem { Id = 2, Code = "AB", Value = 20m });
+                return SaveChangesAsync();
+            }
+
+            public class SampleItem
+            {
+                public int Id { get; set; }
+                public string Code { get; set; } = null!;
+                public decimal Value { get; set; }
             }
         }
 
@@ -3505,6 +3708,7 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
         }
 
         #endregion
+
     }
 }
 

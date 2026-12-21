@@ -13,6 +13,9 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
 {
     protected TFixture Fixture { get; } = fixture;
 
+    private static Func<TIn, TOut> WithoutContext<TIn, TOut>(Func<TIn, DbContext?, TOut> converter)
+        => value => converter(value, null);
+
     private static readonly DateTimeOffset _dateTimeOffset1 = new(1973, 9, 3, 12, 10, 0, new TimeSpan(7, 0, 0));
     private static readonly DateTimeOffset _dateTimeOffset2 = new(1973, 9, 3, 12, 10, 0, new TimeSpan(8, 0, 0));
     private static readonly DateTime _dateTime1 = new(1973, 9, 3, 12, 10, 0);
@@ -243,7 +246,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_string_non_nulls_in_provider()
     {
-        var converter = new NullStringToNonNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NullStringToNonNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("A", converter("A"));
         Assert.Equal("<null>", converter(null));
@@ -254,7 +257,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_string_non_nulls_in_provider_object()
     {
-        var converter = new NullStringToNonNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NullStringToNonNullStringConverter().ConvertToProvider);
 
         Assert.Equal("A", converter("A"));
         Assert.Equal("<null>", converter(null));
@@ -265,7 +268,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_string_non_nulls_in_app()
     {
-        var converter = new NonNullStringToNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullStringToNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal("A", converter("A"));
         Assert.Equal("<null>", converter(null));
@@ -276,7 +279,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_string_non_nulls_in_app_object()
     {
-        var converter = new NonNullStringToNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NonNullStringToNullStringConverter().ConvertFromProvider);
 
         Assert.Equal("A", converter("A"));
         Assert.Equal("<null>", converter(null));
@@ -287,7 +290,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_string_nulls_in_provider()
     {
-        var converter = new NonNullStringToNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullStringToNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("A", converter("A"));
         Assert.Null(converter("<null>"));
@@ -297,7 +300,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_string_nulls_in_provider_object()
     {
-        var converter = new NonNullStringToNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NonNullStringToNullStringConverter().ConvertToProvider);
 
         Assert.Equal("A", converter("A"));
         Assert.Null(converter("<null>"));
@@ -307,7 +310,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_string_nulls_in_app()
     {
-        var converter = new NullStringToNonNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NullStringToNonNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal("A", converter("A"));
         Assert.Null(converter("<null>"));
@@ -317,7 +320,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_string_nulls_in_app_object()
     {
-        var converter = new NullStringToNonNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NullStringToNonNullStringConverter().ConvertFromProvider);
 
         Assert.Equal("A", converter("A"));
         Assert.Null(converter("<null>"));
@@ -327,7 +330,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_nulls_to_string_non_nulls_in_provider()
     {
-        var converter = new NullIntToNonNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NullIntToNonNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -337,7 +340,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_nulls_to_string_nulls_in_provider()
     {
-        var converter = new NullIntToNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NullIntToNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -347,7 +350,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_non_nulls_to_string_non_nulls_in_provider()
     {
-        var converter = new NonNullIntToNonNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullIntToNonNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -356,7 +359,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_non_nulls_to_string_nulls_in_provider()
     {
-        var converter = new NonNullIntToNullStringConverter().ConvertToProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullIntToNullStringConverter().ConvertToProviderExpression.Compile());
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -365,7 +368,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_int_non_nulls_in_app()
     {
-        var converter = new NonNullIntToNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullIntToNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -375,7 +378,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_int_nulls_in_app()
     {
-        var converter = new NullIntToNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NullIntToNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -386,7 +389,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_int_non_nulls_in_app()
     {
-        var converter = new NonNullIntToNonNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NonNullIntToNonNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -396,7 +399,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_int_nulls_in_app()
     {
-        var converter = new NullIntToNonNullStringConverter().ConvertFromProviderExpression.Compile();
+        var converter = WithoutContext(new NullIntToNonNullStringConverter().ConvertFromProviderExpression.Compile());
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -406,7 +409,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_nulls_to_string_non_nulls_in_provider_object()
     {
-        var converter = new NullIntToNonNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NullIntToNonNullStringConverter().ConvertToProvider);
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -416,7 +419,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_nulls_to_string_nulls_in_provider_object()
     {
-        var converter = new NullIntToNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NullIntToNullStringConverter().ConvertToProvider);
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -426,7 +429,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_non_nulls_to_string_non_nulls_in_provider_object()
     {
-        var converter = new NonNullIntToNonNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NonNullIntToNonNullStringConverter().ConvertToProvider);
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -436,7 +439,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_int_non_nulls_to_string_nulls_in_provider_object()
     {
-        var converter = new NonNullIntToNullStringConverter().ConvertToProvider;
+        var converter = WithoutContext(new NonNullIntToNullStringConverter().ConvertToProvider);
 
         Assert.Equal("0", converter(0));
         Assert.Equal("1", converter(1));
@@ -446,7 +449,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_int_non_nulls_in_app_object()
     {
-        var converter = new NonNullIntToNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NonNullIntToNullStringConverter().ConvertFromProvider);
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -457,7 +460,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_nulls_to_int_nulls_in_app_object()
     {
-        var converter = new NullIntToNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NullIntToNullStringConverter().ConvertFromProvider);
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -468,7 +471,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_int_non_nulls_in_app_object()
     {
-        var converter = new NonNullIntToNonNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NonNullIntToNonNullStringConverter().ConvertFromProvider);
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));
@@ -479,7 +482,7 @@ public abstract class ValueConvertersEndToEndTestBase<TFixture>(TFixture fixture
     [Fact]
     protected void Convert_string_non_nulls_to_int_nulls_in_app_object()
     {
-        var converter = new NullIntToNonNullStringConverter().ConvertFromProvider;
+        var converter = WithoutContext(new NullIntToNonNullStringConverter().ConvertFromProvider);
 
         Assert.Equal(0, converter("0"));
         Assert.Equal(1, converter("1"));

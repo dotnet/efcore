@@ -61,13 +61,11 @@ internal class RootCommand : CommandBase
         _command = command;
     }
 
-    protected override int Execute(string[] _)
+    protected override int Execute(string[] args)
     {
-        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
-        if (_help!.HasValue()
-            || ShouldHelp(commands, _args!))
+        if (!ValidateCommand(_command!.Name, _command.FullName, _args!, _help!.HasValue()))
         {
-            return ShowHelp(_help.HasValue(), commands);
+            return 0;
         }
 
         var config = DotNetEfConfigLoader.Load(Directory.GetCurrentDirectory());
@@ -132,7 +130,7 @@ internal class RootCommand : CommandBase
         }
 
         string executable;
-        var args = new List<string>();
+        var processArguments = new List<string>();
 
         var toolsPath = Path.Join(
             Path.GetDirectoryName(typeof(Program).Assembly.Location)!,
@@ -176,9 +174,9 @@ internal class RootCommand : CommandBase
             }
 
             executable = "dotnet";
-            args.Add("exec");
-            args.Add("--depsfile");
-            args.Add(depsFile);
+            processArguments.Add("exec");
+            processArguments.Add("--depsfile");
+            processArguments.Add(depsFile);
 
             if (!string.IsNullOrEmpty(projectAssetsFile))
             {
@@ -190,8 +188,8 @@ internal class RootCommand : CommandBase
 
                 foreach (var packageFolder in packageFolders)
                 {
-                    args.Add("--additionalprobingpath");
-                    args.Add(packageFolder);
+                    processArguments.Add("--additionalprobingpath");
+                    processArguments.Add(packageFolder);
                 }
 
                 additionalProbingPaths = packageFolders;
@@ -199,16 +197,16 @@ internal class RootCommand : CommandBase
 
             if (File.Exists(runtimeConfig))
             {
-                args.Add("--runtimeconfig");
-                args.Add(runtimeConfig);
+                processArguments.Add("--runtimeconfig");
+                processArguments.Add(runtimeConfig);
             }
             else if (!string.IsNullOrEmpty(startupProject.RuntimeFrameworkVersion))
             {
-                args.Add("--fx-version");
-                args.Add(startupProject.RuntimeFrameworkVersion);
+                processArguments.Add("--fx-version");
+                processArguments.Add(startupProject.RuntimeFrameworkVersion);
             }
 
-            args.Add(Path.Join(toolsPath, "net", "ef.dll"));
+            processArguments.Add(Path.Join(toolsPath, "net", "ef.dll"));
         }
         else if (targetFramework.Identifier == ".NETStandard")
         {
@@ -220,82 +218,83 @@ internal class RootCommand : CommandBase
                 Resources.UnsupportedFramework(startupProject.ProjectName, targetFramework.Identifier));
         }
 
-        args.AddRange(remainingArguments);
+        processArguments.AddRange(remainingArguments);
 
         if (_publishArgs!.HasValue())
         {
-            args.Add("--publish-args");
-            args.Add(_publishArgs.Value()!);
+            processArguments.Add("--publish-args");
+            processArguments.Add(_publishArgs.Value()!);
         }
 
-        args.Add("--assembly");
-        args.Add(targetPath);
-        args.Add("--project");
-        args.Add(projectFile);
-        args.Add("--startup-assembly");
-        args.Add(startupTargetPath);
-        args.Add("--startup-project");
-        args.Add(startupProjectFile);
-        args.Add("--project-dir");
-        args.Add(project.ProjectDir!);
-        args.Add("--root-namespace");
-        args.Add(project.RootNamespace!);
-        args.Add("--language");
-        args.Add(project.Language!);
-        args.Add("--framework");
-        args.Add(startupProject.TargetFramework!);
+        processArguments.Add("--assembly");
+        processArguments.Add(targetPath);
+        processArguments.Add("--project");
+        processArguments.Add(projectFile);
+        processArguments.Add("--startup-assembly");
+        processArguments.Add(startupTargetPath);
+        processArguments.Add("--startup-project");
+        processArguments.Add(startupProjectFile);
+        processArguments.Add("--project-dir");
+        processArguments.Add(project.ProjectDir!);
+        processArguments.Add("--root-namespace");
+        processArguments.Add(project.RootNamespace!);
+        processArguments.Add("--language");
+        processArguments.Add(project.Language!);
+        processArguments.Add("--framework");
+        processArguments.Add(startupProject.TargetFramework!);
 
         var designAssembly = startupProject.DesignAssembly;
         if (!string.IsNullOrEmpty(designAssembly))
         {
-            args.Add("--design-assembly");
-            args.Add(designAssembly);
+            processArguments.Add("--design-assembly");
+            processArguments.Add(designAssembly);
         }
 
         if (configuration != null)
         {
-            args.Add("--configuration");
-            args.Add(configuration);
+            processArguments.Add("--configuration");
+            processArguments.Add(configuration);
         }
 
         if (string.Equals(project.Nullable, "enable", StringComparison.OrdinalIgnoreCase)
             || string.Equals(project.Nullable, "annotations", StringComparison.OrdinalIgnoreCase))
         {
-            args.Add("--nullable");
+            processArguments.Add("--nullable");
         }
 
-        args.Add("--working-dir");
-        args.Add(Directory.GetCurrentDirectory());
+        processArguments.Add("--working-dir");
+        processArguments.Add(Directory.GetCurrentDirectory());
 
         if (Reporter.IsVerbose)
         {
-            args.Add("--verbose");
+            processArguments.Add("--verbose");
         }
 
         if (Reporter.NoColor)
         {
-            args.Add("--no-color");
+            processArguments.Add("--no-color");
         }
 
         if (Reporter.PrefixOutput)
         {
-            args.Add("--prefix-output");
+            processArguments.Add("--prefix-output");
         }
 
         // Only `migrations bundle` understands these (it launches a child ef.dll for DbContext discovery);
         // every other ef.dll command rejects unrecognized options.
+        var commands = _args!.TakeWhile(a => a[0] != '-').ToList();
         if (IsMigrationsBundle(commands))
         {
-            args.AddRange(GetBundleHostArgs(depsFile, runtimeConfig, startupProject.RuntimeFrameworkVersion, additionalProbingPaths));
+            processArguments.AddRange(GetBundleHostArgs(depsFile, runtimeConfig, startupProject.RuntimeFrameworkVersion, additionalProbingPaths));
         }
 
         if (_applicationArgs!.Any())
         {
-            args.Add("--");
-            args.AddRange(_applicationArgs!);
+            processArguments.Add("--");
+            processArguments.AddRange(_applicationArgs!);
         }
 
-        return Exe.Run(executable, args, startupProject.ProjectDir);
+        return Exe.Run(executable, processArguments, startupProject.ProjectDir);
     }
 
     internal static bool IsMigrationsBundle(IReadOnlyList<string> commands)
@@ -341,7 +340,7 @@ internal class RootCommand : CommandBase
         return args;
     }
 
-    private static (string, string) ResolveProjects(
+    private static (string ProjectPath, string StartupProjectPath) ResolveProjects(
         string? projectPath,
         string? startupProjectPath)
     {
@@ -508,29 +507,43 @@ internal class RootCommand : CommandBase
         return dashIndex > 0 && dashIndex < targetFramework.Length - 1;
     }
 
-    private static bool ShouldHelp(IReadOnlyList<string> commands, IList<string> args)
-        => args.Count == 0
-            || commands.Count == 0
-            || (args.Count == 1
-                && commands.Count == 1
-                && (commands[0] == "database"
-                    || commands[0] == "dbcontext"
-                    || commands[0] == "migrations"));
-
-    private int ShowHelp(bool help, IEnumerable<string> commands)
+    internal static bool ValidateCommand(
+        string? name,
+        string? fullName,
+        IList<string> remainingArgs,
+        bool help)
     {
-        var app = new CommandLineApplication { Name = _command!.Name };
+        var app = new CommandLineApplication { Name = name };
 
         new EFCommand().Configure(app);
 
-        app.FullName = _command.FullName;
+        app.FullName = fullName;
 
-        var args = new List<string>(commands);
-        if (help)
+        var stack = new Stack<CommandLineApplication>();
+        stack.Push(app);
+        while (stack.Count > 0)
         {
-            args.Add("--help");
+            var current = stack.Pop();
+            if (current.Commands.Count == 0)
+            {
+                current.OnExecute(_ => 0);
+            }
+            else
+            {
+                foreach (var subcommand in current.Commands)
+                {
+                    stack.Push(subcommand);
+                }
+            }
         }
 
-        return app.Execute(args.ToArray());
+        // Help only needs the command path; anything after it isn't validated, so `--help` still wins over bad options.
+        var args = help
+            ? [.. remainingArgs.TakeWhile(a => !a.StartsWith("-", StringComparison.Ordinal)), "--help"]
+            : remainingArgs.ToArray();
+
+        app.Execute(args);
+
+        return !app.IsShowingInformation;
     }
 }

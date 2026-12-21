@@ -4,6 +4,7 @@
 // ReSharper disable InconsistentNaming
 
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Design.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using Microsoft.EntityFrameworkCore.Sqlite.Design.Internal;
 using NetTopologySuite;
@@ -102,6 +103,26 @@ public class CompiledModelSqliteTest(NonSharedFixture fixture) : CompiledModelRe
     //Sprocs not supported
     public override Task Tpc_Sprocs()
         => Task.CompletedTask;
+
+    [Fact]
+    public virtual async Task Globally_qualified_type_names()
+    {
+        using var _ = CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = true });
+
+        await Test(
+            modelBuilder =>
+            {
+                modelBuilder.Entity<RelationalTypeNameCollisions.Table>().HasIndex(e => e.Name);
+                modelBuilder.Entity<RelationalTypeNameCollisions.Column>();
+                modelBuilder.Entity<RelationalTypeNameCollisions.RelationalModel>();
+            },
+            model => Assert.Equal(3, model.GetEntityTypes().Count()),
+            options: new CompiledModelCodeGenerationOptions
+            {
+                ForNativeAot = true,
+                ModelNamespace = typeof(RelationalTypeNameCollisions.Table).Namespace + ".CompiledModels"
+            });
+    }
 
     protected override TestHelpers TestHelpers
         => SqliteTestHelpers.Instance;

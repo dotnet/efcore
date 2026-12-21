@@ -1263,15 +1263,7 @@ public static class RelationalPropertyExtensions
         }
 
         var sharedTableRootProperty = property.FindSharedStoreObjectRootProperty(storeObject);
-        return sharedTableRootProperty != null
-            ? sharedTableRootProperty.IsColumnNullable(storeObject)
-            : property.IsNullable
-            || (property.DeclaringType.ContainingEntityType is { } entityType
-                && ((entityType.BaseType != null
-                        && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy)
-                    || entityType.IsOptionalSharingDependent(storeObject)))
-            || (property.DeclaringType is IReadOnlyComplexType complexType
-                && IsNullable(complexType.ComplexProperty));
+        return sharedTableRootProperty != null ? sharedTableRootProperty.IsColumnNullable(storeObject) : property.IsNullable || (property.DeclaringType.ContainingEntityType is { } entityType && ((entityType.BaseType != null && entityType.GetMappingStrategy() == RelationalAnnotationNames.TphMappingStrategy) || entityType.IsOptionalSharingDependent(storeObject))) || (property.DeclaringType is IReadOnlyComplexType complexType && IsNullable(complexType.ComplexProperty));
     }
 
     /// <summary>
@@ -1879,6 +1871,22 @@ public static class RelationalPropertyExtensions
         RelationalDataReader relationalReader,
         int ordinal,
         bool detailedErrorsEnabled)
+        => GetReaderFieldValue(property, relationalReader, ordinal, detailedErrorsEnabled, context: null);
+
+    /// <summary>
+    ///     Reads a value for this property from the given <paramref name="relationalReader" />.
+    /// </summary>
+    /// <param name="property">The property.</param>
+    /// <param name="relationalReader">The reader from which to read the property's value.</param>
+    /// <param name="ordinal">The ordinal to read in the <paramref name="relationalReader" />.</param>
+    /// <param name="detailedErrorsEnabled">Whether detailed errors should be logged.</param>
+    /// <param name="context">The context to use when converting the read value.</param>
+    public static object? GetReaderFieldValue(
+        this IProperty property,
+        RelationalDataReader relationalReader,
+        int ordinal,
+        bool detailedErrorsEnabled,
+        DbContext? context = null)
     {
 #if DEBUG
         // DetailedErrorsEnabled is a singleton option, meaning that we should never get differing values for the same model.
@@ -1892,13 +1900,14 @@ public static class RelationalPropertyExtensions
             static x => CreateFieldValueGetter(x.property, x.detailedErrorsEnabled),
             (property, detailedErrorsEnabled));
 
-        return fieldValueGetter(relationalReader.DbDataReader, ordinal);
+        return fieldValueGetter(relationalReader.DbDataReader, ordinal, context);
     }
 
-    private static Func<DbDataReader, int, object?> CreateFieldValueGetter(IProperty property, bool detailedErrorsEnabled)
+    private static Func<DbDataReader, int, DbContext?, object?> CreateFieldValueGetter(IProperty property, bool detailedErrorsEnabled)
     {
         var readerParameter = Expression.Parameter(typeof(DbDataReader), "reader");
         var indexParameter = Expression.Parameter(typeof(int), "index");
+        var contextParameter = Expression.Parameter(typeof(DbContext), "context");
 
         var typeMapping = (RelationalTypeMapping)property.GetTypeMapping();
         var getMethod = typeMapping.GetDataReaderMethod();
@@ -1922,10 +1931,7 @@ public static class RelationalPropertyExtensions
                 valueExpression = Expression.Convert(valueExpression, converter.ProviderClrType);
             }
 
-            valueExpression = ReplacingExpressionVisitor.Replace(
-                converter.ConvertFromProviderExpression.Parameters.Single(),
-                valueExpression,
-                converter.ConvertFromProviderExpression.Body);
+            valueExpression = ConvertFromProvider(valueExpression);
         }
 
         if (valueExpression.Type != property.ClrType)
@@ -1964,10 +1970,7 @@ public static class RelationalPropertyExtensions
             Expression replaceExpression;
             if (converter?.ConvertsNulls == true)
             {
-                replaceExpression = ReplacingExpressionVisitor.Replace(
-                    converter.ConvertFromProviderExpression.Parameters.Single(),
-                    Expression.Default(converter.ProviderClrType),
-                    converter.ConvertFromProviderExpression.Body);
+                replaceExpression = ConvertFromProvider(Expression.Default(converter.ProviderClrType));
 
                 if (replaceExpression.Type != valueExpression.Type)
                 {
@@ -1986,9 +1989,23 @@ public static class RelationalPropertyExtensions
                     valueExpression);
         }
 
-        var lambdaExpression = Expression.Lambda<Func<DbDataReader, int, object?>>(valueExpression, readerParameter, indexParameter);
+        var lambdaExpression = Expression.Lambda<Func<DbDataReader, int, DbContext?, object?>>(
+            valueExpression, readerParameter, indexParameter, contextParameter);
 
         return lambdaExpression.Compile();
+
+        Expression ConvertFromProvider(Expression providerValue)
+        {
+            var conversion = converter!.ConvertFromProviderExpression;
+            var convertedValue = ReplacingExpressionVisitor.Replace(
+                conversion.Parameters[0],
+                providerValue,
+                conversion.Body);
+
+            return conversion.Parameters.Count == 1
+                ? convertedValue
+                : ReplacingExpressionVisitor.Replace(conversion.Parameters[1], contextParameter, convertedValue);
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -2087,13 +2104,7 @@ public static class RelationalPropertyExtensions
     /// </summary>
     /// <param name="property">The property.</param>
     public static string? GetDefaultConstraintName(this IReadOnlyProperty property)
-        => property is RuntimeProperty
-            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
-            : (string?)property[RelationalAnnotationNames.DefaultConstraintName]
-            ?? (ShouldHaveDefaultConstraintName(property)
-                && StoreObjectIdentifier.Create(property.DeclaringType, StoreObjectType.Table) is { } table
-                    ? property.GetDefaultDefaultConstraintName(table)
-                    : null);
+        => property is RuntimeProperty ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData) : (string?)property[RelationalAnnotationNames.DefaultConstraintName] ?? (ShouldHaveDefaultConstraintName(property) && StoreObjectIdentifier.Create(property.DeclaringType, StoreObjectType.Table) is { } table ? property.GetDefaultDefaultConstraintName(table) : null);
 
     /// <summary>
     ///     Gets the default constraint name.
@@ -2101,12 +2112,7 @@ public static class RelationalPropertyExtensions
     /// <param name="property">The property.</param>
     /// <param name="storeObject">The store object identifier to generate the name for.</param>
     public static string? GetDefaultConstraintName(this IReadOnlyProperty property, in StoreObjectIdentifier storeObject)
-        => property is RuntimeProperty
-            ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData)
-            : (string?)property[RelationalAnnotationNames.DefaultConstraintName]
-            ?? (ShouldHaveDefaultConstraintName(property)
-                ? property.GetDefaultDefaultConstraintName(storeObject)
-                : null);
+        => property is RuntimeProperty ? throw new InvalidOperationException(CoreStrings.RuntimeModelMissingData) : (string?)property[RelationalAnnotationNames.DefaultConstraintName] ?? (ShouldHaveDefaultConstraintName(property) ? property.GetDefaultDefaultConstraintName(storeObject) : null);
 
     private static bool ShouldHaveDefaultConstraintName(IReadOnlyProperty property)
         => property.DeclaringType.Model.AreNamedDefaultConstraintsUsed()

@@ -11,7 +11,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_numbers()
     {
-        var converter = _enumToNumber.ConvertToProviderExpression.Compile();
+        var converter = _enumToNumber.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -24,7 +24,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_numbers_object()
     {
-        var converter = _enumToNumber.ConvertToProvider;
+        var converter = _enumToNumber.ConvertToProvider.WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -38,7 +38,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_numbers_to_enums()
     {
-        var converter = _enumToNumber.ConvertFromProviderExpression.Compile();
+        var converter = _enumToNumber.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -51,7 +51,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_numbers_to_enums_object()
     {
-        var converter = _enumToNumber.ConvertFromProvider;
+        var converter = _enumToNumber.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -72,7 +72,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_doubles()
     {
-        var converter = _enumToDouble.ConvertToProviderExpression.Compile();
+        var converter = _enumToDouble.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -85,7 +85,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_doubles_to_enums()
     {
-        var converter = _enumToDouble.ConvertFromProviderExpression.Compile();
+        var converter = _enumToDouble.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -101,7 +101,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_decimals()
     {
-        var converter = _enumToDecimal.ConvertToProviderExpression.Compile();
+        var converter = _enumToDecimal.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -114,7 +114,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_decimals_to_enums()
     {
-        var converter = _enumToDecimal.ConvertFromProviderExpression.Compile();
+        var converter = _enumToDecimal.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -130,7 +130,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_unsigned_enums_to_decimals()
     {
-        var converter = _unsignedEnumToDecimal.ConvertToProviderExpression.Compile();
+        var converter = _unsignedEnumToDecimal.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(1m, converter(Planets.Mercury));
         Assert.Equal(9223372036854775808m, converter(Planets.Venus));
@@ -141,7 +141,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_decimals_to_unsigned_enums()
     {
-        var converter = _unsignedEnumToDecimal.ConvertFromProviderExpression.Compile();
+        var converter = _unsignedEnumToDecimal.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Planets.Mercury, converter(1m));
         Assert.Equal(Planets.Venus, converter(9223372036854775808m));
@@ -155,7 +155,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_floats()
     {
-        var converter = _enumToFloat.ConvertToProviderExpression.Compile();
+        var converter = _enumToFloat.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -168,7 +168,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_floats_to_enums()
     {
-        var converter = _enumToFloat.ConvertFromProviderExpression.Compile();
+        var converter = _enumToFloat.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -184,7 +184,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_bytes()
     {
-        var converter = _enumToByte.ConvertToProviderExpression.Compile();
+        var converter = _enumToByte.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -196,7 +196,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_bytes_to_enums()
     {
-        var converter = _enumToByte.ConvertFromProviderExpression.Compile();
+        var converter = _enumToByte.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -211,7 +211,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_sbytes()
     {
-        var converter = _enumToSByte.ConvertToProviderExpression.Compile();
+        var converter = _enumToSByte.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -224,7 +224,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_sbytes_to_enums()
     {
-        var converter = _enumToSByte.ConvertFromProviderExpression.Compile();
+        var converter = _enumToSByte.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -240,7 +240,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_longs()
     {
-        var converter = _enumToLong.ConvertToProviderExpression.Compile();
+        var converter = _enumToLong.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(7, converter(Beatles.John));
         Assert.Equal(4, converter(Beatles.Paul));
@@ -253,7 +253,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_longs_to_enums()
     {
-        var converter = _enumToLong.ConvertFromProviderExpression.Compile();
+        var converter = _enumToLong.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));
@@ -269,7 +269,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_enums_to_ulongs()
     {
-        var converter = _enumToULong.ConvertToProviderExpression.Compile();
+        var converter = _enumToULong.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal((ulong)7, converter(Beatles.John));
         Assert.Equal((ulong)4, converter(Beatles.Paul));
@@ -281,7 +281,7 @@ public class EnumToNumberConverterTest
     [Fact]
     public void Can_convert_ulongs_to_enums()
     {
-        var converter = _enumToULong.ConvertFromProviderExpression.Compile();
+        var converter = _enumToULong.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(Beatles.John, converter(7));
         Assert.Equal(Beatles.Paul, converter(4));

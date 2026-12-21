@@ -1,6 +1,6 @@
 ---
 name: update-pipeline
-description: 'Implementation details for EF Core SaveChanges and the update pipeline. Use when changing CommandBatchPreparer, UpdateSqlGenerator, ModificationCommand, or related classes.'
+description: 'Implement, review, or diagnose EF Core SaveChanges, modification commands, shared-identity replacements, old foreign-key values, dependency ordering, batching, and update SQL generation.'
 user-invocable: false
 ---
 

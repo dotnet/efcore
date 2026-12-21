@@ -662,7 +662,7 @@ public partial class OwnedType0EntityType
             IList<CompiledModelTestBase.OwnedType> (IInternalEntry entry) => entry.GetCurrentValue<IList<CompiledModelTestBase.OwnedType>>(manyOwned));
         manyOwned.SetPropertyIndexes(
             index: 3,
-            originalValueIndex: -1,
+            originalValueIndex: 15,
             shadowIndex: -1,
             relationshipIndex: 5,
             storeGenerationIndex: -1);
@@ -672,6 +672,7 @@ public partial class OwnedType0EntityType
             (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> entity, IList<CompiledModelTestBase.OwnedType> collection) => PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned(entity) = ((IList<CompiledModelTestBase.OwnedType>)collection),
             IList<CompiledModelTestBase.OwnedType> (CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>> entity, Action<CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>, IList<CompiledModelTestBase.OwnedType>> setter) => ClrCollectionAccessorFactory.CreateAndSet<CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>, IList<CompiledModelTestBase.OwnedType>, List<CompiledModelTestBase.OwnedType>>(entity, setter),
             IList<CompiledModelTestBase.OwnedType> () => new List<CompiledModelTestBase.OwnedType>());
+        manyOwned.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned", "TestNamespace") });
         return runtimeForeignKey;
     }
 
@@ -722,7 +723,7 @@ public partial class OwnedType0EntityType
             shadowCount: 3,
             relationshipCount: 3,
             storeGeneratedCount: 3));
-        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "ManyOwned");
+        runtimeEntityType.AddAnnotation("Relational:ContainerColumnName", "");
         runtimeEntityType.AddAnnotation("Relational:FunctionName", null);
         runtimeEntityType.AddAnnotation("Relational:Schema", null);
         runtimeEntityType.AddAnnotation("Relational:SqlQuery", null);

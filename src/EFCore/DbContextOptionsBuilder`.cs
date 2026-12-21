@@ -423,6 +423,36 @@ public class DbContextOptionsBuilder<TContext> : DbContextOptionsBuilder
         => (DbContextOptionsBuilder<TContext>)base.EnableSensitiveDataLogging(sensitiveDataLoggingEnabled);
 
     /// <summary>
+    ///     Includes the exception, with its message and stack trace, when logging failures such as
+    ///     <see cref="F:Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.CommandError" />,
+    ///     <see cref="F:Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.ConnectionError" /> and
+    ///     <see cref="F:Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.TransactionError" />.
+    ///     By default, these failures are logged without the exception, since it is normally thrown to the application.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Enabling this option is useful when a failure is handled without reaching the application, for example
+    ///         when an execution strategy retries a command after a transient failure. The exception message may contain
+    ///         application data, so you should only enable this flag if you have the appropriate security measures in place
+    ///         based on the sensitivity of this data.
+    ///     </para>
+    ///     <para>
+    ///         Note that if the application is setting the internal service provider through a call to
+    ///         <see cref="UseInternalServiceProvider" />, then this option must configured the same way
+    ///         for all uses of that service provider. Consider instead not calling <see cref="UseInternalServiceProvider" />
+    ///         so that EF will manage the service providers and can create new instances as required.
+    ///     </para>
+    ///     <para>
+    ///         See <see href="https://aka.ms/efcore-docs-dbcontext-options">Using DbContextOptions</see> and
+    ///         <see href="https://aka.ms/efcore-docs-logging">Logging</see> for more information and examples.
+    ///     </para>
+    /// </remarks>
+    /// <param name="exceptionLoggingEnabled">If <see langword="true" />, then exceptions are included when failures are logged.</param>
+    /// <returns>The same builder instance so that multiple calls can be chained.</returns>
+    public new virtual DbContextOptionsBuilder<TContext> EnableExceptionLogging(bool exceptionLoggingEnabled = true)
+        => (DbContextOptionsBuilder<TContext>)base.EnableExceptionLogging(exceptionLoggingEnabled);
+
+    /// <summary>
     ///     Enables or disables caching of internal service providers. Disabling caching can
     ///     massively impact performance and should only be used in testing scenarios that
     ///     build many service providers for test isolation.

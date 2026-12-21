@@ -201,7 +201,7 @@ public class EnumerableExpression : Expression, IPrintableExpression
     {
         var hashCode = new HashCode();
         hashCode.Add(IsDistinct);
-        hashCode.Add(Selector);
+        hashCode.Add(Selector, ExpressionEqualityComparer.Instance);
         hashCode.Add(Predicate);
         foreach (var ordering in Orderings)
         {

@@ -12,6 +12,8 @@ public class QueryFilterFuncletizationContext(DbContextOptions options) : DbCont
     public bool Property { get; set; }
     public bool? IsModerated { get; set; }
     public int Tenant { get; set; }
+    public int? NullableTenant { get; set; }
+    public string? NullableCode { get; set; }
 
     public int GetId()
         => 2;
@@ -38,6 +40,10 @@ public class QueryFilterFuncletizationContext(DbContextOptions options) : DbCont
         modelBuilder.Entity<ComplexFilter>().HasQueryFilter(x => x.IsEnabled == Property && (Tenant + GetId() > 0));
         modelBuilder.Entity<ShortCircuitFilter>()
             .HasQueryFilter(x => !x.IsDeleted && (IsModerated == null || IsModerated == x.IsModerated));
+        modelBuilder.Entity<CoalesceValueFilter>().HasQueryFilter(e => e.Tenant == (NullableTenant ?? 1));
+        modelBuilder.Entity<CoalesceReferenceFilter>().HasQueryFilter(e => e.Code == (NullableCode ?? "A"));
+        modelBuilder.Entity<CoalesceNamedFilter>().HasQueryFilter("TenantFilter", e => e.Tenant == (NullableTenant ?? 1));
+        modelBuilder.Entity<CoalesceColumnFilter>().HasQueryFilter(e => e.Tenant == (NullableTenant ?? e.DefaultTenant));
         modelBuilder.Entity<PrincipalSetFilter>()
             .HasQueryFilter(p => Dependents.Any(d => d.PrincipalSetFilterId == p.Id));
 
@@ -151,6 +157,14 @@ public class QueryFilterFuncletizationContext(DbContextOptions options) : DbCont
             new ShortCircuitFilter { IsDeleted = true, IsModerated = false },
             new ShortCircuitFilter { IsDeleted = false, IsModerated = true },
             new ShortCircuitFilter { IsDeleted = true, IsModerated = true },
+            new CoalesceValueFilter { Tenant = 1 },
+            new CoalesceValueFilter { Tenant = 2 },
+            new CoalesceReferenceFilter { Code = "A" },
+            new CoalesceReferenceFilter { Code = "B" },
+            new CoalesceNamedFilter { Tenant = 1 },
+            new CoalesceNamedFilter { Tenant = 2 },
+            new CoalesceColumnFilter { Tenant = 1, DefaultTenant = 1 },
+            new CoalesceColumnFilter { Tenant = 2, DefaultTenant = 1 },
             new DbContextStaticMemberFilter { UserId = 1 },
             new DbContextStaticMemberFilter { UserId = 2 },
             new DbContextStaticMemberFilter { UserId = 3 },
@@ -292,6 +306,31 @@ public class ShortCircuitFilter
     public int Id { get; set; }
     public bool IsDeleted { get; set; }
     public bool IsModerated { get; set; }
+}
+
+public class CoalesceValueFilter
+{
+    public int Id { get; set; }
+    public int Tenant { get; set; }
+}
+
+public class CoalesceReferenceFilter
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = null!;
+}
+
+public class CoalesceNamedFilter
+{
+    public int Id { get; set; }
+    public int Tenant { get; set; }
+}
+
+public class CoalesceColumnFilter
+{
+    public int Id { get; set; }
+    public int Tenant { get; set; }
+    public int DefaultTenant { get; set; }
 }
 
 public class EntityTypeConfigurationFieldFilter

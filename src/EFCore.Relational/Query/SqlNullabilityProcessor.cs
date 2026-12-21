@@ -286,10 +286,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         IReadOnlyList<SqlExpression> expressions,
         IntTypeMapping intTypeMapping,
         ref int counter)
-        => RelationalQueryableMethodTranslatingExpressionVisitor.ValuesOrderingColumnName.Equals(
-            valuesExpression.ColumnNames[0], StringComparison.Ordinal)
-            ? [_sqlExpressionFactory.Constant(counter++, intTypeMapping), .. expressions]
-            : expressions;
+        => RelationalQueryableMethodTranslatingExpressionVisitor.ValuesOrderingColumnName.Equals( valuesExpression.ColumnNames[0], StringComparison.Ordinal) ? [_sqlExpressionFactory.Constant(counter++, intTypeMapping), .. expressions] : expressions;
 
     /// <summary>
     ///     Visits a <see cref="SelectExpression" />.
@@ -361,6 +358,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 => VisitCollate(collateExpression, allowOptimizedExpansion, out nullable),
             ColumnExpression columnExpression
                 => VisitColumn(columnExpression, allowOptimizedExpansion, out nullable),
+            GroupingSetsExpression groupingSetsExpression
+                => VisitGroupingSets(groupingSetsExpression, out nullable),
             MergeColumnReferenceExpression mergeColumnReferenceExpression
                 => VisitMergeColumnReference(mergeColumnReferenceExpression, out nullable),
             DistinctExpression distinctExpression
@@ -1496,6 +1495,19 @@ public class SqlNullabilityProcessor : ExpressionVisitor
     }
 
     /// <summary>
+    ///     Visits a <see cref="GroupingSetsExpression" /> and computes its nullability.
+    /// </summary>
+    /// <param name="groupingSetsExpression">A grouping sets expression to visit.</param>
+    /// <param name="nullable">A bool value indicating whether the sql expression is nullable.</param>
+    /// <returns>An optimized sql expression.</returns>
+    protected virtual SqlExpression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression, out bool nullable)
+    {
+        nullable = false;
+
+        return (SqlExpression)base.VisitExtension(groupingSetsExpression);
+    }
+
+    /// <summary>
     ///     Visits a <see cref="RowValueExpression" /> and computes its nullability.
     /// </summary>
     /// <param name="rowValueExpression">A row value expression to visit.</param>
@@ -1694,16 +1706,18 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             );
         }
 
-        return result is { } sqlBinaryResult
-            && sqlBinaryResult.OperatorType is ExpressionType.AndAlso or ExpressionType.OrElse
-                ? _sqlExpressionFactory.MakeBinary( // invoke MakeBinary simplifications
-                    sqlBinaryResult.OperatorType,
-                    sqlBinaryResult.Left,
-                    sqlBinaryResult.Right,
-                    sqlBinaryResult.TypeMapping,
-                    sqlBinaryResult
-                )!
-                : result;
+        if (result is { } sqlBinaryResult
+            && sqlBinaryResult.OperatorType is ExpressionType.AndAlso or ExpressionType.OrElse)
+        {
+            return _sqlExpressionFactory.MakeBinary( // invoke MakeBinary simplifications
+                sqlBinaryResult.OperatorType,
+                sqlBinaryResult.Left,
+                sqlBinaryResult.Right,
+                sqlBinaryResult.TypeMapping,
+                sqlBinaryResult)!;
+        }
+
+        return result;
 
         SqlExpression AddNullConcatenationProtection(SqlExpression argument, RelationalTypeMapping typeMapping)
             => argument is SqlConstantExpression or SqlParameterExpression
@@ -1774,13 +1788,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
 
             nullable = coalesceNullable;
 
-            return coalesceArguments.Count == 1
-                ? coalesceArguments[0]
-                : sqlFunctionExpression.Update(
-                    sqlFunctionExpression.Instance,
-                    coalesceArguments,
-                    argumentsPropagateNullability: coalesceArguments.Select(_ => false).ToArray()
-                );
+            return coalesceArguments.Count == 1 ? coalesceArguments[0] : sqlFunctionExpression.Update( sqlFunctionExpression.Instance, coalesceArguments, argumentsPropagateNullability: coalesceArguments.Select(_ => false).ToArray() );
         }
 
         var useNullabilityPropagation = sqlFunctionExpression is { InstancePropagatesNullability: true };
@@ -1841,7 +1849,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
         bool allowOptimizedExpansion,
         out bool nullable)
     {
-        if (ParametersDecorator.IsNull(sqlParameterExpression.Name))
+        if (ParametersDecorator.IsNull(sqlParameterExpression.InvariantName))
         {
             nullable = true;
 
@@ -1858,7 +1866,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
             var parameters = ParametersDecorator.GetAndDisableCaching();
 
             return _sqlExpressionFactory.Constant(
-                parameters[sqlParameterExpression.Name],
+                parameters[sqlParameterExpression.InvariantName],
                 sqlParameterExpression.Type,
                 sensitive: true,
                 sqlParameterExpression.TypeMapping);
@@ -2463,7 +2471,7 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 // not_null_value_parameter is null -> false
                 // not_null_value_parameter is not null -> true
                 return _sqlExpressionFactory.Constant(
-                    ParametersDecorator.IsNull(sqlParameterOperand.Name) ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                    ParametersDecorator.IsNull(sqlParameterOperand.InvariantName) ^ sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
                     sqlUnaryExpression.TypeMapping);
 
             case ColumnExpression columnOperand
@@ -2508,8 +2516,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         // (a is null) is not null -> true
                         // (a is not null) is not null -> true
                         return _sqlExpressionFactory.Constant(
-                            sqlUnaryOperand.OperatorType == ExpressionType.NotEqual,
-                            sqlUnaryOperand.TypeMapping);
+                            sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                            sqlUnaryExpression.TypeMapping);
                 }
 
                 break;

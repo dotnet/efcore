@@ -10,7 +10,7 @@ public class StringToDateTimeOffsetConverterTest
     [Fact]
     public void Can_convert_string_to_DateTimeOffset()
     {
-        var converter = _stringToDateTimeOffset.ConvertToProviderExpression.Compile();
+        var converter = _stringToDateTimeOffset.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new DateTimeOffset(1973, 9, 3, 0, 10, 15, new TimeSpan(7, 30, 0)),
@@ -26,7 +26,7 @@ public class StringToDateTimeOffsetConverterTest
     [Fact]
     public void Can_convert_DateTimeOffset_to_string()
     {
-        var converter = _stringToDateTimeOffset.ConvertFromProviderExpression.Compile();
+        var converter = _stringToDateTimeOffset.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             "1973-09-03 00:10:15+07:30",
@@ -40,7 +40,7 @@ public class StringToDateTimeOffsetConverterTest
     [Fact]
     public void Can_convert_string_to_DateTimeOffset_object()
     {
-        var converter = _stringToDateTimeOffset.ConvertToProvider;
+        var converter = _stringToDateTimeOffset.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             new DateTimeOffset(1973, 9, 3, 0, 10, 15, new TimeSpan(7, 30, 0)),
@@ -56,7 +56,7 @@ public class StringToDateTimeOffsetConverterTest
     [Fact]
     public void Can_convert_DateTimeOffset_to_string_object()
     {
-        var converter = _stringToDateTimeOffset.ConvertFromProvider;
+        var converter = _stringToDateTimeOffset.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(
             "1973-09-03 00:10:15+07:30",

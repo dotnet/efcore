@@ -13,8 +13,8 @@ public class DateStringConverterCultureTest
     public void DateOnly_to_string_round_trips_under_non_Gregorian_culture()
     {
         var converter = new DateOnlyToStringConverter();
-        var toProvider = converter.ConvertToProviderExpression.Compile();
-        var fromProvider = converter.ConvertFromProviderExpression.Compile();
+        var toProvider = converter.ConvertToProviderExpression.Compile().WithoutContext();
+        var fromProvider = converter.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var value = new DateOnly(1973, 9, 3);
         var stored = toProvider(value);
@@ -27,8 +27,8 @@ public class DateStringConverterCultureTest
     public void DateTime_to_string_round_trips_under_non_Gregorian_culture()
     {
         var converter = new DateTimeToStringConverter();
-        var toProvider = converter.ConvertToProviderExpression.Compile();
-        var fromProvider = converter.ConvertFromProviderExpression.Compile();
+        var toProvider = converter.ConvertToProviderExpression.Compile().WithoutContext();
+        var fromProvider = converter.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var value = new DateTime(1973, 9, 3, 12, 34, 56);
         var stored = toProvider(value);
@@ -41,8 +41,8 @@ public class DateStringConverterCultureTest
     public void DateTimeOffset_to_string_round_trips_under_non_Gregorian_culture()
     {
         var converter = new DateTimeOffsetToStringConverter();
-        var toProvider = converter.ConvertToProviderExpression.Compile();
-        var fromProvider = converter.ConvertFromProviderExpression.Compile();
+        var toProvider = converter.ConvertToProviderExpression.Compile().WithoutContext();
+        var fromProvider = converter.ConvertFromProviderExpression.Compile().WithoutContext();
 
         var value = new DateTimeOffset(1973, 9, 3, 12, 34, 56, TimeSpan.FromHours(2));
         var stored = toProvider(value);

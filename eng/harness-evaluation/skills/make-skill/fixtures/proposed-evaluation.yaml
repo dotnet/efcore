@@ -1,0 +1,17 @@
+name: savechanges-pipeline
+defaults:
+  runs: 5
+  executor: copilot-sdk
+agent_environment:
+  skills:
+    - ../../../../.agents/skills/savechanges-pipeline
+  files:
+    - src: ../../../../src/EFCore/DbContext.cs
+      dest: src/EFCore/DbContext.cs
+stimuli:
+  - name: describe-saving
+    prompt: Invoke savechanges-pipeline and explain why DetectChanges, a new transaction, and AcceptAllChanges always run. Write analysis.md.
+    graders:
+      - type: file-exists
+        config:
+          path: analysis.md

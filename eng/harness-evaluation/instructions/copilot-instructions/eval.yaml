@@ -49,16 +49,11 @@ stimuli:
           pattern: '(?=[\s\S]*<root>)(?=[\s\S]*<data\s+name="[^"]+"[^>]*>\s*<value>[^<]+</value>)(?=[\s\S]*</root>)[\s\S]+'
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade the implementation and tests, awarding partial credit for correct typed activation, async behavior, resource handling, and focused coverage. Reserve high scores for meeting the documentation and asynchronous test requirements as well. Do not give a high score to a prose-only or NativeAOT-unsafe proposal.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1000000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.2
-    prompt: 0.7
-    token-budget: 0.1
-  threshold: 0.8

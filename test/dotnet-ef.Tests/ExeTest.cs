@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 namespace Microsoft.EntityFrameworkCore.Tools;
@@ -45,6 +45,12 @@ public class ExeTest
         => Assert.Equal(
             "\"\\\\FILESERVER\\DevShare\\Sample Solution\\Api Project.csproj\"",
             ToArguments(["\\\\FILESERVER\\DevShare\\Sample Solution\\Api Project.csproj"]));
+
+    [Fact]
+    public void ToArguments_quotes_tabs()
+        => Assert.Equal(
+            "\"a\tb\" plain",
+            ToArguments(["a\tb", "plain"]));
 
     [Fact]
     public void SplitArguments_splits_inline_arguments()

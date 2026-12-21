@@ -218,26 +218,7 @@ public class Navigation : PropertyBase, IMutableNavigation, IConventionNavigatio
         var targetClrType = targetType.ClrType;
         var navigationTargetClrType = navigationProperty.GetMemberType().TryGetSequenceType();
         shouldBeCollection ??= navigationTargetClrType != null && navigationProperty.GetMemberType() != targetClrType;
-        return shouldBeCollection.Value
-            && navigationTargetClrType?.IsAssignableFrom(targetClrType) != true
-                ? shouldThrow
-                    ? throw new InvalidOperationException(
-                        CoreStrings.NavigationCollectionWrongClrType(
-                            navigationName,
-                            sourceType.DisplayName(),
-                            navigationProperty.GetMemberType().ShortDisplayName(),
-                            targetClrType.ShortDisplayName()))
-                    : false
-                : shouldBeCollection.Value
-                || navigationProperty.GetMemberType().IsAssignableFrom(targetClrType)
-                || (shouldThrow
-                    ? throw new InvalidOperationException(
-                        CoreStrings.NavigationSingleWrongClrType(
-                            navigationName,
-                            sourceType.DisplayName(),
-                            navigationProperty.GetMemberType().ShortDisplayName(),
-                            targetClrType.ShortDisplayName()))
-                    : false);
+        return shouldBeCollection.Value && navigationTargetClrType?.IsAssignableFrom(targetClrType) != true ? shouldThrow ? throw new InvalidOperationException( CoreStrings.NavigationCollectionWrongClrType( navigationName, sourceType.DisplayName(), navigationProperty.GetMemberType().ShortDisplayName(), targetClrType.ShortDisplayName())) : false : shouldBeCollection.Value || navigationProperty.GetMemberType().IsAssignableFrom(targetClrType) || (shouldThrow ? throw new InvalidOperationException( CoreStrings.NavigationSingleWrongClrType( navigationName, sourceType.DisplayName(), navigationProperty.GetMemberType().ShortDisplayName(), targetClrType.ShortDisplayName())) : false);
     }
 
     /// <summary>
@@ -297,6 +278,15 @@ public class Navigation : PropertyBase, IMutableNavigation, IConventionNavigatio
             ref _collectionAccessorInitialized,
             this,
             static navigation => ClrCollectionAccessorFactory.Instance.Create(navigation));
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override FieldInfo? OnFieldInfoSet(FieldInfo? newFieldInfo, FieldInfo? oldFieldInfo)
+        => DeclaringEntityType.Model.ConventionDispatcher.OnNavigationFieldChanged(Builder, newFieldInfo, oldFieldInfo);
 
     /// <summary>
     ///     Runs the conventions when an annotation was set or removed.

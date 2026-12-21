@@ -24,11 +24,32 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     private readonly ISqlGenerationHelper _sqlGenerationHelper = dependencies.SqlGenerationHelper;
     private readonly HashSet<string> _parameterNames = [];
     private IRelationalCommandBuilder _relationalCommandBuilder = default!;
+    private DbContext? _conversionContext;
 
     /// <summary>
     ///     Relational provider-specific dependencies for this service.
     /// </summary>
     protected virtual QuerySqlGeneratorDependencies Dependencies { get; } = dependencies;
+
+    /// <summary>
+    ///     Gets the context to use for value conversion while generating SQL, if available.
+    /// </summary>
+    protected virtual DbContext? ConversionContext
+        => _conversionContext;
+
+    internal IRelationalCommand GetCommand(Expression queryExpression, DbContext? context = null)
+    {
+        var previousContext = _conversionContext;
+        _conversionContext = context;
+        try
+        {
+            return GetCommand(queryExpression);
+        }
+        finally
+        {
+            _conversionContext = previousContext;
+        }
+    }
 
     /// <summary>
     ///     Gets a relational command for a query expression.
@@ -127,8 +148,8 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
     }
 
     /// <inheritdoc />
-    protected override Expression VisitExtension(Expression expression)
-        => expression switch
+    protected override Expression VisitExtension(Expression node)
+        => node switch
         {
             ShapedQueryExpression e => e.UpdateQueryExpression(Visit(e.QueryExpression)),
             AggregateFunctionExpression e => VisitAggregateFunction(e),
@@ -157,6 +178,7 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
             FullJoinExpression e => VisitFullJoin(e),
             RowNumberExpression e => VisitRowNumber(e),
             DenseRankExpression e => VisitDenseRank(e),
+            GroupingSetsExpression e => VisitGroupingSets(e),
             RowValueExpression e => VisitRowValue(e),
             ScalarSubqueryExpression e => VisitScalarSubquery(e),
             SelectExpression e => VisitSelect(e),
@@ -176,7 +198,7 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
 #pragma warning restore EF9001
 
             _ => throw new InvalidOperationException(
-                RelationalStrings.UnhandledExpressionInVisitor(expression, expression.GetType(), nameof(QuerySqlGenerator))),
+                RelationalStrings.UnhandledExpressionInVisitor(node, node.GetType(), nameof(QuerySqlGenerator))),
         };
 
     /// <summary>
@@ -582,7 +604,8 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
                             _relationalCommandBuilder.AddParameter(rawRelationalParameter);
                             break;
                         case SqlConstantExpression sqlConstantExpression:
-                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(sqlConstantExpression.Value);
+                            substitutions[i] = sqlConstantExpression.TypeMapping!.GenerateSqlLiteral(
+                                sqlConstantExpression.Value, ConversionContext);
                             break;
                     }
                 }
@@ -744,7 +767,9 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         }
 
         _relationalCommandBuilder
-            .Append(sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value), sqlConstantExpression.IsSensitive);
+            .Append(
+                sqlConstantExpression.TypeMapping.GenerateSqlLiteral(sqlConstantExpression.Value, ConversionContext),
+                sqlConstantExpression.IsSensitive);
 
         return sqlConstantExpression;
     }
@@ -1470,6 +1495,32 @@ public class QuerySqlGenerator(QuerySqlGeneratorDependencies dependencies) : Exp
         }
 
         _relationalCommandBuilder.Append(")");
+    }
+
+    /// <summary>
+    ///     Generates SQL for a grouping sets expression.
+    /// </summary>
+    /// <param name="groupingSetsExpression">The <see cref="GroupingSetsExpression" /> for which to generate SQL.</param>
+    protected virtual Expression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression)
+    {
+        Sql.Append("GROUPING SETS (");
+
+        var sets = groupingSetsExpression.Sets;
+        for (var i = 0; i < sets.Count; i++)
+        {
+            if (i > 0)
+            {
+                Sql.Append(", ");
+            }
+
+            Sql.Append("(");
+            GenerateList(sets[i], e => Visit(e));
+            Sql.Append(")");
+        }
+
+        Sql.Append(")");
+
+        return groupingSetsExpression;
     }
 
     /// <summary>

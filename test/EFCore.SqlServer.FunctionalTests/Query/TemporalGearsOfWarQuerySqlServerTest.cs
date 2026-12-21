@@ -858,9 +858,9 @@ INNER JOIN [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c] O
 """);
     }
 
-    public override async Task Conditional_expression_with_test_being_simplified_to_constant_simple(bool async)
+    public override async Task Conditional_expression_with_test_being_simplified_to_constant_simple(bool isAsync)
     {
-        await base.Conditional_expression_with_test_being_simplified_to_constant_simple(async);
+        await base.Conditional_expression_with_test_being_simplified_to_constant_simple(isAsync);
 
         AssertSql(
             """
@@ -1116,9 +1116,9 @@ ORDER BY [g].[Nickname]
 """);
     }
 
-    public override async Task Conditional_expression_with_test_being_simplified_to_constant_complex(bool async)
+    public override async Task Conditional_expression_with_test_being_simplified_to_constant_complex(bool isAsync)
     {
-        await base.Conditional_expression_with_test_being_simplified_to_constant_complex(async);
+        await base.Conditional_expression_with_test_being_simplified_to_constant_complex(isAsync);
 
         AssertSql(
             """
@@ -6489,9 +6489,9 @@ WHERE [w].[Id] = 0
 """);
     }
 
-    public override async Task Checked_context_with_cast_does_not_fail(bool async)
+    public override async Task Checked_context_with_cast_does_not_fail(bool isAsync)
     {
-        await base.Checked_context_with_cast_does_not_fail(async);
+        await base.Checked_context_with_cast_does_not_fail(isAsync);
 
         AssertSql(
             """
@@ -6853,9 +6853,9 @@ WHERE 'Unknown' = [c].[Location]
 """);
     }
 
-    public override async Task Checked_context_with_addition_does_not_fail(bool async)
+    public override async Task Checked_context_with_addition_does_not_fail(bool isAsync)
     {
-        await base.Checked_context_with_addition_does_not_fail(async);
+        await base.Checked_context_with_addition_does_not_fail(isAsync);
 
         AssertSql(
             """
@@ -7601,7 +7601,7 @@ ORDER BY [g].[Nickname], [g].[SquadId]
 
         AssertSql(
             """
-SELECT N'HasSoulPatch ' + CAST([g].[HasSoulPatch] AS nvarchar(max)) + N' HasSoulPatch' AS [HasSoulPatch], N'Rank ' + CAST([g].[Rank] AS nvarchar(max)) + N' Rank' AS [Rank], N'SquadId ' + CAST([g].[SquadId] AS nvarchar(max)) + N' SquadId' AS [SquadId], N'Rating ' + ISNULL(CAST([m].[Rating] AS nvarchar(max)), N'') + N' Rating' AS [Rating], N'Timeline ' + CAST([m].[Timeline] AS nvarchar(max)) + N' Timeline' AS [Timeline]
+SELECT N'HasSoulPatch ' + CAST([g].[HasSoulPatch] AS nvarchar(max)) + N' HasSoulPatch' AS [HasSoulPatch], N'Rank ' + CAST([g].[Rank] AS nvarchar(max)) + N' Rank' AS [Rank], N'SquadId ' + CAST([g].[SquadId] AS nvarchar(max)) + N' SquadId' AS [SquadId], N'Rating ' + COALESCE(CAST([m].[Rating] AS nvarchar(max)), N'') + N' Rating' AS [Rating], N'Timeline ' + CAST([m].[Timeline] AS nvarchar(max)) + N' Timeline' AS [Timeline]
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 CROSS JOIN [Missions] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [m]
 ORDER BY [g].[Nickname], [m].[Id]
@@ -7953,7 +7953,7 @@ ORDER BY [g].[Nickname], [g].[SquadId]
 
         AssertSql(
             """
-SELECT [g].[FullName] + N'' + COALESCE([g].[LeaderNickname], N'') + N''
+SELECT [g].[FullName] + N'' + ISNULL([g].[LeaderNickname], N'') + N''
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 """);
     }
@@ -7964,7 +7964,7 @@ FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 
         AssertSql(
             """
-SELECT COALESCE([c].[Location], 'Unknown')
+SELECT ISNULL([c].[Location], 'Unknown')
 FROM [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c]
 """);
     }
@@ -7975,7 +7975,7 @@ FROM [Cities] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [c]
 
         AssertSql(
             """
-SELECT COALESCE([g].[LeaderNickname], N'') + COALESCE([g].[LeaderNickname], N'')
+SELECT ISNULL([g].[LeaderNickname], N'') + ISNULL([g].[LeaderNickname], N'')
 FROM [Gears] FOR SYSTEM_TIME AS OF '2010-01-01T00:00:00.0000000' AS [g]
 """);
     }
@@ -8681,9 +8681,9 @@ ORDER BY [g].[Nickname], [g].[SquadId]
         AssertSql();
     }
 
-    public override async Task Checked_context_throws_on_client_evaluation(bool async)
+    public override async Task Checked_context_throws_on_client_evaluation(bool isAsync)
     {
-        await base.Checked_context_throws_on_client_evaluation(async);
+        await base.Checked_context_throws_on_client_evaluation(isAsync);
 
         AssertSql();
     }

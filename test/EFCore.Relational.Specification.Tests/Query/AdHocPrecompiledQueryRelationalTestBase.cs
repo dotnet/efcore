@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using static Microsoft.EntityFrameworkCore.TestUtilities.PrecompiledQueryTestHelpers;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -15,6 +16,112 @@ public abstract class AdHocPrecompiledQueryRelationalTestBase : NonSharedModelTe
     public AdHocPrecompiledQueryRelationalTestBase(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
         : base(fixture)
         => TestOutputHelper = testOutputHelper;
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
+    {
+        var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        NativeTimestamp = timestamp,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = timestamp }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+DateTime[] dates = [new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc)];
+var id = {{(async ? "await " : "")}}context.Items.Where(e => EF.Parameter(dates).Contains(e.NativeTimestamp))
+    .Select(e => e.Id).{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(1, id);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Captured_JSON_setters_use_model_reader(bool async)
+    {
+        var factory = await InitializeNonSharedTest<PrecompiledJsonReaderContext>(
+            seed: context =>
+            {
+                context.Add(
+                    new PrecompiledJsonReaderContext.Item
+                    {
+                        Id = 1,
+                        Data = new PrecompiledJsonReaderContext.JsonData { Timestamp = new DateTime(2025, 1, 1) }
+                    });
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.PrecompiledJsonReaderContext(dbContextOptions);
+var number = 43;
+var convertedNumber = 7L;
+var text = "a'b";
+var timestamp = new DateTime(2026, 1, 1, 0, 0, 0, 123, DateTimeKind.Utc);
+var count = {{(async ? "await " : "")}}context.Items.{{(async ? "ExecuteUpdateAsync" : "ExecuteUpdate")}}(
+    setters => setters.SetProperty(e => e.Data.Number, _ => number)
+        .SetProperty(e => e.Data.ConvertedNumber, _ => convertedNumber)
+        .SetProperty(e => e.Data.Text, _ => text)
+        .SetProperty(e => e.Data.Timestamp, _ => timestamp));
+Assert.Equal(1, count);
+var item = {{(async ? "await " : "")}}context.Items.Where(e => e.Data.Timestamp == timestamp)
+    .{{(async ? "SingleAsync" : "Single")}}();
+Assert.Equal(43, item.Data.Number);
+Assert.Equal(7L, item.Data.ConvertedNumber);
+Assert.Equal(text, item.Data.Text);
+Assert.Equal(timestamp, item.Data.Timestamp);
+""",
+            typeof(PrecompiledJsonReaderContext),
+            factory.GetOptions());
+    }
+
+    public class PrecompiledJsonReaderContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Item> Items => Set<Item>();
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.DefaultTypeMapping<DateTime>()
+                .HasJsonValueReaderWriter<OwnedEntityQueryRelationalTestBase.LegacyDateTimeJsonReaderWriter>();
+            configurationBuilder.Properties<long>().HaveConversion<ScalingLongConverter>();
+            configurationBuilder.DefaultTypeMapping<long>().HasConversion<ScalingLongConverter>();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<Item>().ComplexProperty(e => e.Data).ToJson();
+        }
+
+        public class Item
+        {
+            public int Id { get; set; }
+            public DateTime NativeTimestamp { get; set; }
+            public JsonData Data { get; set; } = null!;
+        }
+
+        public class JsonData
+        {
+            public int Number { get; set; }
+            public long ConvertedNumber { get; set; }
+            public string Text { get; set; } = "";
+            public DateTime Timestamp { get; set; }
+        }
+
+        public sealed class ScalingLongConverter() : ValueConverter<long, long>(value => value * 10, value => value / 10);
+    }
 
     [Theory]
     [InlineData(false, false, false)]
@@ -93,6 +200,63 @@ Assert.Empty(context.ChangeTracker.Entries());
         public string Name { get; set; } = null!;
         public IncludeNode? Reference { get; set; }
         public List<IncludeNode> Children { get; set; } = [];
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Buffered_query_with_shared_and_fallback_getters(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<BufferedPrecompiledContext>(
+            addServices: services => services.AddScoped<IExecutionStrategyFactory, AdHocMiscellaneousQueryRelationalTestBase.BufferingStrategyFactory>(),
+            seed: async context =>
+            {
+                context.Rows.AddRange(
+                    new AdHocMiscellaneousQueryRelationalTestBase.BufferedRow
+                    {
+                        Id = 1, Name = "one", Status = AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.First
+                    },
+                    new AdHocMiscellaneousQueryRelationalTestBase.BufferedRow
+                    {
+                        Id = 2, Name = "two", Number = 42, Status = AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.Second
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.BufferedPrecompiledContext(dbContextOptions);
+var rows = {{(async ? "await " : "")}}context.Rows.OrderBy(e => e.Id)
+    .Select(e => new { e.Id, e.Name, e.Number, e.Status }).{{(async ? "ToListAsync" : "ToList")}}();
+Assert.Equal(2, rows.Count);
+Assert.Equal("one", rows[0].Name);
+Assert.Null(rows[0].Number);
+Assert.Equal(42, rows[1].Number);
+Assert.Equal(AdHocMiscellaneousQueryRelationalTestBase.BufferedStatus.Second, rows[1].Status);
+""",
+            typeof(BufferedPrecompiledContext),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains(".CreateBuffered(", code);
+                Assert.Contains("GetValue", code);
+            });
+    }
+
+    public class BufferedPrecompiledContext(DbContextOptions options) : AdHocMiscellaneousQueryRelationalTestBase.BufferedContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<AdHocMiscellaneousQueryRelationalTestBase.BufferedRow>().Property(e => e.Name)
+                .Metadata.SetTypeMapping(new FallbackStringTypeMapping());
+        }
+    }
+
+    public class FallbackStringTypeMapping() : StringTypeMapping("varchar(100)", System.Data.DbType.AnsiString)
+    {
+        public override System.Reflection.MethodInfo GetDataReaderMethod()
+            => typeof(System.Data.Common.DbDataReader).GetMethod(nameof(System.Data.Common.DbDataReader.GetValue))!;
     }
 
     [Fact]
@@ -582,6 +746,91 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
             });
     }
 
+    [Fact]
+    public virtual async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        var factory = await InitializeNonSharedTest<CompiledModelAccessorContext>(
+            seed: context =>
+            {
+                context.Add(new GenericAccessorEntity<string> { Value = "generic" });
+                context.Add(new PlainAccessorEntity { Value = 42 });
+                context.Add(new DerivedAccessorEntity());
+                return context.SaveChangesAsync();
+            });
+        ClearLog();
+
+        await PrecompiledQueryTestHelpers.Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.CompiledModelAccessorContext(dbContextOptions);
+var generic = await context.GenericEntities.SingleAsync();
+var plain = await context.PlainEntities.SingleAsync();
+var derived = await context.DerivedEntities.SingleAsync();
+Assert.Equal("generic", generic.Value);
+Assert.Equal(42, plain.Value);
+Assert.Equal(1, derived.Id);
+""",
+            factory.GetOptions(),
+            typeof(CompiledModelAccessorContext),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains("GenericAccessorEntityUnsafeAccessors<string>.Value(", code);
+                Assert.Contains("PlainAccessorEntityUnsafeAccessors.Value(", code);
+                Assert.Contains("using OtherNamespace;", code);
+                Assert.Contains("GenericAccessorBaseUnsafeAccessors<Marker>.Id(", code);
+                Assert.DoesNotContain("UnsafeAccessorKind.Field", code);
+            },
+            errorAsserter: null,
+            TestOutputHelper!,
+            AlwaysPrintGeneratedSources,
+            nameof(Materialize_using_compiled_model_unsafe_accessors),
+            compiledModelAccessorsAsserter: accessors =>
+            {
+                AssertAccessor(
+                    typeof(GenericAccessorEntity<string>), "<Value>k__BackingField", "GenericAccessorEntityUnsafeAccessors<string>.Value");
+                AssertAccessor(typeof(PlainAccessorEntity), "<Value>k__BackingField", "PlainAccessorEntityUnsafeAccessors.Value");
+                AssertAccessor(
+                    typeof(GenericAccessorBase<OtherNamespace.Marker>),
+                    "<Id>k__BackingField",
+                    "GenericAccessorBaseUnsafeAccessors<Marker>.Id");
+
+                void AssertAccessor(Type entityType, string memberName, string expectedName)
+                {
+                    var member = entityType.GetField(memberName, BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    Assert.True(accessors.TryGetValue(member, out var accessor));
+                    Assert.Equal(expectedName, accessor.Name);
+                    Assert.Equal("TestCompiledModels", accessor.Namespace);
+                }
+            });
+    }
+
+    public class CompiledModelAccessorContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<GenericAccessorEntity<string>> GenericEntities => Set<GenericAccessorEntity<string>>();
+        public DbSet<PlainAccessorEntity> PlainEntities => Set<PlainAccessorEntity>();
+        public DbSet<DerivedAccessorEntity> DerivedEntities => Set<DerivedAccessorEntity>();
+    }
+
+    public class GenericAccessorBase<T>
+    {
+        public int Id { get; set; }
+    }
+
+    public class DerivedAccessorEntity : GenericAccessorBase<OtherNamespace.Marker>
+    {
+    }
+
+    public class GenericAccessorEntity<T>
+    {
+        public int Id { get; set; }
+        public T Value { get; set; } = default!;
+    }
+
+    public class PlainAccessorEntity
+    {
+        public int Id { get; set; }
+        public int Value { get; set; }
+    }
+
 #pragma warning disable CS0169
 #pragma warning disable CS0649
     public class NonPublicEntity
@@ -627,36 +876,155 @@ Assert.Equal(10, e.PrivateAutoPropertyExposer);
 #pragma warning restore CS0649
 #pragma warning restore CS0169
 
-//     [Fact]
-//     public virtual Task JsonScalar()
-//         => Test(
-//             // TODO: Remove Select() to Id after JSON is supported in materialization
-//             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
-//             modelSourceCode: providerOptions => $$"""
-// public class BlogContext : DbContext
-// {
-//     public DbSet<Blog> Blogs { get; set; }
-//
-//     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-//         => optionsBuilder
-//             {{providerOptions}}
-//             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
-//
-//     protected override void OnModelCreating(ModelBuilder modelBuilder)
-//         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
-// }
-//
-// public class Blog
-// {
-//     public int Id { get; set; }
-//     public JsonThing JsonThing { get; set; }
-// }
-//
-// public class JsonThing
-// {
-//     public string SomeProperty { get; set; }
-// }
-// """);
+    //     [Fact]
+    //     public virtual Task JsonScalar()
+    //         => Test(
+    //             // TODO: Remove Select() to Id after JSON is supported in materialization
+    //             """_ = context.Blogs.Where(b => b.JsonThing.SomeProperty == "foo").Select(b => b.Id).ToList();""",
+    //             modelSourceCode: providerOptions => $$"""
+    // public class BlogContext : DbContext
+    // {
+    //     public DbSet<Blog> Blogs { get; set; }
+    //
+    //     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    //         => optionsBuilder
+    //             {{providerOptions}}
+    //             .ReplaceService<IQueryCompiler, Microsoft.EntityFrameworkCore.Query.NonCompilingQueryCompiler>();
+    //
+    //     protected override void OnModelCreating(ModelBuilder modelBuilder)
+    //         => modelBuilder.Entity<Blog>().OwnsOne(b => b.JsonThing, n => n.ToJson());
+    // }
+    //
+    // public class Blog
+    // {
+    //     public int Id { get; set; }
+    //     public JsonThing JsonThing { get; set; }
+    // }
+    //
+    // public class JsonThing
+    // {
+    //     public string SomeProperty { get; set; }
+    // }
+    // """);
+
+    [Fact]
+    public virtual async Task Context_value_converter_uses_executing_context_in_precompiled_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextConverterPrecompiledContext>(seed: async context =>
+        {
+            context.Marker = "A";
+            context.Entities.Add(new ContextConverterPrecompiledEntity { Value = "x", Values = ["y"] });
+            await context.SaveChangesAsync();
+            context.Marker = "B";
+            context.Entities.Add(new ContextConverterPrecompiledEntity { Value = "x" });
+            await context.SaveChangesAsync();
+        });
+
+        ClearLog();
+        await Test(
+            """
+await using var first = new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledContext(dbContextOptions) { Marker = "A" };
+await using var second = new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledContext(dbContextOptions) { Marker = "B" };
+Assert.Equal("xAA", await first.Entities.Where(e => e.Id == 1 && e.ConstantValue == "x").Select(e => e.Value).SingleAsync());
+Assert.Equal("xBB", await second.Entities.Where(e => e.Id == 2 && e.ConstantValue == "x").Select(e => e.Value).SingleAsync());
+Assert.Equal(new[] { "yAA" }, await first.Entities.Where(e => e.Id == 1).Select(e => e.Values).SingleAsync());
+await first.Entities.Where(e => e.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, e => "constant"));
+await second.Entities.Where(e => e.Id == 2).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, e => "constant"));
+await first.Entities.Where(e => e.Id == 1).ExecuteUpdateAsync(
+    s => s.SetProperty(e => e.Document, e => new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledDocument { Value = "constant" }));
+await second.Entities.Where(e => e.Id == 2).ExecuteUpdateAsync(
+    s => s.SetProperty(e => e.Document, e => new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledDocument { Value = "constant" }));
+Assert.True(await first.Entities.AnyAsync(e => e.Id == 1 && e.Document == new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledDocument { Value = "constant" }));
+Assert.True(await second.Entities.AnyAsync(e => e.Id == 2 && e.Document == new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledDocument { Value = "constant" }));
+Assert.Equal("A", await first.Entities.Where(e => e.Id == 1).Select(e => e.Document.Value).SingleAsync());
+Assert.Equal("B", await second.Entities.Where(e => e.Id == 2).Select(e => e.Document.Value).SingleAsync());
+""",
+            typeof(ContextConverterPrecompiledContext),
+            contextFactory.GetOptions());
+    }
+
+    [Fact(Skip = "Precompiled type mapping resolution is deferred to a separate PR")]
+    public virtual async Task Context_value_converter_parameters_in_precompiled_queries()
+    {
+        var contextFactory = await InitializeNonSharedTest<ContextConverterPrecompiledContext>(seed: async context =>
+        {
+            context.Marker = "A";
+            context.Entities.Add(new ContextConverterPrecompiledEntity { Value = "x", Values = ["y"] });
+            await context.SaveChangesAsync();
+            context.Marker = "B";
+            context.Entities.Add(new ContextConverterPrecompiledEntity { Value = "x" });
+            await context.SaveChangesAsync();
+        });
+
+        ClearLog();
+        await Test(
+            """
+await using var first = new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledContext(dbContextOptions) { Marker = "A" };
+await using var second = new AdHocPrecompiledQueryRelationalTestBase.ContextConverterPrecompiledContext(dbContextOptions) { Marker = "B" };
+var value = "x";
+Assert.Equal("xAA", await first.Entities.Where(e => e.Value == value).Select(e => e.Value).SingleAsync());
+Assert.Equal("xBB", await second.Entities.Where(e => e.Value == value).Select(e => e.Value).SingleAsync());
+var values = new[] { "x" };
+Assert.Equal("xAA", await first.Entities.Where(e => EF.Parameter(values).Contains(e.Value)).Select(e => e.Value).SingleAsync());
+Assert.Equal("xBB", await second.Entities.Where(e => EF.Parameter(values).Contains(e.Value)).Select(e => e.Value).SingleAsync());
+await first.Entities.Where(e => e.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, "updated"));
+await second.Entities.Where(e => e.Id == 2).ExecuteUpdateAsync(s => s.SetProperty(e => e.Document.Value, "updated"));
+""",
+            typeof(ContextConverterPrecompiledContext),
+            contextFactory.GetOptions());
+    }
+
+    public class ContextConverterPrecompiledContext(DbContextOptions options) : DbContext(options)
+    {
+        public string Marker { get; set; } = "";
+        public string ConstantMarker => "shared";
+        public DbSet<ContextConverterPrecompiledEntity> Entities => Set<ContextConverterPrecompiledEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ContextConverterPrecompiledEntity>().Property(e => e.Value)
+                .HasConversion<string>(
+                    (value, context) => value + (context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker),
+                    (value, context) => value + (context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker));
+
+            modelBuilder.Entity<ContextConverterPrecompiledEntity>().Property(e => e.ConstantValue)
+                .HasConversion<string>(
+                    (value, context) => value + ":" + ((ContextConverterPrecompiledContext)context!).ConstantMarker,
+                    (value, context) => value);
+
+            modelBuilder.Entity<ContextConverterPrecompiledEntity>().PrimitiveCollection(e => e.Values).ElementType()
+                .HasConversion(new Storage.ValueConversion.ValueConverter<string, string>(
+                    (value, context) => value + (context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker),
+                    (value, context) => value + (context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker)));
+
+            modelBuilder.Entity<ContextConverterPrecompiledEntity>().ComplexProperty(
+                e => e.Document,
+                b =>
+                {
+                    b.ToJson();
+                    b.Property(e => e.Value).HasConversion(new Storage.ValueConversion.ValueConverter<string, Guid>(
+                        (value, context) => context != null
+                            && (value == "constant" || ((ContextConverterPrecompiledContext)context).Marker == "A")
+                                ? new Guid("00000000-0000-0000-0000-00000000000a")
+                                : new Guid("00000000-0000-0000-0000-00000000000b"),
+                        (value, context) => context == null ? "-" : ((ContextConverterPrecompiledContext)context).Marker));
+                });
+        }
+    }
+
+    public class ContextConverterPrecompiledEntity
+    {
+        public int Id { get; set; }
+        public string Value { get; set; } = "";
+        public string ConstantValue { get; set; } = "x";
+        public List<string> Values { get; set; } = [];
+        public ContextConverterPrecompiledDocument Document { get; set; } = new();
+    }
+
+    public class ContextConverterPrecompiledDocument
+    {
+        public string Value { get; set; } = "";
+    }
 
     [Fact]
     public virtual async Task Projecting_property_requiring_converter_with_closure_is_not_supported()

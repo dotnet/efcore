@@ -16,6 +16,7 @@ public class ChangeDetector : IChangeDetector
 {
     private readonly IDiagnosticsLogger<DbLoggerCategory.ChangeTracking> _logger;
     private readonly ILoggingOptions _loggingOptions;
+    private readonly Stack<(InternalEntityEntry Entry, IEnumerator<IForeignKey> ForeignKeys)> _pendingPrincipalEntries = [];
     private bool _inCascadeDelete;
 
     /// <summary>
@@ -76,8 +77,20 @@ public class ChangeDetector : IChangeDetector
                 break;
 
             case INavigationBase navigation when propertyBase.GetRelationshipIndex() != -1:
-                DetectNavigationChange(
-                    entry as InternalEntityEntry ?? throw new UnreachableException("Complex type entry with a navigation"), navigation);
+                var navigationEntry = entry as InternalEntityEntry
+                    ?? throw new UnreachableException("Complex type entry with a navigation");
+                DetectNavigationChange(navigationEntry, navigation);
+
+                // ChangingAndChangedNotifications: no original value is kept, so, like for properties, any change notification
+                // marks a nullable collection navigation as modified.
+                if (setModified
+                    && navigation is INavigation nullableCollection && nullableCollection.IsNullableCollection()
+                    && nullableCollection.GetOriginalValueIndex() < 0
+                    && entry.EntityState is EntityState.Unchanged or EntityState.Modified)
+                {
+                    navigationEntry.SetNavigationModified(nullableCollection);
+                }
+
                 break;
         }
     }
@@ -110,6 +123,13 @@ public class ChangeDetector : IChangeDetector
             if (propertyBase is IProperty asProperty
                 && asProperty.GetOriginalValueIndex() != -1)
             {
+                entry.EnsureOriginalValues();
+            }
+            else if (propertyBase is INavigation nullableCollection && nullableCollection.IsNullableCollection()
+                     && nullableCollection.GetOriginalValueIndex() != -1)
+            {
+                // The null-ness of a nullable collection is compared with its original value, so, like for properties, the
+                // original values must be captured before the first change, even when that change is not to a property.
                 entry.EnsureOriginalValues();
             }
 
@@ -192,7 +212,7 @@ public class ChangeDetector : IChangeDetector
         try
         {
             _inCascadeDelete = true;
-            DetectChanges(entry, [entry]);
+            DetectChanges(entry, visited: null);
         }
         finally
         {
@@ -216,7 +236,7 @@ public class ChangeDetector : IChangeDetector
         LocalDetectChanges(entry);
     }
 
-    private void DetectChanges(InternalEntityEntry entry, HashSet<InternalEntityEntry> visited)
+    private void DetectChanges(InternalEntityEntry entry, HashSet<InternalEntityEntry>? visited)
     {
         if (entry.EntityState == EntityState.Detached)
         {
@@ -226,17 +246,51 @@ public class ChangeDetector : IChangeDetector
         foreach (var foreignKey in entry.EntityType.GetForeignKeys())
         {
             var principalEntry = entry.StateManager.FindPrincipal(entry, foreignKey);
-
-            if (principalEntry != null
-                && !visited.Contains(principalEntry))
+            if (principalEntry != null && principalEntry != entry)
             {
-                visited.Add(principalEntry);
-
-                DetectChanges(principalEntry, visited);
+                visited ??= [entry];
+                if (visited.Add(principalEntry))
+                {
+                    DetectChangesIterative(principalEntry, visited);
+                }
             }
         }
 
         LocalDetectChanges(entry);
+    }
+
+    private void DetectChangesIterative(InternalEntityEntry entry, HashSet<InternalEntityEntry> visited)
+    {
+        _pendingPrincipalEntries.Push((entry, entry.EntityType.GetForeignKeys().GetEnumerator()));
+
+        try
+        {
+            while (_pendingPrincipalEntries.TryPeek(out var current))
+            {
+                if (current.ForeignKeys.MoveNext())
+                {
+                    var principalEntry = current.Entry.StateManager.FindPrincipal(current.Entry, current.ForeignKeys.Current);
+                    if (principalEntry != null
+                        && visited.Add(principalEntry)
+                        && principalEntry.EntityState != EntityState.Detached)
+                    {
+                        _pendingPrincipalEntries.Push((principalEntry, principalEntry.EntityType.GetForeignKeys().GetEnumerator()));
+                    }
+                }
+                else
+                {
+                    _pendingPrincipalEntries.Pop().ForeignKeys.Dispose();
+                    LocalDetectChanges(current.Entry);
+                }
+            }
+        }
+        finally
+        {
+            while (_pendingPrincipalEntries.TryPop(out var current))
+            {
+                current.ForeignKeys.Dispose();
+            }
+        }
     }
 
     private bool LocalDetectChanges(InternalEntityEntry entry)
@@ -295,12 +349,10 @@ public class ChangeDetector : IChangeDetector
 
             if (property.GetOriginalValueIndex() >= 0
                 && !entry.IsModified(property)
-                && !entry.IsConceptualNull(property))
+                && !entry.IsConceptualNull(property)
+                && DetectValueChange(entry, property))
             {
-                if (DetectValueChange(entry, property))
-                {
-                    changesFound = true;
-                }
+                changesFound = true;
             }
 
             if (DetectKeyChange(entry, property))
@@ -497,7 +549,13 @@ public class ChangeDetector : IChangeDetector
                                 || currentNulls.Contains(originalEntry.Ordinal)
                                 || added.Contains(originalEntry.Ordinal),
                                 $"Expected the entry that was previously at {originalEntry.Ordinal} to have been encountered at an ordinal before {i}.");
-                            entry.MoveComplexCollectionEntry(complexProperty, originalEntry.Ordinal, i);
+                            var previousOrdinal = originalEntry.Ordinal;
+                            entry.MoveComplexCollectionEntry(complexProperty, previousOrdinal, i);
+                            if (previousOrdinal < i - 1)
+                            {
+                                // Swap with the earlier unmatched slot without shifting entries already matched in between.
+                                entry.MoveComplexCollectionEntry(complexProperty, i - 1, previousOrdinal);
+                            }
 
                             changesFound = true;
                         }
@@ -927,59 +985,91 @@ public class ChangeDetector : IChangeDetector
             var snapshotCollection = (IEnumerable?)snapshotValue;
             var currentCollection = (IEnumerable?)currentValue;
 
-            var removed = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            HashSet<object>? removed = null;
+            object? singleRemoved = null;
+            var hasSingleRemoved = false;
             if (snapshotCollection != null)
             {
                 foreach (var entity in snapshotCollection)
                 {
+                    if (!hasSingleRemoved)
+                    {
+                        singleRemoved = entity;
+                        hasSingleRemoved = true;
+                        continue;
+                    }
+
+                    removed ??= new HashSet<object>(ReferenceEqualityComparer.Instance) { singleRemoved! };
                     removed.Add(entity);
                 }
             }
 
-            var added = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            HashSet<object>? added = null;
             if (currentCollection != null)
             {
                 foreach (var entity in currentCollection)
                 {
-                    if (!removed.Remove(entity))
+                    if (removed != null)
                     {
-                        added.Add(entity);
+                        if (removed.Remove(entity))
+                        {
+                            continue;
+                        }
                     }
+                    else if (hasSingleRemoved && ReferenceEquals(singleRemoved, entity))
+                    {
+                        hasSingleRemoved = false;
+                        continue;
+                    }
+
+                    (added ??= new HashSet<object>(ReferenceEqualityComparer.Instance)).Add(entity);
                 }
             }
 
-            if (added.Count > 0
-                || removed.Count > 0)
+            if (removed == null && hasSingleRemoved)
             {
-                if (_loggingOptions.IsSensitiveDataLoggingEnabled)
-                {
-                    if (navigationBase is INavigation navigation)
-                    {
-                        _logger.CollectionChangeDetectedSensitive(entry, navigation, added, removed);
-                    }
-                    else if (navigationBase is ISkipNavigation skipNavigation)
-                    {
-                        _logger.SkipCollectionChangeDetectedSensitive(entry, skipNavigation, added, removed);
-                    }
-                }
-                else
-                {
-                    if (navigationBase is INavigation navigation)
-                    {
-                        _logger.CollectionChangeDetected(entry, navigation, added, removed);
-                    }
-                    else if (navigationBase is ISkipNavigation skipNavigation)
-                    {
-                        _logger.SkipCollectionChangeDetected(entry, skipNavigation, added, removed);
-                    }
-                }
-
-                stateManager.InternalEntityEntryNotifier.NavigationCollectionChanged(entry, navigationBase, added, removed);
-
-                return true;
+                removed = new HashSet<object>(ReferenceEqualityComparer.Instance) { singleRemoved! };
             }
 
-            return false;
+            if (added == null && removed is not { Count: > 0 })
+            {
+                return navigationBase is INavigation nullableCollection && nullableCollection.IsNullableCollection()
+                    && DetectCollectionNullnessChange(entry, nullableCollection);
+            }
+
+            added ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
+            removed ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
+            if (_loggingOptions.IsSensitiveDataLoggingEnabled)
+            {
+                if (navigationBase is INavigation navigation)
+                {
+                    _logger.CollectionChangeDetectedSensitive(entry, navigation, added, removed);
+                }
+                else if (navigationBase is ISkipNavigation skipNavigation)
+                {
+                    _logger.SkipCollectionChangeDetectedSensitive(entry, skipNavigation, added, removed);
+                }
+            }
+            else
+            {
+                if (navigationBase is INavigation navigation)
+                {
+                    _logger.CollectionChangeDetected(entry, navigation, added, removed);
+                }
+                else if (navigationBase is ISkipNavigation skipNavigation)
+                {
+                    _logger.SkipCollectionChangeDetected(entry, skipNavigation, added, removed);
+                }
+            }
+
+            stateManager.InternalEntityEntryNotifier.NavigationCollectionChanged(entry, navigationBase, added, removed);
+
+            if (navigationBase is INavigation changedNullableCollection && changedNullableCollection.IsNullableCollection())
+            {
+                DetectCollectionNullnessChange(entry, changedNullableCollection);
+            }
+
+            return true;
         }
 
         if (!ReferenceEquals(currentValue, snapshotValue))
@@ -1002,6 +1092,37 @@ public class ChangeDetector : IChangeDetector
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public virtual bool DetectCollectionNullnessChange(InternalEntityEntry entry, INavigation navigation)
+    {
+        // For nullable collections, a change between null and a non-null collection is tracked against the
+        // original value, like other properties. Added entries write the whole collection anyway.
+        if (!navigation.IsNullableCollection()
+            || navigation.GetOriginalValueIndex() < 0
+            || entry.EntityState is not (EntityState.Unchanged or EntityState.Modified)
+            || !entry.HasOriginalValuesSnapshot)
+        {
+            return false;
+        }
+
+        // Like for properties, once the navigation is modified, whether by detecting a change or because the state was
+        // explicitly set to Modified, it stays modified until the changes are saved or the state is reset.
+        if (entry.IsModified(navigation)
+            || (entry[navigation] is null) == (entry.GetOriginalValue(navigation) is null))
+        {
+            return false;
+        }
+
+        entry.SetNavigationModified(navigation, true);
+
+        return true;
     }
 
     /// <summary>

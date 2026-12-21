@@ -95,11 +95,13 @@ public class DesignTimeServicesBuilder
 
     private void ConfigureUserServices(IServiceCollection services)
     {
-        _reporter.WriteVerbose(DesignStrings.FindingDesignTimeServices(_startupAssembly.GetName().Name));
+        var designTimeServicesType = FindDesignTimeServices(_startupAssembly);
+        if (designTimeServicesType == null
+            && _assembly != _startupAssembly)
+        {
+            designTimeServicesType = FindDesignTimeServices(_assembly);
+        }
 
-        var designTimeServicesType = _startupAssembly.GetLoadableDefinedTypes()
-            .Where(t => typeof(IDesignTimeServices).IsAssignableFrom(t) && t.IsInstantiable()).Select(t => t.AsType())
-            .FirstOrDefault();
         if (designTimeServicesType == null)
         {
             _reporter.WriteVerbose(DesignStrings.NoDesignTimeServices);
@@ -110,6 +112,16 @@ public class DesignTimeServicesBuilder
         _reporter.WriteVerbose(DesignStrings.UsingDesignTimeServices(designTimeServicesType.ShortDisplayName()));
 
         ConfigureDesignTimeServices(designTimeServicesType, services);
+    }
+
+    private Type? FindDesignTimeServices(Assembly assembly)
+    {
+        _reporter.WriteVerbose(DesignStrings.FindingDesignTimeServices(assembly.GetName().Name));
+
+        return assembly.GetLoadableDefinedTypes()
+            .Where(t => typeof(IDesignTimeServices).IsAssignableFrom(t) && t.IsInstantiable())
+            .Select(t => t.AsType())
+            .FirstOrDefault();
     }
 
     private void ConfigureReferencedServices(IServiceCollection services, string provider)

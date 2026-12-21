@@ -91,11 +91,12 @@ public class SqlConstantExpression : SqlExpression
         => New(
             _quotingConstructor ??= typeof(SqlConstantExpression)
                 .GetConstructor([typeof(object), typeof(Type), typeof(bool), typeof(RelationalTypeMapping)])!,
-            Type.IsValueType
-                ? Convert(
-                    Constant(Value, Type), typeof(object))
-                : Constant(Value, Type),
-            Constant(Type),
+            Value is IReadOnlyList<PathSegment> path
+                ? NewArrayInit(typeof(PathSegment), path.Select(segment => segment.Quote()))
+                : Type.IsValueType
+                    ? Convert(Constant(Value, Type), typeof(object))
+                    : Constant(Value, Type),
+            Constant(Value is IReadOnlyList<PathSegment> ? typeof(PathSegment[]) : Type),
             Constant(IsSensitive),
             RelationalExpressionQuotingUtilities.QuoteTypeMapping(TypeMapping));
 
@@ -104,7 +105,26 @@ public class SqlConstantExpression : SqlExpression
         => Print(Value, expressionPrinter);
 
     private void Print(object? value, ExpressionPrinter expressionPrinter)
-        => expressionPrinter.Append(TypeMapping?.GenerateSqlLiteral(value) ?? Value?.ToString() ?? "NULL");
+    {
+        string? literal;
+        try
+        {
+            literal = TypeMapping?.GenerateSqlLiteral(value);
+        }
+        catch (Exception exception)
+        {
+            var message = exception.Message;
+            if (message.Length > 80)
+            {
+                message = message[..80] + "...";
+            }
+
+            expressionPrinter.Append($"<exception: {exception.GetType().Name}: {message}>");
+            return;
+        }
+
+        expressionPrinter.Append(literal ?? value?.ToString() ?? "NULL");
+    }
 
     /// <inheritdoc />
     public override bool Equals(object? obj)

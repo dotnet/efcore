@@ -354,7 +354,9 @@ public class CompiledModelSqlServerTest(NonSharedFixture fixture) : CompiledMode
             CoreStrings.RuntimeModelMissingData,
             Assert.Throws<InvalidOperationException>(() => alternateIndex.GetDataCompression()).Message);
 
-        Assert.Equal([alternateIndex], principalBaseId.GetContainingIndexes());
+        Assert.Equal(
+            [Assert.Single(principalBaseId.GetContainingIndexes(), i => i != alternateIndex), alternateIndex],
+            principalBaseId.GetContainingIndexes());
     }
 
     // ConditionalFact does not work on overridden test methods (xunit discovers the override via

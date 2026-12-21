@@ -11,7 +11,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_bools_to_true_false_strings()
     {
-        var converter = _boolToTrueFalse.ConvertToProviderExpression.Compile();
+        var converter = _boolToTrueFalse.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("True", converter(true));
         Assert.Equal("False", converter(false));
@@ -20,7 +20,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_true_false_strings_to_bool()
     {
-        var converter = _boolToTrueFalse.ConvertFromProviderExpression.Compile();
+        var converter = _boolToTrueFalse.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.False(converter("False"));
         Assert.True(converter("True"));
@@ -39,7 +39,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_bools_to_Y_N_strings()
     {
-        var converter = _boolToYn.ConvertToProviderExpression.Compile();
+        var converter = _boolToYn.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal("Y", converter(true));
         Assert.Equal("N", converter(false));
@@ -48,7 +48,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_Y_N_strings_to_bool()
     {
-        var converter = _boolToYn.ConvertFromProviderExpression.Compile();
+        var converter = _boolToYn.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.False(converter("N"));
         Assert.True(converter("Y"));
@@ -62,7 +62,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_bools_to_empty_strings_or_whitespace()
     {
-        var converter = new BoolToStringConverter("", " ").ConvertToProviderExpression.Compile();
+        var converter = new BoolToStringConverter("", " ").ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(" ", converter(true));
         Assert.Equal("", converter(false));
@@ -71,7 +71,7 @@ public class BoolToStringConverterTest
     [Fact]
     public void Can_convert_empty_strings_or_whitespace_to_bool()
     {
-        var converter = new BoolToStringConverter("", " ").ConvertFromProviderExpression.Compile();
+        var converter = new BoolToStringConverter("", " ").ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.False(converter(""));
         Assert.True(converter(" "));
