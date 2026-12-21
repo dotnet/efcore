@@ -406,14 +406,6 @@ namespace Microsoft.EntityFrameworkCore.Cosmos.Internal
             => GetString("NoSubqueryPushdown");
 
         /// <summary>
-        ///     The query uses 'NoTrackingWithIdentityResolution' and projects owned entities, but the projection does not include the primary key properties '{properties}' of the root document entity type '{entityType}'. Include all primary key properties of the root document entity in the projection.
-        /// </summary>
-        public static string NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey(object? properties, object? entityType)
-            => string.Format(
-                GetString("NoTrackingIdentityResolutionOwnedEntityProjectionMissingOwnerKey", nameof(properties), nameof(entityType)),
-                properties, entityType);
-
-        /// <summary>
         ///     The collection navigation '{entityType}.{navigation}' is configured as optional, so that null and an empty collection are different values (for example, because it is annotated as nullable or with 'IsRequired(false)'), but this is not supported by the Azure Cosmos DB provider. Configure the navigation as required using 'IsRequired()'. See https://github.com/dotnet/efcore/issues/35916 for more information.
         /// </summary>
         public static string NullableCollectionNavigationNotSupported(object? navigation, object? entityType)

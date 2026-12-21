@@ -21,6 +21,168 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
     protected void AssertSql(params string[] expected)
         => TestSqlLoggerFactory.AssertBaseline(expected);
 
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Owned_projection_does_not_infer_disabled_auto_include(bool async, bool includeMiddle)
+    {
+        var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async context =>
+            {
+                context.Add(
+                    new DisabledAutoIncludeContext.Owner
+                    {
+                        Middle = new()
+                        {
+                            Name = "Middle",
+                            Leaf = new() { Value = "Leaf" }
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        IQueryable<DisabledAutoIncludeContext.Owner> owners = context.Set<DisabledAutoIncludeContext.Owner>();
+        if (includeMiddle)
+        {
+            owners = owners.Include(owner => owner.Middle);
+        }
+
+        var query = owners
+            .Select(owner => new { Leaf = owner.Middle!.Leaf, Owner = owner })
+            .AsTracking();
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Leaf", result.Leaf!.Value);
+        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
+        if (includeMiddle)
+        {
+            Assert.Same(result.Owner.Middle!.Leaf, result.Leaf);
+            Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+        }
+        else
+        {
+            Assert.Null(result.Owner.Middle);
+            Assert.DoesNotContain(
+                context.ChangeTracker.Entries(),
+                entry => entry.Entity is DisabledAutoIncludeContext.Middle or DisabledAutoIncludeContext.Leaf);
+        }
+    }
+
+    [Theory, InlineData(false, false), InlineData(false, true), InlineData(true, false), InlineData(true, true)]
+    public virtual async Task Json_owned_projection_respects_disabled_auto_include(bool async, bool includeRoot)
+    {
+        var factory = await InitializeNonSharedTest<DisabledAutoIncludeContext>(
+            onModelCreating: b => b.Entity<DisabledAutoIncludeContext.Owner>().Navigation(e => e.JsonRoot).AutoInclude(includeRoot),
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: async context =>
+            {
+                context.Add(
+                    new DisabledAutoIncludeContext.Owner
+                    {
+                        JsonRoot = new()
+                        {
+                            Middle = new()
+                            {
+                                Leaf = new() { Value = "Leaf" }
+                            }
+                        }
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        using var context = factory.CreateDbContext();
+        var query = context.Set<DisabledAutoIncludeContext.Owner>()
+            .Select(owner => new { Leaf = owner.JsonRoot!.Middle!.Leaf, Owner = owner })
+            .AsTracking();
+
+        var result = async ? await query.SingleAsync() : query.Single();
+
+        Assert.Equal("Leaf", result.Leaf!.Value);
+        Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Owner));
+        if (includeRoot)
+        {
+            Assert.Same(result.Leaf, result.Owner.JsonRoot!.Middle!.Leaf);
+            Assert.Contains(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, result.Leaf));
+        }
+        else
+        {
+            Assert.Null(result.Owner.JsonRoot);
+            Assert.DoesNotContain(
+                context.ChangeTracker.Entries(),
+                entry => entry.Entity is DisabledAutoIncludeContext.JsonRoot
+                    or DisabledAutoIncludeContext.JsonMiddle
+                    or DisabledAutoIncludeContext.JsonLeaf);
+        }
+    }
+
+    protected class DisabledAutoIncludeContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Owner>(owner =>
+            {
+                owner.OwnsOne(
+                    entity => entity.Middle, middle =>
+                    {
+                        middle.WithOwner(entity => entity.Owner);
+                        middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                    });
+                owner.Navigation(entity => entity.Middle).AutoInclude(false);
+                owner.OwnsOne(
+                    entity => entity.JsonRoot, root =>
+                    {
+                        root.ToJson();
+                        root.OwnsOne(
+                            entity => entity.Middle, middle =>
+                            {
+                                middle.WithOwner(entity => entity.JsonRoot);
+                                middle.OwnsOne(entity => entity.Leaf, leaf => leaf.WithOwner(entity => entity.Parent));
+                            });
+                        root.Navigation(entity => entity.Middle).AutoInclude(false);
+                    });
+            });
+        }
+
+        public class Owner
+        {
+            public int Id { get; set; }
+            public Middle? Middle { get; set; }
+            public JsonRoot? JsonRoot { get; set; }
+        }
+
+        public class Middle
+        {
+            public Owner Owner { get; set; } = null!;
+            public string Name { get; set; } = null!;
+            public Leaf? Leaf { get; set; }
+        }
+
+        public class JsonRoot
+        {
+            public Owner Owner { get; set; } = null!;
+            public JsonMiddle? Middle { get; set; }
+        }
+
+        public class JsonMiddle
+        {
+            public JsonRoot JsonRoot { get; set; } = null!;
+            public JsonLeaf? Leaf { get; set; }
+        }
+
+        public class JsonLeaf
+        {
+            public string Value { get; set; } = null!;
+            public JsonMiddle? Parent { get; set; }
+        }
+
+        public class Leaf
+        {
+            public string Value { get; set; } = null!;
+            public Middle? Parent { get; set; }
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public virtual async Task JSON_reader_writer_with_value_converter_server_comparisons_and_projections(bool async)
     {
@@ -650,10 +812,12 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual async Task Owned_entity_with_all_null_properties_entity_equality_when_not_containing_another_owned_entity(bool async)
     {
-        var contextFactory = await InitializeNonSharedTest<Context28247>(seed: c => c.SeedAsync());
+        var contextFactory = await InitializeNonSharedTest<Context28247>(
+            onConfiguring: b => b.ConfigureWarnings(w => w.Ignore(CoreEventId.OwnedEntitiesWithoutOwnerWarning)),
+            seed: c => c.SeedAsync());
 
         using var context = contextFactory.CreateDbContext();
-        var query = context.RotRutCases.AsNoTracking().Select(e => e.Rot).Where(e => e != null);
+        var query = context.RotRutCases.AsTracking().Select(e => e.Rot).Where(e => e != null);
 
         var result = async
             ? await query.ToListAsync()
@@ -665,6 +829,7 @@ public abstract class OwnedEntityQueryRelationalTestBase(NonSharedFixture fixtur
             {
                 Assert.Equal(1, t!.ServiceType);
                 Assert.Equal("1", t.ApartmentNo);
+                Assert.DoesNotContain(context.ChangeTracker.Entries(), entry => ReferenceEquals(entry.Entity, t));
             });
     }
 

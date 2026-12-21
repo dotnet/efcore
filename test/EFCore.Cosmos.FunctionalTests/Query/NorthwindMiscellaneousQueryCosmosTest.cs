@@ -1611,8 +1611,8 @@ WHERE ((c["$type"] = "Order") AND (c["OrderID"] < 10300))
                     """
 SELECT DISTINCT VALUE
 {
-    "Count" : c["OrderID"],
-    "Id" : c["CustomerID"]
+    "Id" : c["CustomerID"],
+    "Count" : c["OrderID"]
 }
 FROM root c
 WHERE ((c["$type"] = "Order") AND (c["OrderID"] < 10300))
