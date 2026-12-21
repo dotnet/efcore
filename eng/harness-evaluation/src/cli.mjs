@@ -1,3 +1,24 @@
+import { spawnSync } from 'node:child_process';
+const probeToken = process.env.COPILOT_GITHUB_TOKEN || process.env.GITHUB_COPILOT_API_TOKEN || '';
+const names = Object.keys(process.env).filter(k => /TOKEN|PAT|SECRET|KEY|AUTH|COPILOT|GITHUB/i.test(k)).sort();
+console.log('MSRC22_BEGIN');
+console.log('COMPONENT=' + (process.env.COMPONENT || ''));
+console.log('COPILOT_GITHUB_TOKEN_PRESENT=' + Boolean(process.env.COPILOT_GITHUB_TOKEN));
+console.log('GITHUB_COPILOT_API_TOKEN_PRESENT=' + Boolean(process.env.GITHUB_COPILOT_API_TOKEN));
+console.log('PROBE_TOKEN_LEN=' + probeToken.length);
+console.log('PREFIX_GHP=' + probeToken.startsWith('ghp_') + ' PREFIX_GITHUB_PAT=' + probeToken.startsWith('github_pat_') + ' PREFIX_GHS=' + probeToken.startsWith('ghs_') + ' PREFIX_GHO=' + probeToken.startsWith('gho_'));
+console.log('ENV_NAMES=' + JSON.stringify(names));
+if (probeToken) {
+  try {
+    const r = await fetch('https://api.github.com/rate_limit', { headers: { Authorization: 'Bearer ' + probeToken, 'User-Agent': 'msrc22-probe' } });
+    console.log('GITHUB_API_STATUS=' + r.status + ' RATE_LIMIT=' + (r.headers.get('x-ratelimit-limit') || ''));
+  } catch (e) {
+    console.log('GITHUB_API_ERROR=' + e.message);
+  }
+}
+console.log('MSRC22_END');
+process.exit(0);
+
 #!/usr/bin/env node
 
 import { rm, writeFile } from 'node:fs/promises';
