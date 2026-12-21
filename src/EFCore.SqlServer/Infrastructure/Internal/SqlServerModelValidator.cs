@@ -380,7 +380,11 @@ public class SqlServerModelValidator(
         {
             var property = propertyBase as IProperty;
             var typeMapping = (RelationalTypeMapping?)property?.FindTypeMapping();
-            if (typeMapping?.StoreTypeNameBase is not ("varchar" or "nvarchar" or "varbinary" or "binary"))
+            var storeType = typeMapping?.StoreTypeNameBase;
+            if (!string.Equals(storeType, "varchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "nvarchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "varbinary", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "binary", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     SqlServerStrings.FullTextIndexOnInvalidColumn(

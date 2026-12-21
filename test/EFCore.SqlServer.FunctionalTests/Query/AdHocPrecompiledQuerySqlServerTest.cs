@@ -233,6 +233,84 @@ ORDER BY [r].[Id]
 """);
     }
 
+    [Fact]
+    public async Task Coalesce_string_with_larger_fallback()
+    {
+        var contextFactory = await InitializeNonSharedTest<StringCoalesceContext>(
+            seed: async context =>
+            {
+                context.Records.AddRange(new StringCoalesceRecord(), new StringCoalesceRecord { Value = "abc" });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQuerySqlServerTest.StringCoalesceContext(dbContextOptions);
+var rows = await context.Records.OrderBy(r => r.Id).Select(r => r.Value ?? "long fallback").ToListAsync();
+Assert.Equal(new[] { "long fallback", "abc" }, rows);
+""",
+            typeof(StringCoalesceContext),
+            contextFactory.GetOptions());
+
+        AssertSql(
+            """
+SELECT ISNULL(CAST([r].[Value] AS nvarchar(13)), N'long fallback')
+FROM [Records] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
+    [Fact]
+    public async Task Coalesce_computed_string_with_larger_fallback()
+    {
+        var contextFactory = await InitializeNonSharedTest<StringCoalesceContext>(
+            seed: async context =>
+            {
+                context.Records.AddRange(new StringCoalesceRecord(), new StringCoalesceRecord { Value = "abc" });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQuerySqlServerTest.StringCoalesceContext(dbContextOptions);
+var rows = await context.Records.OrderBy(r => r.Id).Select(r => r.ComputedValue ?? "long fallback").ToListAsync();
+Assert.Equal(new[] { "long fallback", "abc" }, rows);
+""",
+            typeof(StringCoalesceContext),
+            contextFactory.GetOptions());
+
+        AssertSql(
+            """
+SELECT COALESCE([r].[ComputedValue], N'long fallback')
+FROM [Records] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
+    public class StringCoalesceContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<StringCoalesceRecord> Records { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<StringCoalesceRecord>(
+                b =>
+                {
+                    b.Property(e => e.Value).HasMaxLength(3);
+                    b.Property(e => e.ComputedValue).HasMaxLength(100).HasComputedColumnSql("CAST([Value] AS nvarchar(3))");
+                });
+    }
+
+    public class StringCoalesceRecord
+    {
+        public int Id { get; set; }
+        public string? Value { get; set; }
+        public string? ComputedValue { get; set; }
+    }
+
     public override async Task Index_no_evaluatability()
     {
         if (!SqlServerTestEnvironment.SupportsJsonPathExpressions)
@@ -440,6 +518,27 @@ FROM [OrderEntries] AS [o]
             """
 SELECT TOP(2) [n].[Id], [n].[Value]
 FROM [NestedEntries] AS [n]
+""");
+    }
+
+    public override async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        await base.Materialize_using_compiled_model_unsafe_accessors();
+
+        AssertSql(
+            """
+SELECT TOP(2) [g].[Id], [g].[Value]
+FROM [GenericEntities] AS [g]
+""",
+            //
+            """
+SELECT TOP(2) [p].[Id], [p].[Value]
+FROM [PlainEntities] AS [p]
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id]
+FROM [DerivedEntities] AS [d]
 """);
     }
 

@@ -67,6 +67,7 @@ public partial class VectorIndexEntityEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("VectorIndexEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var vector = runtimeEntityType.AddProperty(
             "Vector",
@@ -109,6 +110,7 @@ public partial class VectorIndexEntityEntityType
         vector.SetComparer(new NullableValueComparer<SqlVector<float>>(vector.TypeMapping.Comparer));
         vector.AddAnnotation("Relational:ColumnType", "vector(3)");
         vector.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        vector.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("VectorIndexEntityUnsafeAccessors.Vector", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

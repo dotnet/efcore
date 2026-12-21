@@ -67,6 +67,7 @@ public partial class SelfReferentialEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<long>.Default.Clone(
             jsonValueReaderWriter: JsonInt64ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<long>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("SelfReferentialEntityUnsafeAccessors<long>.Id", "TestNamespace") });
 
         var collection = runtimeEntityType.AddProperty(
             "Collection",
@@ -108,6 +109,7 @@ public partial class SelfReferentialEntityEntityType
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(
                 JsonStringReaderWriter.Instance,
                 new ValueConverter<CompiledModelInMemoryTest.SelfReferentialProperty, string>(string (CompiledModelInMemoryTest.SelfReferentialProperty v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.ToProvider(v), CompiledModelInMemoryTest.SelfReferentialProperty (string v, DbContext context) => CompiledModelInMemoryTest.SelfReferentialEntity<long>.NonGeneric.SelfReferentialPropertyValueConverter<string>.FromProvider(v))));
+        collection.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("SelfReferentialEntityUnsafeAccessors<long>.Collection", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

@@ -68,6 +68,7 @@ public partial class TableEntityType
             mappingInfo: new global::Microsoft.EntityFrameworkCore.Storage.RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TableUnsafeAccessors.Id", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var columnId = runtimeEntityType.AddProperty(
             "ColumnId",
@@ -123,6 +124,7 @@ public partial class TableEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         name.TypeMapping = global::Microsoft.EntityFrameworkCore.Sqlite.Storage.Internal.SqliteStringTypeMapping.Default;
+        name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TableUnsafeAccessors.Name", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
@@ -176,6 +178,7 @@ public partial class TableEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        column.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TableUnsafeAccessors.Column", "Microsoft.EntityFrameworkCore.Scaffolding.RelationalTypeNameCollisions.CompiledModels") });
         return runtimeForeignKey;
     }
 

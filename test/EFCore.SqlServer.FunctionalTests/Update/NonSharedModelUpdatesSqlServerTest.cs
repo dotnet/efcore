@@ -1177,6 +1177,17 @@ ORDER BY [n].[Name]
         }
     }
 
+    // The collection is loaded as empty, but it can't be saved: JSON_MODIFY is used in strict mode, which throws when the property is missing
+    // from the document. Issue #33565.
+    public override Task Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(bool async)
+        => Assert.ThrowsAsync<DbUpdateException>(()
+            => base.Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(async));
+
+    // See above. Issue #33565.
+    public override Task Querying_again_keeps_items_added_to_required_json_collection_missing_from_the_stored_json(bool async)
+        => Assert.ThrowsAsync<DbUpdateException>(()
+            => base.Querying_again_keeps_items_added_to_required_json_collection_missing_from_the_stored_json(async));
+
     public override async Task Nullable_json_collection_missing_from_the_stored_json_is_loaded_as_null(bool async, bool tracking)
     {
         await base.Nullable_json_collection_missing_from_the_stored_json_is_loaded_as_null(async, tracking);

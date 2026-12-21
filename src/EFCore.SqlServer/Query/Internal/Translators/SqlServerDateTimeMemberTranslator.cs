@@ -67,7 +67,7 @@ public class SqlServerDateTimeMemberTranslator(
 
                 nameof(DateTimeOffset.DateTime)
                     when declaringType == typeof(DateTimeOffset)
-                    && instance!.TypeMapping is { StoreTypeNameBase: "datetimeoffset" }
+                    && string.Equals(instance!.TypeMapping?.StoreTypeNameBase, "datetimeoffset", StringComparison.OrdinalIgnoreCase)
                     => sqlExpressionFactory.Function(
                         "CONVERT",
                         [sqlExpressionFactory.Fragment("datetime2"), instance!],
@@ -78,7 +78,7 @@ public class SqlServerDateTimeMemberTranslator(
 
                 nameof(DateTimeOffset.UtcDateTime)
                     when declaringType == typeof(DateTimeOffset)
-                    && instance!.TypeMapping is { StoreTypeNameBase: "datetimeoffset" }
+                    && string.Equals(instance!.TypeMapping?.StoreTypeNameBase, "datetimeoffset", StringComparison.OrdinalIgnoreCase)
                     => sqlExpressionFactory.Function(
                         "CONVERT",
                         [
@@ -98,7 +98,7 @@ public class SqlServerDateTimeMemberTranslator(
 
                 nameof(DateTimeOffset.LocalDateTime)
                     when declaringType == typeof(DateTimeOffset)
-                    && instance!.TypeMapping is { StoreTypeNameBase: "datetimeoffset" }
+                    && string.Equals(instance!.TypeMapping?.StoreTypeNameBase, "datetimeoffset", StringComparison.OrdinalIgnoreCase)
                     => sqlExpressionFactory.Function(
                         "CONVERT",
                         [
@@ -194,7 +194,10 @@ public class SqlServerDateTimeMemberTranslator(
             // Parameters reach member translators without a type mapping.
             dateTime = sqlExpressionFactory.ApplyDefaultTypeMapping(dateTime);
             var storeType = dateTime.TypeMapping?.StoreTypeNameBase;
-            if (storeType is not ("datetime2" or "datetime" or "smalldatetime" or "date"))
+            if (!string.Equals(storeType, "datetime2", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "datetime", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "smalldatetime", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "date", StringComparison.OrdinalIgnoreCase))
             {
                 return null;
             }
@@ -202,7 +205,7 @@ public class SqlServerDateTimeMemberTranslator(
             var days = DateDiff("day", sqlExpressionFactory.Constant(DateTime.MinValue, typeMappingSource.FindMapping("datetime2")));
             var ticks = Multiply(days, TimeSpan.TicksPerDay);
 
-            if (storeType == "date")
+            if (string.Equals(storeType, "date", StringComparison.OrdinalIgnoreCase))
             {
                 return ticks;
             }
@@ -217,7 +220,7 @@ public class SqlServerDateTimeMemberTranslator(
                     typeof(DateTime)));
             ticks = sqlExpressionFactory.Add(ticks, Multiply(seconds, TimeSpan.TicksPerSecond));
 
-            if (storeType == "smalldatetime")
+            if (string.Equals(storeType, "smalldatetime", StringComparison.OrdinalIgnoreCase))
             {
                 return ticks;
             }
@@ -230,7 +233,7 @@ public class SqlServerDateTimeMemberTranslator(
                 typeof(int));
 
             // datetime is stored in 1/300 s units, which SqlClient rounds to the nearest millisecond when reading a DateTime.
-            var fraction = storeType == "datetime"
+            var fraction = string.Equals(storeType, "datetime", StringComparison.OrdinalIgnoreCase)
                 ? sqlExpressionFactory.Multiply(
                     sqlExpressionFactory.Divide(
                         sqlExpressionFactory.Add(nanoseconds, sqlExpressionFactory.Constant(500_000)),

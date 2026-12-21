@@ -707,6 +707,10 @@ SELECT
     {(supportsVectorType ? "[c].[vector_dimensions]" : "NULL as [vector_dimensions]")},
     [c].[is_nullable],
     [c].[is_identity],
+    CAST(CASE
+        WHEN ([c].[default_object_id] <> 0 AND [dc].[object_id] IS NULL)
+          OR ([c].[default_object_id] = 0 AND [tp].[default_object_id] <> 0)
+        THEN 1 ELSE 0 END AS bit) AS [has_bound_default],
     [dc].[definition] AS [default_sql],
     [dc].[name] AS [default_constraint_name],
     [dc].[is_system_named] AS [default_constraint_is_system_named],
@@ -778,6 +782,7 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                 var vectorDimensions = dataRecord.GetValueOrDefault<int>("vector_dimensions");
                 var nullable = dataRecord.GetValueOrDefault<bool>("is_nullable");
                 var isIdentity = dataRecord.GetValueOrDefault<bool>("is_identity");
+                var hasBoundDefault = dataRecord.GetValueOrDefault<bool>("has_bound_default");
                 var defaultValueSql = dataRecord.GetValueOrDefault<string>("default_sql");
                 var defaultConstraintName = dataRecord.GetValueOrDefault<string>("default_constraint_name");
                 var defaultConstraintIsSystemNamed = dataRecord.GetValueOrDefault<bool>("default_constraint_is_system_named");
@@ -838,7 +843,7 @@ LEFT JOIN [sys].[default_constraints] AS [dc] ON [c].[object_id] = [dc].[parent_
                     IsStored = computedIsPersisted,
                     Comment = comment,
                     Collation = collation == databaseCollation ? null : collation,
-                    ValueGenerated = isIdentity
+                    ValueGenerated = isIdentity || hasBoundDefault
                         ? ValueGenerated.OnAdd
                         : storeType == "rowversion"
                             ? ValueGenerated.OnAddOrUpdate
@@ -1049,6 +1054,7 @@ JOIN [TablesAndViews] AS [t] ON [i].[object_id] = [t].[object_id]
 JOIN [sys].[index_columns] AS [ic] ON [i].[object_id] = [ic].[object_id] AND [i].[index_id] = [ic].[index_id]
 JOIN [sys].[columns] AS [c] ON [ic].[object_id] = [c].[object_id] AND [ic].[column_id] = [c].[column_id]
 WHERE [i].[is_hypothetical] = 0
+    AND [i].[index_id] > 0
     AND {tableFilter}
 """;
 

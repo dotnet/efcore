@@ -64,6 +64,7 @@ public partial class DependentDerivedEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<int>.Id", "TestNamespace") });
 
         var data = runtimeEntityType.AddProperty(
             "Data",
@@ -99,6 +100,7 @@ public partial class DependentDerivedEntityType
             storeGenerationIndex: -1);
         data.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<int>.Data", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

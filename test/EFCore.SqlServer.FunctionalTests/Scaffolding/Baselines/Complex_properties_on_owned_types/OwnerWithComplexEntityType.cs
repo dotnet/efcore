@@ -66,6 +66,7 @@ public partial class OwnerWithComplexEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnerWithComplexUnsafeAccessors.Id", "TestNamespace") });
 
         var collision = runtimeEntityType.AddProperty(
             "Collision",

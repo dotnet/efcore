@@ -67,6 +67,7 @@ public partial class IdentityUserEntityType
         id.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.Id", "Scaffolding") });
 
         var accessFailedCount = runtimeEntityType.AddProperty(
             "AccessFailedCount",
@@ -102,6 +103,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         accessFailedCount.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
+        accessFailedCount.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.AccessFailedCount", "Scaffolding") });
 
         var concurrencyStamp = runtimeEntityType.AddProperty(
             "ConcurrencyStamp",
@@ -137,6 +139,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         concurrencyStamp.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        concurrencyStamp.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.ConcurrencyStamp", "Scaffolding") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",
@@ -191,6 +194,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         email.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        email.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.Email", "Scaffolding") });
 
         var emailConfirmed = runtimeEntityType.AddProperty(
             "EmailConfirmed",
@@ -226,6 +230,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         emailConfirmed.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
+        emailConfirmed.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.EmailConfirmed", "Scaffolding") });
 
         var lockoutEnabled = runtimeEntityType.AddProperty(
             "LockoutEnabled",
@@ -261,6 +266,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         lockoutEnabled.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
+        lockoutEnabled.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.LockoutEnabled", "Scaffolding") });
 
         var lockoutEnd = runtimeEntityType.AddProperty(
             "LockoutEnd",
@@ -297,6 +303,7 @@ public partial class IdentityUserEntityType
         lockoutEnd.TypeMapping = InMemoryTypeMapping<DateTimeOffset>.Default.Clone(
             jsonValueReaderWriter: JsonDateTimeOffsetReaderWriter.Instance);
         lockoutEnd.SetComparer(new NullableValueComparer<DateTimeOffset>(lockoutEnd.TypeMapping.Comparer));
+        lockoutEnd.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.LockoutEnd", "Scaffolding") });
 
         var normalizedEmail = runtimeEntityType.AddProperty(
             "NormalizedEmail",
@@ -332,6 +339,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         normalizedEmail.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        normalizedEmail.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.NormalizedEmail", "Scaffolding") });
 
         var normalizedUserName = runtimeEntityType.AddProperty(
             "NormalizedUserName",
@@ -367,6 +375,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         normalizedUserName.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        normalizedUserName.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.NormalizedUserName", "Scaffolding") });
 
         var passwordHash = runtimeEntityType.AddProperty(
             "PasswordHash",
@@ -402,6 +411,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         passwordHash.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        passwordHash.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.PasswordHash", "Scaffolding") });
 
         var phoneNumber = runtimeEntityType.AddProperty(
             "PhoneNumber",
@@ -437,6 +447,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         phoneNumber.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        phoneNumber.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.PhoneNumber", "Scaffolding") });
 
         var phoneNumberConfirmed = runtimeEntityType.AddProperty(
             "PhoneNumberConfirmed",
@@ -472,6 +483,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         phoneNumberConfirmed.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
+        phoneNumberConfirmed.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.PhoneNumberConfirmed", "Scaffolding") });
 
         var securityStamp = runtimeEntityType.AddProperty(
             "SecurityStamp",
@@ -507,6 +519,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         securityStamp.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        securityStamp.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.SecurityStamp", "Scaffolding") });
 
         var twoFactorEnabled = runtimeEntityType.AddProperty(
             "TwoFactorEnabled",
@@ -542,6 +555,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         twoFactorEnabled.TypeMapping = InMemoryTypeMapping<bool>.Default.Clone(
             jsonValueReaderWriter: JsonBoolReaderWriter.Instance);
+        twoFactorEnabled.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.TwoFactorEnabled", "Scaffolding") });
 
         var userName = runtimeEntityType.AddProperty(
             "UserName",
@@ -577,6 +591,7 @@ public partial class IdentityUserEntityType
             storeGenerationIndex: -1);
         userName.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        userName.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IdentityUserUnsafeAccessors<string>.UserName", "Scaffolding") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });
