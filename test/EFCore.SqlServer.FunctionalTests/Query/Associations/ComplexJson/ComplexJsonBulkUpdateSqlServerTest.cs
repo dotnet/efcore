@@ -135,8 +135,10 @@ FROM [RootEntity] AS [r]
     {
         await base.Update_property_inside_optional_associate_filtered_not_null();
 
-        AssertExecuteUpdateSql(
-            """
+        if (Fixture.UsingJsonType)
+        {
+            AssertExecuteUpdateSql(
+                """
 @p='foo_updated' (Size = 4000)
 
 SET NOCOUNT OFF;
@@ -145,6 +147,84 @@ SET [OptionalAssociate].modify('$.String', @p)
 FROM [RootEntity] AS [r]
 WHERE [r].[OptionalAssociate] IS NOT NULL
 """);
+        }
+        else
+        {
+            AssertExecuteUpdateSql(
+                """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE [r].[OptionalAssociate] IS NOT NULL
+""");
+        }
+    }
+
+    public override async Task Update_property_inside_optional_associate_filtered_property_not_null()
+    {
+        await base.Update_property_inside_optional_associate_filtered_property_not_null();
+
+        if (Fixture.UsingJsonType)
+        {
+            AssertExecuteUpdateSql(
+                """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [OptionalAssociate].modify('$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE JSON_VALUE([r].[OptionalAssociate], '$.String' RETURNING nvarchar(max)) IS NOT NULL
+""");
+        }
+        else
+        {
+            AssertExecuteUpdateSql(
+                """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE JSON_VALUE([r].[OptionalAssociate], '$.String') IS NOT NULL
+""");
+        }
+    }
+
+    public override async Task Update_property_inside_optional_associate_filtered_null_not_equal_property()
+    {
+        await base.Update_property_inside_optional_associate_filtered_null_not_equal_property();
+
+        if (Fixture.UsingJsonType)
+        {
+            AssertExecuteUpdateSql(
+                """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [OptionalAssociate].modify('$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE JSON_VALUE([r].[OptionalAssociate], '$.String' RETURNING nvarchar(max)) IS NOT NULL
+""");
+        }
+        else
+        {
+            AssertExecuteUpdateSql(
+                """
+@p='foo_updated' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [r]
+SET [r].[OptionalAssociate] = JSON_MODIFY([r].[OptionalAssociate], '$.String', @p)
+FROM [RootEntity] AS [r]
+WHERE JSON_VALUE([r].[OptionalAssociate], '$.String') IS NOT NULL
+""");
+        }
     }
 
     public override async Task Update_property_inside_optional_associate_filter_not_ruling_out_null()

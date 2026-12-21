@@ -37,7 +37,6 @@ public abstract class ComplexJsonBulkUpdateRelationalTestBase<TFixture> : Comple
     public override Task Update_inside_structural_collection()
         => Assert.ThrowsAsync<InvalidOperationException>(base.Update_inside_structural_collection);
 
-    // #40031
     [Fact]
     public virtual Task Update_property_inside_optional_associate_with_null_rows()
         => AssertUpdate(
@@ -67,6 +66,24 @@ public abstract class ComplexJsonBulkUpdateRelationalTestBase<TFixture> : Comple
     public virtual Task Update_property_inside_optional_associate_filtered_not_null()
         => AssertUpdate(
             ss => ss.Set<RootEntity>().Where(c => c.OptionalAssociate != null),
+            e => e,
+            s => s.SetProperty(c => c.OptionalAssociate!.String, "foo_updated"),
+            rowsAffectedCount: 6,
+            (_, after) => Assert.All(after, e => Assert.Equal("foo_updated", e.OptionalAssociate!.String)));
+
+    [Fact]
+    public virtual Task Update_property_inside_optional_associate_filtered_property_not_null()
+        => AssertUpdate(
+            ss => ss.Set<RootEntity>().Where(c => c.OptionalAssociate!.String != null),
+            e => e,
+            s => s.SetProperty(c => c.OptionalAssociate!.String, "foo_updated"),
+            rowsAffectedCount: 6,
+            (_, after) => Assert.All(after, e => Assert.Equal("foo_updated", e.OptionalAssociate!.String)));
+
+    [Fact]
+    public virtual Task Update_property_inside_optional_associate_filtered_null_not_equal_property()
+        => AssertUpdate(
+            ss => ss.Set<RootEntity>().Where(c => null != c.OptionalAssociate!.String),
             e => e,
             s => s.SetProperty(c => c.OptionalAssociate!.String, "foo_updated"),
             rowsAffectedCount: 6,

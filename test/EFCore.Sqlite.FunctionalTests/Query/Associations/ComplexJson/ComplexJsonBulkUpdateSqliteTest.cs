@@ -22,6 +22,34 @@ WHERE "r"."OptionalAssociate" IS NOT NULL
 """);
     }
 
+    public override async Task Update_property_inside_optional_associate_filtered_property_not_null()
+    {
+        await base.Update_property_inside_optional_associate_filtered_property_not_null();
+
+        AssertExecuteUpdateSql(
+            """
+@p='"foo_updated"' (Size = 13)
+
+UPDATE "RootEntity" AS "r"
+SET "OptionalAssociate" = json_set("r"."OptionalAssociate", '$.String', json(@p))
+WHERE "r"."OptionalAssociate" ->> 'String' IS NOT NULL
+""");
+    }
+
+    public override async Task Update_property_inside_optional_associate_filtered_null_not_equal_property()
+    {
+        await base.Update_property_inside_optional_associate_filtered_null_not_equal_property();
+
+        AssertExecuteUpdateSql(
+            """
+@p='"foo_updated"' (Size = 13)
+
+UPDATE "RootEntity" AS "r"
+SET "OptionalAssociate" = json_set("r"."OptionalAssociate", '$.String', json(@p))
+WHERE "r"."OptionalAssociate" ->> 'String' IS NOT NULL
+""");
+    }
+
     public override async Task Update_property_inside_optional_associate_filter_not_ruling_out_null()
     {
         await base.Update_property_inside_optional_associate_filter_not_ruling_out_null();
