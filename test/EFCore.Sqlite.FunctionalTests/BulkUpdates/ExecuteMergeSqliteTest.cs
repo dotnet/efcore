@@ -1184,7 +1184,7 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
             //
             """
 @p='1'
-@p1='new' (Size = 3)
+@unboxed_p1='new' (Size = 3)
 @p2_c0_1='1'
 @p2_c1_1='Doc1' (Size = 4)
 @p2_c2_1='0'
@@ -1193,7 +1193,7 @@ VALUES (@p0, @p1, @p2, @p3, @p4);
 @p2_c2_2='0'
 
 INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
-SELECT "s"."c0", "s"."c1", "s"."c2", @p, @p1
+SELECT "s"."c0", "s"."c1", "s"."c2", @p, @unboxed_p1
 FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1", @p2_c2_1 AS "c2" UNION ALL VALUES (@p2_c0_2, @p2_c1_2, @p2_c2_2)) AS "s"
 WHERE true
 ON CONFLICT ("Id") DO UPDATE SET
@@ -1287,6 +1287,151 @@ SELECT "m"."Id", "m"."ConvertedValue", "m"."Value"
 FROM "Measurements" AS "m"
 WHERE "m"."Id" = 2
 LIMIT 2
+""");
+    }
+
+    public override async Task Match_with_narrowing_target_conversion_throws(bool async)
+    {
+        await base.Match_with_narrowing_target_conversion_throws(async);
+
+        AssertSql();
+    }
+
+    public override async Task Match_with_constructed_key_of_type_mapped_by_value_converter(bool async)
+    {
+        await base.Match_with_constructed_key_of_type_mapped_by_value_converter(async);
+
+        AssertSql(
+            """
+@p0='1'
+@p1='A1' (Nullable = false) (Size = 2)
+@p2='10'
+
+INSERT INTO "Shipments" ("Id", "Code", "Weight")
+VALUES (@p0, @p1, @p2);
+""",
+            //
+            """
+@p_c0_1='A1' (Nullable = false) (Size = 2)
+@p_c1_1='5'
+@p_c2_1='20'
+@p_c0_2='B2' (Nullable = false) (Size = 2)
+@p_c1_2='2'
+@p_c2_2='30'
+
+INSERT INTO "Shipments" ("Id", "Code", "Weight")
+SELECT "s0"."c1", "s0"."c0", "s0"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2" UNION ALL VALUES (@p_c0_2, @p_c1_2, @p_c2_2)) AS "s0"
+WHERE true
+ON CONFLICT ("Code") DO UPDATE SET
+"Weight" = "Weight" + excluded."Weight";
+""",
+            //
+            """
+SELECT "s"."Id", "s"."Code", "s"."Weight"
+FROM "Shipments" AS "s"
+ORDER BY "s"."Id"
+""");
+    }
+
+    public override async Task Match_and_insert_without_source_values(bool async)
+    {
+        await base.Match_and_insert_without_source_values(async);
+
+        AssertSql(
+            """
+@p2='3'
+@p4_c0_1='1'
+@p='matched' (Size = 7)
+
+INSERT INTO "Blogs" ("Id", "Name")
+SELECT @p2, 'Blog1' COLLATE "BINARY"
+FROM (SELECT @p4_c0_1 AS "c0") AS "s"
+WHERE true
+ON CONFLICT ("Name") DO UPDATE SET
+"Note" = @p;
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+ORDER BY "b"."Id"
+""");
+    }
+
+    public override async Task Captured_variable_named_like_source_column_parameter(bool async)
+    {
+        await base.Captured_variable_named_like_source_column_parameter(async);
+
+        AssertSql(
+            """
+@p_c01_1='1'
+@p_c1_1='Blog1' (Size = 5)
+@p_c2_1=NULL
+@p_c0='captured' (Size = 8)
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c01_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
+ON CONFLICT ("Id") DO UPDATE SET
+"Note" = @p_c0;
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task When_matched_with_method_on_source_value(bool async)
+    {
+        await base.When_matched_with_method_on_source_value(async);
+
+        AssertSql(
+            """
+@p_c0_1='1'
+@p_c1_1='  Blog1-new  ' (Size = 13)
+@p_c2_1=NULL
+
+INSERT INTO "Blogs" ("Id", "Name", "Note")
+SELECT "s"."c0", "s"."c1", "s"."c2"
+FROM (SELECT @p_c0_1 AS "c0", @p_c1_1 AS "c1", @p_c2_1 AS "c2") AS "s"
+WHERE true
+ON CONFLICT ("Id") DO UPDATE SET
+"Name" = trim(excluded."Name");
+""",
+            //
+            """
+SELECT "b"."Id", "b"."Name", "b"."Note"
+FROM "Blogs" AS "b"
+WHERE "b"."Id" = 1
+LIMIT 2
+""");
+    }
+
+    public override async Task When_matched_constant_parameter_of_incompatible_type_throws(bool async)
+    {
+        await base.When_matched_constant_parameter_of_incompatible_type_throws(async);
+
+        AssertSql(
+            """
+SELECT "v"."UserId", "v"."Day", "v"."Visits"
+FROM "Visits" AS "v"
+LIMIT 2
+""");
+    }
+
+    public override async Task When_not_matched_boxed_parameter_of_incompatible_type_throws(bool async)
+    {
+        await base.When_not_matched_boxed_parameter_of_incompatible_type_throws(async);
+
+        AssertSql(
+            """
+SELECT COUNT(*)
+FROM "Visits" AS "v"
 """);
     }
 
@@ -1487,13 +1632,13 @@ RETURNING length("Note");
         AssertSql(
             """
 @p='7'
-@p1='tagged' (Size = 6)
+@unboxed_p1='tagged' (Size = 6)
 @p2_c0_1='1'
 @p2_c1_1='Doc1' (Size = 4)
 @p2_c2_1='1'
 
 INSERT INTO "Documents" ("Id", "Title", "Version", "Revision", "Tag")
-SELECT "s"."c0", "s"."c1", "s"."c2", @p, @p1
+SELECT "s"."c0", "s"."c1", "s"."c2", @p, @unboxed_p1
 FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1", @p2_c2_1 AS "c2") AS "s"
 WHERE true
 ON CONFLICT ("Id") DO NOTHING
@@ -1852,19 +1997,19 @@ RETURNING "Label";
 
         AssertSql(
             """
-@p1='20' (Nullable = true)
+@unboxed_p1='20' (Nullable = true)
 @p2_c0_1='1'
 @p2_c1_1='mon' (Size = 3)
 @p2_c0_2='2'
 @p2_c1_2='tue' (Size = 3)
-@p='10' (Nullable = true)
+@unboxed_p='10' (Nullable = true)
 
 INSERT INTO "Visits" ("UserId", "Day", "Visits")
-SELECT "s"."c0", "s"."c1", @p1
+SELECT "s"."c0", "s"."c1", @unboxed_p1
 FROM (SELECT @p2_c0_1 AS "c0", @p2_c1_1 AS "c1" UNION ALL VALUES (@p2_c0_2, @p2_c1_2)) AS "s"
 WHERE true
 ON CONFLICT ("UserId", "Day") DO UPDATE SET
-"Visits" = @p;
+"Visits" = @unboxed_p;
 """,
             //
             """

@@ -97,16 +97,22 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         {
             foreach (var explicitMatch in matches)
             {
-                IReadOnlyList<Expression> targetKeys = explicitMatch.TargetKeySelector.Body is NewExpression targetNew
-                    ? targetNew.Arguments
-                    : [explicitMatch.TargetKeySelector.Body];
-                IReadOnlyList<Expression> sourceKeys = explicitMatch.SourceKeySelector.Body is NewExpression sourceNew
-                    ? sourceNew.Arguments
-                    : [explicitMatch.SourceKeySelector.Body];
+                IReadOnlyList<Expression> targetKeys = [explicitMatch.TargetKeySelector.Body];
+                IReadOnlyList<Expression> sourceKeys = [explicitMatch.SourceKeySelector.Body];
+
+                // A source key that constructs a scalar key value (e.g. new TrackingCode(s.Raw)) isn't split into its arguments.
+                if (explicitMatch.TargetKeySelector.Body is NewExpression targetNew
+                    && explicitMatch.SourceKeySelector.Body is NewExpression sourceNew)
+                {
+                    targetKeys = targetNew.Arguments;
+                    sourceKeys = sourceNew.Arguments;
+                }
+
                 Check.DebugAssert(targetKeys.Count == sourceKeys.Count, "Match target and source key selectors have different arities.");
 
                 for (var i = 0; i < targetKeys.Count; i++)
                 {
+                    ValidateMatchTargetKey(targetKeys[i]);
                     matchSetters.Add(
                         new ExecuteUpdateSetter(
                             Expression.Lambda(targetKeys[i], explicitMatch.TargetKeySelector.Parameters),
@@ -246,14 +252,13 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                         RelationalStrings.ExecuteMergeUnsupportedExpression(setters[i].ValueExpression.Print()));
                 }
 
-                // A boxed value (e.g. from SetProperty<object>) has no type mapping of its own, so it's written with the column's.
                 var value = translated[i].Value is SqlUnaryExpression
                     {
                         OperatorType: ExpressionType.Convert,
                         Operand: SqlParameterExpression { TypeMapping: null } boxedParameter
                     }
                     && boxedParameter.Type == typeof(object)
-                        ? boxedParameter.ApplyTypeMapping(translated[i].Column.TypeMapping)
+                        ? UnboxParameter(boxedParameter, translated[i].Column)
                         : translated[i].Value;
 
                 result[i] = new ColumnValueSetter(
@@ -261,6 +266,33 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             }
 
             return result;
+        }
+
+        // A boxed value (e.g. from SetProperty<object>) has no type mapping of its own, so it's written with the column's. It's unboxed to
+        // the column's type when the query is executed, so that a value of another type throws instead of being written (or inlined) with
+        // a mapping that doesn't fit it.
+        SqlParameterExpression UnboxParameter(SqlParameterExpression boxedParameter, ColumnExpression column)
+        {
+            var valueType = column.Type.MakeNullable();
+            var parameterName = GenerateRuntimeParameterName($"unboxed_{boxedParameter.InvariantName}");
+            var queryParameter = _queryCompilationContext.RegisterRuntimeParameter(
+                parameterName,
+                Expression.Lambda(
+                    Expression.Convert(
+                        Expression.Property(
+                            Expression.Property(QueryCompilationContext.QueryContextParameter, QueryContextParametersProperty),
+                            "Item",
+                            Expression.Constant(boxedParameter.InvariantName)),
+                        valueType),
+                    QueryCompilationContext.QueryContextParameter));
+
+            return new SqlParameterExpression(
+                queryParameter.Name,
+                queryParameter.Name,
+                valueType,
+                boxedParameter.IsNullable,
+                boxedParameter.TranslationMode,
+                column.TypeMapping);
         }
     }
 
@@ -279,6 +311,24 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         IReadOnlyList<string> columnNames,
         string tableAlias)
         => new ValuesExpression(tableAlias, columnParameters, columnNames);
+
+    // Rows are matched on the stored column value, so a cast that changes the target key's value (e.g. (byte)t.Id) can't be honored.
+    private static void ValidateMatchTargetKey(Expression targetKey)
+    {
+        while (targetKey is UnaryExpression
+            {
+                NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked or ExpressionType.TypeAs
+            } convert)
+        {
+            if (convert.Type != typeof(object)
+                && !convert.Type.IsAssignableFrom(convert.Operand.Type))
+            {
+                throw new InvalidOperationException(RelationalStrings.ExecuteMergeUnsupportedExpression(convert.Print()));
+            }
+
+            targetKey = convert.Operand;
+        }
+    }
 
     private static IProperty FindMappedProperty(ColumnExpression column, IEntityType entityType)
         => column.Column!.PropertyMappings
@@ -383,7 +433,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
             return !finder.Found;
         }
 
-        private Expression GetColumnReference(Expression value)
+        private Expression GetColumnReference(Expression value, bool applyDefaultTypeMapping = false)
         {
             var index = _values.FindIndex(v => ExpressionEqualityComparer.Instance.Equals(v, value));
             if (index < 0)
@@ -392,7 +442,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 _values.Add(value);
             }
 
-            Expression column = CreateColumn(index, value.Type, typeMapping: null);
+            Expression column = CreateColumn(
+                index,
+                value.Type,
+                applyDefaultTypeMapping
+                    ? visitor._typeMappingSource.FindMapping(value.Type.UnwrapNullableType(), visitor.QueryCompilationContext.Model)
+                    : null);
 
             // The SQL expression's type is never nullable; restore it so that e.g. .Value can be applied.
             return column.Type == value.Type ? column : Expression.Convert(column, value.Type);
@@ -442,6 +497,12 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
         public TableExpressionBase CreateSourceTable(string sourceParameterName)
         {
+            // The source table still needs a column when no value reads the source row, to have a row per source row.
+            if (_values.Count == 0)
+            {
+                _values.Add(Expression.Constant(1));
+            }
+
             var columnParameters = new SqlParameterExpression[_values.Count];
             var columnNames = new string[_values.Count];
             var queryContextParameter = Expression.Parameter(typeof(QueryContext), "queryContext");
@@ -457,7 +518,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                     QueryCompilationContext.QueryContextParameter);
 
                 columnNames[i] = $"c{i}";
-                var parameterName = $"{sourceParameterName}_{columnNames[i]}";
+                var parameterName = visitor.GenerateRuntimeParameterName($"{sourceParameterName}_{columnNames[i]}");
                 var queryParameter = visitor._queryCompilationContext.RegisterRuntimeParameter(parameterName, extractor);
                 columnParameters[i] = new SqlParameterExpression(
                     parameterName, parameterName, queryParameter.Type, nullable: false, translationMode: null, typeMapping: null);
@@ -470,9 +531,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         // is read from the source row (s.Name in s.Name.Length), so that the rest is translated and the column can be shared.
         private sealed class SourceMemberExtractor(MergeSourceColumns sourceColumns, LambdaExpression valueSelector) : ExpressionVisitor
         {
+            private bool _isMethodInstance;
+
             [return: NotNullIfNotNull(nameof(node))]
             public override Expression? Visit(Expression? node)
             {
+                var isMethodInstance = _isMethodInstance;
+                _isMethodInstance = false;
+
                 if (node is MemberExpression member)
                 {
                     var chain = new List<MemberExpression>();
@@ -492,7 +558,8 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                             prefixLength = chain.Count;
                         }
 
-                        var result = sourceColumns.GetColumnReference(chain[prefixLength - 1]);
+                        var result = sourceColumns.GetColumnReference(
+                            chain[prefixLength - 1], applyDefaultTypeMapping: isMethodInstance && prefixLength == chain.Count);
                         for (var i = prefixLength; i < chain.Count; i++)
                         {
                             result = Expression.MakeMemberAccess(result, chain[i].Member);
@@ -503,6 +570,17 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 }
 
                 return base.Visit(node);
+            }
+
+            // Some method translators need their instance's type mapping (e.g. SQLite's Trim), which a source column otherwise only gets
+            // from inference once it's translated.
+            protected override Expression VisitMethodCall(MethodCallExpression node)
+            {
+                _isMethodInstance = true;
+                var @object = Visit(node.Object);
+                _isMethodInstance = false;
+
+                return node.Update(@object, Visit(node.Arguments));
             }
 
             protected override Expression VisitParameter(ParameterExpression node)
