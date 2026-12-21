@@ -1857,6 +1857,17 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                 if (structuralProperty.IsCollection)
                 {
+                    // A nullable collection distinguishes a stored null from an empty collection. A complex collection without a setter or
+                    // a field can't be set to null, so it's emptied instead.
+#pragma warning disable EF1001 // Internal EF Core API usage.
+                    var nullableCollection = structuralProperty switch
+                    {
+                        INavigation { ForeignKey.IsRequiredDependent: false } => !structuralProperty.IsShadowProperty(),
+                        IComplexProperty { IsNullable: true } => structuralProperty.HasMaterializationSetter(),
+                        _ => false
+                    };
+#pragma warning restore EF1001 // Internal EF Core API usage.
+
                     var includeJsonEntityCollectionMethodCall =
                         Call(
                             IncludeJsonEntityCollectionMethodInfo.MakeGenericMethod(declaringClrType, relatedClrType),
@@ -1875,9 +1886,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             // Perform fixup only for non-tracking queries - for tracking queries the change tracker does fixup.
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
                             Constant(!entityTracking),
-                            // A nullable collection distinguishes a stored null from an empty collection
-                            Constant(structuralProperty is INavigation { ForeignKey.IsRequiredDependent: false }
-                                && !structuralProperty.IsShadowProperty()));
+                            Constant(nullableCollection));
 
                     return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                         ? includeJsonEntityCollectionMethodCall

@@ -10,8 +10,10 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 // ReSharper disable MethodHasAsyncOverload
 
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Runtime.CompilerServices;
 
 namespace Microsoft.EntityFrameworkCore.Update;
@@ -2894,6 +2896,258 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
                 Assert.False(context.ChangeTracker.HasChanges());
                 Assert.Equal(EntityState.Unchanged, context.Entry(parent).State);
             });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncAndQueryKindData))] // Issue #40079
+    public virtual async Task Json_complex_collection_with_an_initializer_is_loaded_as_stored(
+        bool async,
+        NullableJsonCollectionQuery queryKind)
+    {
+        var contextFactory = await InitializeInitializedJsonComplexCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                var optionalNull = InitializedJsonComplexCollectionOwner.Create("C");
+                optionalNull.Extra!.OptionalItems = null;
+                var withoutExtra = InitializedJsonComplexCollectionOwner.Create("D");
+                withoutExtra.Extra = null;
+
+                context.AddRange(
+                    InitializedJsonComplexCollectionOwner.Create("A", "Stored"),
+                    InitializedJsonComplexCollectionOwner.Create("B"),
+                    optionalNull,
+                    withoutExtra);
+                await context.SaveChangesAsync();
+
+                // The columns are nullable for the required collections too, since a derived type declares them
+                var sqlGenerationHelper = context.GetService<ISqlGenerationHelper>();
+                foreach (var (name, value) in new[] { ("C", "NULL"), ("D", "'null'") })
+                {
+                    var assignments = new[]
+                    {
+                        nameof(InitializedJsonComplexCollectionOwner.Items),
+                        nameof(InitializedJsonComplexCollectionOwner.ItemsWithoutInitializer),
+                        nameof(InitializedJsonComplexCollectionOwner.ObservableItems),
+                        nameof(InitializedJsonComplexCollectionOwner.EmptyArrayItems),
+                        nameof(InitializedJsonComplexCollectionOwner.OptionalItems),
+                        nameof(InitializedJsonComplexCollectionOwner.OptionalItemsWithoutSetter),
+                        nameof(InitializedJsonComplexCollectionOwner.NullItemsWithoutSetter)
+                    }.Select(c => $"{sqlGenerationHelper.DelimitIdentifier(c)} = {value}");
+
+                    await context.Database.ExecuteSqlRawAsync(
+                        $"UPDATE {GetDelimitedTableName<InitializedJsonComplexCollectionOwner>(context)} "
+                        + $"SET {string.Join(", ", assignments)} "
+                        + $"WHERE {sqlGenerationHelper.DelimitIdentifier("Name")} = '{name}'");
+                }
+            },
+            async context =>
+            {
+                var query = context.Set<InitializedJsonComplexCollectionOwner>().OrderBy(p => p.Name);
+                var owners = queryKind switch
+                {
+                    NullableJsonCollectionQuery.Tracking => await QueryList(query, async),
+                    NullableJsonCollectionQuery.NoTracking => await QueryList(query.AsNoTracking(), async),
+                    NullableJsonCollectionQuery.NoTrackingWithIdentityResolution
+                        => await QueryList(query.AsNoTrackingWithIdentityResolution(), async),
+                    _ => (await QueryList(query.Select(p => new { Owner = p, p.Name }), async)).Select(r => r.Owner).ToList()
+                };
+
+                Assert.Equal(["A", "B", "C", "D"], owners.Select(p => p.Name));
+
+                foreach (var owner in owners)
+                {
+                    string[] stored = owner.Name == "A" ? ["Stored"] : [];
+
+                    // The items added by the initializers are replaced with the stored ones, as for the nested collection. A required
+                    // collection is empty for a stored null.
+                    Assert.Equal(stored, owner.Items.Select(i => i.Value));
+                    Assert.Equal(stored, owner.ItemsWithoutInitializer.Select(i => i.Value));
+                    Assert.Equal(stored, owner.ObservableItems.Select(i => i.Value));
+                    Assert.Equal(stored, owner.Document.Tags.Select(i => i.Value));
+                    Assert.Empty(owner.EmptyArrayItems);
+
+                    if (owner.Name is "C" or "D")
+                    {
+                        Assert.Null(owner.OptionalItems);
+                    }
+                    else
+                    {
+                        Assert.Equal(stored, owner.OptionalItems!.Select(i => i.Value));
+                    }
+
+                    // These can't be set to null, nor to a new collection
+                    Assert.Equal(stored, owner.OptionalItemsWithoutSetter!.Select(i => i.Value));
+                    Assert.Null(owner.NullItemsWithoutSetter);
+
+                    // The collection created by the initializer is used, as for a collection navigation, rather than one EF creates
+                    Assert.Same(owner.InitialObservableItems, owner.ObservableItems);
+                }
+
+                Assert.Equal(["Stored"], owners[0].Extra!.OptionalItems!.Select(i => i.Value));
+                Assert.Empty(owners[1].Extra!.OptionalItems!);
+                Assert.Null(owners[2].Extra!.OptionalItems);
+                Assert.Null(owners[3].Extra);
+
+                // Here the nested collections are declared on what the query returns, instead of being loaded with their document
+                var documents = await QueryList(query.SelectMany(p => p.Documents), async);
+                Assert.Equal(["Stored", "", "", ""], documents.Select(d => string.Join(",", d.Tags.Select(t => t.Value))));
+
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))] // Issue #40079
+    public virtual async Task Json_complex_collection_with_an_initializer_loaded_by_a_tracking_query_saves_changes(bool async)
+    {
+        var contextFactory = await InitializeInitializedJsonComplexCollectionTest();
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                var owner = InitializedJsonComplexCollectionOwner.Create("A", "Stored");
+                owner.OptionalItems = null;
+                context.Add(owner);
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = await QuerySingle(context.Set<InitializedJsonComplexCollectionOwner>(), async);
+
+                Assert.False(context.ChangeTracker.HasChanges());
+
+                owner.Items.Add(new InitializedJsonComplexCollectionItem { Value = "Added" });
+                owner.OptionalItems = [new InitializedJsonComplexCollectionItem { Value = "Added" }];
+
+                // Another query returning the tracked entity keeps the changes
+                Assert.Same(owner, await QuerySingle(context.Set<InitializedJsonComplexCollectionOwner>(), async));
+                Assert.Equal(["Stored", "Added"], owner.Items.Select(i => i.Value));
+                Assert.Equal(["Added"], owner.OptionalItems.Select(i => i.Value));
+
+                await SaveChanges(context, async);
+            },
+            async context =>
+            {
+                var owner = await QuerySingle(context.Set<InitializedJsonComplexCollectionOwner>(), async);
+
+                Assert.Equal(["Stored", "Added"], owner.Items.Select(i => i.Value));
+                Assert.Equal(["Added"], owner.OptionalItems!.Select(i => i.Value));
+            });
+    }
+
+    protected virtual Task<ContextFactory<DbContext>> InitializeInitializedJsonComplexCollectionTest()
+        => InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb =>
+            {
+                mb.Entity<InitializedJsonComplexCollectionBase>();
+                mb.Entity<InitializedJsonComplexCollectionOwner>(b =>
+                {
+                    b.ComplexCollection(e => e.Items, i => i.ToJson());
+                    b.ComplexCollection(e => e.ItemsWithoutInitializer, i => i.ToJson());
+                    b.ComplexCollection(e => e.ObservableItems, i => i.ToJson());
+                    b.ComplexCollection(e => e.EmptyArrayItems, i => i.ToJson());
+                    b.ComplexCollection(e => e.OptionalItems, i => i.ToJson());
+                    b.ComplexCollection(e => e.OptionalItemsWithoutSetter, i => i.ToJson());
+                    b.ComplexCollection(e => e.NullItemsWithoutSetter, i => i.ToJson());
+                    b.ComplexProperty(
+                        e => e.Document, d =>
+                        {
+                            d.ToJson();
+                            d.ComplexCollection(x => x.Tags);
+                        });
+                    b.ComplexCollection(
+                        e => e.Documents, d =>
+                        {
+                            d.ToJson();
+                            d.ComplexCollection(x => x.Tags);
+                        });
+                    b.OwnsOne(e => e.Extra, x => x.ComplexCollection(y => y.OptionalItems, i => i.ToJson()));
+                });
+            });
+
+    private class InitializedJsonComplexCollectionBase
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = null!;
+    }
+
+    private class InitializedJsonComplexCollectionOwner : InitializedJsonComplexCollectionBase
+    {
+        private readonly List<InitializedJsonComplexCollectionItem> _storage = [new() { Value = "Initializer" }];
+
+        public InitializedJsonComplexCollectionOwner()
+            => InitialObservableItems = ObservableItems;
+
+        // Collections that start with an item, e.g. a default set by the application
+        public List<InitializedJsonComplexCollectionItem> Items { get; set; } = [new() { Value = "Initializer" }];
+        public List<InitializedJsonComplexCollectionItem>? OptionalItems { get; set; } = [new() { Value = "Initializer" }];
+
+        public List<InitializedJsonComplexCollectionItem> ItemsWithoutInitializer { get; set; } = null!;
+
+        // A collection whose initializer creates a different type than EF would for the property type (List<T> for IList<T>)
+        public IList<InitializedJsonComplexCollectionItem> ObservableItems { get; set; } =
+            new ObservableCollection<InitializedJsonComplexCollectionItem> { new() { Value = "Initializer" } };
+
+        [NotMapped]
+        public IList<InitializedJsonComplexCollectionItem> InitialObservableItems { get; }
+
+        // An empty collection that can't be cleared; it doesn't need to be
+        public IList<InitializedJsonComplexCollectionItem> EmptyArrayItems { get; set; } =
+            Array.Empty<InitializedJsonComplexCollectionItem>();
+
+        // Collections with neither a setter nor a field that EF finds, which can only be loaded by changing the existing collection
+        public List<InitializedJsonComplexCollectionItem>? OptionalItemsWithoutSetter
+            => _storage;
+
+        public List<InitializedJsonComplexCollectionItem>? NullItemsWithoutSetter
+            => null;
+
+        // The same collection nested in a JSON complex property, for comparison
+        public InitializedJsonComplexCollectionDocument Document { get; set; } = new();
+        public List<InitializedJsonComplexCollectionDocument> Documents { get; set; } = [];
+
+        // An optional owned type sharing the table, which is null when its columns are
+        public InitializedJsonComplexCollectionExtra? Extra { get; set; }
+
+        public static InitializedJsonComplexCollectionOwner Create(string name, params string[] values)
+        {
+            var owner = new InitializedJsonComplexCollectionOwner
+            {
+                Name = name,
+                Items = CreateItems(),
+                ItemsWithoutInitializer = CreateItems(),
+                ObservableItems = CreateItems(),
+                OptionalItems = CreateItems(),
+                Document = new InitializedJsonComplexCollectionDocument { Tags = CreateItems() },
+                Documents = [new InitializedJsonComplexCollectionDocument { Tags = CreateItems() }],
+                Extra = new InitializedJsonComplexCollectionExtra { Name = name, OptionalItems = CreateItems() }
+            };
+            owner._storage.Clear();
+            owner._storage.AddRange(CreateItems());
+
+            return owner;
+
+            List<InitializedJsonComplexCollectionItem> CreateItems()
+                => values.Select(v => new InitializedJsonComplexCollectionItem { Value = v }).ToList();
+        }
+    }
+
+    private class InitializedJsonComplexCollectionExtra
+    {
+        public string Name { get; set; } = null!;
+        public List<InitializedJsonComplexCollectionItem>? OptionalItems { get; set; } = [new() { Value = "Initializer" }];
+    }
+
+    private class InitializedJsonComplexCollectionDocument
+    {
+        public List<InitializedJsonComplexCollectionItem> Tags { get; set; } = [new() { Value = "Initializer" }];
+    }
+
+    private class InitializedJsonComplexCollectionItem
+    {
+        public string? Value { get; set; }
     }
 
     private static Task<int> SaveChanges(DbContext context, bool async)

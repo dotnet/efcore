@@ -2600,6 +2600,161 @@ FROM [NotifyingNullableJsonParent] AS [n]
 """);
     }
 
+    public override async Task Json_complex_collection_with_an_initializer_is_loaded_as_stored(
+        bool async,
+        NullableJsonCollectionQuery queryKind)
+    {
+        await base.Json_complex_collection_with_an_initializer_is_loaded_as_stored(async, queryKind);
+
+        AssertSql(
+            """
+@p0='{"Tags":[{"Value":"Stored"}]}' (Nullable = false) (Size = 4000)
+@p1='[{"Tags":[{"Value":"Stored"}]}]' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
+@p3='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p4='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p5=NULL (Nullable = false) (Size = 4000)
+@p6='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p7='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p8='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p9='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 55)
+@p11='A' (Nullable = false) (Size = 4000)
+@p12='A' (Size = 4000)
+@p13='{"Tags":[]}' (Nullable = false) (Size = 4000)
+@p14='[{"Tags":[]}]' (Nullable = false) (Size = 4000)
+@p15='[]' (Nullable = false) (Size = 4000)
+@p16='[]' (Nullable = false) (Size = 4000)
+@p17='[]' (Nullable = false) (Size = 4000)
+@p18=NULL (Nullable = false) (Size = 4000)
+@p19='[]' (Nullable = false) (Size = 4000)
+@p20='[]' (Nullable = false) (Size = 4000)
+@p21='[]' (Nullable = false) (Size = 4000)
+@p22='[]' (Nullable = false) (Size = 4000)
+@p23='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 55)
+@p24='B' (Nullable = false) (Size = 4000)
+@p25='B' (Size = 4000)
+@p26='{"Tags":[]}' (Nullable = false) (Size = 4000)
+@p27='[{"Tags":[]}]' (Nullable = false) (Size = 4000)
+@p28='[]' (Nullable = false) (Size = 4000)
+@p29='[]' (Nullable = false) (Size = 4000)
+@p30='[]' (Nullable = false) (Size = 4000)
+@p31=NULL (Nullable = false) (Size = 4000)
+@p32='[]' (Nullable = false) (Size = 4000)
+@p33='[]' (Nullable = false) (Size = 4000)
+@p34='[]' (Nullable = false) (Size = 4000)
+@p35=NULL (Nullable = false) (Size = 4000)
+@p36='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 55)
+@p37='C' (Nullable = false) (Size = 4000)
+@p38='C' (Size = 4000)
+@p39='{"Tags":[]}' (Nullable = false) (Size = 4000)
+@p40='[{"Tags":[]}]' (Nullable = false) (Size = 4000)
+@p41='[]' (Nullable = false) (Size = 4000)
+@p42='[]' (Nullable = false) (Size = 4000)
+@p43='[]' (Nullable = false) (Size = 4000)
+@p44=NULL (Nullable = false) (Size = 4000)
+@p45='[]' (Nullable = false) (Size = 4000)
+@p46='[]' (Nullable = false) (Size = 4000)
+@p47='[]' (Nullable = false) (Size = 4000)
+@p48='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 55)
+@p49='D' (Nullable = false) (Size = 4000)
+
+SET NOCOUNT ON;
+MERGE [InitializedJsonComplexCollectionBase] USING (
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, 0),
+(@p13, @p14, @p15, @p16, @p17, @p18, @p19, @p20, @p21, @p22, @p23, @p24, @p25, 1),
+(@p26, @p27, @p28, @p29, @p30, @p31, @p32, @p33, @p34, @p35, @p36, @p37, @p38, 2)) AS i ([Document], [Documents], [EmptyArrayItems], [Items], [ItemsWithoutInitializer], [NullItemsWithoutSetter], [ObservableItems], [OptionalItems], [OptionalItemsWithoutSetter], [Extra_OptionalItems], [Discriminator], [Name], [Extra_Name], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([Document], [Documents], [EmptyArrayItems], [Items], [ItemsWithoutInitializer], [NullItemsWithoutSetter], [ObservableItems], [OptionalItems], [OptionalItemsWithoutSetter], [Extra_OptionalItems], [Discriminator], [Name], [Extra_Name])
+VALUES (i.[Document], i.[Documents], i.[EmptyArrayItems], i.[Items], i.[ItemsWithoutInitializer], i.[NullItemsWithoutSetter], i.[ObservableItems], i.[OptionalItems], i.[OptionalItemsWithoutSetter], i.[Extra_OptionalItems], i.[Discriminator], i.[Name], i.[Extra_Name])
+OUTPUT INSERTED.[Id], i._Position;
+INSERT INTO [InitializedJsonComplexCollectionBase] ([Document], [Documents], [EmptyArrayItems], [Items], [ItemsWithoutInitializer], [NullItemsWithoutSetter], [ObservableItems], [OptionalItems], [OptionalItemsWithoutSetter], [Discriminator], [Name])
+OUTPUT INSERTED.[Id]
+VALUES (@p39, @p40, @p41, @p42, @p43, @p44, @p45, @p46, @p47, @p48, @p49);
+""",
+            //
+            """
+UPDATE [InitializedJsonComplexCollectionBase] SET [Items] = NULL, [ItemsWithoutInitializer] = NULL, [ObservableItems] = NULL, [EmptyArrayItems] = NULL, [OptionalItems] = NULL, [OptionalItemsWithoutSetter] = NULL, [NullItemsWithoutSetter] = NULL WHERE [Name] = 'C'
+""",
+            //
+            """
+UPDATE [InitializedJsonComplexCollectionBase] SET [Items] = 'null', [ItemsWithoutInitializer] = 'null', [ObservableItems] = 'null', [EmptyArrayItems] = 'null', [OptionalItems] = 'null', [OptionalItemsWithoutSetter] = 'null', [NullItemsWithoutSetter] = 'null' WHERE [Name] = 'D'
+""",
+            //
+            """
+SELECT [i].[Id], [i].[Discriminator], [i].[Name], [i].[Document], [i].[Documents], [i].[EmptyArrayItems], [i].[Items], [i].[ItemsWithoutInitializer], [i].[NullItemsWithoutSetter], [i].[ObservableItems], [i].[OptionalItems], [i].[OptionalItemsWithoutSetter], [i].[Extra_Name], [i].[Extra_OptionalItems]
+FROM [InitializedJsonComplexCollectionBase] AS [i]
+WHERE [i].[Discriminator] = N'InitializedJsonComplexCollectionOwner'
+ORDER BY [i].[Name]
+""",
+            //
+            """
+SELECT [d].[Tags]
+FROM [InitializedJsonComplexCollectionBase] AS [i]
+CROSS APPLY OPENJSON([i].[Documents], '$') WITH ([Tags] nvarchar(max) '$.Tags' AS JSON) AS [d]
+WHERE [i].[Discriminator] = N'InitializedJsonComplexCollectionOwner'
+ORDER BY [i].[Name]
+""");
+    }
+
+    public override async Task Json_complex_collection_with_an_initializer_loaded_by_a_tracking_query_saves_changes(bool async)
+    {
+        await base.Json_complex_collection_with_an_initializer_loaded_by_a_tracking_query_saves_changes(async);
+
+        AssertSql(
+            """
+@p0='{"Tags":[{"Value":"Stored"}]}' (Nullable = false) (Size = 4000)
+@p1='[{"Tags":[{"Value":"Stored"}]}]' (Nullable = false) (Size = 4000)
+@p2='[]' (Nullable = false) (Size = 4000)
+@p3='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p4='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p5=NULL (Nullable = false) (Size = 4000)
+@p6='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p7=NULL (Nullable = false) (Size = 4000)
+@p8='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p9='[{"Value":"Stored"}]' (Nullable = false) (Size = 4000)
+@p10='InitializedJsonComplexCollectionOwner' (Nullable = false) (Size = 55)
+@p11='A' (Nullable = false) (Size = 4000)
+@p12='A' (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [InitializedJsonComplexCollectionBase] ([Document], [Documents], [EmptyArrayItems], [Items], [ItemsWithoutInitializer], [NullItemsWithoutSetter], [ObservableItems], [OptionalItems], [OptionalItemsWithoutSetter], [Extra_OptionalItems], [Discriminator], [Name], [Extra_Name])
+OUTPUT INSERTED.[Id]
+VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12);
+""",
+            //
+            """
+SELECT TOP(2) [i].[Id], [i].[Discriminator], [i].[Name], [i].[Document], [i].[Documents], [i].[EmptyArrayItems], [i].[Items], [i].[ItemsWithoutInitializer], [i].[NullItemsWithoutSetter], [i].[ObservableItems], [i].[OptionalItems], [i].[OptionalItemsWithoutSetter], [i].[Extra_Name], [i].[Extra_OptionalItems]
+FROM [InitializedJsonComplexCollectionBase] AS [i]
+WHERE [i].[Discriminator] = N'InitializedJsonComplexCollectionOwner'
+""",
+            //
+            """
+SELECT TOP(2) [i].[Id], [i].[Discriminator], [i].[Name], [i].[Document], [i].[Documents], [i].[EmptyArrayItems], [i].[Items], [i].[ItemsWithoutInitializer], [i].[NullItemsWithoutSetter], [i].[ObservableItems], [i].[OptionalItems], [i].[OptionalItemsWithoutSetter], [i].[Extra_Name], [i].[Extra_OptionalItems]
+FROM [InitializedJsonComplexCollectionBase] AS [i]
+WHERE [i].[Discriminator] = N'InitializedJsonComplexCollectionOwner'
+""",
+            //
+            """
+@p0='[{"Value":"Stored"},{"Value":"Added"}]' (Nullable = false) (Size = 4000)
+@p1='[{"Value":"Added"}]' (Nullable = false) (Size = 4000)
+@p2='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [InitializedJsonComplexCollectionBase] SET [Items] = @p0, [OptionalItems] = @p1
+OUTPUT 1
+WHERE [Id] = @p2;
+""",
+            //
+            """
+SELECT TOP(2) [i].[Id], [i].[Discriminator], [i].[Name], [i].[Document], [i].[Documents], [i].[EmptyArrayItems], [i].[Items], [i].[ItemsWithoutInitializer], [i].[NullItemsWithoutSetter], [i].[ObservableItems], [i].[OptionalItems], [i].[OptionalItemsWithoutSetter], [i].[Extra_Name], [i].[Extra_OptionalItems]
+FROM [InitializedJsonComplexCollectionBase] AS [i]
+WHERE [i].[Discriminator] = N'InitializedJsonComplexCollectionOwner'
+""");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqlServerTestStoreFactory.Instance;
 }
