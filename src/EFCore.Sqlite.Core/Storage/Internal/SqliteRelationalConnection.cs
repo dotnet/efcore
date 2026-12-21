@@ -105,7 +105,8 @@ public class SqliteRelationalConnection : RelationalConnection, ISqliteRelationa
                     => input == null
                     || pattern == null
                         ? null
-                        : Regex.IsMatch(input, pattern, RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(1000)),
+                        // Leave the timeout unspecified to honor AppDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", ...).
+                        : Regex.IsMatch(input, pattern, RegexOptions.NonBacktracking),
                 isDeterministic: true);
 
             sqliteConnection.CreateFunction(

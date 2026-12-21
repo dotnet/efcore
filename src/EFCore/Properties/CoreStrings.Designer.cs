@@ -1378,6 +1378,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 comparisonOperator, entityType);
 
         /// <summary>
+        ///     An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.
+        /// </summary>
+        public static string EntityReactivatedDuringCascade
+            => GetString("EntityReactivatedDuringCascade");
+
+        /// <summary>
         ///     The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.
         /// </summary>
         public static string EntityRequiresKey(object? entityType)
@@ -2079,6 +2085,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("InvalidTypeConversionWithInclude", nameof(includeExpression), nameof(type)),
                 includeExpression, type);
+
+        /// <summary>
+        ///     Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.
+        /// </summary>
+        public static string InvalidValueConverterExpression
+            => GetString("InvalidValueConverterExpression");
 
         /// <summary>
         ///     A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.

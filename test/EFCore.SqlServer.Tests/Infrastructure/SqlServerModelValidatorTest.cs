@@ -1665,22 +1665,37 @@ public class SqlServerModelValidatorTest : RelationalModelValidatorTest
             modelBuilder);
     }
 
-    [Fact]
-    public virtual void Does_not_throw_for_full_text_index_on_string_column()
+    [Theory]
+    [InlineData("nvarchar(max)")]
+    [InlineData("NVARCHAR(max)")]
+    [InlineData("VarCHaR(max)")]
+    public virtual void Does_not_throw_for_full_text_index_on_string_column(string storeType)
     {
         var modelBuilder = CreateConventionModelBuilder();
 
-        modelBuilder.Entity<FullTextEntityValid>(b => b.HasFullTextIndex(e => e.Title).UseKeyIndex("PK_FullTextEntityValid"));
+        modelBuilder.Entity<FullTextEntityValid>(b =>
+        {
+            b.Property(e => e.Title).HasColumnType(storeType);
+            b.HasFullTextIndex(e => e.Title).UseKeyIndex("PK_FullTextEntityValid");
+        });
 
         Validate(modelBuilder);
     }
 
-    [Fact]
-    public virtual void Does_not_throw_for_full_text_index_on_byte_array_column()
+    [Theory]
+    [InlineData("varbinary(max)")]
+    [InlineData("VARBINARY(max)")]
+    [InlineData("binary(32)")]
+    [InlineData("BINARY(32)")]
+    public virtual void Does_not_throw_for_full_text_index_on_byte_array_column(string storeType)
     {
         var modelBuilder = CreateConventionModelBuilder();
 
-        modelBuilder.Entity<FullTextEntityWithBinary>(b => b.HasFullTextIndex(e => e.Document).UseKeyIndex("PK_FullTextEntityWithBinary"));
+        modelBuilder.Entity<FullTextEntityWithBinary>(b =>
+        {
+            b.Property(e => e.Document).HasColumnType(storeType);
+            b.HasFullTextIndex(e => e.Document).UseKeyIndex("PK_FullTextEntityWithBinary");
+        });
 
         Validate(modelBuilder);
     }

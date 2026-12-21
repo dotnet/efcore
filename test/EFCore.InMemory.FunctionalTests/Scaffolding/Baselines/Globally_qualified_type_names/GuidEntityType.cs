@@ -63,6 +63,7 @@ public partial class GuidEntityType
         id.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new global::Microsoft.EntityFrameworkCore.ChangeTracking.EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("GuidUnsafeAccessors.Id", "TestNamespace") });
 
         var value = runtimeEntityType.AddProperty(
             "Value",
@@ -98,6 +99,7 @@ public partial class GuidEntityType
             storeGenerationIndex: -1);
         value.TypeMapping = global::Microsoft.EntityFrameworkCore.InMemory.Storage.Internal.InMemoryTypeMapping<global::System.Guid>.Default.Clone(
             jsonValueReaderWriter: global::Microsoft.EntityFrameworkCore.Storage.Json.JsonGuidReaderWriter.Instance);
+        value.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("GuidUnsafeAccessors.Value", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

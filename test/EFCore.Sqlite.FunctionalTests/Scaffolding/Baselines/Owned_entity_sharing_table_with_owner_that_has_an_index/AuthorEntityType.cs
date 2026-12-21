@@ -83,6 +83,7 @@ public partial class AuthorEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         name.TypeMapping = SqliteStringTypeMapping.Default;
+        name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("AuthorUnsafeAccessors.Name", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { postId });
@@ -136,6 +137,7 @@ public partial class AuthorEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        author.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PostUnsafeAccessors.Author", "TestNamespace") });
         return runtimeForeignKey;
     }
 

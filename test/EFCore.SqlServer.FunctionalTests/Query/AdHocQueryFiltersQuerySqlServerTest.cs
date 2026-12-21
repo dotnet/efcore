@@ -1049,6 +1049,42 @@ ORDER BY [d].[GroupId]
 """);
     }
 
+    public override async Task GroupBy_lifted_aggregate_with_subquery_over_required_navigation_with_query_filter(bool async)
+    {
+        await base.GroupBy_lifted_aggregate_with_subquery_over_required_navigation_with_query_filter(async);
+
+        AssertSql(
+            """
+SELECT [d].[GroupId] AS [Key], MAX([p0].[Value]) AS [MaxValue], (
+    SELECT COUNT(*)
+    FROM [Dependents] AS [d0]
+    INNER JOIN (
+        SELECT [p1].[Id], [p1].[Value]
+        FROM [Principals] AS [p1]
+        WHERE [p1].[Filtered] = CAST(0 AS bit)
+    ) AS [p2] ON [d0].[PrincipalId] = [p2].[Id]
+    WHERE [d0].[GroupId] = [d].[GroupId] AND [p2].[Value] > 0) AS [WithPrincipal]
+FROM [Dependents] AS [d]
+LEFT JOIN (
+    SELECT [p].[Id], [p].[Value]
+    FROM [Principals] AS [p]
+    WHERE [p].[Filtered] = CAST(0 AS bit)
+) AS [p0] ON [d].[PrincipalId] = [p0].[Id]
+GROUP BY [d].[GroupId]
+""",
+            //
+            """
+SELECT [d].[GroupId] AS [Key], MAX([p].[Value]) AS [MaxValue], (
+    SELECT COUNT(*)
+    FROM [Dependents] AS [d0]
+    INNER JOIN [Principals] AS [p0] ON [d0].[PrincipalId] = [p0].[Id]
+    WHERE [d0].[GroupId] = [d].[GroupId] AND [p0].[Value] > 0) AS [WithPrincipal]
+FROM [Dependents] AS [d]
+INNER JOIN [Principals] AS [p] ON [d].[PrincipalId] = [p].[Id]
+GROUP BY [d].[GroupId]
+""");
+    }
+
     public override async Task Repeated_single_result_subquery_with_non_deterministic_query_filter(bool async)
     {
         await base.Repeated_single_result_subquery_with_non_deterministic_query_filter(async);

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.Azure.Cosmos;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Storage.Internal;
@@ -70,6 +71,7 @@ public partial class IndexedDataEntityType
             storeGenerationIndex: -1);
         id.TypeMapping = CosmosTypeMapping<int>.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Id", "TestNamespace") });
 
         var partitionId = runtimeEntityType.AddProperty(
             "PartitionId",
@@ -105,6 +107,7 @@ public partial class IndexedDataEntityType
             storeGenerationIndex: -1);
         partitionId.TypeMapping = CosmosTypeMapping<string>.Default;
         partitionId.SetCurrentValueComparer(new EntryCurrentValueComparer<string>(partitionId));
+        partitionId.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.PartitionId", "TestNamespace") });
 
         var category = runtimeEntityType.AddProperty(
             "Category",
@@ -138,6 +141,7 @@ public partial class IndexedDataEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         category.TypeMapping = CosmosTypeMapping<string>.Default;
+        category.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Category", "TestNamespace") });
 
         var description = runtimeEntityType.AddProperty(
             "Description",
@@ -173,6 +177,7 @@ public partial class IndexedDataEntityType
         description.TypeMapping = CosmosTypeMapping<string>.Default;
         description.AddAnnotation("Cosmos:FullTextSearchLanguage", null);
         description.AddAnnotation("Cosmos:IsFullTextSearchEnabled", true);
+        description.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Description", "TestNamespace") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",
@@ -231,14 +236,15 @@ public partial class IndexedDataEntityType
                 ReadOnlyMemory<float> (ReadOnlyMemory<float> v) => v),
             keyComparer: ValueComparer<ReadOnlyMemory<float>>.Default,
             providerValueComparer: ValueComparer<float[]>.DefaultWithStructuralComparisons,
-            converter: new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v) => ReadOnlyMemoryConverter<float>.ToMemory(v)),
+            converter: new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v, DbContext context) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v, DbContext context) => ReadOnlyMemoryConverter<float>.ToMemory(v)),
             jsonValueReaderWriter: new JsonConvertedValueReaderWriter<ReadOnlyMemory<float>, IEnumerable<float>>(
                 new JsonCollectionOfStructsReaderWriter<float[], float>(
                     JsonFloatReaderWriter.Instance),
-                new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v) => ReadOnlyMemoryConverter<float>.ToMemory(v))));
+                new ValueConverter<ReadOnlyMemory<float>, float[]>(float[] (ReadOnlyMemory<float> v, DbContext context) => ReadOnlyMemoryConverter<float>.ToArray(v), ReadOnlyMemory<float> (float[] v, DbContext context) => ReadOnlyMemoryConverter<float>.ToMemory(v))));
         embedding.SetSentinelFromProviderValue(new float[0]);
         embedding.AddAnnotation("Cosmos:VectorDimensions", 4);
         embedding.AddAnnotation("Cosmos:VectorDistanceFunction", DistanceFunction.Cosine);
+        embedding.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Embedding", "TestNamespace") });
 
         var notes = runtimeEntityType.AddProperty(
             "Notes",
@@ -272,6 +278,7 @@ public partial class IndexedDataEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         notes.TypeMapping = CosmosTypeMapping<string>.Default;
+        notes.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Notes", "TestNamespace") });
 
         var region = runtimeEntityType.AddProperty(
             "Region",
@@ -305,6 +312,7 @@ public partial class IndexedDataEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         region.TypeMapping = CosmosTypeMapping<string>.Default;
+        region.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("IndexedDataUnsafeAccessors.Region", "TestNamespace") });
 
         var __id = runtimeEntityType.AddProperty(
             "__id",

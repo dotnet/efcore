@@ -352,6 +352,23 @@ _ = await context.Blogs.OrderBy(b => b.Name).Take(toTake).ToListAsync();
 """);
 
     [Fact]
+    public virtual Task TakeLast_with_constant()
+        => Test(
+            """
+var ids = await context.Posts.OrderBy(p => p.Id).TakeLast(2).Select(p => p.Id).ToListAsync();
+Assert.Equal(new[] { 22, 23 }, ids);
+""");
+
+    [Fact]
+    public virtual Task SkipLast_with_parameter()
+        => Test(
+            """
+var toSkip = 2;
+var ids = await context.Posts.OrderBy(p => p.Id).SkipLast(toSkip).Select(p => p.Id).ToListAsync();
+Assert.Equal(new[] { 11, 12, 21 }, ids);
+""");
+
+    [Fact]
     public virtual Task Skip_Take_with_parameters()
         => Test(
             """
@@ -441,6 +458,17 @@ var blogs = await context.Blogs.GroupBy(b => b.Name)
         => Test(
             """
 var blogs = await context.Blogs.GroupBy(b => b.Name).Where(g => new List<int> { g.Count(), -1 }.Contains(1)).Select(g => g.Key).ToListAsync();
+""");
+
+    // An aggregate over a reference navigation is lifted into the grouped query, and the rest of the projection, here a
+    // subquery correlated on the key, still goes through navigation expansion (#39690).
+    [Fact]
+    public virtual Task GroupBy_lifted_aggregate_over_navigation_with_subquery()
+        => Test(
+            """
+var posts = await context.Posts.GroupBy(p => p.Title)
+    .Select(g => new { g.Key, BlogName = g.Max(p => p.Blog!.Name), Blogs = context.Blogs.Count(b => b.Name == g.Key) })
+    .ToListAsync();
 """);
 
     #endregion Regular operators

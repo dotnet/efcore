@@ -38,7 +38,7 @@ public sealed class SqliteJsonByteArrayReaderWriter : JsonValueReaderWriter<byte
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override byte[] FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override byte[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => Convert.FromHexString(manager.CurrentReader.GetString()!);
 
     /// <summary>
@@ -47,7 +47,7 @@ public sealed class SqliteJsonByteArrayReaderWriter : JsonValueReaderWriter<byte
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void ToJsonTyped(Utf8JsonWriter writer, byte[] value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, byte[] value, DbContext? context = null)
         => writer.WriteStringValue(Convert.ToHexString(value));
 
     /// <inheritdoc />

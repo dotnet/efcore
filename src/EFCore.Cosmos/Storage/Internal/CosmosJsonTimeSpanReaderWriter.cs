@@ -30,11 +30,11 @@ public sealed class CosmosJsonTimeSpanReaderWriter : JsonValueReaderWriter<TimeS
     }
 
     /// <inheritdoc />
-    public override TimeSpan FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override TimeSpan FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => TimeSpan.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, TimeSpan value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, TimeSpan value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString("c", CultureInfo.InvariantCulture));
 
     /// <inheritdoc />

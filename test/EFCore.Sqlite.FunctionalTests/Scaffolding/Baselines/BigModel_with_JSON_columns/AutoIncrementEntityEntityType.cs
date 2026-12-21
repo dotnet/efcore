@@ -66,6 +66,7 @@ public partial class AutoIncrementEntityEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("AutoIncrementEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var name = runtimeEntityType.AddProperty(
             "Name",
@@ -100,6 +101,7 @@ public partial class AutoIncrementEntityEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         name.TypeMapping = SqliteStringTypeMapping.Default;
+        name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("AutoIncrementEntityUnsafeAccessors.Name", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { id });

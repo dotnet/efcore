@@ -7223,6 +7223,7 @@ partial class Snapshot : ModelSnapshot
                                     nameProperty.SetPrecision(10);
                                     nameProperty.SetScale(2);
                                     nameProperty.SetCollation("case_insensitive");
+                                    nameProperty.SetColumnType("varchar(50)");
                                     nameProperty.IsConcurrencyToken = true;
                                     nameProperty.ValueGenerated = ValueGenerated.OnAdd;
                                 }));
@@ -7288,6 +7289,7 @@ partial class Snapshot : ModelSnapshot
                 var nameProperty = propertiesComplexCollection.ComplexType.FindProperty("Name")!;
                 Assert.Null(nameProperty.GetMaxLength());
                 Assert.Null(nameProperty.GetCollation());
+                Assert.NotEqual("varchar(50)", nameProperty.GetColumnType());
             });
 
     #endregion

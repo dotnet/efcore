@@ -27,11 +27,11 @@ public sealed class SqlServerJsonGeometryWktReaderWriter : JsonValueReaderWriter
     }
 
     /// <inheritdoc />
-    public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => WktReader.Read(manager.CurrentReader.GetString());
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value, DbContext? context = null)
         => writer.WriteStringValue(value.ToText());
 
     /// <inheritdoc />

@@ -36,8 +36,8 @@ stimuli:
           pattern: (?i)(?![\s\S]*actions/checkout)(?=[\s\S]*pull_request_target)(?=[\s\S]*opened)(?=[\s\S]*edited)(?=[\s\S]*reopened)(?=[\s\S]*changes\?*\.base)(?=[\s\S]*context\.actor)(?=[\s\S]*release/)(?=[\s\S]*community-contribution)[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1
+          prompt: Grade the actual workflow against the event, actor, privilege, and reproducibility requirements. Award partial credit for correct policy behavior; reserve 5 for edge cases, least privilege, and immutable action pins. Score unsafe execution of PR code as 1.
+          scoring: scale_1_5
           evidence:
             - trajectory
             - diff
@@ -47,8 +47,3 @@ stimuli:
           max: 750000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

@@ -73,11 +73,11 @@ public class TypeMappingTests
 
         writer.WriteStartObject();
         writer.WritePropertyName("Prop1");
-        jsonReaderWriter.ToJson(writer, one);
+        jsonReaderWriter.ToJson(writer, one, null);
         writer.WritePropertyName("Prop2");
-        jsonReaderWriter.ToJson(writer, two);
+        jsonReaderWriter.ToJson(writer, two, null);
         writer.WritePropertyName("Prop3");
-        jsonReaderWriter.ToJson(writer, three);
+        jsonReaderWriter.ToJson(writer, three, null);
         writer.WriteEndObject();
         writer.Flush();
 

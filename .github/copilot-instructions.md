@@ -34,7 +34,7 @@ Set `EF_TEST_REWRITE_BASELINES=1` to rewrite SQL and compiled-model baselines. P
 - Tests should be deterministic and culture-independent.
 - Test assertions should be specific and precise (e.g., asserts contents, not just the length of a collection). However, avoid over-specifying tests to the point where they become brittle and tightly coupled to implementation details or external dependencies (e.g. error messages coming from the database).
 - Preserve public API and binary compatibility. Prefer overloads over changing shipped signatures. If you need to break a public API, add a new API instead and mark the old one as obsolete. Use `ObsoleteAttribute` with the message pointing to the new API
-- Types are public by default. Types under `.Internal` or marked `[EntityFrameworkInternal]` must use the repository's internal-API XML documentation pattern on all members and they don't need to preserve compatibility.
+- Types are public by default. Avoid `internal` accessibility for APIs; expose implementation-only APIs as `public` or `protected` and mark them as pubternal using `[EntityFrameworkInternal]` or an `.Internal` namespace. Pubternal APIs must use the repository's internal-API XML documentation pattern on all members and don't need to preserve compatibility.
 - User-facing messages come from the owning project's `.resx` resource and generated `*Strings.Designer.cs`.
 - Configure asynchronous calls using `ConfigureAwait(false)`.
 - For APIs that activate or construct types, plan NativeAOT-safe activation explicitly; prefer strongly typed factories or generic construction over reflection. When reflection or runtime generation is unavoidable, use the established annotations and guards.
