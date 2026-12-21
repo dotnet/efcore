@@ -601,6 +601,7 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
         _isUnique = unique;
 
         if (unique == false
+            && !IsOwnership
             && IsRequiredDependent)
         {
             throw new InvalidOperationException(
@@ -774,6 +775,7 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
         EnsureMutable();
 
         if (!IsUnique
+            && !IsOwnership
             && required == true)
         {
             throw new InvalidOperationException(
@@ -785,14 +787,15 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
 
         _isRequiredDependentConfigurationSource = required == null
             ? null
-            : configurationSource.Max(_isRequiredConfigurationSource);
+            : configurationSource.Max(_isRequiredDependentConfigurationSource);
 
         return IsRequiredDependent != oldRequired
             ? DeclaringEntityType.Model.ConventionDispatcher.OnForeignKeyDependentRequirednessChanged(Builder)
             : oldRequired;
     }
 
-    private const bool DefaultIsRequiredDependent = false;
+    private bool DefaultIsRequiredDependent
+        => IsOwnership && !IsUnique;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -1178,27 +1181,7 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
         Check.NotNull(principalEntityType);
         Check.NotNull(dependentEntityType);
 
-        return !ArePropertyCountsEqual(principalProperties, dependentProperties)
-            ? shouldThrow
-                ? throw new InvalidOperationException(
-                    CoreStrings.ForeignKeyCountMismatch(
-                        dependentProperties.Format(),
-                        dependentEntityType.DisplayName(),
-                        principalProperties.Format(),
-                        principalEntityType.DisplayName()))
-                : false
-            : ArePropertyTypesCompatible(principalProperties, dependentProperties)
-            || (principalEntityType.Model is Model model
-                && ReferenceEquals(model, dependentEntityType.Model)
-                && model.IsInModelSnapshot)
-            || (shouldThrow
-                ? throw new InvalidOperationException(
-                    CoreStrings.ForeignKeyTypeMismatch(
-                        dependentProperties.Format(includeTypes: true),
-                        dependentEntityType.DisplayName(),
-                        principalProperties.Format(includeTypes: true),
-                        principalEntityType.DisplayName()))
-                : false);
+        return !ArePropertyCountsEqual(principalProperties, dependentProperties) ? shouldThrow ? throw new InvalidOperationException( CoreStrings.ForeignKeyCountMismatch( dependentProperties.Format(), dependentEntityType.DisplayName(), principalProperties.Format(), principalEntityType.DisplayName())) : false : ArePropertyTypesCompatible(principalProperties, dependentProperties) || (principalEntityType.Model is Model model && ReferenceEquals(model, dependentEntityType.Model) && model.IsInModelSnapshot) || (shouldThrow ? throw new InvalidOperationException( CoreStrings.ForeignKeyTypeMismatch( dependentProperties.Format(includeTypes: true), dependentEntityType.DisplayName(), principalProperties.Format(includeTypes: true), principalEntityType.DisplayName())) : false);
     }
 
     private static bool ArePropertyCountsEqual(

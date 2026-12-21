@@ -1226,8 +1226,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<PointType, Point>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<PointType, Point>(
             nameof(PointType.Point),
             factory.CreatePoint(new Coordinate(2, 4)),
             """{"Prop":{"type":"Point","coordinates":[2.0,4.0]}}""");
@@ -1235,8 +1234,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Fact]
     public virtual Task Can_read_write_nullable_point_as_GeoJson()
-        => Can_read_and_write_JSON_property_value<NullablePointType, Point?>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        => Can_read_and_write_GeoJSON_value<NullablePointType, Point?>(
             nameof(NullablePointType.Point),
             null,
             """{"Prop":null}""");
@@ -1246,8 +1244,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<PointZType, Point>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<PointZType, Point>(
             nameof(PointZType.PointZ),
             factory.CreatePoint(new CoordinateZ(2, 4, 6)),
             """{"Prop":{"type":"Point","coordinates":[2.0,4.0]}}""");
@@ -1258,8 +1255,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<PointMType, Point>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<PointMType, Point>(
             nameof(PointMType.PointM),
             factory.CreatePoint(new CoordinateM(2, 4, 6)),
             """{"Prop":{"type":"Point","coordinates":[2.0,4.0]}}""");
@@ -1270,8 +1266,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<PointZMType, Point>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<PointZMType, Point>(
             nameof(PointZMType.PointZM),
             factory.CreatePoint(new CoordinateZM(1, 2, 3, 4)),
             """{"Prop":{"type":"Point","coordinates":[1.0,2.0]}}""");
@@ -1282,8 +1277,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<LineStringType, LineString>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<LineStringType, LineString>(
             nameof(LineStringType.LineString),
             factory.CreateLineString([new Coordinate(0, 0), new Coordinate(1, 0)]),
             """{"Prop":{"type":"LineString","coordinates":[[0.0,0.0],[1.0,0.0]]}}""");
@@ -1291,8 +1285,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Fact]
     public virtual Task Can_read_write_nullable_line_string_as_GeoJson()
-        => Can_read_and_write_JSON_property_value<NullableLineStringType, LineString?>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        => Can_read_and_write_GeoJSON_value<NullableLineStringType, LineString?>(
             nameof(NullableLineStringType.LineString),
             null,
             """{"Prop":null}""");
@@ -1302,8 +1295,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<MultiLineStringType, MultiLineString>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<MultiLineStringType, MultiLineString>(
             nameof(MultiLineStringType.MultiLineString),
             factory.CreateMultiLineString(
             [
@@ -1317,8 +1309,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Fact]
     public virtual Task Can_read_write_nullable_multi_line_string_as_GeoJson()
-        => Can_read_and_write_JSON_property_value<NullableMultiLineStringType, MultiLineString?>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        => Can_read_and_write_GeoJSON_value<NullableMultiLineStringType, MultiLineString?>(
             nameof(NullableMultiLineStringType.MultiLineString),
             null,
             """{"Prop":null}""");
@@ -1328,8 +1319,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<PolygonType, Polygon>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<PolygonType, Polygon>(
             nameof(PolygonType.Polygon),
             factory.CreatePolygon([new Coordinate(0, 0), new Coordinate(1, 0), new Coordinate(0, 1), new Coordinate(0, 0)]),
             """{"Prop":{"type":"Polygon","coordinates":[[[0.0,0.0],[1.0,0.0],[0.0,1.0],[0.0,0.0]]]}}""");
@@ -1337,8 +1327,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Fact]
     public virtual Task Can_read_write_nullable_polygon_as_GeoJson()
-        => Can_read_and_write_JSON_property_value<NullablePolygonType, Polygon?>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        => Can_read_and_write_GeoJSON_value<NullablePolygonType, Polygon?>(
             nameof(NullablePolygonType.Polygon),
             null,
             """{"Prop":null}""");
@@ -1348,8 +1337,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
     {
         var factory = NtsGeometryServices.Instance.CreateGeometryFactory(srid: 4326);
 
-        await Can_read_and_write_JSON_property_value<GeometryType, Geometry>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        await Can_read_and_write_GeoJSON_value<GeometryType, Geometry>(
             nameof(GeometryType.Geometry),
             factory.CreatePolygon([new Coordinate(0, 0), new Coordinate(1, 0), new Coordinate(0, 1), new Coordinate(0, 0)]),
             """{"Prop":{"type":"Polygon","coordinates":[[[0.0,0.0],[1.0,0.0],[0.0,1.0],[0.0,0.0]]]}}""");
@@ -1357,8 +1345,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
     [Fact]
     public virtual Task Can_read_write_polygon_typed_as_nullable_geometry_as_GeoJson()
-        => Can_read_and_write_JSON_property_value<NullableGeometryType, Geometry?>(
-            b => b.Metadata.SetJsonValueReaderWriterType(typeof(JsonGeoJsonReaderWriter)),
+        => Can_read_and_write_GeoJSON_value<NullableGeometryType, Geometry?>(
             nameof(NullableGeometryType.Geometry),
             null,
             """{"Prop":null}""");
@@ -3092,10 +3079,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var readerWriter = context.Model.FindEntityType(typeof(NullableInt32CollectionType))!
             .GetProperty(nameof(NullableInt32CollectionType.Int32)).GetTypeMapping().JsonValueReaderWriter!;
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }));
+        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<int?> { 5, 0, null, 7 }, context));
 
         var existing = existingCollection ? new List<int?> { 99 } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", context, existing);
         Assert.Equal(new int?[] { 5, null, null, 7 }, Assert.IsAssignableFrom<IEnumerable<int?>>(result));
         if (existingCollection)
         {
@@ -3107,7 +3094,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new int?[] { 5, null, null, 7 },
-            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<int?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", context)));
     }
 
     [Theory, InlineData(false), InlineData(true)]
@@ -3124,10 +3111,10 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         var five = new DddId { Id = 5 };
         var seven = new DddId { Id = 7 };
 
-        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }));
+        Assert.Equal("[5,null,null,7]", readerWriter.ToJsonString(new List<DddId?> { five, new DddId { Id = 0 }, null, seven }, context));
 
         var existing = existingCollection ? new List<DddId?> { new DddId { Id = 99 } } : null;
-        var result = readerWriter.FromJsonString("[5,0,null,7]", existing);
+        var result = readerWriter.FromJsonString("[5,0,null,7]", context, existing);
         Assert.Equal(new DddId?[] { five, null, null, seven }, Assert.IsAssignableFrom<IEnumerable<DddId?>>(result));
         if (existingCollection)
         {
@@ -3139,7 +3126,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 #pragma warning restore EF9100
         Assert.Equal(
             new DddId?[] { five, null, null, seven },
-            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]")));
+            Assert.IsAssignableFrom<IEnumerable<DddId?>>(compiledReaderWriter.FromJsonString("[5,0,null,7]", context)));
     }
 
     [Fact]
@@ -3658,6 +3645,20 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         }
     }
 
+    protected virtual Task Can_read_and_write_GeoJSON_value<TEntity, TModel>(
+        string propertyName,
+        TModel value,
+        string json)
+        where TEntity : class
+        => Can_read_and_write_JSON_value<TEntity, TModel>(
+            b => b.Entity<TEntity>().HasNoKey().Property(propertyName).HasJsonValueReaderWriter<JsonGeoJsonReaderWriter>(),
+            null,
+            propertyName,
+            value,
+            json,
+            // These serialization-only test models do not map their scalar properties to JSON columns.
+            skipValidation: true);
+
     protected virtual Task Can_read_and_write_JSON_property_value<TEntity, TModel>(
         Action<PropertyBuilder> buildProperty,
         string propertyName,
@@ -3702,12 +3703,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         string json,
         bool mappedCollection = false,
         object? existingObject = null,
-        Dictionary<string, object?>? facets = null)
+        Dictionary<string, object?>? facets = null,
+        bool skipValidation = false)
         where TEntity : class
     {
         var contextFactory = CreateContextFactory<DbContext>(
             buildModel,
-            configureConventions: configureConventions);
+            configureConventions: configureConventions,
+            skipValidation: skipValidation);
         using var context = contextFactory.CreateDbContext();
 
         var property = context.Model.FindEntityType(typeof(TEntity))!.GetProperty(propertyName);
@@ -3715,17 +3718,16 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream);
 
-        var jsonReaderWriter = property.GetJsonValueReaderWriter()
-            ?? property.GetTypeMapping().JsonValueReaderWriter!;
+        var jsonReaderWriter = property.GetTypeMapping().JsonValueReaderWriter!;
 
-        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value);
-        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, existingObject);
+        var toString = value == null ? null : jsonReaderWriter.ToJsonString(value, context);
+        var fromString = toString == null ? null : jsonReaderWriter.FromJsonString(toString, context, existingObject);
         Assert.Equal(value, fromString);
 
-        var actual = ToJsonPropertyString(jsonReaderWriter, value);
+        var actual = ToJsonPropertyString(jsonReaderWriter, value, context);
         Assert.Equal(json, actual);
 
-        var fromJson = FromJsonPropertyString(jsonReaderWriter, actual, existingObject);
+        var fromJson = FromJsonPropertyString(jsonReaderWriter, actual, existingObject, context);
         if (existingObject != null)
         {
             Assert.Same(fromJson, existingObject);
@@ -3763,14 +3765,14 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             Assert.Equal(elementNullable, element.IsNullable);
 
             var comparer = element.GetValueComparer()!;
-            var elementReaderWriter = element.GetJsonValueReaderWriter()!;
+            var elementReaderWriter = element.GetTypeMapping().JsonValueReaderWriter!;
             foreach (var item in (IEnumerable)value!)
             {
                 Assert.True(comparer.Equals(item, comparer.Snapshot(item)));
                 Assert.True(
                     comparer.Equals(
                         item, FromJsonPropertyString(
-                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item))));
+                            elementReaderWriter, ToJsonPropertyString(elementReaderWriter, item, context), context: context)));
             }
 
             AssertElementFacets(element, facets);
@@ -3799,7 +3801,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             => facets?.TryGetValue(facetName, out var facet) == true ? facet : null;
     }
 
-    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value)
+    protected string ToJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, object? value, DbContext? context = null)
     {
         using var stream = new MemoryStream();
         using var writer = new Utf8JsonWriter(stream);
@@ -3812,7 +3814,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         }
         else
         {
-            jsonReaderWriter.ToJson(writer, value);
+            jsonReaderWriter.ToJson(writer, value, context);
         }
 
         writer.WriteEndObject();
@@ -3821,7 +3823,11 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    protected object? FromJsonPropertyString(JsonValueReaderWriter jsonReaderWriter, string value, object? existingValue = null)
+    protected object? FromJsonPropertyString(
+        JsonValueReaderWriter jsonReaderWriter,
+        string value,
+        object? existingValue = null,
+        DbContext? context = null)
     {
         var buffer = Encoding.UTF8.GetBytes(value);
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(buffer), null);
@@ -3831,7 +3837,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
 
         return readerManager.CurrentReader.TokenType == JsonTokenType.Null
             ? null
-            : jsonReaderWriter.FromJson(ref readerManager, existingValue);
+            : jsonReaderWriter.FromJson(ref readerManager, context, existingValue);
     }
 
     protected readonly struct DddId
@@ -3924,7 +3930,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
         {
         }
 
-        public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override Geometry FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         {
             var builder = new StringBuilder();
             var depth = 0;
@@ -3996,7 +4002,7 @@ public abstract class JsonTypesTestBase(NonSharedFixture fixture) : NonSharedMod
             return serializer.Deserialize<Geometry>(jsonReader)!;
         }
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, Geometry value, DbContext? context = null)
         {
             var serializer = GeoJsonSerializer.Create();
             using var stringWriter = new StringWriter();

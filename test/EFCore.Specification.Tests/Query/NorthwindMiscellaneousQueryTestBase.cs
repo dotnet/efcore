@@ -681,6 +681,21 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
             assertOrder: true);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Coalesce_Correct_TypeMapping_String_Sum(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().OrderBy(c => c.CustomerID).Select(c => (c.Region != null ? "R" + c.Region : null) ?? "no region specified"),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Coalesce_Correct_TypeMapping_String_Join(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Customer>().OrderBy(c => c.CustomerID)
+                .Select(c => (c.Region != null ? string.Join("|", new[] { "R", c.Region }) : null) ?? "no region specified"),
+            assertOrder: true);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Null_Coalesce_Short_Circuit(bool async)
     {
         List<int>? values = null;
@@ -3112,6 +3127,14 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
             e => e.OrderDate);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Select_expression_datetime_add_microsecond(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(o => o.OrderDate != null)
+                .Select(o => new Order { OrderDate = o.OrderDate!.Value.AddMicroseconds(300) }),
+            e => e.OrderDate);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task Select_expression_datetime_add_ticks(bool async)
         => AssertQuery(
             async,
@@ -3157,6 +3180,16 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
             ss => ss.Set<Order>().Where(c => c.OrderID < 10500)
                 .OrderBy(o => o.OrderID)
                 .Select(o => new { Test = new DateTime(1900, 1, 1).AddMinutes(o.OrderID % 25) }),
+            assertOrder: true,
+            elementAsserter: (e, a) => AssertEqual(e.Test, a.Test));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Add_microseconds_on_constant_value(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().Where(c => c.OrderID < 10500)
+                .OrderBy(o => o.OrderID)
+                .Select(o => new { Test = new DateTime(1900, 1, 1).AddMicroseconds(o.OrderID % 25) }),
             assertOrder: true,
             elementAsserter: (e, a) => AssertEqual(e.Test, a.Test));
 

@@ -412,7 +412,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                                 .Aggregate(_sqlExpressionFactory.AndAlso);
 
                             tables.Add(
-                                mapping.IsSplitFragmentOptional
+                                mapping.IsMappingFragmentOptional
                                     ? new LeftJoinExpression(tableExpression, joinPredicate, prunable: true)
                                     : new InnerJoinExpression(tableExpression, joinPredicate, prunable: true));
                         }
@@ -428,14 +428,14 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                         var mapping = mappings.First(e => e.Table.FindColumn(property) != null);
                         var columnBase = mapping.Table.FindColumn(property)!;
                         propertyMap[property] = CreateColumnExpression(
-                            property, columnBase, tableMap[columnBase.Table], nullable: mapping.IsSplitFragmentOptional);
+                            property, columnBase, tableMap[columnBase.Table], nullable: mapping.IsMappingFragmentOptional);
                     }
 
                     var complexPropertyMap = new Dictionary<IComplexProperty, Expression>();
                     foreach (var complexProperty in entityType.GetComplexProperties())
                     {
                         var table = FindTable(complexProperty, mappings);
-                        var containerNullable = mappings.First(m => m.Table == table).IsSplitFragmentOptional;
+                        var containerNullable = mappings.First(m => m.Table == table).IsMappingFragmentOptional;
                         complexPropertyMap[complexProperty] =
                             ProcessComplexProperty(complexProperty, table, tableMap[table], containerNullable: containerNullable);
                     }
@@ -796,7 +796,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 ?? throw new UnreachableException(
                     $"JSON-mapped entity type '{targetEntityType.DisplayName()}' without a container column name.");
             var (containerColumn, tableAlias) = tableMap
-                .Select(kvp => (Column: kvp.Key.FindColumn(containerColumnName), TableAlias: kvp.Value))
+                .Select(kvp => (Column: kvp.Key.FindColumn(ownedJsonNavigation), TableAlias: kvp.Value))
                 .SingleOrDefault(c => c.Column is not null);
 
             Check.DebugAssert(
@@ -809,7 +809,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
                 || ownedJsonNavigation.IsCollection;
 
             var column = new ColumnExpression(
-                containerColumnName,
+                containerColumn.Name,
                 tableAlias,
                 containerColumn,
                 containerColumnTypeMapping.ClrType,

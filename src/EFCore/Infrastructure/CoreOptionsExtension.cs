@@ -33,6 +33,7 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
     private IMemoryCache? _memoryCache;
     private bool _sensitiveDataLoggingEnabled;
     private bool _detailedErrorsEnabled;
+    private bool _exceptionLoggingEnabled;
     private bool _threadSafetyChecksEnabled = true;
     private QueryTrackingBehavior _queryTrackingBehavior = QueryTrackingBehavior.TrackAll;
     private Dictionary<(Type, Type?), Type>? _replacedServices;
@@ -80,6 +81,7 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
         _memoryCache = copyFrom.MemoryCache;
         _sensitiveDataLoggingEnabled = copyFrom.IsSensitiveDataLoggingEnabled;
         _detailedErrorsEnabled = copyFrom.DetailedErrorsEnabled;
+        _exceptionLoggingEnabled = copyFrom.IsExceptionLoggingEnabled;
         _threadSafetyChecksEnabled = copyFrom.ThreadSafetyChecksEnabled;
         _warningsConfiguration = copyFrom.WarningsConfiguration;
         _queryTrackingBehavior = copyFrom.QueryTrackingBehavior;
@@ -271,6 +273,21 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
     ///     Creates a new instance with all options the same as for this instance, but with the given option changed.
     ///     It is unusual to call this method directly. Instead use <see cref="DbContextOptionsBuilder" />.
     /// </summary>
+    /// <param name="exceptionLoggingEnabled">The option to change.</param>
+    /// <returns>A new instance with the option changed.</returns>
+    public virtual CoreOptionsExtension WithExceptionLoggingEnabled(bool exceptionLoggingEnabled)
+    {
+        var clone = Clone();
+
+        clone._exceptionLoggingEnabled = exceptionLoggingEnabled;
+
+        return clone;
+    }
+
+    /// <summary>
+    ///     Creates a new instance with all options the same as for this instance, but with the given option changed.
+    ///     It is unusual to call this method directly. Instead use <see cref="DbContextOptionsBuilder" />.
+    /// </summary>
     /// <param name="checksEnabled">The option to change.</param>
     /// <returns>A new instance with the option changed.</returns>
     public virtual CoreOptionsExtension WithThreadSafetyChecksEnabled(bool checksEnabled)
@@ -454,6 +471,12 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
     /// </summary>
     public virtual bool DetailedErrorsEnabled
         => _detailedErrorsEnabled;
+
+    /// <summary>
+    ///     The option set from the <see cref="DbContextOptionsBuilder.EnableExceptionLogging" /> method.
+    /// </summary>
+    public virtual bool IsExceptionLoggingEnabled
+        => _exceptionLoggingEnabled;
 
     /// <summary>
     ///     The option set from the <see cref="DbContextOptionsBuilder.EnableThreadSafetyChecks" /> method.
@@ -695,6 +718,11 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                         builder.Append("DetailedErrorsEnabled ");
                     }
 
+                    if (Extension._exceptionLoggingEnabled)
+                    {
+                        builder.Append("ExceptionLoggingEnabled ");
+                    }
+
                     if (!Extension._threadSafetyChecksEnabled)
                     {
                         builder.Append("ThreadSafetyChecksEnabled ");
@@ -720,6 +748,8 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 Extension._sensitiveDataLoggingEnabled.GetHashCode().ToString(CultureInfo.InvariantCulture);
             debugInfo["Core:" + nameof(DbContextOptionsBuilder.EnableDetailedErrors)] =
                 Extension._detailedErrorsEnabled.GetHashCode().ToString(CultureInfo.InvariantCulture);
+            debugInfo["Core:" + nameof(DbContextOptionsBuilder.EnableExceptionLogging)] =
+                Extension._exceptionLoggingEnabled.GetHashCode().ToString(CultureInfo.InvariantCulture);
             debugInfo["Core:" + nameof(DbContextOptionsBuilder.EnableThreadSafetyChecks)] =
                 (!Extension._threadSafetyChecksEnabled).GetHashCode().ToString(CultureInfo.InvariantCulture);
             debugInfo["Core:" + nameof(DbContextOptionsBuilder.ConfigureWarnings)] =
@@ -749,6 +779,7 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 hashCode.Add(Extension.GetMemoryCache());
                 hashCode.Add(Extension._sensitiveDataLoggingEnabled);
                 hashCode.Add(Extension._detailedErrorsEnabled);
+                hashCode.Add(Extension._exceptionLoggingEnabled);
                 hashCode.Add(Extension.RootApplicationServiceProvider);
                 hashCode.Add(Extension._threadSafetyChecksEnabled);
                 hashCode.Add(Extension._warningsConfiguration.GetServiceProviderHashCode());
@@ -780,6 +811,7 @@ public class CoreOptionsExtension : IDbContextOptionsExtension
                 && Extension.GetMemoryCache() == otherInfo.Extension.GetMemoryCache()
                 && Extension._sensitiveDataLoggingEnabled == otherInfo.Extension._sensitiveDataLoggingEnabled
                 && Extension._detailedErrorsEnabled == otherInfo.Extension._detailedErrorsEnabled
+                && Extension._exceptionLoggingEnabled == otherInfo.Extension._exceptionLoggingEnabled
                 && Extension.RootApplicationServiceProvider == otherInfo.Extension.RootApplicationServiceProvider
                 && Extension._threadSafetyChecksEnabled == otherInfo.Extension._threadSafetyChecksEnabled
                 && Extension._warningsConfiguration.ShouldUseSameServiceProvider(otherInfo.Extension._warningsConfiguration)

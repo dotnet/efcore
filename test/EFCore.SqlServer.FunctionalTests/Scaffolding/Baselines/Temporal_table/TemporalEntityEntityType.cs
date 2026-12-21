@@ -65,6 +65,7 @@ public partial class TemporalEntityEntityType
         id.TypeMapping = IntTypeMapping.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
         id.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.IdentityColumn);
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TemporalEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var name = runtimeEntityType.AddProperty(
             "Name",
@@ -105,6 +106,7 @@ public partial class TemporalEntityEntityType
                 dbType: System.Data.DbType.String),
             storeTypePostfix: StoreTypePostfix.None);
         name.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        name.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("TemporalEntityUnsafeAccessors.Name", "TestNamespace") });
 
         var periodEnd = runtimeEntityType.AddProperty(
             "PeriodEnd",

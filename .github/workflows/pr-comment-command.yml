@@ -17,12 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Dispatch requested action
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        uses: actions/github-script@v9.0.0
         with:
           script: |
             const match = context.payload.comment.body.trim().match(
-              /^\/eval(?:\s+([A-Za-z0-9][A-Za-z0-9._-]*))?$/);
+              /^\/eval(?:[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)(?:[ \t]+([A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}))?)?$/);
             if (!match) return;
+            const [, first, second] = match;
+            const shaOnly = !second && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(first ?? '');
+            const commitSha = (shaOnly ? first : second)?.toLowerCase() ?? '';
+            const component = shaOnly ? '' : first ?? '';
 
             const commenter = context.payload.comment.user.login;
             const { data: permission } = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -35,11 +39,6 @@ jobs:
             }
 
             const pullNumber = context.issue.number;
-            const { data: pull } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: pullNumber
-            });
             await github.rest.actions.createWorkflowDispatch({
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -47,7 +46,7 @@ jobs:
               ref: context.payload.repository.default_branch,
               inputs: {
                 pull_request: String(pullNumber),
-                commit_sha: pull.head.sha,
-                component: match[1] ?? ''
+                commit_sha: commitSha,
+                component
               }
             });

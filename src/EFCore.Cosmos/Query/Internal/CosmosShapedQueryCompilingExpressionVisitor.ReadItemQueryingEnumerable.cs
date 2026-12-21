@@ -2,17 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
+using Microsoft.EntityFrameworkCore.Cosmos.Extensions.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.Cosmos.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Cosmos.Query.Internal;
 
-/// <summary>
-///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
-///     the same compatibility standards as public APIs. It may be changed or removed without notice in
-///     any release. You should only use it directly in your code with extreme caution and knowing that
-///     doing so can result in application failures when updating to a new Entity Framework Core release.
-/// </summary>
 public partial class CosmosShapedQueryCompilingExpressionVisitor
 {
     private sealed class ReadItemQueryingEnumerable<T> : IEnumerable<T>, IAsyncEnumerable<T>, IQueryingEnumerable
@@ -50,7 +45,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             _cosmosContainer = rootEntityType.GetContainer()
                 ?? throw new UnreachableException("Root entity type without a Cosmos container.");
             _cosmosPartitionKey = GeneratePartitionKey(
-                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters);
+                rootEntityType, partitionKeyPropertyValues, _cosmosQueryContext.Parameters, _cosmosQueryContext.Context);
         }
 
         public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
@@ -88,8 +83,16 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 values.Add(value);
             }
 
-            resourceId = jsonIdDefinition.GenerateIdString(values);
-            return string.IsNullOrEmpty(resourceId) ? throw new InvalidOperationException(CosmosStrings.InvalidResourceId) : true;
+            resourceId = jsonIdDefinition.GenerateIdString(values, _cosmosQueryContext.Context);
+            if (string.IsNullOrEmpty(resourceId))
+            {
+                throw new InvalidOperationException(CosmosStrings.InvalidResourceId);
+            }
+
+            var idProperty = _rootEntityType.GetProperties()
+                .Single(p => p.GetJsonPropertyName() == CosmosJsonIdConvention.IdPropertyJsonName);
+            resourceId = idProperty.SerializeJsonId(resourceId, _cosmosQueryContext.Context);
+            return true;
         }
 
         private sealed class AsyncEnumerator : IAsyncEnumerator<T>

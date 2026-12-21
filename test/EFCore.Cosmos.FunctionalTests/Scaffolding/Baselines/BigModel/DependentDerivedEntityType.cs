@@ -64,6 +64,7 @@ public partial class DependentDerivedEntityType
             relationshipIndex: -1,
             storeGenerationIndex: -1);
         data.TypeMapping = CosmosTypeMapping<string>.Default;
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<byte?>.Data", "TestNamespace") });
 
         var money = runtimeEntityType.AddProperty(
             "Money",

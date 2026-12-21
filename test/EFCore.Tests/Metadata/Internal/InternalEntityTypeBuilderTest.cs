@@ -2241,6 +2241,49 @@ public class InternalEntityTypeBuilderTest
         Assert.Empty(entityBuilder.Metadata.GetKeys());
     }
 
+    [Theory]
+    [InlineData(ConfigurationSource.Explicit, false)]
+    [InlineData(ConfigurationSource.DataAnnotation, false)]
+    [InlineData(ConfigurationSource.Convention, false)]
+    [InlineData(ConfigurationSource.Explicit, true)]
+    [InlineData(ConfigurationSource.DataAnnotation, true)]
+    [InlineData(ConfigurationSource.Convention, true)]
+    public void Collection_navigation_requiredness_is_preserved_when_relationship_is_rebuilt(
+        ConfigurationSource configurationSource,
+        bool required)
+    {
+        var modelBuilder = CreateModelBuilder();
+        var principalEntityBuilder = modelBuilder.Entity(typeof(Customer), ConfigurationSource.Explicit)!;
+        var key = principalEntityBuilder.PrimaryKey(
+            [Customer.IdProperty, Customer.UniqueProperty], ConfigurationSource.Convention)!;
+        var dependentEntityBuilder = modelBuilder.Entity(typeof(Order), ConfigurationSource.Convention)!;
+
+        var fk = dependentEntityBuilder.HasRelationship(
+                principalEntityBuilder.Metadata,
+                Order.CustomerProperty.Name,
+                Customer.OrdersProperty.Name,
+                ConfigurationSource.Convention)!
+            .HasForeignKey(
+            [
+                dependentEntityBuilder.Property(Order.CustomerIdProperty, ConfigurationSource.Convention)!.Metadata,
+                dependentEntityBuilder.Property(Order.CustomerUniqueProperty, ConfigurationSource.Convention)!.Metadata
+            ], ConfigurationSource.Convention)!
+            .HasPrincipalKey(key.Metadata.Properties, ConfigurationSource.Convention)!
+            // Only owned collections can be configured by conventions or data annotations
+            .IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata;
+        var oldNavigation = fk.PrincipalToDependent!;
+        Assert.NotNull(oldNavigation.Builder.IsRequired(required, configurationSource));
+
+        // Removing part of the principal key replaces the foreign key and its navigations
+        Assert.NotNull(principalEntityBuilder.Ignore(Customer.UniqueProperty.Name, ConfigurationSource.DataAnnotation));
+
+        IConventionNavigation newNavigation = dependentEntityBuilder.Metadata.GetForeignKeys().Single().PrincipalToDependent!;
+        Assert.NotSame(oldNavigation, newNavigation);
+        Assert.Equal(required, newNavigation.ForeignKey.IsRequiredDependent);
+        Assert.Equal(configurationSource, newNavigation.ForeignKey.GetIsRequiredDependentConfigurationSource());
+    }
+
     [Fact]
     public void Can_ignore_property_that_is_part_of_lower_source_principal_key_preserving_the_relationship()
     {

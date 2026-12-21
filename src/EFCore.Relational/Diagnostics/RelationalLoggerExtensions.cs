@@ -1774,7 +1774,7 @@ public static class RelationalLoggerExtensions
     {
         var definition = RelationalResources.LogTransactionError(diagnostics);
 
-        LogTransactionError(diagnostics, definition);
+        LogTransactionError(diagnostics, exception, definition);
 
         if (diagnostics.NeedsEventData<IDbTransactionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1824,7 +1824,7 @@ public static class RelationalLoggerExtensions
     {
         var definition = RelationalResources.LogTransactionError(diagnostics);
 
-        LogTransactionError(diagnostics, definition);
+        LogTransactionError(diagnostics, exception, definition);
 
         if (diagnostics.NeedsEventData<IDbTransactionInterceptor>(
                 definition, out var interceptor, out var diagnosticSourceEnabled, out var simpleLogEnabled))
@@ -1868,7 +1868,9 @@ public static class RelationalLoggerExtensions
     {
         var eventData = new TransactionErrorEventData(
             definition,
-            (d, _) => ((EventDefinition)d).GenerateMessage(),
+            diagnostics.Options.IsExceptionLoggingEnabled
+                ? GenerateMessageWithException
+                : (d, _) => ((EventDefinition)d).GenerateMessage(),
             transaction,
             connection.Context,
             transactionId,
@@ -1886,13 +1888,17 @@ public static class RelationalLoggerExtensions
 
     private static void LogTransactionError(
         IDiagnosticsLogger<DbLoggerCategory.Database.Transaction> diagnostics,
+        Exception exception,
         EventDefinition definition)
     {
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
     }
+
+    private static string GenerateMessageWithException(EventDefinitionBase definition, EventData payload)
+        => ((EventDefinition)definition).GenerateMessage() + Environment.NewLine + ((IErrorEventData)payload).Exception;
 
     /// <summary>
     ///     Logs for the <see cref="RelationalEventId.AmbientTransactionWarning" /> event.
@@ -3509,14 +3515,16 @@ public static class RelationalLoggerExtensions
 
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
         {
             var eventData = new DbContextTypeErrorEventData(
                 definition,
-                (d, _) => ((EventDefinition)d).GenerateMessage(),
+                diagnostics.Options.IsExceptionLoggingEnabled
+                    ? GenerateMessageWithException
+                    : (d, _) => ((EventDefinition)d).GenerateMessage(),
                 contextType,
                 exception);
 
@@ -3539,14 +3547,16 @@ public static class RelationalLoggerExtensions
 
         if (diagnostics.ShouldLog(definition))
         {
-            definition.Log(diagnostics);
+            definition.Log(diagnostics, diagnostics.Options.IsExceptionLoggingEnabled ? exception : null);
         }
 
         if (diagnostics.NeedsEventData(definition, out var diagnosticSourceEnabled, out var simpleLogEnabled))
         {
             var eventData = new DbContextTypeErrorEventData(
                 definition,
-                (d, _) => ((EventDefinition)d).GenerateMessage(),
+                diagnostics.Options.IsExceptionLoggingEnabled
+                    ? GenerateMessageWithException
+                    : (d, _) => ((EventDefinition)d).GenerateMessage(),
                 contextType,
                 exception);
 

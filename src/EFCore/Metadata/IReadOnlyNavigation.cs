@@ -139,6 +139,11 @@ public interface IReadOnlyNavigation : IReadOnlyNavigationBase
             if (IsCollection)
             {
                 builder.Append(" Collection");
+
+                if (this.IsNullableCollection())
+                {
+                    builder.Append(" Nullable");
+                }
             }
             else if ((IsOnDependent && ForeignKey.IsRequired)
                      || (!IsOnDependent && ForeignKey.IsRequiredDependent))

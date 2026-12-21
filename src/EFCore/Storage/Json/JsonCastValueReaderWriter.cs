@@ -23,12 +23,12 @@ public class JsonCastValueReaderWriter<TConverted> :
         => _providerReaderWriter = providerReaderWriter;
 
     /// <inheritdoc />
-    public override TConverted FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-        => (TConverted)_providerReaderWriter.FromJson(ref manager, existingObject);
+    public override TConverted FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+        => (TConverted)_providerReaderWriter.FromJson(ref manager, context, existingObject)!;
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, TConverted value)
-        => _providerReaderWriter.ToJson(writer, value!);
+    public override void ToJsonTyped(Utf8JsonWriter writer, TConverted value, DbContext? context = null)
+        => _providerReaderWriter.ToJson(writer, value, context);
 
     JsonValueReaderWriter ICompositeJsonValueReaderWriter.InnerReaderWriter
         => _providerReaderWriter;

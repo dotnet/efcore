@@ -35,6 +35,12 @@ public class View : TableBase, IView
                 .FirstOrDefault(m => m.TableMapping.Table == this)?.Element.ContainingColumn;
 
     /// <inheritdoc />
+    protected override IColumnBase? FindColumn(INavigation navigation)
+        => navigation.TargetEntityType.GetContainerColumnName(StoreObjectIdentifier.View(Name, Schema)) is { Length: > 0 } containerName
+            ? FindColumn(containerName)
+            : null;
+
+    /// <inheritdoc />
     protected override IColumnBase? FindColumn(IComplexProperty complexProperty)
         => complexProperty.ComplexType.GetContainerColumnName(StoreObjectIdentifier.View(Name, Schema)) is { Length: > 0 } containerName
             ? FindColumn(containerName)

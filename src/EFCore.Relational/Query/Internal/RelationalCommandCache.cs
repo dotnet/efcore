@@ -50,7 +50,8 @@ public class RelationalCommandCache : IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IRelationalCommandTemplate GetRelationalCommandTemplate(Dictionary<string, object?> parameters)
+    public virtual IRelationalCommandTemplate GetRelationalCommandTemplate(
+        Dictionary<string, object?> parameters, DbContext? context = null)
     {
         var cacheKey = new CommandCacheKey(_queryExpression, parameters);
 
@@ -72,7 +73,8 @@ public class RelationalCommandCache : IPrintableExpression
                 {
                     var queryExpression = _relationalParameterBasedSqlProcessor.Process(
                         _queryExpression, parameters, out var canCache);
-                    relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression);
+                    // Converted and serialized constants are expected to be stable across contexts, so the generated command can be cached.
+                    relationalCommandTemplate = _querySqlGeneratorFactory.Create().GetCommand(queryExpression, context);
 
                     if (canCache)
                     {
@@ -129,23 +131,23 @@ public class RelationalCommandCache : IPrintableExpression
             => obj is CommandCacheKey commandCacheKey
                 && Equals(commandCacheKey);
 
-        public bool Equals(CommandCacheKey commandCacheKey)
+        public bool Equals(CommandCacheKey other)
         {
             // Intentionally reference equal, don't check internal components
-            if (!ReferenceEquals(_queryExpression, commandCacheKey._queryExpression))
+            if (!ReferenceEquals(_queryExpression, other._queryExpression))
             {
                 return false;
             }
 
             Check.DebugAssert(
-                _parameterInfos.Count == commandCacheKey._parameterInfos.Count,
+                _parameterInfos.Count == other._parameterInfos.Count,
                 "Parameter Count mismatch between identical queries");
 
             if (_parameterInfos.Count > 0)
             {
                 foreach (var (key, info) in _parameterInfos)
                 {
-                    if (!commandCacheKey._parameterInfos.TryGetValue(key, out var otherInfo) || info != otherInfo)
+                    if (!other._parameterInfos.TryGetValue(key, out var otherInfo) || info != otherInfo)
                     {
                         return false;
                     }

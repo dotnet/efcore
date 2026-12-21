@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.SqlClient;
+
 namespace Microsoft.EntityFrameworkCore.Query;
 
 public class NorthwindSelectQuerySqlServerTest : NorthwindSelectQueryRelationalTestBase<
@@ -702,9 +704,9 @@ FROM [Customers] AS [c]
 """);
     }
 
-    public override async Task Select_conditional_drops_false(bool isAsync)
+    public override async Task Select_conditional_drops_false(bool async)
     {
-        await base.Select_conditional_drops_false(isAsync);
+        await base.Select_conditional_drops_false(async);
 
         AssertSql(
             """
@@ -716,9 +718,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_terminates_at_true(bool isAsync)
+    public override async Task Select_conditional_terminates_at_true(bool async)
     {
-        await base.Select_conditional_terminates_at_true(isAsync);
+        await base.Select_conditional_terminates_at_true(async);
 
         AssertSql(
             """
@@ -730,9 +732,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_flatten_nested_results(bool isAsync)
+    public override async Task Select_conditional_flatten_nested_results(bool async)
     {
-        await base.Select_conditional_flatten_nested_results(isAsync);
+        await base.Select_conditional_flatten_nested_results(async);
 
         AssertSql(
             """
@@ -744,9 +746,9 @@ FROM [Orders] AS [o]
 """);
     }
 
-    public override async Task Select_conditional_flatten_nested_tests(bool isAsync)
+    public override async Task Select_conditional_flatten_nested_tests(bool async)
     {
-        await base.Select_conditional_flatten_nested_tests(isAsync);
+        await base.Select_conditional_flatten_nested_tests(async);
 
         AssertSql(
             """
@@ -1427,6 +1429,36 @@ INNER JOIN (
 """);
     }
 
+    public override async Task Take_with_negative_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.Take_with_negative_count_returns_empty(async));
+        Assert.Equal(10744, exception.Number);
+
+        AssertSql(
+            """
+@p='1'
+@p1='-1'
+
+SELECT [c].[CustomerID]
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
+OFFSET @p ROWS FETCH NEXT @p1 ROWS ONLY
+""");
+    }
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<SqlException>(() => base.Take_with_negative_constant_count_returns_empty(async));
+        Assert.Equal(127, exception.Number);
+
+        AssertSql(
+            """
+SELECT TOP(-1) [c].[CustomerID]
+FROM [Customers] AS [c]
+ORDER BY [c].[CustomerID]
+""");
+    }
+
     public override async Task Select_with_multiple_Take(bool async)
     {
         await base.Select_with_multiple_Take(async);
@@ -2013,6 +2045,124 @@ ORDER BY [c].[CustomerID]
 """);
     }
 
+    public override async Task TakeLast(bool async)
+    {
+        await base.TakeLast(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID], [e0].[City], [e0].[Country], [e0].[FirstName], [e0].[ReportsTo], [e0].[Title]
+FROM (
+    SELECT TOP(@p) [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID] DESC
+) AS [e0]
+ORDER BY [e0].[EmployeeID]
+""");
+    }
+
+    public override async Task SkipLast(bool async)
+    {
+        await base.SkipLast(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID], [e0].[City], [e0].[Country], [e0].[FirstName], [e0].[ReportsTo], [e0].[Title]
+FROM (
+    SELECT [e].[EmployeeID], [e].[City], [e].[Country], [e].[FirstName], [e].[ReportsTo], [e].[Title]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID] DESC
+    OFFSET @p ROWS
+) AS [e0]
+ORDER BY [e0].[EmployeeID]
+""");
+    }
+
+    public override async Task TakeLast_after_OrderByDescending_and_projection(bool async)
+    {
+        await base.TakeLast_after_OrderByDescending_and_projection(async);
+
+        AssertSql(
+            """
+@p='3'
+
+SELECT [e0].[EmployeeID]
+FROM (
+    SELECT TOP(@p) [e].[EmployeeID]
+    FROM [Employees] AS [e]
+    ORDER BY [e].[EmployeeID]
+) AS [e0]
+ORDER BY [e0].[EmployeeID] DESC
+""");
+    }
+
+    public override async Task SkipLast_followed_by_TakeLast(bool async)
+    {
+        await base.SkipLast_followed_by_TakeLast(async);
+
+        AssertSql(
+            """
+@p1='3'
+@p='2'
+
+SELECT [e1].[EmployeeID]
+FROM (
+    SELECT TOP(@p1) [e0].[EmployeeID]
+    FROM (
+        SELECT [e].[EmployeeID]
+        FROM [Employees] AS [e]
+        ORDER BY [e].[EmployeeID] DESC
+        OFFSET @p ROWS
+    ) AS [e0]
+    ORDER BY [e0].[EmployeeID] DESC
+) AS [e1]
+ORDER BY [e1].[EmployeeID]
+""");
+    }
+
+    public override async Task TakeLast_in_collection_projection(bool async)
+    {
+        await base.TakeLast_in_collection_projection(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [o0].[OrderID]
+FROM [Customers] AS [c]
+OUTER APPLY (
+    SELECT TOP(2) [o].[OrderID]
+    FROM [Orders] AS [o]
+    WHERE [c].[CustomerID] = [o].[CustomerID]
+    ORDER BY [o].[OrderID] DESC
+) AS [o0]
+WHERE [c].[CustomerID] LIKE N'A%'
+ORDER BY [c].[CustomerID], [o0].[OrderID]
+""");
+    }
+
+    public override async Task SkipLast_in_scalar_subquery(bool async)
+    {
+        await base.SkipLast_in_scalar_subquery(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], (
+    SELECT COUNT(*)
+    FROM (
+        SELECT 1 AS empty
+        FROM [Orders] AS [o]
+        WHERE [c].[CustomerID] = [o].[CustomerID]
+        ORDER BY [o].[OrderID] DESC
+        OFFSET 2 ROWS
+    ) AS [o0]) AS [Count]
+FROM [Customers] AS [c]
+WHERE [c].[CustomerID] LIKE N'A%'
+""");
+    }
+
     public override async Task Projection_AsEnumerable_projection(bool async)
     {
         await base.Projection_AsEnumerable_projection(async);
@@ -2143,7 +2293,7 @@ ORDER BY [c].[CustomerID]
             """
 @p='10'
 
-SELECT TOP(@p) [c].[CustomerID] + N' ' + COALESCE([c].[City], N'') AS [Aggregate]
+SELECT TOP(@p) [c].[CustomerID] + N' ' + ISNULL([c].[City], N'') AS [Aggregate]
 FROM [Customers] AS [c]
 ORDER BY [c].[CustomerID]
 """);
@@ -2157,7 +2307,7 @@ ORDER BY [c].[CustomerID]
             """
 @p='7'
 
-SELECT [c].[CustomerID] + N' ' + COALESCE([c].[City], N'') AS [Aggregate]
+SELECT [c].[CustomerID] + N' ' + ISNULL([c].[City], N'') AS [Aggregate]
 FROM [Customers] AS [c]
 ORDER BY [c].[CustomerID]
 OFFSET @p ROWS
@@ -2557,7 +2707,7 @@ ORDER BY [c0].[CustomerID]
 SELECT [c].[CustomerID], (
     SELECT TOP(1) [o].[OrderDate]
     FROM [Orders] AS [o]
-    WHERE [c].[CustomerID] = [o].[CustomerID] AND [o].[OrderID] < 11000), [c].[City], N'test' + COALESCE([c].[City], N'')
+    WHERE [c].[CustomerID] = [o].[CustomerID] AND [o].[OrderID] < 11000), [c].[City], N'test' + ISNULL([c].[City], N'')
 FROM [Customers] AS [c]
 WHERE [c].[CustomerID] LIKE N'F%'
 """);
@@ -2812,6 +2962,13 @@ ORDER BY [o2].[CustomerID], [o2].[Complex]
     public override async Task Reverse_without_explicit_ordering(bool async)
     {
         await base.Reverse_without_explicit_ordering(async);
+
+        AssertSql();
+    }
+
+    public override async Task TakeLast_without_explicit_ordering(bool async)
+    {
+        await base.TakeLast_without_explicit_ordering(async);
 
         AssertSql();
     }

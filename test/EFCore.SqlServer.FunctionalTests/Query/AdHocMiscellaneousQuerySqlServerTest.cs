@@ -8,6 +8,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore.SqlServer.Infrastructure.Internal;
+using Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 using NetTopologySuite.Geometries;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -50,6 +51,372 @@ INSERT ZeroKey VALUES (NULL)
             new Context30915.PickupRequest30915 { PickupStatusId = 3, Priority = 7 });
 
         await context.SaveChangesAsync();
+    }
+
+    public override async Task Projection_cast_between_time_types_with_same_store_type(bool async)
+    {
+        await base.Projection_cast_between_time_types_with_same_store_type(async);
+
+        AssertSql(
+            """
+SELECT [e].[Time]
+FROM [Events] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    public override async Task Projection_with_nullable_and_converted_values(bool async)
+    {
+        await base.Projection_with_nullable_and_converted_values(async);
+
+        AssertSql(
+            """
+SELECT [r].[Id], [r].[Name], [r].[Number], [r].[Status]
+FROM [Rows] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
+    public override async Task FromSql_with_reordered_columns(bool async)
+    {
+        await base.FromSql_with_reordered_columns(async);
+
+        AssertSql(
+            """
+SELECT "Status", "Number", "Name", "Id" FROM "Rows"
+""");
+    }
+
+    public override async Task Split_query_with_collection(bool async)
+    {
+        await base.Split_query_with_collection(async);
+
+        AssertSql(
+            """
+SELECT [r].[Id], [r].[Name], [r].[Number], [r].[Status]
+FROM [Rows] AS [r]
+ORDER BY [r].[Id]
+""",
+            //
+            """
+SELECT [b].[Id], [b].[BufferedRowId], [b].[Name], [r].[Id]
+FROM [Rows] AS [r]
+INNER JOIN [BufferedChild] AS [b] ON [r].[Id] = [b].[BufferedRowId]
+ORDER BY [r].[Id]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_preserves_string_and_binary_sizes(bool async)
+    {
+        var binaryMax = Enumerable.Repeat((byte)7, 9000).ToArray();
+        var contextFactory = await InitializeNonSharedTest<CoalesceSizeContext>(
+            seed: async c =>
+            {
+                c.Entities.AddRange(
+                    new CoalesceSizeEntity
+                    {
+                        Id = 1, BinaryFallback = [1, 2, 3, 4], BinaryMax = binaryMax,
+                        LongText = new string('x', 5000), DecimalFallback = 1234.5678m
+                    },
+                    new CoalesceSizeEntity
+                    {
+                        Id = 2, Text = "abc", AnsiText = "abc", Binary = [5, 6], BinaryFallback = [1, 2, 3, 4], Decimal = 1.23m
+                    });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Set<CoalesceSizeEntity>().OrderBy(e => e.Id).Select(
+            e => new
+            {
+                Text = e.Text ?? "long fallback",
+                ShortText = e.Text ?? "x",
+                AnsiText = e.AnsiText ?? "long fallback",
+                Binary = e.Binary ?? e.BinaryFallback,
+                BinaryConstant = e.Binary ?? EF.Constant(new byte[] { 1, 2, 3, 4 }),
+                BinaryMax = e.Binary ?? e.BinaryMax,
+                Decimal = e.Decimal ?? e.DecimalFallback,
+                MaxText = e.LongText ?? "fallback",
+                LongText = (e.Id == 1 ? e.LongText : e.Text) ?? "fallback"
+            });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("long fallback", result[0].Text);
+        Assert.Equal("x", result[0].ShortText);
+        Assert.Equal("long fallback", result[0].AnsiText);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, result[0].Binary);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, result[0].BinaryConstant);
+        Assert.Equal(binaryMax, result[0].BinaryMax);
+        Assert.Equal(1234.5678m, result[0].Decimal);
+        Assert.Equal(new string('x', 5000), result[0].MaxText);
+        Assert.Equal(new string('x', 5000), result[0].LongText);
+        Assert.Equal("abc", result[1].Text);
+        Assert.Equal("abc", result[1].ShortText);
+        Assert.Equal("abc", result[1].AnsiText);
+        Assert.Equal(new byte[] { 5, 6 }, result[1].Binary);
+        Assert.Equal(new byte[] { 5, 6 }, result[1].BinaryConstant);
+        Assert.Equal(new byte[] { 5, 6 }, result[1].BinaryMax);
+        Assert.Equal(1.23m, result[1].Decimal);
+        Assert.Equal("fallback", result[1].MaxText);
+        Assert.Equal("abc", result[1].LongText);
+
+        var subquery = context.Set<CoalesceSizeEntity>().OrderBy(e => e.Id)
+            .Select(
+                e => context.Set<CoalesceSizeEntity>()
+                    .Where(other => other.Id == e.Id)
+                    .Select(other => other.Text)
+                    .FirstOrDefault() ?? "long fallback");
+        var subqueryResult = async ? await subquery.ToListAsync() : subquery.ToList();
+        Assert.Equal(["long fallback", "abc"], subqueryResult);
+
+        AssertSql(
+            """
+SELECT ISNULL(CAST([e].[Text] AS nvarchar(13)), N'long fallback') AS [Text], ISNULL([e].[Text], N'x') AS [ShortText], ISNULL(CAST([e].[AnsiText] AS varchar(13)), 'long fallback') AS [AnsiText], ISNULL(CAST([e].[Binary] AS varbinary(8)), [e].[BinaryFallback]) AS [Binary], ISNULL(CAST([e].[Binary] AS varbinary(4)), 0x01020304) AS [BinaryConstant], ISNULL(CAST([e].[Binary] AS varbinary(max)), [e].[BinaryMax]) AS [BinaryMax], COALESCE([e].[Decimal], [e].[DecimalFallback]) AS [Decimal], ISNULL([e].[LongText], N'fallback') AS [MaxText], COALESCE(CASE
+    WHEN [e].[Id] = 1 THEN [e].[LongText]
+    ELSE [e].[Text]
+END, N'fallback') AS [LongText]
+FROM [Entities] AS [e]
+ORDER BY [e].[Id]
+""",
+            //
+            """
+SELECT ISNULL(CAST((
+    SELECT TOP(1) [e0].[Text]
+    FROM [Entities] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]) AS nvarchar(13)), N'long fallback')
+FROM [Entities] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_in_delete_predicate_preserves_longer_fallback(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<CoalesceSizeContext>(
+            seed: async c =>
+            {
+                c.Entities.AddRange(new CoalesceSizeEntity { Id = 1 }, new CoalesceSizeEntity { Id = 2, Text = "abc" });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Entities.Where(e => (e.Text ?? "long fallback") == "long fallback");
+        Assert.Equal(1, async ? await query.ExecuteDeleteAsync() : query.ExecuteDelete());
+
+        AssertSql(
+            """
+SET NOCOUNT OFF;
+DELETE FROM [e]
+FROM [Entities] AS [e]
+WHERE ISNULL(CAST([e].[Text] AS nvarchar(13)), N'long fallback') = N'long fallback'
+""");
+        Assert.Equal(2, (await context.Entities.SingleAsync()).Id);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_over_set_operation_preserves_actual_sql_type(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<CoalesceSizeContext>(
+            seed: async c =>
+            {
+                c.Entities.Add(new CoalesceSizeEntity { Id = 1, LongText = new string('x', 5000) });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Entities.Select(e => e.Text)
+            .Concat(context.Entities.Select(e => e.LongText))
+            .Select(s => s ?? "fallback");
+
+        var result = async ? await query.ToListAsync() : query.ToList();
+        Assert.Equal(2, result.Count);
+        Assert.Contains("fallback", result);
+        Assert.Contains(new string('x', 5000), result);
+        Assert.Contains("COALESCE(", query.ToQueryString());
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_over_computed_columns_preserves_actual_sql_type(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<CoalesceComputedContext>(
+            seed: async c =>
+            {
+                c.Entities.AddRange(
+                    new CoalesceComputedEntity { Id = 1, BinarySource = [1, 2, 3, 4] },
+                    new CoalesceComputedEntity { Id = 2, Value = "abcdefghijklmnopqrst" });
+                await c.SaveChangesAsync();
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        var query = context.Entities.OrderBy(e => e.Id).Select(
+            e => new
+            {
+                Small = e.Small ?? "long fallback",
+                Large = e.Large ?? "long fallback",
+                Binary = e.Binary ?? e.ComputedBinary
+            });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("long fallback", result[0].Small);
+        Assert.Equal("long fallback", result[0].Large);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, result[0].Binary);
+        Assert.Equal("abc", result[1].Small);
+        Assert.Equal("abcdefghijklmnopqrst", result[1].Large);
+        Assert.Null(result[1].Binary);
+
+        var subquery = context.Entities.OrderBy(e => e.Id)
+            .Select(
+                e => context.Entities.Where(other => other.Id == e.Id)
+                    .Select(other => other.Small).FirstOrDefault() ?? "long fallback");
+        var subqueryResult = async ? await subquery.ToListAsync() : subquery.ToList();
+        Assert.Equal(["long fallback", "abc"], subqueryResult);
+
+        AssertSql(
+            """
+SELECT COALESCE([e].[Small], N'long fallback') AS [Small], COALESCE([e].[Large], N'long fallback') AS [Large], COALESCE([e].[Binary], [e].[ComputedBinary]) AS [Binary]
+FROM [Entities] AS [e]
+ORDER BY [e].[Id]
+""",
+            //
+            """
+SELECT COALESCE((
+    SELECT TOP(1) [e0].[Small]
+    FROM [Entities] AS [e0]
+    WHERE [e0].[Id] = [e].[Id]), N'long fallback')
+FROM [Entities] AS [e]
+ORDER BY [e].[Id]
+""");
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Coalesce_over_view_columns_preserves_actual_sql_type(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<CoalesceViewContext>(
+            seed: async c =>
+            {
+                c.Entities.AddRange(
+                    new CoalesceViewSource { Id = 1 },
+                    new CoalesceViewSource { Id = 2, Value = "abcdefghijklmnopqrst" });
+                await c.SaveChangesAsync();
+                await c.Database.ExecuteSqlRawAsync(
+                    """
+CREATE VIEW [CoalesceView] AS
+SELECT [Id], CAST([Value] AS nvarchar(3)) AS [Small], CAST([Value] AS nvarchar(100)) AS [Large]
+FROM [Entities]
+""");
+            });
+
+        using var context = contextFactory.CreateDbContext();
+        ClearLog();
+        var query = context.Rows.OrderBy(e => e.Id)
+            .Select(e => new { Small = e.Small ?? "long fallback", Large = e.Large ?? "long fallback" });
+        var result = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal("long fallback", result[0].Small);
+        Assert.Equal("long fallback", result[0].Large);
+        Assert.Equal("abc", result[1].Small);
+        Assert.Equal("abcdefghijklmnopqrst", result[1].Large);
+
+        AssertSql(
+            """
+SELECT COALESCE([c].[Small], N'long fallback') AS [Small], COALESCE([c].[Large], N'long fallback') AS [Large]
+FROM [CoalesceView] AS [c]
+ORDER BY [c].[Id]
+""");
+    }
+
+    protected class CoalesceComputedContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<CoalesceComputedEntity> Entities => Set<CoalesceComputedEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<CoalesceComputedEntity>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Small).HasMaxLength(100).HasComputedColumnSql("CAST([Value] AS nvarchar(3))");
+                    b.Property(e => e.Large).HasMaxLength(3).HasComputedColumnSql("CAST([Value] AS nvarchar(100))");
+                    b.Property(e => e.Binary).HasMaxLength(2);
+                    b.Property(e => e.BinarySource).HasMaxLength(8);
+                    b.Property(e => e.ComputedBinary).HasMaxLength(3).HasComputedColumnSql("CAST([BinarySource] AS varbinary(8))");
+                });
+    }
+
+    protected class CoalesceComputedEntity
+    {
+        public int Id { get; set; }
+        public string? Value { get; set; }
+        public string? Small { get; set; }
+        public string? Large { get; set; }
+        public byte[]? Binary { get; set; }
+        public byte[]? BinarySource { get; set; }
+        public byte[]? ComputedBinary { get; set; }
+    }
+
+    protected class CoalesceViewContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<CoalesceViewSource> Entities => Set<CoalesceViewSource>();
+        public DbSet<CoalesceViewRow> Rows => Set<CoalesceViewRow>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CoalesceViewSource>().Property(e => e.Id).ValueGeneratedNever();
+            modelBuilder.Entity<CoalesceViewRow>(
+                b =>
+                {
+                    b.HasNoKey().ToView("CoalesceView");
+                    b.Property(e => e.Small).HasMaxLength(100);
+                    b.Property(e => e.Large).HasMaxLength(3);
+                });
+        }
+    }
+
+    protected class CoalesceViewSource
+    {
+        public int Id { get; set; }
+        public string? Value { get; set; }
+    }
+
+    protected class CoalesceViewRow
+    {
+        public int Id { get; set; }
+        public string? Small { get; set; }
+        public string? Large { get; set; }
+    }
+
+    protected class CoalesceSizeContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<CoalesceSizeEntity> Entities => Set<CoalesceSizeEntity>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<CoalesceSizeEntity>(
+                b =>
+                {
+                    b.Property(e => e.Id).ValueGeneratedNever();
+                    b.Property(e => e.Text).HasMaxLength(3);
+                    b.Property(e => e.AnsiText).HasMaxLength(3).IsUnicode(false);
+                    b.Property(e => e.Binary).HasMaxLength(2);
+                    b.Property(e => e.BinaryFallback).HasMaxLength(8);
+                    b.Property(e => e.Decimal).HasColumnType("decimal(5,2)");
+                    b.Property(e => e.DecimalFallback).HasColumnType("decimal(10,4)");
+                });
+    }
+
+    protected class CoalesceSizeEntity
+    {
+        public int Id { get; set; }
+        public string? Text { get; set; }
+        public string? AnsiText { get; set; }
+        public string? LongText { get; set; }
+        public byte[]? Binary { get; set; }
+        public byte[]? BinaryFallback { get; set; }
+        public byte[]? BinaryMax { get; set; }
+        public decimal? Decimal { get; set; }
+        public decimal? DecimalFallback { get; set; }
     }
 
     #region 5456
@@ -2873,6 +3240,251 @@ WHERE [b0].[Id] IN (@entity_equality_details_Id1, @entity_equality_details_Id2)
 """);
     }
 
+    #region 32735
+
+    public override async Task Contains_does_not_match_string_values_that_do_not_fit(ParameterTranslationMode mode)
+    {
+        await base.Contains_does_not_match_string_values_that_do_not_fit(mode);
+
+        if (mode == ParameterTranslationMode.Parameter)
+        {
+            AssertSql(
+                """
+@codes='["INVALID","AB"]' (Size = 4000)
+
+SELECT [s].[Id], [s].[Code], [s].[Value]
+FROM [SampleItems] AS [s]
+WHERE [s].[Code] IN (
+    SELECT [c].[value]
+    FROM OPENJSON(@codes) WITH ([value] nvarchar(max) '$') AS [c]
+)
+""");
+        }
+    }
+
+    public override async Task Contains_does_not_match_filtered_string_values_that_do_not_fit(bool async)
+    {
+        await base.Contains_does_not_match_filtered_string_values_that_do_not_fit(async);
+
+        AssertSql(
+            """
+@codes='["INVALID","AB"]' (Size = 4000)
+
+SELECT [s].[Id], [s].[Code], [s].[Value]
+FROM [SampleItems] AS [s]
+WHERE [s].[Code] IN (
+    SELECT [c].[value]
+    FROM OPENJSON(@codes) WITH ([value] nvarchar(max) '$') AS [c]
+    WHERE [c].[value] = [s].[Code]
+)
+""");
+    }
+
+    [Fact]
+    public async Task Contains_does_not_match_string_values_that_exceed_the_maximum_column_size()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735Strings>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var unicodeCodes = new[] { new string('a', 4001) };
+        var unicodeItems = await context.SampleItems.Where(x => unicodeCodes.Contains(x.UnicodeCode)).ToListAsync();
+        Assert.Empty(unicodeItems);
+
+        var ansiCodes = new[] { new string('b', 8001) };
+        var ansiItems = await context.SampleItems.Where(x => ansiCodes.Contains(x.AnsiCode)).ToListAsync();
+        Assert.Empty(ansiItems);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Parameter_collection_IndexOf_projection_preserves_int_result(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = new[] { "INVALID" };
+        var query = context.SampleItems
+            .OrderBy(e => e.Id)
+            .Select(e => EF.Parameter(codes).Select(v => v.IndexOf(e.Code)).First());
+        var results = async ? await query.ToListAsync() : query.ToList();
+
+        Assert.Equal([0, -1], results);
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public async Task Compiled_Contains_over_filtered_Take_keeps_extraction_consistent(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.Parameter),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        Expression<Func<Context32735, string[], IQueryable<int>>> query
+            = (c, codes) => c.SampleItems.Where(x => codes.Where(code => code == x.Code).Take(1).Contains(x.Code))
+                .OrderBy(x => x.Id).Select(x => x.Id);
+        var compiledQuery = EF.CompileQuery(query);
+        var compiledAsyncQuery = EF.CompileAsyncQuery(query);
+
+        Assert.Equal([1], await Execute(["INVALID", "IN"]));
+        Assert.Equal([1, 2], await Execute(["AB", "INVALID", "IN"]));
+        Assert.Empty(await Execute(["ZZ"]));
+
+        Assert.All(
+            TestSqlLoggerFactory.SqlStatements,
+            sql =>
+            {
+                Assert.Contains("SELECT TOP(1) CAST(", sql, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("WHERE CAST(", sql, StringComparison.OrdinalIgnoreCase);
+            });
+
+        async Task<List<int>> Execute(string[] codes)
+            => async
+                ? await compiledAsyncQuery(context, codes).ToListAsync()
+                : compiledQuery(context, codes).ToList();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Multiple_parameter_string_collection_does_not_match_values_that_do_not_fit_when_over_limit(bool filtered)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onConfiguring: o => SetParameterizedCollectionMode(o, ParameterTranslationMode.MultipleParameters),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("AB").ToArray();
+        var query = filtered
+            ? context.SampleItems.Where(x => codes.Where(code => code == x.Code).Contains(x.Code))
+            : context.SampleItems.Where(x => codes.Contains(x.Code));
+        var items = await query.Select(x => x.Id).ToListAsync();
+
+        Assert.Equal([2], items);
+        Assert.Contains(
+            "WITH ([Value] nvarchar(max) '$')",
+            TestSqlLoggerFactory.SqlStatements.Single(),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NVARCHAR(2)", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("VarCHaR(2)", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_sized_store_types(
+        string storeType,
+        string expectedStoreType,
+        ParameterTranslationMode mode)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context32735>(
+            onModelCreating: b => b.Entity<Context32735.SampleItem>().Property(e => e.Code).HasColumnType(storeType),
+            onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+            seed: c => c.SeedAsync());
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = mode == ParameterTranslationMode.MultipleParameters
+            ? Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("AB").ToArray()
+            : new[] { "INVALID", "AB" };
+        var items = await context.SampleItems.Where(x => codes.Contains(x.Code)).Select(x => x.Id).ToListAsync();
+
+        Assert.Equal([2], items);
+
+        var sql = TestSqlLoggerFactory.SqlStatements.Single();
+        Assert.Contains("FROM OPENJSON(@codes) WITH", sql, StringComparison.Ordinal);
+        Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("char", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("varchar", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("nvarchar", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("NCHAR", "nvarchar(max)", ParameterTranslationMode.MultipleParameters)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.Parameter)]
+    [InlineData("CHAR", "varchar(max)", ParameterTranslationMode.MultipleParameters)]
+    public async Task Contains_does_not_match_string_values_that_do_not_fit_unsized_store_types(
+        string storeType,
+        string expectedStoreType,
+        ParameterTranslationMode mode)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: b =>
+            {
+                var entity = b.Entity<Context32735.SampleItem>();
+                entity.Ignore(e => e.Value);
+                entity.Property(e => e.Code).HasColumnType(storeType);
+            },
+            onConfiguring: o => SetParameterizedCollectionMode(o, mode),
+            seed: async c =>
+            {
+                c.AddRange(
+                    new Context32735.SampleItem { Code = "I" },
+                    new Context32735.SampleItem { Code = "A" });
+                await c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        var codes = mode == ParameterTranslationMode.MultipleParameters
+            ? Enumerable.Repeat(string.Empty, 2097).Append("INVALID").Append("A").ToArray()
+            : new[] { "INVALID", "A" };
+        var items = await context.Set<Context32735.SampleItem>()
+            .Where(x => codes.Contains(x.Code))
+            .Select(x => x.Code)
+            .ToListAsync();
+
+        Assert.Equal(["A"], items);
+
+        var sql = TestSqlLoggerFactory.SqlStatements.Single();
+        Assert.Contains("FROM OPENJSON(@codes) WITH", sql, StringComparison.Ordinal);
+        Assert.Contains($"{expectedStoreType} '$')", sql, StringComparison.Ordinal);
+    }
+
+    protected class Context32735Strings(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<SampleItem> SampleItems { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<SampleItem>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.Property(e => e.UnicodeCode).HasMaxLength(4000);
+                b.Property(e => e.AnsiCode).HasMaxLength(8000).IsUnicode(false);
+            });
+
+        public Task SeedAsync()
+        {
+            SampleItems.Add(
+                new SampleItem
+                {
+                    Id = 1,
+                    UnicodeCode = new string('a', 4000),
+                    AnsiCode = new string('b', 8000)
+                });
+            return SaveChangesAsync();
+        }
+
+        public class SampleItem
+        {
+            public int Id { get; set; }
+            public string UnicodeCode { get; set; } = null!;
+            public string AnsiCode { get; set; } = null!;
+        }
+    }
+
+    #endregion
+
     #region 30915
 
     public override async Task Anon_whole_object_GroupJoin_DefaultIfEmpty()
@@ -4504,10 +5116,26 @@ GROUP BY [e].[GroupKey]
 
     #region 35436
 
-    [Fact]
-    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual async Task DateTime_Ticks_matches_client_for_all_store_types(bool upperCase)
     {
-        var contextFactory = await InitializeNonSharedTest<Context35436>(seed: c => c.SeedAsync());
+        var contextFactory = await InitializeNonSharedTest<Context35436>(
+            onModelCreating: b =>
+            {
+                if (upperCase)
+                {
+                    foreach (var property in b.Entity<Dates35436>().Metadata.GetProperties())
+                    {
+                        if (property.GetColumnType() is { } storeType)
+                        {
+                            property.SetColumnType(storeType.ToUpperInvariant());
+                        }
+                    }
+                }
+            },
+            seed: c => c.SeedAsync());
         using var context = contextFactory.CreateDbContext();
 
         var expected = context.Dates.AsNoTracking().OrderBy(d => d.Id).ToList()
@@ -4739,6 +5367,102 @@ WHERE CAST(DATEDIFF(day, '0001-01-01T00:00:00.0000000', [d].[Nullable]) AS bigin
         public DateTime SmallDateTime { get; set; }
         public DateTime Date { get; set; }
         public DateTime? Nullable { get; set; }
+    }
+
+    #endregion
+
+    #region 37532
+
+    [Theory, InlineData(false), InlineData(true)]
+    public virtual async Task Empty_grouping_set_is_filtered_where_it_returns_row_for_empty_source(bool seeded)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context37532>(
+            addServices: s => s.AddScoped<IQueryableMethodTranslatingExpressionVisitorFactory, FilteringVisitorFactory37532>(),
+            seed: c =>
+            {
+                if (seeded)
+                {
+                    c.AddRange(
+                        new Sale37532 { Region = "A", Amount = 1 },
+                        new Sale37532 { Region = "A", Amount = 2 },
+                        new Sale37532 { Region = "B", Amount = 4 });
+                }
+
+                return c.SaveChangesAsync();
+            });
+        using var context = contextFactory.CreateDbContext();
+
+        var totals = await context.Sales
+            .GroupBy(s => new { Region = (string?)s.Region })
+            .Concat(context.Sales.GroupBy(s => new { Region = (string?)null }))
+            .Select(g => new { g.Key.Region, Total = g.Sum(s => s.Amount) })
+            .ToListAsync();
+
+        Assert.Equal(
+            seeded ? [("A", 3), ("B", 4), (null, 7)] : [],
+            totals.Select(t => (t.Region, t.Total)).OrderBy(t => t.Region == null).ThenBy(t => t.Region));
+
+        var filteredTotals = await context.Sales
+            .GroupBy(s => new { Region = (string?)s.Region })
+            .Concat(context.Sales.GroupBy(s => new { Region = (string?)null }))
+            .Where(g => g.Sum(s => s.Amount) != 3)
+            .Select(g => new { g.Key.Region, Total = g.Sum(s => s.Amount) })
+            .ToListAsync();
+
+        Assert.Equal(
+            seeded ? [("B", 4), (null, 7)] : [],
+            filteredTotals.Select(t => (t.Region, t.Total)).OrderBy(t => t.Region == null).ThenBy(t => t.Region));
+
+        AssertSql(
+            """
+SELECT [s].[Region], ISNULL(SUM([s].[Amount]), 0) AS [Total]
+FROM [Sales] AS [s]
+GROUP BY GROUPING SETS (([s].[Region]), ())
+HAVING COUNT(*) > 0
+""",
+            //
+            """
+SELECT [s].[Region], ISNULL(SUM([s].[Amount]), 0) AS [Total]
+FROM [Sales] AS [s]
+GROUP BY GROUPING SETS (([s].[Region]), ())
+HAVING COUNT(*) > 0 AND ISNULL(SUM([s].[Amount]), 0) <> 3
+""");
+    }
+
+    protected class Context37532(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<Sale37532> Sales { get; set; } = null!;
+    }
+
+    protected class Sale37532
+    {
+        public int Id { get; set; }
+        public string Region { get; set; } = "";
+        public int Amount { get; set; }
+    }
+
+    private sealed class FilteringVisitorFactory37532(
+        QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
+        RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
+        ISqlServerSingletonOptions sqlServerSingletonOptions) : IQueryableMethodTranslatingExpressionVisitorFactory
+    {
+        public QueryableMethodTranslatingExpressionVisitor Create(QueryCompilationContext queryCompilationContext)
+            => new FilteringVisitor37532(
+                dependencies, relationalDependencies, (SqlServerQueryCompilationContext)queryCompilationContext,
+                sqlServerSingletonOptions);
+    }
+
+    // SQL Server doesn't return the row, so this only shows that the filter is there and leaves the other rows alone.
+    private sealed class FilteringVisitor37532(
+        QueryableMethodTranslatingExpressionVisitorDependencies dependencies,
+        RelationalQueryableMethodTranslatingExpressionVisitorDependencies relationalDependencies,
+        SqlServerQueryCompilationContext queryCompilationContext,
+        ISqlServerSingletonOptions sqlServerSingletonOptions)
+        : SqlServerQueryableMethodTranslatingExpressionVisitor(
+            dependencies, relationalDependencies, queryCompilationContext, sqlServerSingletonOptions)
+    {
+        protected override bool EmptyGroupingSetReturnsRowForEmptySource
+            => true;
     }
 
     #endregion
