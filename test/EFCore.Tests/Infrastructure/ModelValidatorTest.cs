@@ -1308,6 +1308,19 @@ public partial class ModelValidatorTest : ModelValidatorTestBase
             modelBuilder);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public virtual void Detects_IsRequired_on_a_collection_navigation_that_is_not_owned(bool required)
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<Customer>().HasMany(c => c.Orders).WithOne(o => o.Customer);
+        Assert.Equal(
+            CoreStrings.NonOwnedCollectionNavigationIsRequired(nameof(Customer.Orders), nameof(Customer)),
+            Assert.Throws<InvalidOperationException>(
+                () => modelBuilder.Entity<Customer>().Navigation(c => c.Orders).IsRequired(required)).Message);
+    }
+
     [Fact]
     public virtual void Detects_value_type_complex_collection()
     {

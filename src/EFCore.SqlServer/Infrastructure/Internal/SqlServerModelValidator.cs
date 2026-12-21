@@ -380,7 +380,11 @@ public class SqlServerModelValidator(
         {
             var property = propertyBase as IProperty;
             var typeMapping = (RelationalTypeMapping?)property?.FindTypeMapping();
-            if (typeMapping?.StoreTypeNameBase is not ("varchar" or "nvarchar" or "varbinary" or "binary"))
+            var storeType = typeMapping?.StoreTypeNameBase;
+            if (!string.Equals(storeType, "varchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "nvarchar", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "varbinary", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(storeType, "binary", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     SqlServerStrings.FullTextIndexOnInvalidColumn(
@@ -940,21 +944,21 @@ public class SqlServerModelValidator(
     /// <inheritdoc />
     protected override void ThrowPropertyNotMappedException(
         string propertyType,
-        ITypeBase typeBase,
+        ITypeBase structuralType,
         IProperty unmappedProperty)
     {
         if (unmappedProperty.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
                 or "Microsoft.SqlServer.Types.SqlHierarchyId"
-            || typeBase.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
+            || structuralType.ClrType.FullName is "Microsoft.EntityFrameworkCore.HierarchyId"
                 or "Microsoft.SqlServer.Types.SqlHierarchyId")
         {
             throw new InvalidOperationException(
                 SqlServerStrings.PropertyNotMappedHierarchyId(
                     propertyType,
-                    typeBase.DisplayName(),
+                    structuralType.DisplayName(),
                     unmappedProperty.Name));
         }
 
-        base.ThrowPropertyNotMappedException(propertyType, typeBase, unmappedProperty);
+        base.ThrowPropertyNotMappedException(propertyType, structuralType, unmappedProperty);
     }
 }

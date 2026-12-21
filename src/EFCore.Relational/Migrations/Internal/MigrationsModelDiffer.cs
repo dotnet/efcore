@@ -644,13 +644,13 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
             var targetMapping = target.EntityTypeMappings.FirstOrDefault(
                 m => string.Equals(m.TypeBase.Name, sourceMapping.TypeBase.Name, StringComparison.OrdinalIgnoreCase));
             if (targetMapping != null
-                && sourceMapping.IsSplitFragmentOptional != targetMapping.IsSplitFragmentOptional
+                && sourceMapping.IsMappingFragmentOptional != targetMapping.IsMappingFragmentOptional
                 && targetMapping.TypeBase is IEntityType targetEntityType)
             {
                 Logger.EntitySplittingFragmentOptionalityChangedWarning(
                     targetEntityType,
                     StoreObjectIdentifier.Table(target.Name, target.Schema),
-                    targetMapping.IsSplitFragmentOptional);
+                    targetMapping.IsMappingFragmentOptional);
             }
         }
 
@@ -1364,7 +1364,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 && ct.ComplexProperty.IsCollection
                 && !ct.ComplexProperty.DeclaringType.IsMappedToJson())
             || jsonColumn.Table.EntityTypeMappings.Any(m => m.TypeBase is IEntityType et
-                && et.GetContainerColumnName() == jsonColumn.Name
+                && et.GetContainerColumnName(StoreObjectIdentifier.Table(jsonColumn.Table.Name, jsonColumn.Table.Schema)) == jsonColumn.Name
                 && et.FindOwnership() is { IsUnique: false, PrincipalEntityType: var principal }
                 && !principal.IsMappedToJson());
 
@@ -1955,7 +1955,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                 var table = mapping.Table;
                 var keyConstraint = table.PrimaryKey!;
 
-                if (mapping.IsSplitFragmentOptional
+                if (mapping.IsMappingFragmentOptional
                     && mapping.ColumnMappings.All(
                         m => m.Property.IsPrimaryKey() || getValue(m.Property, rawSeed).Item1 is null))
                 {
@@ -1985,7 +1985,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                     key[i] = NormalizeSeedValue(
                         valueConverter == null
                             ? value
-                            : valueConverter.ConvertToProvider(value));
+                            : valueConverter.ConvertToProvider(value, null));
                 }
 
                 if (!keyFound)
@@ -2058,7 +2058,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
                     var valueConverter = columnMapping.TypeMapping.Converter;
                     value = valueConverter == null
                         ? value
-                        : valueConverter.ConvertToProvider(value);
+                        : valueConverter.ConvertToProvider(value, null);
 
                     if (!writeValue)
                     {
@@ -2543,7 +2543,7 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
     {
         var sourceList = sources.ToList();
         var targetList = targets.ToList();
-        var pairedList = new List<(T source, T target)>();
+        var pairedList = new List<(T Source, T Target)>();
 
         foreach (var predicate in predicates)
         {
@@ -2619,7 +2619,12 @@ public class MigrationsModelDiffer : IMigrationsModelDiffer
         static bool AnnotationValuesEqual(IAnnotation left, IAnnotation right)
             => left.Value is string leftString && right.Value is string rightString
                 ? MultilineEquals(leftString, rightString)
-                : StructuralComparisons.StructuralEqualityComparer.Equals(left.Value, right.Value);
+                : left.Value is IReadOnlyDictionary<string, string> leftDictionary
+                && right.Value is IReadOnlyDictionary<string, string> rightDictionary
+                    ? leftDictionary.Count == rightDictionary.Count
+                        && leftDictionary.OrderBy(e => e.Key, StringComparer.Ordinal)
+                            .SequenceEqual(rightDictionary.OrderBy(e => e.Key, StringComparer.Ordinal))
+                    : StructuralComparisons.StructuralEqualityComparer.Equals(left.Value, right.Value);
     }
 
     private static bool MultilineEquals(

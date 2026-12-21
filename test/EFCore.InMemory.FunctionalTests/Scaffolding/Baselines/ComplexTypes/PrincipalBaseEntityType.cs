@@ -76,6 +76,7 @@ public partial class PrincipalBaseEntityType
             jsonValueReaderWriter: JsonInt64ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<long?>(id));
         id.SetComparer(new NullableValueComparer<long>(id.TypeMapping.Comparer));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Id", "TestNamespace") });
 
         var discriminator = runtimeEntityType.AddProperty(
             "Discriminator",
@@ -130,6 +131,7 @@ public partial class PrincipalBaseEntityType
             storeGenerationIndex: -1);
         enum1.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.AnEnum>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.AnEnum>.Instance);
+        enum1.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Enum1", "TestNamespace") });
 
         var enum2 = runtimeEntityType.AddProperty(
             "Enum2",
@@ -166,6 +168,7 @@ public partial class PrincipalBaseEntityType
         enum2.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.AnEnum>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.AnEnum>.Instance);
         enum2.SetComparer(new NullableValueComparer<CompiledModelTestBase.AnEnum>(enum2.TypeMapping.Comparer));
+        enum2.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Enum2", "TestNamespace") });
 
         var flagsEnum1 = runtimeEntityType.AddProperty(
             "FlagsEnum1",
@@ -201,6 +204,7 @@ public partial class PrincipalBaseEntityType
             storeGenerationIndex: -1);
         flagsEnum1.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.AFlagsEnum>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.AFlagsEnum>.Instance);
+        flagsEnum1.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.FlagsEnum1", "TestNamespace") });
 
         var flagsEnum2 = runtimeEntityType.AddProperty(
             "FlagsEnum2",
@@ -236,6 +240,7 @@ public partial class PrincipalBaseEntityType
             storeGenerationIndex: -1);
         flagsEnum2.TypeMapping = InMemoryTypeMapping<CompiledModelTestBase.AFlagsEnum>.Default.Clone(
             jsonValueReaderWriter: JsonSignedEnumReaderWriter<CompiledModelTestBase.AFlagsEnum>.Instance);
+        flagsEnum2.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.FlagsEnum2", "TestNamespace") });
 
         var principalBaseId = runtimeEntityType.AddProperty(
             "PrincipalBaseId",
@@ -309,6 +314,7 @@ public partial class PrincipalBaseEntityType
                     IPAddressToStringConverter.Instance)));
         var refTypeArrayElementType = refTypeArray.SetElementType(typeof(IPAddress));
         refTypeArrayElementType.TypeMapping = refTypeArray.TypeMapping.ElementTypeMapping;
+        refTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeArray", "TestNamespace") });
 
         var refTypeEnumerable = runtimeEntityType.AddProperty(
             "RefTypeEnumerable",
@@ -353,6 +359,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonStringReaderWriter.Instance));
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
+        refTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeEnumerable", "TestNamespace") });
 
         var refTypeIList = runtimeEntityType.AddProperty(
             "RefTypeIList",
@@ -397,6 +404,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonStringReaderWriter.Instance));
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
+        refTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeIList", "TestNamespace") });
 
         var refTypeList = runtimeEntityType.AddProperty(
             "RefTypeList",
@@ -450,6 +458,7 @@ public partial class PrincipalBaseEntityType
                     IPAddressToStringConverter.Instance)));
         var refTypeListElementType = refTypeList.SetElementType(typeof(IPAddress));
         refTypeListElementType.TypeMapping = refTypeList.TypeMapping.ElementTypeMapping;
+        refTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeList", "TestNamespace") });
 
         var valueTypeArray = runtimeEntityType.AddProperty(
             "ValueTypeArray",
@@ -494,6 +503,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance));
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
+        valueTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeArray", "TestNamespace") });
 
         var valueTypeEnumerable = runtimeEntityType.AddProperty(
             "ValueTypeEnumerable",
@@ -538,6 +548,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonByteReaderWriter.Instance));
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
+        valueTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeEnumerable", "TestNamespace") });
 
         var valueTypeIList = runtimeEntityType.AddProperty(
             "ValueTypeIList",
@@ -582,6 +593,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonByteReaderWriter.Instance));
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
+        valueTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeIList", "TestNamespace") });
 
         var valueTypeList = runtimeEntityType.AddProperty(
             "ValueTypeList",
@@ -626,6 +638,7 @@ public partial class PrincipalBaseEntityType
                 jsonValueReaderWriter: JsonInt16ReaderWriter.Instance));
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
+        valueTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeList", "TestNamespace") });
 
         OwnedComplexProperty.Create(runtimeEntityType);
         var key = runtimeEntityType.AddKey(
@@ -734,6 +747,7 @@ public partial class PrincipalBaseEntityType
             details.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
                 jsonValueReaderWriter: JsonStringReaderWriter.Instance);
             details.AddAnnotation("foo", "bar");
+            details.AddRuntimeAnnotation("UnsafeAccessors", new[] { ((string)null, (string)null), ((string)null, (string)null), ("OwnedTypeUnsafeAccessors._details", "TestNamespace") });
 
             var number = complexType.AddProperty(
                 "Number",
@@ -781,6 +795,7 @@ public partial class PrincipalBaseEntityType
                 storeGenerationIndex: -1);
             number.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
                 jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
+            number.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Number", "TestNamespace") });
 
             var refTypeArray = complexType.AddProperty(
                 "RefTypeArray",
@@ -846,6 +861,7 @@ public partial class PrincipalBaseEntityType
                         IPAddressToStringConverter.Instance)));
             var refTypeArrayElementType = refTypeArray.SetElementType(typeof(IPAddress));
             refTypeArrayElementType.TypeMapping = refTypeArray.TypeMapping.ElementTypeMapping;
+            refTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeArray", "TestNamespace") });
 
             var refTypeEnumerable = complexType.AddProperty(
                 "RefTypeEnumerable",
@@ -902,6 +918,7 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonStringReaderWriter.Instance));
             var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
             refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
+            refTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeEnumerable", "TestNamespace") });
 
             var refTypeIList = complexType.AddProperty(
                 "RefTypeIList",
@@ -958,6 +975,7 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonStringReaderWriter.Instance));
             var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
             refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
+            refTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeIList", "TestNamespace") });
 
             var refTypeList = complexType.AddProperty(
                 "RefTypeList",
@@ -1023,6 +1041,7 @@ public partial class PrincipalBaseEntityType
                         IPAddressToStringConverter.Instance)));
             var refTypeListElementType = refTypeList.SetElementType(typeof(IPAddress));
             refTypeListElementType.TypeMapping = refTypeList.TypeMapping.ElementTypeMapping;
+            refTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._refTypeList", "TestNamespace") });
 
             var valueTypeArray = complexType.AddProperty(
                 "ValueTypeArray",
@@ -1079,6 +1098,7 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonDateTimeReaderWriter.Instance));
             var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
             valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
+            valueTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeArray", "TestNamespace") });
 
             var valueTypeEnumerable = complexType.AddProperty(
                 "ValueTypeEnumerable",
@@ -1135,6 +1155,7 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonByteReaderWriter.Instance));
             var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
             valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
+            valueTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeEnumerable", "TestNamespace") });
 
             var valueTypeIList = complexType.AddProperty(
                 "ValueTypeIList",
@@ -1191,6 +1212,7 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonByteReaderWriter.Instance));
             var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
             valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
+            valueTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.ValueTypeIList", "TestNamespace") });
 
             var valueTypeList = complexType.AddProperty(
                 "ValueTypeList",
@@ -1247,10 +1269,12 @@ public partial class PrincipalBaseEntityType
                     jsonValueReaderWriter: JsonInt16ReaderWriter.Instance));
             var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
             valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
+            valueTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors._valueTypeList", "TestNamespace") });
 
             PrincipalComplexProperty.Create(complexType);
             complexType.AddAnnotation("go", "brr");
             complexProperty.AddAnnotation("goo", "ber");
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors._ownedField", "TestNamespace") });
             return complexProperty;
         }
 
@@ -2083,6 +2107,7 @@ public partial class PrincipalBaseEntityType
                 var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
                 valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
 
+                complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnedTypeUnsafeAccessors.Principal", "TestNamespace") });
                 return complexProperty;
             }
         }
@@ -2133,6 +2158,7 @@ public partial class PrincipalBaseEntityType
             (CompiledModelTestBase.PrincipalBase entity, ICollection<CompiledModelTestBase.PrincipalBase> collection) => PrincipalBaseUnsafeAccessors.Deriveds(entity) = ((ICollection<CompiledModelTestBase.PrincipalBase>)collection),
             ICollection<CompiledModelTestBase.PrincipalBase> (CompiledModelTestBase.PrincipalBase entity, Action<CompiledModelTestBase.PrincipalBase, ICollection<CompiledModelTestBase.PrincipalBase>> setter) => ClrCollectionAccessorFactory.CreateAndSetHashSet<CompiledModelTestBase.PrincipalBase, ICollection<CompiledModelTestBase.PrincipalBase>, CompiledModelTestBase.PrincipalBase>(entity, setter),
             ICollection<CompiledModelTestBase.PrincipalBase> () => ((ICollection<CompiledModelTestBase.PrincipalBase>)(((ICollection<CompiledModelTestBase.PrincipalBase>)(new HashSet<CompiledModelTestBase.PrincipalBase>(ReferenceEqualityComparer.Instance))))));
+        deriveds.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Deriveds", "TestNamespace") });
         return runtimeForeignKey;
     }
 

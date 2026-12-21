@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 
@@ -10,10 +12,21 @@ namespace Microsoft.EntityFrameworkCore.Storage.Json;
 ///     Reads and writes the JSON value for a given model or provider value.
 /// </summary>
 /// <remarks>
-///     Implementations of this type must inherit from the generic <see cref="JsonValueReaderWriter{TValue}" />
+///     <para>
+///         Implementations of this type must inherit from the generic <see cref="JsonValueReaderWriter{TValue}" />.
+///     </para>
+///     <para>
+///         A reader/writer formats values without changing their meaning. Changes to a value or its storage type must be
+///         expressed using a value converter, with the reader/writer handling the converter's provider values. The formatter
+///         must preserve the value read by the provider's normal scalar materialization. This cannot be validated; an
+///         incompatible formatter can cause failures at runtime.
+///     </para>
 /// </remarks>
 public abstract class JsonValueReaderWriter
 {
+    private static readonly ConditionalWeakTable<Type, JsonValueReaderWriter?> Instances = new();
+    private static readonly ConcurrentDictionary<Type, MethodInfo> FromJsonTypedMethodCache = new();
+
     /// <summary>
     ///     Ensures the external types extend from the generic <see cref="JsonValueReaderWriter{TValue}" />
     /// </summary>
@@ -22,7 +35,8 @@ public abstract class JsonValueReaderWriter
     }
 
     /// <summary>
-    ///     If <see langword="true" />, then the nulls will be passed to the writer's <see cref="ToJson" /> method. Otherwise null
+    ///     If <see langword="true" />, then the nulls will be passed to the writer's
+    ///     <see cref="ToJson(Utf8JsonWriter, object?, DbContext?)" /> method. Otherwise null
     ///     values will always be written as <see langword="null" />.
     /// </summary>
     /// <remarks>
@@ -50,14 +64,58 @@ public abstract class JsonValueReaderWriter
     /// <param name="manager">The <see cref="Utf8JsonReaderManager" /> for the JSON being read.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
-    public abstract object FromJson(ref Utf8JsonReaderManager manager, object? existingObject = null);
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+    public abstract object FromJson(ref Utf8JsonReaderManager manager, object? existingObject);
+
+    /// <summary>
+    ///     Reads the value from JSON using the current context, when available.
+    /// </summary>
+    /// <param name="manager">The <see cref="Utf8JsonReaderManager" /> for the JSON being read.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <returns>The read value.</returns>
+    public abstract object FromJson(
+        ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public static MethodCallExpression CreateFromJsonExpression(
+        Expression readerWriter, Expression readerManager, Expression context)
+        => Expression.Call(
+            readerWriter,
+            FromJsonTypedMethodCache.GetOrAdd(
+                readerWriter.Type,
+                static type => type.GetMethod(
+                    nameof(JsonValueReaderWriter<object>.FromJsonTyped),
+                    [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(DbContext), typeof(object)])
+                    ?? throw new UnreachableException()),
+            readerManager,
+            context,
+            Expression.Default(typeof(object)));
 
     /// <summary>
     ///     Writes the value to JSON.
     /// </summary>
     /// <param name="writer">The <see cref="Utf8JsonWriter" /> into which the value should be written.</param>
     /// <param name="value">The value to write.</param>
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public abstract void ToJson(Utf8JsonWriter writer, object? value);
+
+    /// <summary>
+    ///     Writes the value to JSON using the current context, when available.
+    /// </summary>
+    /// <param name="writer">The <see cref="Utf8JsonWriter" /> into which the value should be written.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <remarks>
+    ///     Query constants may be serialized and cached, so their serialized representation should be the same across contexts.
+    /// </remarks>
+    public abstract void ToJson(Utf8JsonWriter writer, object? value, DbContext? context = null);
 
     /// <summary>
     ///     The type of the value being read/written.
@@ -70,7 +128,18 @@ public abstract class JsonValueReaderWriter
     /// <param name="json">The JSON to parse.</param>
     /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
     /// <returns>The read value.</returns>
-    public object FromJsonString(string json, object? existingObject = null)
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
+    public object FromJsonString(string json, object? existingObject)
+        => FromJsonString(json, null, existingObject);
+
+    /// <summary>
+    ///     Reads the value from JSON in a string using the current context, when available.
+    /// </summary>
+    /// <param name="json">The JSON to parse.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <param name="existingObject">Can be used to update an existing object, rather than create a new one.</param>
+    /// <returns>The read value.</returns>
+    public object FromJsonString(string json, DbContext? context = null, object? existingObject = null)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -79,7 +148,7 @@ public abstract class JsonValueReaderWriter
 
         var readerManager = new Utf8JsonReaderManager(new JsonReaderData(Encoding.UTF8.GetBytes(json)), null);
         readerManager.MoveNext();
-        return FromJson(ref readerManager, existingObject);
+        return FromJson(ref readerManager, context, existingObject);
     }
 
     /// <summary>
@@ -87,16 +156,35 @@ public abstract class JsonValueReaderWriter
     /// </summary>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of the given value.</returns>
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public string ToJsonString(object? value)
+        => ToJsonString(value, context: null);
+
+    /// <summary>
+    ///     Writes the value to a JSON string using the current context, when available.
+    /// </summary>
+    /// <param name="value">The value to write.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <returns>The JSON representation of the given value.</returns>
+    public string ToJsonString(object? value, DbContext? context = null)
+        => Encoding.UTF8.GetString(ToJsonBytes(value, context: context).Span);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
+    public virtual ReadOnlyMemory<byte> ToJsonBytes(object? value, JsonWriterOptions options = default, DbContext? context = null)
     {
         using var stream = new MemoryStream();
-        using var writer = new Utf8JsonWriter(stream);
+        using var writer = new Utf8JsonWriter(stream, options);
 
-        ToJson(writer, value);
+        ToJson(writer, value, context);
 
         writer.Flush();
-
-        return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+        return stream.GetBuffer().AsMemory(0, (int)stream.Length);
     }
 
     /// <summary>
@@ -105,7 +193,18 @@ public abstract class JsonValueReaderWriter
     /// <param name="propertyName">The property name.</param>
     /// <param name="value">The value to write.</param>
     /// <returns>The JSON representation of a JSON object whith the specified property and value.</returns>
+    [Obsolete("Use the overload that accepts a DbContext? context parameter.")]
     public virtual string ToJsonObjectString(string propertyName, object? value)
+        => ToJsonObjectString(propertyName, value, context: null);
+
+    /// <summary>
+    ///     Returns a JSON object with the specified property and value using the current context, when available.
+    /// </summary>
+    /// <param name="propertyName">The property name.</param>
+    /// <param name="value">The value to write.</param>
+    /// <param name="context">The current context, or <see langword="null" />.</param>
+    /// <returns>The JSON representation of a JSON object with the specified property and value.</returns>
+    public virtual string ToJsonObjectString(string propertyName, object? value, DbContext? context = null)
     {
         Check.NotNull(propertyName);
 
@@ -120,7 +219,7 @@ public abstract class JsonValueReaderWriter
         }
         else
         {
-            ToJson(writer, value);
+            ToJson(writer, value, context);
         }
 
         writer.WriteEndObject();
@@ -130,39 +229,42 @@ public abstract class JsonValueReaderWriter
     }
 
     /// <summary>
-    ///     Creates a <see cref="JsonValueReaderWriter{TValue}" /> instance of the given type, using the <c>Instance</c>
-    ///     property to get th singleton instance if possible.
+    ///     Gets or creates a cached <see cref="JsonValueReaderWriter{TValue}" /> instance of the given type, using the <c>Instance</c>
+    ///     property to get the singleton instance if possible.
     /// </summary>
+    /// <remarks>
+    ///     Reader/writer instances are shared and must be thread-safe.
+    /// </remarks>
     /// <param name="readerWriterType">The type, which must inherit from <see cref="JsonValueReaderWriter{TValue}" />.</param>
-    /// <returns>The reader/writer instance./</returns>
+    /// <returns>The reader/writer instance.</returns>
     /// <exception cref="InvalidOperationException">
     ///     if the type does not represent a
     ///     <see cref="JsonValueReaderWriter{TValue}" /> that can be instantiated.
     /// </exception>
     public static JsonValueReaderWriter? CreateFromType(Type? readerWriterType)
-    {
-        if (readerWriterType != null)
-        {
-            var instanceProperty = readerWriterType.GetAnyProperty("Instance");
-            try
-            {
-                return instanceProperty != null
-                    && instanceProperty.IsStatic()
-                    && instanceProperty.GetMethod?.IsPublic == true
-                    && readerWriterType.IsAssignableFrom(instanceProperty.PropertyType)
-                        ? (JsonValueReaderWriter?)instanceProperty.GetValue(null)
-                        : (JsonValueReaderWriter?)Activator.CreateInstance(readerWriterType);
-            }
-            catch (Exception e)
-            {
-                throw new InvalidOperationException(
-                    CoreStrings.CannotCreateJsonValueReaderWriter(
-                        readerWriterType.ShortDisplayName()), e);
-            }
-        }
-
-        return null;
-    }
+        => readerWriterType == null
+            ? null
+            : Instances.GetValue(
+                readerWriterType,
+                static type =>
+                {
+                    var instanceProperty = type.GetAnyProperty("Instance");
+                    try
+                    {
+                        return instanceProperty != null
+                            && instanceProperty.IsStatic()
+                            && instanceProperty.GetMethod?.IsPublic == true
+                            && type.IsAssignableFrom(instanceProperty.PropertyType)
+                                ? (JsonValueReaderWriter?)instanceProperty.GetValue(null)
+                                : (JsonValueReaderWriter?)Activator.CreateInstance(type);
+                    }
+                    catch (Exception e)
+                    {
+                        throw new InvalidOperationException(
+                            CoreStrings.CannotCreateJsonValueReaderWriter(
+                                type.ShortDisplayName()), e);
+                    }
+                });
 
     /// <summary>
     ///     The expression representing construction of this object.

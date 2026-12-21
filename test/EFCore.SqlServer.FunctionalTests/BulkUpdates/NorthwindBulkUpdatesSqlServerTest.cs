@@ -1184,7 +1184,7 @@ WHERE [c].[CustomerID] LIKE N'F%'
             """
 SET NOCOUNT OFF;
 UPDATE [c]
-SET [c].[ContactName] = COALESCE([c].[ContactName], N'') + N'Abc'
+SET [c].[ContactName] = ISNULL([c].[ContactName], N'') + N'Abc'
 FROM [Customers] AS [c]
 WHERE [c].[CustomerID] LIKE N'F%'
 """);
@@ -1207,7 +1207,7 @@ WHERE [c].[CustomerID] LIKE N'F%'
             """
 SET NOCOUNT OFF;
 UPDATE [c]
-SET [c].[ContactName] = REPLACE(COALESCE([c].[ContactName], N'') + N'ş', N'ş', N'x')
+SET [c].[ContactName] = REPLACE(ISNULL([c].[ContactName], N'') + N'ş', N'ş', N'x')
 FROM [Customers] AS [c]
 WHERE [c].[CustomerID] LIKE N'F%'
 """);
@@ -1223,7 +1223,7 @@ WHERE [c].[CustomerID] LIKE N'F%'
 
 SET NOCOUNT OFF;
 UPDATE [c]
-SET [c].[ContactName] = COALESCE([c].[ContactName], N'') + @value
+SET [c].[ContactName] = ISNULL([c].[ContactName], N'') + @value
 FROM [Customers] AS [c]
 WHERE [c].[CustomerID] LIKE N'F%'
 """);
@@ -1237,7 +1237,7 @@ WHERE [c].[CustomerID] LIKE N'F%'
             """
 SET NOCOUNT OFF;
 UPDATE [c]
-SET [c].[ContactName] = COALESCE([c].[ContactName], N'') + [c].[CustomerID]
+SET [c].[ContactName] = ISNULL([c].[ContactName], N'') + [c].[CustomerID]
 FROM [Customers] AS [c]
 WHERE [c].[CustomerID] LIKE N'F%'
 """);

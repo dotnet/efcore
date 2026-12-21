@@ -734,6 +734,28 @@ WHERE NOT(ARRAY_CONTAINS(@ints, c["Int"]))
 """);
     }
 
+    public override async Task Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int()
+    {
+        await base.Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int();
+
+        AssertSql(
+            """
+@ints='[10,999]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@ints, c["Int"])
+""",
+            //
+            """
+@ints='[10,999]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@ints, c["Int"]))
+""");
+    }
+
     public override async Task Parameter_collection_of_ints_Contains_nullable_int()
     {
         await base.Parameter_collection_of_ints_Contains_nullable_int();
@@ -816,52 +838,134 @@ WHERE ARRAY_CONTAINS(@nullableInts, c["NullableInt"])
 
     public override async Task Parameter_collection_of_structs_Contains_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_structs_Contains_struct);
+        await base.Parameter_collection_of_structs_Contains_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["WrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["WrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_structs_Contains_nullable_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_structs_Contains_nullable_struct);
+        await base.Parameter_collection_of_structs_Contains_nullable_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            base.Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer);
+        await base.Parameter_collection_of_structs_Contains_nullable_struct_with_nullable_comparer();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[22,33]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_nullable_structs_Contains_struct);
+        await base.Parameter_collection_of_nullable_structs_Contains_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["WrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["WrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_nullable_struct()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(base.Parameter_collection_of_nullable_structs_Contains_nullable_struct);
+        await base.Parameter_collection_of_nullable_structs_Contains_nullable_struct();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedId"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedId"]))
+""");
     }
 
     public override async Task Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer()
     {
-        // Requires collections of converted elements
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            base.Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer);
+        await base.Parameter_collection_of_nullable_structs_Contains_nullable_struct_with_nullable_comparer();
 
-        AssertSql();
+        AssertSql(
+            """
+@values='[null,22]'
+
+SELECT VALUE c
+FROM root c
+WHERE ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"])
+""",
+            //
+            """
+@values='[11,44]'
+
+SELECT VALUE c
+FROM root c
+WHERE NOT(ARRAY_CONTAINS(@values, c["NullableWrappedIdWithNullableComparer"]))
+""");
     }
 
     public override async Task Parameter_collection_of_strings_Contains_string()
@@ -1759,6 +1863,29 @@ SELECT VALUE c
 FROM root c
 WHERE (ARRAY_LENGTH(c["Ints"]) > 0)
 """);
+    }
+
+    public override async Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        await base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides();
+
+        AssertSql(
+            """
+SELECT VALUE c
+FROM root c
+WHERE EXISTS (
+    SELECT 1
+    FROM i IN c["Ints"]
+    WHERE (i = (c["Int"] - i)))
+""");
+    }
+
+    public override async Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+    {
+        // Cosmos doesn't translate All over a primitive collection.
+        await AssertTranslationFailed(base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides);
+
+        AssertSql();
     }
 
     public override async Task Column_collection_Array_Exists()

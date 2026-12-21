@@ -72,6 +72,7 @@ public partial class DependentDerivedEntityType
                 dbType: System.Data.DbType.AnsiStringFixedLength));
         data.AddAnnotation("Relational:IsFixedLength", true);
         data.AddAnnotation("SqlServer:ValueGenerationStrategy", SqlServerValueGenerationStrategy.None);
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<byte?>.Data", "TestNamespace") });
 
         var money = runtimeEntityType.AddProperty(
             "Money",

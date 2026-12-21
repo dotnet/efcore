@@ -1860,6 +1860,87 @@ public sealed partial class SelectExpression : TableExpressionBase
         }
     }
 
+    // Replaces the grouping with grouping sets, each given as the indexes of the current grouping terms it groups by. Returns the
+    // shaper to translate the rest of the query over, or null if the grouping can't be expressed as grouping sets.
+    internal RelationalGroupByShaperExpression? ApplyGroupingSets(
+        RelationalGroupByShaperExpression groupByShaper,
+        IReadOnlyList<IReadOnlyList<int>> sets)
+    {
+        // A column grouped by under two key members would have to be null for one and not for the other in the same row.
+        if (_groupBy.Any(e => e is not ColumnExpression) || _groupBy.Distinct().Count() != _groupBy.Count)
+        {
+            return null;
+        }
+
+        var columns = _groupBy.Cast<ColumnExpression>().ToList();
+
+        _groupBy.Clear();
+        _groupBy.Add(
+            new GroupingSetsExpression(
+                sets.Select(IReadOnlyList<SqlExpression> (s) => s.Select(i => columns[i]).ToList()).ToList()));
+
+        // The same key values can come from several sets, so they no longer identify a row.
+        _identifier.Clear();
+
+        // A column left out of a set is null in that set's rows, whatever the column's own nullability.
+        return new RelationalGroupByShaperExpression(
+            new NullableColumnMakingExpressionVisitor(columns).Visit(groupByShaper.KeySelector),
+            groupByShaper.ElementSelector,
+            groupByShaper.GroupingEnumerable) { OwningSelectExpression = groupByShaper.OwningSelectExpression };
+    }
+
+    // A subquery over the elements of a group correlates on every key column, and so can't find the rows of a set that leaves one
+    // out. Any other subquery is declined along with it, to stay on the safe side.
+    internal bool ContainsSubqueryOverGroupingSets()
+    {
+        var visitor = new SubqueryFindingExpressionVisitor();
+        foreach (var expression in _projectionMapping.Values.Concat(_clientProjections))
+        {
+            visitor.Visit(expression);
+        }
+
+        visitor.Visit(Having);
+
+        return visitor.Found;
+    }
+
+    // Once distinct, the projected values identify a row, which the grouping sets themselves couldn't. Only columns can be
+    // identifiers, so the query is pushed down for them to be that.
+    internal void ApplyDistinctOverGroupingSets()
+    {
+        ApplyDistinct();
+        PushdownIntoSubquery();
+
+        if (_projectionMapping.Values.All(e => e is ColumnExpression))
+        {
+            _identifier.AddRange(_projectionMapping.Values.Cast<ColumnExpression>().Select(c => (c, c.TypeMapping!.KeyComparer)));
+        }
+    }
+
+    private sealed class NullableColumnMakingExpressionVisitor(List<ColumnExpression> columns) : ExpressionVisitor
+    {
+        protected override Expression VisitExtension(Expression node)
+            => node is ColumnExpression column && columns.Contains(column)
+                ? column.MakeNullable()
+                : base.VisitExtension(node);
+    }
+
+    private sealed class SubqueryFindingExpressionVisitor : ExpressionVisitor
+    {
+        public bool Found { get; private set; }
+
+        protected override Expression VisitExtension(Expression node)
+        {
+            if (node is SelectExpression or ShapedQueryExpression or GroupingAggregateFallbackExpression)
+            {
+                Found = true;
+                return node;
+            }
+
+            return base.VisitExtension(node);
+        }
+    }
+
     /// <summary>
     ///     Applies grouping from given key selector and generate <see cref="RelationalGroupByShaperExpression" /> to shape results.
     /// </summary>
@@ -4037,16 +4118,7 @@ public sealed partial class SelectExpression : TableExpressionBase
                 // Counts the non-null-check conjuncts in the extracted join predicate; when more than one remains the resulting join
                 // predicate is a conjunction subject to C# null semantics expansion.
                 static int CountNonNullCheckConjuncts(SqlExpression predicate, List<SqlExpression> outerColumnExpressions)
-                    => predicate is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso } andAlso
-                        ? CountNonNullCheckConjuncts(andAlso.Left, outerColumnExpressions)
-                        + CountNonNullCheckConjuncts(andAlso.Right, outerColumnExpressions)
-                        : predicate is SqlBinaryExpression
-                        {
-                            OperatorType: ExpressionType.NotEqual, Right: SqlConstantExpression { Value: null }
-                        } nullCheck
-                        && outerColumnExpressions.Contains(nullCheck.Left)
-                            ? 0
-                            : 1;
+                    => predicate is SqlBinaryExpression { OperatorType: ExpressionType.AndAlso } andAlso ? CountNonNullCheckConjuncts(andAlso.Left, outerColumnExpressions) + CountNonNullCheckConjuncts(andAlso.Right, outerColumnExpressions) : predicate is SqlBinaryExpression { OperatorType: ExpressionType.NotEqual, Right: SqlConstantExpression { Value: null } } nullCheck && outerColumnExpressions.Contains(nullCheck.Left) ? 0 : 1;
             }
         }
     }
@@ -4485,7 +4557,11 @@ public sealed partial class SelectExpression : TableExpressionBase
         {
             foreach (var key in subquery._groupBy)
             {
-                projectionMap[key] = subquery.GenerateOuterColumn(subqueryAlias, key);
+                // Grouping sets are a grouping specification rather than a value, and can't be projected.
+                if (key is not GroupingSetsExpression)
+                {
+                    projectionMap[key] = subquery.GenerateOuterColumn(subqueryAlias, key);
+                }
             }
         }
 
@@ -5458,21 +5534,7 @@ public sealed partial class SelectExpression : TableExpressionBase
     // This isn't a good state of affairs (e.g. it's impossible to keep a SelectExpression - or any expression containing one - as a
     // dictionary key across the state change from mutable to immutable (we fortunately don't do that).
     private bool Equals(SelectExpression selectExpression)
-        => IsMutable
-            ? ReferenceEquals(this, selectExpression)
-            : base.Equals(selectExpression)
-            && Tables.SequenceEqual(selectExpression.Tables)
-            && ((Predicate is null && selectExpression.Predicate is null)
-                || (Predicate is not null && Predicate.Equals(selectExpression.Predicate)))
-            && GroupBy.SequenceEqual(selectExpression.GroupBy)
-            && ((Having is null && selectExpression.Having is null)
-                || (Having is not null && Having.Equals(selectExpression.Having)))
-            && Projection.SequenceEqual(selectExpression.Projection)
-            && Orderings.SequenceEqual(selectExpression.Orderings)
-            && ((Limit is null && selectExpression.Limit is null)
-                || (Limit is not null && Limit.Equals(selectExpression.Limit)))
-            && ((Offset is null && selectExpression.Offset is null)
-                || (Offset is not null && Offset.Equals(selectExpression.Offset)));
+        => IsMutable ? ReferenceEquals(this, selectExpression) : base.Equals(selectExpression) && Tables.SequenceEqual(selectExpression.Tables) && ((Predicate is null && selectExpression.Predicate is null) || (Predicate is not null && Predicate.Equals(selectExpression.Predicate))) && GroupBy.SequenceEqual(selectExpression.GroupBy) && ((Having is null && selectExpression.Having is null) || (Having is not null && Having.Equals(selectExpression.Having))) && Projection.SequenceEqual(selectExpression.Projection) && Orderings.SequenceEqual(selectExpression.Orderings) && ((Limit is null && selectExpression.Limit is null) || (Limit is not null && Limit.Equals(selectExpression.Limit))) && ((Offset is null && selectExpression.Offset is null) || (Offset is not null && Offset.Equals(selectExpression.Offset)));
 
     // ReSharper disable NonReadonlyMemberInGetHashCode
     /// <inheritdoc />

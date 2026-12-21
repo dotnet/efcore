@@ -4,8 +4,9 @@
 namespace Microsoft.EntityFrameworkCore.Storage;
 
 /// <summary>
-///     A type representing CLR type of the JsonTypeMapping.
+///     A compatibility placeholder for structural JSON mappings.
 /// </summary>
+[Obsolete("Use string with the JSON facet on RelationalTypeMappingInfo instead.")]
 public sealed class JsonTypePlaceholder
 {
     private JsonTypePlaceholder()

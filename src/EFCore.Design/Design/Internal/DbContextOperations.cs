@@ -173,7 +173,8 @@ public class DbContextOperations
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion = null)
+        string? langVersion = null,
+        bool fullyQualifyTypes = false)
     {
         var optimizeAllInAssembly = contextTypeName == "*";
         var contexts = optimizeAllInAssembly ? CreateAllContexts() : [CreateContext(contextTypeName)];
@@ -195,6 +196,7 @@ public class DbContextOperations
                     optimizeAllInAssembly,
                     nativeAot,
                     langVersion,
+                    fullyQualifyTypes,
                     generatedFiles,
                     generatedFileNames);
                 contextOptimized = true;
@@ -227,6 +229,7 @@ public class DbContextOperations
         bool optimizeAllInAssembly,
         bool nativeAot,
         string? langVersion,
+        bool fullyQualifyTypes,
         List<string> generatedFiles,
         HashSet<string> generatedFileNames)
     {
@@ -238,9 +241,13 @@ public class DbContextOperations
         if (scaffoldModel
             && (!optimizeAllInAssembly || contextType.Assembly == _assembly))
         {
-            generatedFiles.AddRange(
-                ScaffoldCompiledModel(
-                    outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            using (CSharpCodeGenerationOptions.BeginScope(new CSharpCodeGenerationOptions { FullyQualifyTypes = fullyQualifyTypes }))
+            {
+                generatedFiles.AddRange(
+                    ScaffoldCompiledModel(
+                        outputDir, modelNamespace, context, suffix, nativeAot, langVersion, services, generatedFileNames));
+            }
+
             if (precompileQueries)
             {
                 memberAccessReplacements = ((IRuntimeModel)context.GetService<IDesignTimeModel>().Model).GetUnsafeAccessors();

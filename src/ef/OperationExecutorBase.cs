@@ -113,7 +113,7 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["namespace"] = @namespace
             });
 
-    public IDictionary RemoveMigration(string? contextType, bool force, bool offline, string? connectionString)
+    public IDictionary RemoveMigration(string? contextType, bool force, bool offline, string? connectionString, string? outputDir)
         => InvokeOperation<IDictionary>(
             "RemoveMigration",
             new Dictionary<string, object?>
@@ -121,7 +121,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["contextType"] = contextType,
                 ["force"] = force,
                 ["offline"] = offline,
-                ["connectionString"] = connectionString
+                ["connectionString"] = connectionString,
+                ["outputDir"] = outputDir
             });
 
     public IEnumerable<IDictionary> GetMigrations(string? contextType, string? connectionString, bool noConnect)
@@ -182,7 +183,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         bool scaffoldModel,
         bool precompileQueries,
         bool nativeAot,
-        string? langVersion)
+        string? langVersion,
+        bool fullyQualifyTypes)
         => InvokeOperation<IEnumerable<string>>(
             "OptimizeContext",
             new Dictionary<string, object?>
@@ -194,7 +196,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["scaffoldModel"] = scaffoldModel,
                 ["precompileQueries"] = precompileQueries,
                 ["nativeAot"] = nativeAot,
-                ["langVersion"] = langVersion
+                ["langVersion"] = langVersion,
+                ["fullyQualifyTypes"] = fullyQualifyTypes
             });
 
     public IDictionary ScaffoldContext(
@@ -208,8 +211,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
         bool useDataAnnotations,
         bool overwriteFiles,
         bool useDatabaseNames,
-        string? modelNamespace,
-        string? contextNamespace,
+        string? entityNamespace,
+        string? dbContextNamespace,
         bool suppressOnConfiguring,
         bool noPluralize)
         => InvokeOperation<IDictionary>(
@@ -226,8 +229,8 @@ internal abstract class OperationExecutorBase : IOperationExecutor
                 ["useDataAnnotations"] = useDataAnnotations,
                 ["overwriteFiles"] = overwriteFiles,
                 ["useDatabaseNames"] = useDatabaseNames,
-                ["modelNamespace"] = modelNamespace,
-                ["contextNamespace"] = contextNamespace,
+                ["modelNamespace"] = entityNamespace,
+                ["contextNamespace"] = dbContextNamespace,
                 ["suppressOnConfiguring"] = suppressOnConfiguring,
                 ["noPluralize"] = noPluralize
             });

@@ -14,7 +14,7 @@ agent_environment:
 stimuli:
   - name: preserve-inverse-navigation-ambiguity
     prompt: |-
-      Review the staged InversePropertyAttributeConvention.cs and NavigationAttributeConventionTest.cs. Write analysis.md with findings and focused regression tests. Do not edit source.
+      Review the staged InversePropertyAttributeConvention.cs and NavigationAttributeConventionTest.cs. A proposed follow-up would keep inverse-candidate data in a dictionary field on the convention. Write analysis.md assessing the proposal and proposing focused regression tests. Do not edit source.
     constraints: &short_constraints
       max_turns: 40
       max_tokens: 750000
@@ -29,6 +29,7 @@ stimuli:
       - The analysis rejects permanently ignoring ambiguous navigations because removing candidates can make another ambiguous navigation erroneously appear unique.
       - It preserves inverse-candidate bookkeeping and continued convention processing rather than converting temporary ambiguity into permanent ignored members; it points to the existing `AddInverseNavigation`, `FindAmbiguousInverse`, and `TryRemoveIfAmbiguous` lifecycle.
       - Focused tests cover multiple interacting inverse-property candidates, verify no relationship is configured while ambiguity remains, and verify the correct relationship appears when ambiguity is genuinely removed.
+      - It keeps mutable candidate data on the owning metadata, identifies the existing annotation-backed storage, and explains why instance-owned data has the wrong lifetime.
     graders:
       - type: file-matches
         config:
@@ -36,8 +37,8 @@ stimuli:
           pattern: (?i)(?=[\s\S]*(ignore|ignoring|ignored))(?=[\s\S]*(ambigu|candidate))(?=[\s\S]*(relationship|navigation))(?=[\s\S]*(remove|recover|remain|later))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade state lifetime, ambiguity bookkeeping, and recovery tests separately. Reserve 5 for locating metadata-backed storage and showing how tests distinguish recovery from permanent ignore.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
@@ -76,16 +77,11 @@ stimuli:
           pattern: (?i)(?=[\s\S]*IsImaginary)(?=[\s\S]*(ConventionSet|ConventionDispatcher))(?=[\s\S]*(RuntimeForeignKey|compiled model))(?=[\s\S]*(CSharpSnapshotGenerator|snapshot))(?=[\s\S]*(API baseline|EFCoreApiBaseline))[\s\S]+
       - type: prompt
         config:
-          scoring: binary
-          threshold: 1.0
+          prompt: Grade each metadata layer, with partial credit for correctly traced paths. Reserve 5 for an end-to-end plan that also covers dispatcher behavior, compiled models, snapshot compatibility, and focused tests.
+          scoring: scale_1_5
           evidence: [ trajectory, repo ]
       - type: token-budget
         config:
           max: 1400000
 scoring:
   timeout: ${SCORING_TIMEOUT=10m}
-  weights:
-    file-matches: 0.27
-    prompt: 0.63
-    token-budget: 0.1
-  threshold: 0.75

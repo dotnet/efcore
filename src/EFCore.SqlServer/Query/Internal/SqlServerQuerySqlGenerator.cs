@@ -28,6 +28,35 @@ public class SqlServerQuerySqlGenerator(
     private readonly ISqlServerSingletonOptions _sqlServerSingletonOptions = sqlServerSingletonOptions;
 
     private bool _withinTable;
+    private SelectExpression? _currentSelect;
+
+    /// <inheritdoc />
+    public override IRelationalCommand GetCommand(Expression queryExpression)
+    {
+        // Bulk updates and deletes render their select expressions without calling VisitSelect.
+        var select = queryExpression switch
+        {
+            UpdateExpression update => update.SelectExpression,
+            DeleteExpression delete => delete.SelectExpression,
+            _ => null
+        };
+
+        if (select is null)
+        {
+            return base.GetCommand(queryExpression);
+        }
+
+        var parentSelect = _currentSelect;
+        _currentSelect = select;
+        try
+        {
+            return base.GetCommand(queryExpression);
+        }
+        finally
+        {
+            _currentSelect = parentSelect;
+        }
+    }
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
@@ -131,8 +160,18 @@ public class SqlServerQuerySqlGenerator(
         // a requirement in databases). So we must use visitor state to track whether we're (directly) within a table subquery, and
         // generate "1 AS empty" instead of just "1".
         var parentWithinTable = _withinTable;
-        base.VisitSelect(selectExpression);
-        _withinTable = parentWithinTable;
+        var parentSelect = _currentSelect;
+        _currentSelect = selectExpression;
+        try
+        {
+            base.VisitSelect(selectExpression);
+        }
+        finally
+        {
+            _withinTable = parentWithinTable;
+            _currentSelect = parentSelect;
+        }
+
         return selectExpression;
     }
 
@@ -142,9 +181,9 @@ public class SqlServerQuerySqlGenerator(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitTableValuedFunction(TableValuedFunctionExpression function)
+    protected override Expression VisitTableValuedFunction(TableValuedFunctionExpression tableValuedFunctionExpression)
     {
-        switch (function)
+        switch (tableValuedFunctionExpression)
         {
             // The VECTOR_SEARCH() function requires some special syntax (specifically named parameters), as well as
             // some special handling for its column parameter, which needs to be written out without a table alias.
@@ -189,9 +228,9 @@ public class SqlServerQuerySqlGenerator(
 
                 Sql.Append(")")
                     .Append(AliasSeparator)
-                    .Append(_sqlGenerationHelper.DelimitIdentifier(function.Alias));
+                    .Append(_sqlGenerationHelper.DelimitIdentifier(tableValuedFunctionExpression.Alias));
 
-                return function;
+                return tableValuedFunctionExpression;
 
             // FREETEXTTABLE and CONTAINSTABLE full-text search functions
             // Syntax: FREETEXTTABLE/CONTAINSTABLE(table, column, 'search_string' [, LANGUAGE language_term] [, top_n_by_rank])
@@ -201,7 +240,7 @@ public class SqlServerQuerySqlGenerator(
                 Arguments: [TableExpression table, var columnsArgument, SqlExpression searchText, ..]
             }:
             {
-                Sql.Append(function.Name).Append("(");
+                Sql.Append(tableValuedFunctionExpression.Name).Append("(");
 
                 // Table name
                 Sql.Append(_sqlGenerationHelper.DelimitIdentifier(table.Name, table.Schema));
@@ -247,7 +286,7 @@ public class SqlServerQuerySqlGenerator(
                 Visit(searchText);
 
                 // Check remaining arguments for LANGUAGE and top_n
-                var arguments = function.Arguments;
+                var arguments = tableValuedFunctionExpression.Arguments;
                 var argIndex = 3;
                 if (arguments.Count > argIndex && arguments[argIndex] is SqlConstantExpression { Value: string } languageTerm)
                 {
@@ -264,13 +303,13 @@ public class SqlServerQuerySqlGenerator(
 
                 Sql.Append(")")
                     .Append(AliasSeparator)
-                    .Append(_sqlGenerationHelper.DelimitIdentifier(function.Alias));
+                    .Append(_sqlGenerationHelper.DelimitIdentifier(tableValuedFunctionExpression.Alias));
 
-                return function;
+                return tableValuedFunctionExpression;
             }
 
             default:
-                return base.VisitTableValuedFunction(function);
+                return base.VisitTableValuedFunction(tableValuedFunctionExpression);
         }
     }
 
@@ -322,8 +361,9 @@ public class SqlServerQuerySqlGenerator(
                     {
                         Name: "modify",
                         IsBuiltIn: true,
-                        Instance: ColumnExpression { TypeMapping.StoreType: "json" } instance
-                    })
+                        Instance: ColumnExpression { TypeMapping.StoreType: var storeType } instance
+                    }
+                    && storeType.Equals("json", StringComparison.OrdinalIgnoreCase))
                 {
                     Visit(value);
                     continue;
@@ -413,43 +453,124 @@ public class SqlServerQuerySqlGenerator(
     {
         switch (sqlFunctionExpression)
         {
-            case { IsBuiltIn: true, Arguments: not null }
+            case { IsBuiltIn: true, Arguments.Count: >= 2 }
                 when string.Equals(sqlFunctionExpression.Name, "COALESCE", StringComparison.OrdinalIgnoreCase):
             {
-                var type = sqlFunctionExpression.Type;
-                var typeMapping = sqlFunctionExpression.TypeMapping;
-                var defaultTypeMapping = _typeMappingSource.FindMapping(type);
+                var arguments = sqlFunctionExpression.Arguments;
+                var result = arguments[0];
+                var canRewrite = false;
 
-                // ISNULL always return a value having the same type as its first
-                // argument. Ideally we would convert the argument to have the
-                // desired type and type mapping, but currently EFCore has some
-                // trouble in computing types of non-homogeneous expressions
-                // (tracked in https://github.com/dotnet/efcore/issues/15586). To
-                // stay on the safe side we only use ISNULL if:
-                //  - all sub-expressions have the same type as the expression
-                //  - all sub-expressions have the same type mapping as the expression
-                //  - the expression is using the default type mapping (combined
-                //    with the two above, this implies that all of the expressions
-                //    are using the default type mapping of the type)
-                if (defaultTypeMapping == typeMapping
-                    && sqlFunctionExpression.Arguments.All(a => a.Type == type && a.TypeMapping == typeMapping))
+                // Expression type mappings do not necessarily describe the SQL result type.
+                // Table column types are assumed to match the model; mismatches can cause truncation.
+                if (GetColumnMapping(result) is { Converter: null } firstMapping
+                    && firstMapping.StoreTypeNameBase is "nvarchar" or "varchar" or "varbinary"
+                    && GetColumnSize(firstMapping) is { } firstSize)
                 {
-                    var head = sqlFunctionExpression.Arguments[0];
-                    sqlFunctionExpression = (SqlFunctionExpression)sqlFunctionExpression
-                        .Arguments
-                        .Skip(1)
-                        .Aggregate(
-                            head, (l, r) => new SqlFunctionExpression(
-                                "ISNULL",
-                                arguments: [l, r],
-                                nullable: true,
-                                argumentsPropagateNullability: [false, false],
-                                sqlFunctionExpression.Type,
-                                sqlFunctionExpression.TypeMapping
-                            ));
+                    var size = firstSize;
+                    canRewrite = true;
+                    foreach (var argument in arguments.Skip(1))
+                    {
+                        var argumentSize = argument switch
+                        {
+                            ColumnExpression { TypeMapping: { Converter: null } mapping } column
+                                when firstMapping.StoreTypeNameBase == "varbinary"
+                                    && mapping.StoreTypeNameBase == firstMapping.StoreTypeNameBase
+                                    && IsTableColumn(column, _currentSelect)
+                                => GetColumnSize(mapping),
+                            SqlConstantExpression { Value: string value, TypeMapping: { Converter: null } mapping }
+                                when mapping.GetType() == typeof(SqlServerStringTypeMapping)
+                                    && mapping.StoreTypeNameBase == firstMapping.StoreTypeNameBase
+                                    && firstMapping.StoreTypeNameBase is "nvarchar" or "varchar"
+                                    && mapping.IsUnicode == (firstMapping.StoreTypeNameBase == "nvarchar")
+                                    && !value.Contains('\r') && !value.Contains('\n')
+                                    && (firstMapping.StoreTypeNameBase == "nvarchar" || value.All(c => c <= 127))
+                                    && value.Length <= (mapping.IsUnicode ? 4000 : 8000)
+                                => Math.Max(value.Length, 1),
+                            SqlConstantExpression { Value: byte[] value, TypeMapping: { Converter: null } mapping }
+                                when mapping.GetType() == typeof(SqlServerByteArrayTypeMapping)
+                                    && firstMapping.StoreTypeNameBase == "varbinary"
+                                    && mapping.StoreTypeNameBase == firstMapping.StoreTypeNameBase
+                                    && value.Length <= 8000
+                                => Math.Max(value.Length, 1),
+                            _ => null
+                        };
+
+                        if (argumentSize is null)
+                        {
+                            canRewrite = false;
+                            break;
+                        }
+
+                        size = size == -1 || argumentSize == -1 ? -1 : Math.Max(size, argumentSize.Value);
+                    }
+
+                    if (canRewrite && size != firstSize)
+                    {
+                        var storeType = $"{firstMapping.StoreTypeNameBase}({(size == -1 ? "max" : size.ToString(CultureInfo.InvariantCulture))})";
+                        result = new SqlUnaryExpression(
+                            ExpressionType.Convert, result, result.Type, firstMapping.WithStoreTypeAndSize(storeType, size));
+                    }
                 }
 
-                return base.VisitSqlFunction(sqlFunctionExpression);
+                if (!canRewrite)
+                {
+                    var type = sqlFunctionExpression.Type;
+                    var typeMapping = sqlFunctionExpression.TypeMapping;
+                    canRewrite = type != typeof(string) && type != typeof(byte[])
+                        && _typeMappingSource.FindMapping(type) == typeMapping
+                        && arguments.All(a => a.Type == type && a.TypeMapping == typeMapping);
+                }
+
+                if (!canRewrite)
+                {
+                    return base.VisitSqlFunction(sqlFunctionExpression);
+                }
+
+                for (var i = 1; i < arguments.Count; i++)
+                {
+                    result = new SqlFunctionExpression(
+                        "ISNULL",
+                        arguments: [result, arguments[i]],
+                        nullable: i != arguments.Count - 1 || sqlFunctionExpression.IsNullable,
+                        argumentsPropagateNullability: [false, false],
+                        result.Type,
+                        result.TypeMapping);
+                }
+
+                return base.VisitSqlFunction((SqlFunctionExpression)result);
+
+                RelationalTypeMapping? GetColumnMapping(SqlExpression expression)
+                    => expression switch
+                    {
+                        ColumnExpression { TypeMapping: { } mapping } column
+                            when IsTableColumn(column, _currentSelect)
+                            => mapping,
+                        ScalarSubqueryExpression { Subquery: var subquery }
+                            when subquery.Projection is [{ Expression: ColumnExpression { TypeMapping: { } } column }]
+                                && IsTableColumn(column, subquery)
+                            => subquery.Projection[0].Expression.TypeMapping,
+                        _ => null
+                    };
+
+                static bool IsTableColumn(ColumnExpression column, SelectExpression? select)
+                    => select?.Tables.Any(
+                        table => (table is JoinExpressionBase join ? join.Table : table) is TableExpression source
+                            && source.Alias == column.TableAlias
+                            && source.Table.FindColumn(column.Name) is IColumn { ComputedColumnSql: null } tableColumn
+                            && tableColumn.StoreType == column.TypeMapping?.StoreType) == true;
+
+                static int? GetColumnSize(RelationalTypeMapping mapping)
+                {
+                    if (mapping.StoreType == $"{mapping.StoreTypeNameBase}(max)")
+                    {
+                        return -1;
+                    }
+
+                    return mapping.Size is > 0
+                        && mapping.StoreType == $"{mapping.StoreTypeNameBase}({mapping.Size})"
+                            ? mapping.Size
+                            : null;
+                }
             }
 
             case SqlServerJsonObjectExpression jsonObject:
@@ -480,9 +601,9 @@ public class SqlServerQuerySqlGenerator(
             {
                 Name: "modify",
                 IsBuiltIn: true,
-                Instance: ColumnExpression { TypeMapping.StoreType: "json" } jsonColumn,
+                Instance: ColumnExpression { TypeMapping.StoreType: var storeType } jsonColumn,
                 Arguments: [SqlConstantExpression { Value: IReadOnlyList<PathSegment> jsonPath }, var item]
-            }:
+            } when storeType.Equals("json", StringComparison.OrdinalIgnoreCase):
             {
                 Sql
                     .Append(_sqlGenerationHelper.DelimitIdentifier(jsonColumn.Name))
@@ -674,9 +795,9 @@ public class SqlServerQuerySqlGenerator(
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override Expression VisitExtension(Expression extensionExpression)
+    protected override Expression VisitExtension(Expression node)
     {
-        switch (extensionExpression)
+        switch (node)
         {
             case TableExpression tableExpression
                 when tableExpression.FindAnnotation(SqlServerAnnotationNames.TemporalOperationType) != null:
@@ -754,7 +875,7 @@ public class SqlServerQuerySqlGenerator(
                 return withApproximate;
         }
 
-        return base.VisitExtension(extensionExpression);
+        return base.VisitExtension(node);
     }
 
     /// <summary>
@@ -788,7 +909,7 @@ public class SqlServerQuerySqlGenerator(
         // Note that RETURNING is only (currently) supported over the json type (not nvarchar(max)).
         // Note that we don't need to check the compatibility level - if the json type is being used, then RETURNING is supported.
         var useJsonValueReturningClause = !jsonQuery
-            && jsonScalarExpression.Json.TypeMapping?.StoreType is "json"
+            && string.Equals(jsonScalarExpression.Json.TypeMapping?.StoreType, "json", StringComparison.OrdinalIgnoreCase)
             // The following types aren't supported by the JSON_VALUE() RETURNING clause (#36627).
             // Note that for varbinary we already transform the JSON_VALUE() into OPENJSON() earlier, in SqlServerJsonPostprocessor.
             && jsonScalarExpression.TypeMapping?.StoreType.ToLower(CultureInfo.InvariantCulture)
@@ -957,7 +1078,7 @@ public class SqlServerQuerySqlGenerator(
                 // type in OPENJSON (i.e. Azure SQL). SQL Server 2025 (17.x) added native support for json in OPENJSON WITH.
                 // See: https://learn.microsoft.com/sql/t-sql/data-types/json-data-type#limitations
                 if (columnInfo.AsJson
-                    && columnInfo.TypeMapping.StoreType == "json"
+                    && columnInfo.TypeMapping.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
                     && (_sqlServerSingletonOptions.EngineType != SqlServerEngineType.SqlServer
                         || _sqlServerSingletonOptions.SqlServerCompatibilityLevel < 170))
                 {

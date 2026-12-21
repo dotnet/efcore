@@ -650,6 +650,30 @@ WHERE [p].[Int] NOT IN (@ints1, @ints2)
 """);
     }
 
+    public override async Task Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int()
+    {
+        await base.Parameter_collection_KeyedCollectionWithContains_of_ints_Contains_int();
+
+        AssertSql(
+            """
+@ints1='10'
+@ints2='999'
+
+SELECT [p].[Id], [p].[Bool], [p].[Bools], [p].[DateTime], [p].[DateTimes], [p].[Enum], [p].[Enums], [p].[Int], [p].[Ints], [p].[NullableInt], [p].[NullableInts], [p].[NullableString], [p].[NullableStrings], [p].[NullableWrappedId], [p].[NullableWrappedIdWithNullableComparer], [p].[String], [p].[Strings], [p].[WrappedId]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE [p].[Int] IN (@ints1, @ints2)
+""",
+            //
+            """
+@ints1='10'
+@ints2='999'
+
+SELECT [p].[Id], [p].[Bool], [p].[Bools], [p].[DateTime], [p].[DateTimes], [p].[Enum], [p].[Enums], [p].[Int], [p].[Ints], [p].[NullableInt], [p].[NullableInts], [p].[NullableString], [p].[NullableStrings], [p].[NullableWrappedId], [p].[NullableWrappedIdWithNullableComparer], [p].[String], [p].[Strings], [p].[WrappedId]
+FROM [PrimitiveCollectionsEntity] AS [p]
+WHERE [p].[Int] NOT IN (@ints1, @ints2)
+""");
+    }
+
     public override async Task Parameter_collection_of_ints_Contains_nullable_int()
     {
         await base.Parameter_collection_of_ints_Contains_nullable_int();
@@ -1660,6 +1684,12 @@ WHERE (
 
     public override Task Column_collection_Any()
         => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any());
+
+    public override Task Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_Any_with_predicate_referencing_lambda_parameter_on_both_sides());
+
+    public override Task Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides()
+        => AssertCompatibilityLevelTooLow(() => base.Column_collection_All_with_predicate_referencing_lambda_parameter_on_both_sides());
 
     public override Task Column_collection_Array_Exists()
         => AssertTranslationFailed(base.Column_collection_Array_Exists);

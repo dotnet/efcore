@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Update.Internal;
 
 #pragma warning disable 219, 612, 618
@@ -47,8 +46,13 @@ public partial class DbContextModel
         var microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase = new TableBase("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelRelationalTestBase+OwnerWithComplex", null, relationalModel);
         var idColumnBase = new ColumnBase<ColumnMappingBase>("Id", "INTEGER", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("Id", idColumnBase);
-        var jsonOwnedColumnBase = new JsonColumnBase("JsonOwned", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
+        var jsonOwnedColumnBase = new ColumnBase<ColumnMappingBase>("JsonOwned", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase)
+        {
+            IsNullable = true
+        };
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("JsonOwned", jsonOwnedColumnBase);
+        var jsonOwned1ColumnBase = new JsonColumnBase("JsonOwned1", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
+        microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("JsonOwned1", jsonOwned1ColumnBase);
         var location_CityColumnBase = new ColumnBase<ColumnMappingBase>("Location_City", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("Location_City", location_CityColumnBase);
         var location_Coordinates_LatitudeColumnBase = new ColumnBase<ColumnMappingBase>("Location_Coordinates_Latitude", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
@@ -59,7 +63,7 @@ public partial class DbContextModel
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("OwnerWithComplexId", ownerWithComplexIdColumnBase);
         var tagsColumnBase = new JsonColumnBase("Tags", "TEXT", microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase);
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.Columns.Add("Tags", tagsColumnBase);
-        var elementJsonObject = new RelationalJsonObject(jsonOwnedColumnBase, false);
+        var elementJsonObject = new RelationalJsonObject(jsonOwned1ColumnBase, false);
         var ownerWithComplexIdJsonScalar = new RelationalJsonScalar("OwnerWithComplexId", elementJsonObject, false);
         elementJsonObject.AddProperty(ownerWithComplexIdJsonScalar);
         var locationJsonObject = new RelationalJsonObject("Location", elementJsonObject, false);
@@ -78,7 +82,7 @@ public partial class DbContextModel
         elementJsonObject0.AddProperty(textJsonScalar);
         tagsJsonArray.ElementType = elementJsonObject0;
         elementJsonObject.AddProperty(tagsJsonArray);
-        jsonOwnedColumnBase.JsonElement = elementJsonObject;
+        jsonOwned1ColumnBase.JsonElement = elementJsonObject;
         var arrayJsonArray = new RelationalJsonArray(tagsColumnBase, false);
         var elementJsonObject1 = new RelationalJsonObject(arrayJsonArray, false);
         var textJsonScalar0 = new RelationalJsonScalar("Text", elementJsonObject1, false);
@@ -90,6 +94,7 @@ public partial class DbContextModel
         microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexTableBase.AddTypeMapping(microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexMappingBase, false);
         defaultTableMappings.Add(microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexMappingBase);
         RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)idColumnBase, ownerWithComplex.FindProperty("Id")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexMappingBase);
+        RelationalModel.CreateColumnMapping((ColumnBase<ColumnMappingBase>)jsonOwnedColumnBase, ownerWithComplex.FindProperty("Collision")!, microsoftEntityFrameworkCoreScaffoldingCompiledModelRelationalTestBaseOwnerWithComplexMappingBase);
 
         var tableMappings = new List<TableMapping>();
         ownerWithComplex.SetRuntimeAnnotation("Relational:TableMappings", tableMappings);
@@ -97,9 +102,15 @@ public partial class DbContextModel
         var idColumn = new Column("Id", "INTEGER", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("Id", idColumn);
         idColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<int>(idColumn);
-        var jsonOwnedColumn = new JsonColumn("JsonOwned", "TEXT", ownerWithComplexTable);
+        var jsonOwnedColumn = new Column("JsonOwned", "TEXT", ownerWithComplexTable)
+        {
+            IsNullable = true
+        };
         ownerWithComplexTable.Columns.Add("JsonOwned", jsonOwnedColumn);
-        jsonOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(jsonOwnedColumn);
+        jsonOwnedColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(jsonOwnedColumn);
+        var jsonOwned1Column = new JsonColumn("JsonOwned1", "TEXT", ownerWithComplexTable);
+        ownerWithComplexTable.Columns.Add("JsonOwned1", jsonOwned1Column);
+        jsonOwned1Column.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(jsonOwned1Column);
         var owned_Location_CityColumn = new Column("Owned_Location_City", "TEXT", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("Owned_Location_City", owned_Location_CityColumn);
         owned_Location_CityColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(owned_Location_CityColumn);
@@ -111,8 +122,8 @@ public partial class DbContextModel
         owned_Location_Coordinates_LongitudeColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<decimal>(owned_Location_Coordinates_LongitudeColumn);
         var owned_TagsColumn = new JsonColumn("Owned_Tags", "TEXT", ownerWithComplexTable);
         ownerWithComplexTable.Columns.Add("Owned_Tags", owned_TagsColumn);
-        owned_TagsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<JsonTypePlaceholder>(owned_TagsColumn);
-        var elementJsonObject2 = new RelationalJsonObject(jsonOwnedColumn, false);
+        owned_TagsColumn.Accessors = ColumnAccessorsFactory.CreateGeneric<string>(owned_TagsColumn);
+        var elementJsonObject2 = new RelationalJsonObject(jsonOwned1Column, false);
         var ownerWithComplexIdJsonScalar0 = new RelationalJsonScalar("OwnerWithComplexId", elementJsonObject2, false);
         elementJsonObject2.AddProperty(ownerWithComplexIdJsonScalar0);
         var locationJsonObject0 = new RelationalJsonObject("Location", elementJsonObject2, false);
@@ -131,7 +142,7 @@ public partial class DbContextModel
         elementJsonObject3.AddProperty(textJsonScalar1);
         tagsJsonArray0.ElementType = elementJsonObject3;
         elementJsonObject2.AddProperty(tagsJsonArray0);
-        jsonOwnedColumn.JsonElement = elementJsonObject2;
+        jsonOwned1Column.JsonElement = elementJsonObject2;
         var arrayJsonArray0 = new RelationalJsonArray(owned_TagsColumn, false);
         var elementJsonObject4 = new RelationalJsonObject(arrayJsonArray0, false);
         var textJsonScalar2 = new RelationalJsonScalar("Text", elementJsonObject4, false);
@@ -146,6 +157,7 @@ public partial class DbContextModel
         ownerWithComplexTable.AddTypeMapping(ownerWithComplexTableMapping, false);
         tableMappings.Add(ownerWithComplexTableMapping);
         RelationalModel.CreateColumnMapping(idColumn, ownerWithComplex.FindProperty("Id")!, ownerWithComplexTableMapping);
+        RelationalModel.CreateColumnMapping(jsonOwnedColumn, ownerWithComplex.FindProperty("Collision")!, ownerWithComplexTableMapping);
 
         var ownedWithComplex = FindEntityType("Microsoft.EntityFrameworkCore.Scaffolding.CompiledModelRelationalTestBase+OwnerWithComplex.JsonOwned#OwnedWithComplex")!;
 

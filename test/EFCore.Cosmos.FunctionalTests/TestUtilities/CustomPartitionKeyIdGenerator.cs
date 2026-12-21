@@ -41,7 +41,7 @@ public class CustomPartitionKeyIdGenerator<T> : ValueGenerator<T>
             var converter = property.GetTypeMapping().Converter;
             if (converter != null)
             {
-                value = converter.ConvertToProvider(value);
+                value = converter.ConvertToProvider(value, entry.Context);
             }
 
             // We don't allow the Id to be zero for our custom generator.

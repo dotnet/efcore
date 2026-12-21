@@ -228,7 +228,9 @@ namespace Microsoft.EntityFrameworkCore.Scaffolding.Internal
                 WriteLine("");
             }
 
-            this.Write("            entity.Property(e => e.");
+            this.Write("            entity.");
+            this.Write(this.ToStringHelper.ToStringWithCulture(property.IsPrimitiveCollection ? "PrimitiveCollection" : "Property"));
+            this.Write("(e => e.");
             this.Write(this.ToStringHelper.ToStringWithCulture(property.Name));
             this.Write(")");
             this.Write(this.ToStringHelper.ToStringWithCulture(code.Fragment(propertyFluentApiCalls, indent: 4)));

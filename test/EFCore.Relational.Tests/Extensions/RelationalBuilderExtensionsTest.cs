@@ -1501,30 +1501,30 @@ public class RelationalBuilderExtensionsTest
         var relationshipBuilder = entityTypeBuilder.HasRelationship("Splot", ["Id"], ConfigurationSource.Convention)!;
         var foreignKey = relationshipBuilder.Metadata;
 
-        Assert.NotNull(relationshipBuilder.HasDeferrability(ConstraintDeferrability.DeferrableInitiallyImmediate));
-        Assert.Equal(ConstraintDeferrability.DeferrableInitiallyImmediate, foreignKey.GetDeferrability());
+        Assert.NotNull(relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyImmediate));
+        Assert.Equal(ConstraintDeferrability.InitiallyImmediate, foreignKey.GetDeferrability());
         Assert.Equal(ConfigurationSource.Convention, foreignKey.GetDeferrabilityConfigurationSource());
 
         Assert.NotNull(
-            relationshipBuilder.HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred, fromDataAnnotation: true));
-        Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, foreignKey.GetDeferrability());
+            relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyDeferred, fromDataAnnotation: true));
+        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, foreignKey.GetDeferrability());
         Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetDeferrabilityConfigurationSource());
 
         Assert.False(relationshipBuilder.CanSetDeferrability(ConstraintDeferrability.NotDeferrable));
         Assert.Null(relationshipBuilder.HasDeferrability(ConstraintDeferrability.NotDeferrable));
-        Assert.Equal(ConstraintDeferrability.DeferrableInitiallyDeferred, foreignKey.GetDeferrability());
+        Assert.Equal(ConstraintDeferrability.InitiallyDeferred, foreignKey.GetDeferrability());
         Assert.Equal(ConfigurationSource.DataAnnotation, foreignKey.GetDeferrabilityConfigurationSource());
 
         Assert.NotNull(relationshipBuilder.HasDeferrability(null, fromDataAnnotation: true));
         Assert.Equal(ConstraintDeferrability.NotDeferrable, foreignKey.GetDeferrability());
         Assert.Null(foreignKey.GetDeferrabilityConfigurationSource());
 
-        ((IMutableForeignKey)foreignKey).SetDeferrability(ConstraintDeferrability.DeferrableInitiallyImmediate);
+        ((IMutableForeignKey)foreignKey).SetDeferrability(ConstraintDeferrability.InitiallyImmediate);
         Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetDeferrabilityConfigurationSource());
 
         Assert.Null(
-            relationshipBuilder.HasDeferrability(ConstraintDeferrability.DeferrableInitiallyDeferred, fromDataAnnotation: true));
-        Assert.Equal(ConstraintDeferrability.DeferrableInitiallyImmediate, foreignKey.GetDeferrability());
+            relationshipBuilder.HasDeferrability(ConstraintDeferrability.InitiallyDeferred, fromDataAnnotation: true));
+        Assert.Equal(ConstraintDeferrability.InitiallyImmediate, foreignKey.GetDeferrability());
         Assert.Equal(ConfigurationSource.Explicit, foreignKey.GetDeferrabilityConfigurationSource());
     }
 

@@ -114,6 +114,27 @@ public partial class RelationalModelValidatorTest
             Assert.Throws<InvalidOperationException>(() => Validate(modelBuilder)).Message);
     }
 
+    [Fact]
+    public void Throws_when_optional_complex_property_has_only_optional_properties()
+    {
+        var modelBuilder = CreateConventionModelBuilder();
+        modelBuilder.Entity<H>()
+            .ComplexProperty(h => h.Complex)
+            .ComplexProperty(b => b.A)
+            .Ignore(a => a.Id)
+            .IsRequired(false);
+
+        VerifyError(
+            RelationalStrings.ComplexPropertyOptionalTableSharing("H.Complex#B", nameof(B.A)),
+            modelBuilder);
+    }
+
+    protected class H
+    {
+        public int Id { get; set; }
+        public B? Complex { get; set; }
+    }
+
     protected class ComplexCollectionEntity
     {
         public int Id { get; set; }

@@ -1,6 +1,6 @@
 ---
 name: make-instructions
-description: 'Create and evaluate VS Code file-based instructions (.instructions.md files). Use when asked to create, scaffold, or add file-based instructions for Copilot. Generates scoped instructions and a paired Vally harness eval.'
+description: 'Create, review, or repair VS Code file-based instructions (.instructions.md files) and their paired evaluations. Use for instruction scope, applyTo globs, discovery descriptions, duplicated guidance, or evaluation isolation.'
 ---
 
 # Create File-Based Instructions

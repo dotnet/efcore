@@ -1,6 +1,7 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Sqlite.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
 
@@ -245,6 +246,16 @@ GROUP BY "o"."CustomerID"
     public override Task SelectMany_correlated_GroupBy_Select_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.SelectMany_correlated_GroupBy_Select_First_ordered(async));
 
+    // The COUNT subquery repeats the FirstOrDefault() subquery, which reads the outer MAX() two levels down. SQLite
+    // doesn't allow an outer aggregate that deep.
+    public override Task GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(bool async)
+        => Assert.ThrowsAsync<SqliteException>(
+            () => base.GroupBy_aggregate_through_navigation_in_subquery_then_navigation_on_result(async));
+
+    public override Task GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(bool async)
+        => AssertApplyNotSupported(
+            () => base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async));
+
     public override Task GroupBy_composite_key_member_in_projected_First_ordered(bool async)
         => AssertApplyNotSupported(() => base.GroupBy_composite_key_member_in_projected_First_ordered(async));
 
@@ -298,6 +309,149 @@ GROUP BY "o0"."Key"
                 "Microsoft.EntityFrameworkCore.Query.NorthwindGroupByQuerySqliteTest"),
             (await Assert.ThrowsAsync<InvalidOperationException>(
                 () => base.GroupBy_selecting_grouping_element_list_with_captured_instance(async))).Message);
+
+        AssertSql();
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_nullable_column(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_nullable_column(async);
+
+        AssertSql(
+            """
+SELECT "c"."Country" AS "Key", COUNT(DISTINCT ("c"."Region")) + COUNT(DISTINCT (CASE
+    WHEN "c"."Region" IS NULL THEN 1
+    ELSE CAST(NULL AS INTEGER)
+END)) AS "Count", COUNT(DISTINCT ("c"."Region")) + COUNT(DISTINCT (CASE
+    WHEN "c"."Region" IS NULL THEN 1
+    ELSE CAST(NULL AS INTEGER)
+END)) AS "LongCount"
+FROM "Customers" AS "c"
+GROUP BY "c"."Country"
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_nullable_column_with_predicate(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_nullable_column_with_predicate(async);
+
+        AssertSql(
+            """
+SELECT "c"."Country" AS "Key", COUNT(DISTINCT (NULLIF("c"."Region", 'WA'))) + COUNT(DISTINCT (CASE
+    WHEN ("c"."Region" <> 'WA' OR "c"."Region" IS NULL) AND "c"."Region" IS NULL THEN 1
+    ELSE CAST(NULL AS INTEGER)
+END)) AS "Count", COUNT(DISTINCT (CASE
+    WHEN "c"."City" <> 'London' OR "c"."City" IS NULL THEN "c"."Region"
+END)) + COUNT(DISTINCT (CASE
+    WHEN ("c"."City" <> 'London' OR "c"."City" IS NULL) AND "c"."Region" IS NULL THEN 1
+    ELSE CAST(NULL AS INTEGER)
+END)) AS "LongCount"
+FROM "Customers" AS "c"
+GROUP BY "c"."Country"
+""");
+    }
+
+    public override async Task GroupBy_Property_Select_Distinct_Count_over_non_nullable_expression(bool async)
+    {
+        await base.GroupBy_Property_Select_Distinct_Count_over_non_nullable_expression(async);
+
+        AssertSql(
+            """
+SELECT "c"."Country" AS "Key", COUNT(DISTINCT (COALESCE("c"."Region", 'unknown'))) AS "Coalesced", COUNT(DISTINCT (CASE
+    WHEN "c"."Region" IS NULL THEN 'none'
+    ELSE 'some'
+END)) AS "Conditional", COUNT(DISTINCT (CASE
+    WHEN "c"."City" <> 'London' OR "c"."City" IS NULL THEN "c"."Region"
+END)) + COUNT(DISTINCT (CAST(NULL AS INTEGER))) AS "NotNullFiltered"
+FROM "Customers" AS "c"
+GROUP BY "c"."Country"
+""");
+    }
+
+    public override async Task CountBy_property(bool async)
+    {
+        await base.CountBy_property(async);
+
+        AssertSql(
+            """
+SELECT "o"."ProductID" AS "Key", COUNT(*) AS "Value"
+FROM "Order Details" AS "o"
+GROUP BY "o"."ProductID"
+""");
+    }
+
+    public override async Task CountBy_after_Where(bool async)
+    {
+        await base.CountBy_after_Where(async);
+
+        AssertSql(
+            """
+SELECT "o"."CustomerID" AS "Key", COUNT(*) AS "Value"
+FROM "Orders" AS "o"
+WHERE "o"."CustomerID" LIKE 'A%'
+GROUP BY "o"."CustomerID"
+""");
+    }
+
+    public override async Task CountBy_anonymous_type_key(bool async)
+    {
+        await base.CountBy_anonymous_type_key(async);
+
+        AssertSql(
+            """
+SELECT "p"."SupplierID", "p"."Discontinued", COUNT(*) AS "Value"
+FROM "Products" AS "p"
+GROUP BY "p"."SupplierID", "p"."Discontinued"
+""");
+    }
+
+    public override async Task CountBy_Where_on_count(bool async)
+    {
+        await base.CountBy_Where_on_count(async);
+
+        AssertSql(
+            """
+SELECT "o"."ProductID" AS "Key", COUNT(*) AS "Value"
+FROM "Order Details" AS "o"
+GROUP BY "o"."ProductID"
+HAVING COUNT(*) > 40
+""");
+    }
+
+    public override async Task CountBy_OrderByDescending_count_Take(bool async)
+    {
+        await base.CountBy_OrderByDescending_count_Take(async);
+
+        AssertSql(
+            """
+@p='5'
+
+SELECT "o"."ProductID" AS "Key", COUNT(*) AS "Value"
+FROM "Order Details" AS "o"
+GROUP BY "o"."ProductID"
+ORDER BY COUNT(*) DESC, "o"."ProductID"
+LIMIT max(@p, 0)
+""");
+    }
+
+    public override async Task CountBy_Select_key(bool async)
+    {
+        await base.CountBy_Select_key(async);
+
+        AssertSql(
+            """
+SELECT "o"."ProductID"
+FROM "Order Details" AS "o"
+GROUP BY "o"."ProductID"
+""");
+    }
+
+    public override Task CountBy_over_navigation_in_projection(bool async)
+        => AssertApplyNotSupported(() => base.CountBy_over_navigation_in_projection(async));
+
+    public override async Task CountBy_with_comparer(bool async)
+    {
+        await base.CountBy_with_comparer(async);
 
         AssertSql();
     }

@@ -37,20 +37,26 @@ public class JsonConvertedValueReaderWriter<TModel, TProvider> :
         => _converter.ConvertsNulls;
 
     /// <inheritdoc />
-    public override TModel FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-        => (TModel)_converter.ConvertFromProvider(_providerReaderWriter.FromJsonTyped(ref manager, existingObject))!;
+    public override TModel FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+        => (TModel)_converter.ConvertFromProvider(
+            _providerReaderWriter.FromJsonTyped(ref manager, context, existingObject), context)!;
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, TModel value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, TModel value, DbContext? context = null)
     {
-        var convertedValue = _converter.ConvertToProvider(value);
+        if (value == null && !HandlesNullWrites)
+        {
+            throw new ArgumentNullException(nameof(value));
+        }
+
+        var convertedValue = _converter.ConvertToProvider(value, context);
         if (convertedValue == null && !_providerReaderWriter.HandlesNullWrites)
         {
             writer.WriteNullValue();
             return;
         }
 
-        _providerReaderWriter.ToJson(writer, convertedValue);
+        _providerReaderWriter.ToJson(writer, convertedValue, context);
     }
 
     JsonValueReaderWriter ICompositeJsonValueReaderWriter.InnerReaderWriter

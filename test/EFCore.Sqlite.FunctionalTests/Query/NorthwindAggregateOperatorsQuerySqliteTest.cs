@@ -80,7 +80,7 @@ FROM (
     SELECT "c"."CustomerID"
     FROM "Customers" AS "c"
     ORDER BY "c"."CustomerID"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
@@ -104,7 +104,7 @@ FROM (
     SELECT "c"."CustomerID"
     FROM "Customers" AS "c"
     ORDER BY "c"."CustomerID"
-    LIMIT @p
+    LIMIT max(@p, 0)
 ) AS "c0"
 """);
     }
