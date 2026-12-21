@@ -81,6 +81,85 @@ public class ConventionSetBuilderTests
         conventionSet.Remove(typeof(TestConvention));
 
         Assert.DoesNotContain(conventionSet.ModelFinalizingConventions, c => c is TestConvention);
+        Assert.DoesNotContain(conventionSet.ModelInitializedConventions, c => c is DerivedTestConvention);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Changes_only_the_first_derived_convention_type_across_event_lists(bool replace)
+    {
+        var conventionSet = new ConventionSet();
+        var baseConvention = new TestConvention();
+        var firstDerived = new DerivedTestConvention();
+        var secondDerived = new OtherDerivedTestConvention();
+        var replacement = new ReplacementTestConvention();
+
+        conventionSet.ModelInitializedConventions.Add(firstDerived);
+        conventionSet.ModelFinalizingConventions.AddRange([baseConvention, secondDerived, firstDerived, new DerivedTestConvention()]);
+
+        if (replace)
+        {
+            conventionSet.Replace<TestConvention>(replacement);
+
+            Assert.Equal<IModelFinalizingConvention>(
+                [baseConvention, secondDerived, replacement, replacement], conventionSet.ModelFinalizingConventions);
+            Assert.Same(replacement, Assert.Single(conventionSet.ModelFinalizedConventions));
+        }
+        else
+        {
+            conventionSet.Remove(typeof(TestConvention));
+
+            Assert.Equal<IModelFinalizingConvention>([baseConvention, secondDerived], conventionSet.ModelFinalizingConventions);
+        }
+
+        Assert.Empty(conventionSet.ModelInitializedConventions);
+    }
+
+    [Fact]
+    public void List_helpers_prefer_the_first_derived_type_then_match_base_types()
+    {
+        var baseConvention = new TestConvention();
+        var firstDerived = new DerivedTestConvention();
+        var secondDerived = new OtherDerivedTestConvention();
+        var replacement = new TestConvention();
+        var conventions = new List<IModelFinalizingConvention> { baseConvention, firstDerived, secondDerived };
+
+        Assert.True(ConventionSet.Replace(conventions, replacement));
+        Assert.Equal<IModelFinalizingConvention>([baseConvention, replacement, secondDerived], conventions);
+
+        Assert.True(ConventionSet.Remove(conventions, typeof(DerivedTestConvention)));
+        Assert.Same(secondDerived, Assert.Single(conventions));
+        Assert.False(ConventionSet.Replace(conventions, new DerivedTestConvention()));
+        Assert.False(ConventionSet.Remove(conventions, typeof(DerivedTestConvention)));
+        Assert.Same(secondDerived, Assert.Single(conventions));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Adds_relative_to_the_first_related_convention(bool before)
+    {
+        var baseConvention = new TestConvention();
+        var derivedConvention = new DerivedTestConvention();
+        var newConvention = new OtherDerivedTestConvention();
+        var conventions = new List<IModelFinalizingConvention> { baseConvention, derivedConvention };
+
+        Assert.True(Add(typeof(DerivedTestConvention)));
+        Assert.Equal<IModelFinalizingConvention>(
+            before ? [newConvention, baseConvention, derivedConvention] : [baseConvention, newConvention, derivedConvention],
+            conventions);
+
+        conventions.Clear();
+        conventions.Add(derivedConvention);
+        Assert.True(Add(typeof(TestConvention)));
+        Assert.Equal<IModelFinalizingConvention>(
+            before ? [newConvention, derivedConvention] : [derivedConvention, newConvention], conventions);
+
+        Assert.False(Add(typeof(ReplacementTestConvention)));
+        Assert.Equal<IModelFinalizingConvention>(
+            before ? [newConvention, derivedConvention] : [derivedConvention, newConvention], conventions);
+
+        bool Add(Type anchorType)
+            => before
+                ? ConventionSet.AddBefore(conventions, newConvention, anchorType)
+                : ConventionSet.AddAfter(conventions, newConvention, anchorType);
     }
 
     protected class TestConvention : IModelFinalizingConvention
@@ -99,6 +178,14 @@ public class ConventionSetBuilderTests
             IConventionContext<IConventionModelBuilder> context)
         {
         }
+    }
+
+    private sealed class OtherDerivedTestConvention : TestConvention;
+
+    private sealed class ReplacementTestConvention : TestConvention, IModelFinalizedConvention
+    {
+        public IModel ProcessModelFinalized(IModel model)
+            => model;
     }
 
     protected virtual ConventionSet GetConventionSet()
