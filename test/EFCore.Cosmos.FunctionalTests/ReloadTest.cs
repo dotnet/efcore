@@ -81,6 +81,36 @@ OFFSET 0 LIMIT 1
         Assert.Equal(EntityState.Unchanged, entry.State);
     }
 
+    [Fact]
+    public async Task Database_values_and_reload_restore_complex_collections()
+    {
+        // https://github.com/Azure/azure-cosmos-db-emulator-docker/issues/335
+        CosmosTestEnvironment.SkipOnLinuxEmulator("The emulator can reorder projected fields.");
+
+        await using var context = CreateContext();
+        var item = new CollectionItem
+        {
+            PartitionKey = "Collection",
+            Tags = [new ItemTag { Value = "A" }, new ItemTag { Value = "B" }],
+            Document = new ItemDocument { Title = "Document" }
+        };
+        var entry = await context.AddAsync(item);
+        await context.SaveChangesAsync();
+
+        item.Tags[0].Value = "Changed";
+        item.Tags.Add(new ItemTag { Value = "Added" });
+
+        var values = await entry.GetDatabaseValuesAsync();
+        Assert.NotNull(values);
+        Assert.Equal(["A", "B"], ((IList<ItemTag>)values["Tags"]!).Select(t => t.Value));
+
+        await entry.ReloadAsync();
+
+        Assert.Equal(["A", "B"], item.Tags.Select(t => t.Value));
+        Assert.Equal(EntityState.Unchanged, entry.State);
+        Assert.False(context.ChangeTracker.HasChanges());
+    }
+
     protected ReloadTestContext CreateContext()
         => Fixture.CreateContext();
 
@@ -108,6 +138,13 @@ OFFSET 0 LIMIT 1
             {
                 b.ToContainer(nameof(DocumentItem));
                 b.HasPartitionKey(e => e.PartitionKey);
+                b.ComplexProperty(e => e.Document);
+            });
+            modelBuilder.Entity<CollectionItem>(b =>
+            {
+                b.ToContainer(nameof(CollectionItem));
+                b.HasPartitionKey(e => e.PartitionKey);
+                b.ComplexCollection(e => e.Tags);
                 b.ComplexProperty(e => e.Document);
             });
         }
@@ -139,5 +176,18 @@ OFFSET 0 LIMIT 1
     private class ItemDocument
     {
         public string? Title { get; set; }
+    }
+
+    private class CollectionItem
+    {
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public required string PartitionKey { get; set; }
+        public List<ItemTag> Tags { get; set; } = [];
+        public ItemDocument? Document { get; set; }
+    }
+
+    private class ItemTag
+    {
+        public string? Value { get; set; }
     }
 }

@@ -2232,6 +2232,50 @@ FROM [TableSplitComplexOwner] AS [t]
 WHERE [t].[Id] = @p
 """;
 
+    public override async Task Reload_restores_json_complex_collections(bool async)
+    {
+        await base.Reload_restores_json_complex_collections(async);
+
+        AssertSql(
+            """
+@p0='{"Title":"Document","Tags":[{"Value":"T"}]}' (Nullable = false) (Size = 4000)
+@p1='[{"Value":"A"},{"Value":"B"}]' (Nullable = false) (Size = 4000)
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+INSERT INTO [JsonCollectionOwner] ([Document], [Items])
+OUTPUT INSERTED.[Id]
+VALUES (@p0, @p1);
+""",
+            //
+            """
+SELECT [j].[Id], [j].[Document], [j].[Items]
+FROM [JsonCollectionOwner] AS [j]
+""",
+            //
+            """
+@p='1'
+
+SELECT TOP(1) [j].[Id], JSON_VALUE([j].[Document], '$.Title'), CASE
+    WHEN [j].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, JSON_QUERY([j].[Document], '$.Tags'), [j].[Items]
+FROM [JsonCollectionOwner] AS [j]
+WHERE [j].[Id] = @p
+""",
+            //
+            """
+@p='1'
+
+SELECT TOP(1) [j].[Id], JSON_VALUE([j].[Document], '$.Title'), CASE
+    WHEN [j].[Document] IS NULL THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END, JSON_QUERY([j].[Document], '$.Tags'), [j].[Items]
+FROM [JsonCollectionOwner] AS [j]
+WHERE [j].[Id] = @p
+""");
+    }
+
     public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
         bool async, bool useValueTypeDiscriminator)
     {

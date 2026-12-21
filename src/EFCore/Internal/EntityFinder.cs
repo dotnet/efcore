@@ -643,8 +643,8 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
             : CreateDatabaseValues(entry, await query.FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false));
     }
 
-    // The row has the values of the flattened properties followed by whether each nullable complex property is null,
-    // see BuildProjection
+    // The row has the values of the flattened properties, followed by whether each nullable complex property is null and then
+    // by the complex collections, see BuildProjection
     private static ArrayPropertyValues? CreateDatabaseValues(InternalEntityEntry entry, object[]? row)
     {
         if (row == null)
@@ -653,12 +653,14 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
         }
 
         var nullableComplexPropertyCount = PropertyValues.ComputeNullableComplexProperties(entry.EntityType)?.Count ?? 0;
-        if (nullableComplexPropertyCount == 0)
+        var complexCollectionProperties = GetComplexCollectionProperties(entry.EntityType);
+        if (nullableComplexPropertyCount == 0
+            && complexCollectionProperties.Count == 0)
         {
             return new ArrayPropertyValues(entry, row);
         }
 
-        var propertyCount = row.Length - nullableComplexPropertyCount;
+        var propertyCount = row.Length - nullableComplexPropertyCount - complexCollectionProperties.Count;
         var values = new object[propertyCount];
         Array.Copy(row, values, propertyCount);
 
@@ -668,8 +670,18 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
             nullComplexPropertyFlags[i] = (bool)row[propertyCount + i];
         }
 
-        return new ArrayPropertyValues(entry, values, nullComplexPropertyFlags);
+        var databaseValues = new ArrayPropertyValues(entry, values, nullComplexPropertyFlags);
+        for (var i = 0; i < complexCollectionProperties.Count; i++)
+        {
+            databaseValues[complexCollectionProperties[i]] = (IList?)row[propertyCount + nullableComplexPropertyCount + i];
+        }
+
+        return databaseValues;
     }
+
+    // In the order of PropertyValues.ComplexCollectionProperties
+    private static List<IComplexProperty> GetComplexCollectionProperties(IEntityType entityType)
+        => entityType.GetFlattenedComplexProperties().Where(p => p.IsCollection).ToList();
 
     private IQueryable<object[]>? GetDatabaseValuesQuery(InternalEntityEntry entry)
     {
@@ -899,6 +911,13 @@ public class EntityFinder<TEntity> : IEntityFinder<TEntity>
                             : Expression.ReferenceEqual(complexObjectExpression, nullExpression),
                         typeof(object)));
             }
+        }
+
+        // The complex collections are read too, so that reloading the entity doesn't lose them
+        foreach (var complexProperty in GetComplexCollectionProperties(entityType))
+        {
+            projections.Add(
+                Expression.Convert(CreatePropertyAccess(entityParameter, complexProperty, complexProperty.ClrType), typeof(object)));
         }
 
         return Expression.Lambda<Func<object, object[]>>(

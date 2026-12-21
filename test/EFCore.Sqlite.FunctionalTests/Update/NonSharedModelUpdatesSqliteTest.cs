@@ -2333,6 +2333,44 @@ LIMIT 1
 """);
     }
 
+    public override async Task Reload_restores_json_complex_collections(bool async)
+    {
+        await base.Reload_restores_json_complex_collections(async);
+
+        AssertSql(
+            """
+@p0='{"Title":"Document","Tags":[{"Value":"T"}]}' (Nullable = false) (Size = 43)
+@p1='[{"Value":"A"},{"Value":"B"}]' (Nullable = false) (Size = 29)
+
+INSERT INTO "JsonCollectionOwner" ("Document", "Items")
+VALUES (@p0, @p1)
+RETURNING "Id";
+""",
+            //
+            """
+SELECT "j"."Id", "j"."Document", "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+""",
+            //
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Document" IS NULL, "j"."Document" ->> 'Tags', "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""",
+            //
+            """
+@p='1'
+
+SELECT "j"."Id", "j"."Document" ->> 'Title', "j"."Document" IS NULL, "j"."Document" ->> 'Tags', "j"."Items"
+FROM "JsonCollectionOwner" AS "j"
+WHERE "j"."Id" = @p
+LIMIT 1
+""");
+    }
+
     public override async Task Reload_clears_the_original_discriminator_when_an_optional_complex_property_is_removed(
         bool async, bool useValueTypeDiscriminator)
     {

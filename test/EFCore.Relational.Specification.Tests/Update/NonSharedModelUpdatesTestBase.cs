@@ -3714,6 +3714,79 @@ public abstract class NonSharedModelUpdatesTestBase(NonSharedFixture fixture)
         public InitializedJsonInnerDocument? Inner { get; set; } = new() { Value = "Initializer" };
     }
 
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual async Task Reload_restores_json_complex_collections(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<DbContext>(
+            onModelCreating: mb => mb.Entity<JsonCollectionOwner>(b =>
+            {
+                b.ComplexCollection(e => e.Items, i => i.ToJson());
+                b.ComplexProperty(
+                    e => e.Document, d =>
+                    {
+                        d.ToJson();
+                        d.ComplexCollection(x => x.Tags);
+                    });
+            }));
+
+        await ExecuteWithStrategyInTransactionAsync(
+            contextFactory,
+            async context =>
+            {
+                context.Add(
+                    new JsonCollectionOwner
+                    {
+                        Items = [new JsonCollectionItem { Value = "A" }, new JsonCollectionItem { Value = "B" }],
+                        Document = new JsonCollectionDocument { Title = "Document", Tags = [new JsonCollectionItem { Value = "T" }] }
+                    });
+                await context.SaveChangesAsync();
+            },
+            async context =>
+            {
+                var owner = (await QueryList(context.Set<JsonCollectionOwner>(), async)).Single();
+                owner.Items[0].Value = "Changed";
+                owner.Items.Add(new JsonCollectionItem { Value = "Added" });
+                owner.Document!.Tags.Clear();
+                var entry = context.Entry(owner);
+
+                var databaseValues = async ? await entry.GetDatabaseValuesAsync() : entry.GetDatabaseValues();
+                Assert.Equal(["A", "B"], ((IList<JsonCollectionItem>)databaseValues!["Items"]!).Select(i => i.Value));
+
+                if (async)
+                {
+                    await entry.ReloadAsync();
+                }
+                else
+                {
+                    entry.Reload();
+                }
+
+                Assert.Equal(["A", "B"], owner.Items.Select(i => i.Value));
+                Assert.Equal("Document", owner.Document!.Title);
+                Assert.Equal(["T"], owner.Document.Tags.Select(i => i.Value));
+                Assert.Equal(EntityState.Unchanged, entry.State);
+                Assert.False(context.ChangeTracker.HasChanges());
+            });
+    }
+
+    private class JsonCollectionOwner
+    {
+        public int Id { get; set; }
+        public List<JsonCollectionItem> Items { get; set; } = [];
+        public JsonCollectionDocument? Document { get; set; }
+    }
+
+    private class JsonCollectionDocument
+    {
+        public string? Title { get; set; }
+        public List<JsonCollectionItem> Tags { get; set; } = [];
+    }
+
+    private class JsonCollectionItem
+    {
+        public string? Value { get; set; }
+    }
+
     private static Task<int> SaveChanges(DbContext context, bool async)
         => async ? context.SaveChangesAsync() : Task.FromResult(context.SaveChanges());
 
