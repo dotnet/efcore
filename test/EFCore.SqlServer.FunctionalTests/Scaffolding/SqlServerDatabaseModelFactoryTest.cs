@@ -3903,6 +3903,50 @@ CREATE TABLE DefaultComputedValues (
             "DROP TABLE DefaultComputedValues;");
 
     [Fact]
+    public void Bound_defaults_are_value_generated_on_add()
+        => Test(
+            [
+                "CREATE DEFAULT dbo.BoundColumnDefault AS (0);",
+                "CREATE DEFAULT dbo.BoundTypeDefault AS (1);",
+                "CREATE TYPE dbo.BoundDefaultType FROM int;",
+                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';",
+                @"
+CREATE TABLE dbo.BoundDefaults (
+    BoundColumn int NOT NULL,
+    BoundTypeColumn dbo.BoundDefaultType NOT NULL
+);
+EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';"
+            ],
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var columns = dbModel.Tables.Single().Columns;
+                foreach (var columnName in new[] { "BoundColumn", "BoundTypeColumn" })
+                {
+                    var column = columns.Single(c => c.Name == columnName);
+                    Assert.Equal(ValueGenerated.OnAdd, column.ValueGenerated);
+                    Assert.Null(column.DefaultValueSql);
+                }
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                foreach (var propertyName in new[] { "BoundColumn", "BoundTypeColumn" })
+                {
+                    var property = model.GetEntityTypes().Single().FindProperty(propertyName);
+                    Assert.NotNull(property);
+                    Assert.Equal(ValueGenerated.OnAdd, property.ValueGenerated);
+                    Assert.Null(property.GetDefaultValueSql());
+                }
+            },
+            @"
+EXEC sp_unbindefault N'dbo.BoundDefaults.BoundColumn';
+DROP TABLE dbo.BoundDefaults;
+EXEC sp_unbindefault N'dbo.BoundDefaultType';
+DROP TYPE dbo.BoundDefaultType;
+DROP DEFAULT dbo.BoundColumnDefault;
+DROP DEFAULT dbo.BoundTypeDefault;");
+
+    [Fact]
     public void Non_literal_bool_default_values_are_passed_through()
         => Test(
             @"
