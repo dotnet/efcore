@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Linq.Expressions;
@@ -254,7 +254,7 @@ LIMIT 2
         {
             modelBuilder.Entity<Item>().Property(e => e.Id).ValueGeneratedNever();
             var timestampConverter = new ValueConverter<DateTime, long>(
-                v => new DateTimeOffset(v).ToUnixTimeMilliseconds(),
+                v => new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
                 v => DateTimeOffset.FromUnixTimeMilliseconds(v).UtcDateTime);
             var bytesConverter = new ValueConverter<byte[], string>(
                 v => Convert.ToBase64String(v), v => Convert.FromBase64String(v));
@@ -313,10 +313,10 @@ LIMIT 2
 
     public sealed class LiteralBoolReaderWriter : JsonValueReaderWriter<bool>
     {
-        public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override bool FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetBoolean();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, bool value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, bool value, DbContext? context = null)
             => writer.WriteBooleanValue(value);
 
         public override Expression ConstructorExpression

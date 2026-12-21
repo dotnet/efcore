@@ -601,6 +601,7 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
         _isUnique = unique;
 
         if (unique == false
+            && !IsOwnership
             && IsRequiredDependent)
         {
             throw new InvalidOperationException(
@@ -774,6 +775,7 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
         EnsureMutable();
 
         if (!IsUnique
+            && !IsOwnership
             && required == true)
         {
             throw new InvalidOperationException(
@@ -785,14 +787,15 @@ public class ForeignKey : ConventionAnnotatable, IMutableForeignKey, IConvention
 
         _isRequiredDependentConfigurationSource = required == null
             ? null
-            : configurationSource.Max(_isRequiredConfigurationSource);
+            : configurationSource.Max(_isRequiredDependentConfigurationSource);
 
         return IsRequiredDependent != oldRequired
             ? DeclaringEntityType.Model.ConventionDispatcher.OnForeignKeyDependentRequirednessChanged(Builder)
             : oldRequired;
     }
 
-    private const bool DefaultIsRequiredDependent = false;
+    private bool DefaultIsRequiredDependent
+        => IsOwnership && !IsUnique;
 
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to

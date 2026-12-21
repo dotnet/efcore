@@ -18,5 +18,5 @@ Non-relational provider with its own parallel query pipeline. Uses JSON for docu
 
 ## Azure Cosmos DB Emulator for Tests
 
-- `TestEnvironment.InitializeAsync()` auto-starts a `Testcontainers.CosmosDb` container when `Test__Cosmos__DefaultConnection` is not set. Set the env var to use an existing emulator instead.
-- Skip tests requiring unsupported features on the Linux emulator with ` [ConditionalFact(typeof(CosmosTestEnvironment), nameof(CosmosTestEnvironment.IsNotLinuxEmulator))]`.
+- `CosmosTestEnvironment.InitializeAsync()` uses `Test__Cosmos__DefaultConnection` if set, otherwise probes `https://localhost:8081` before starting a Linux emulator testcontainer.
+- Emulators can differ from the service and from each other in feature support and failure behavior. Gate only affected tests with the appropriate `CosmosTestEnvironment` condition, and assert the expected result or error rather than accepting arbitrary failures or timeouts.

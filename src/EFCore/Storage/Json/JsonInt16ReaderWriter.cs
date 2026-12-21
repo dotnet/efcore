@@ -22,11 +22,11 @@ public sealed class JsonInt16ReaderWriter : JsonValueReaderWriter<short>
     }
 
     /// <inheritdoc />
-    public override short FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override short FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetInt16();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, short value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, short value, DbContext? context = null)
         => writer.WriteNumberValue(value);
 
     /// <inheritdoc />

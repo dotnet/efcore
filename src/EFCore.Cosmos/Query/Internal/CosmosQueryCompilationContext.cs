@@ -14,6 +14,9 @@ public class CosmosQueryCompilationContext(QueryCompilationContextDependencies d
 {
     internal bool IsMinMaxBy { get; set; }
 
+    internal DbContext Context
+        => Dependencies.Context;
+
     /// <summary>
     ///     The root entity type being queried.
     /// </summary>

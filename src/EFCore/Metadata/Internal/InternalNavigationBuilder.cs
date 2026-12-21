@@ -153,31 +153,16 @@ public class InternalNavigationBuilder :
     public virtual bool CanSetIsRequired(bool? required, ConfigurationSource configurationSource)
     {
         var foreignKey = Metadata.ForeignKey;
-        if (foreignKey.IsUnique)
+        if (foreignKey.IsUnique
+            && foreignKey.GetPrincipalEndConfigurationSource() == null)
         {
-            return foreignKey.GetPrincipalEndConfigurationSource() != null
-                && (Metadata.IsOnDependent
-                    ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
-                    : foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource));
+            return false;
         }
 
-        if (Metadata.IsOnDependent)
-        {
-            return foreignKey.Builder.CanSetIsRequired(required, configurationSource);
-        }
-
-        // Only owned collections can be stored inline with their owner, so conventions don't configure others
-        return (configurationSource == ConfigurationSource.Explicit || foreignKey.IsOwnership)
-            && CanSetIsNullable(required.HasValue ? !required : null, configurationSource);
-    }
-
-    // For a collection navigation, being optional means that null is a value that is different from an empty collection
-    private bool CanSetIsNullable(bool? nullable, ConfigurationSource configurationSource)
-    {
-        IConventionNavigation conventionNavigation = Metadata;
-
-        return configurationSource.Overrides(conventionNavigation.GetIsNullableConfigurationSource())
-            || conventionNavigation.IsNullable == nullable;
+        return Metadata.IsOnDependent
+            ? foreignKey.Builder.CanSetIsRequired(required, configurationSource)
+            : (foreignKey.IsUnique || foreignKey.IsOwnership)
+                && foreignKey.Builder.CanSetIsRequiredDependent(required, configurationSource);
     }
 
     /// <summary>
@@ -188,43 +173,38 @@ public class InternalNavigationBuilder :
     /// </summary>
     public virtual InternalNavigationBuilder? IsRequired(bool? required, ConfigurationSource configurationSource)
     {
-        if (configurationSource == ConfigurationSource.Explicit
-            || CanSetIsRequired(required, configurationSource))
+        if (configurationSource != ConfigurationSource.Explicit
+            && !CanSetIsRequired(required, configurationSource))
         {
-            var foreignKey = Metadata.ForeignKey;
-            return foreignKey.IsUnique
-                ? foreignKey.GetPrincipalEndConfigurationSource() == null
-                    ? throw new InvalidOperationException(
-                        CoreStrings.AmbiguousEndRequiredDependentNavigation(
-                            Metadata.DeclaringEntityType.DisplayName(),
-                            Metadata.Name,
-                            foreignKey.Properties.Format()))
-                    : Metadata.IsOnDependent
-                        ? foreignKey.Builder.IsRequired(required, configurationSource)!
-                            .Metadata.DependentToPrincipal!.Builder
-                        : foreignKey.Builder.IsRequiredDependent(required, configurationSource)!
-                            .Metadata.PrincipalToDependent!.Builder
-                : Metadata.IsOnDependent
-                    ? foreignKey.Builder.IsRequired(required, configurationSource)!
-                        .Metadata.DependentToPrincipal!.Builder
-                    : SetIsNullable(required.HasValue ? !required : null, configurationSource);
+            return null;
         }
 
-        return null;
-    }
-
-    private InternalNavigationBuilder SetIsNullable(bool? nullable, ConfigurationSource configurationSource)
-    {
-        if (configurationSource == ConfigurationSource.Explicit)
+        var foreignKey = Metadata.ForeignKey;
+        if (foreignKey.IsUnique
+            && foreignKey.GetPrincipalEndConfigurationSource() == null)
         {
-            ((IMutableNavigation)Metadata).SetIsNullable(nullable);
-        }
-        else
-        {
-            ((IConventionNavigation)Metadata).SetIsNullable(nullable, configurationSource == ConfigurationSource.DataAnnotation);
+            throw new InvalidOperationException(
+                CoreStrings.AmbiguousEndRequiredDependentNavigation(
+                    Metadata.DeclaringEntityType.DisplayName(),
+                    Metadata.Name,
+                    foreignKey.Properties.Format()));
         }
 
-        return this;
+        if (Metadata.IsOnDependent)
+        {
+            return foreignKey.Builder.IsRequired(required, configurationSource)!
+                .Metadata.DependentToPrincipal!.Builder;
+        }
+
+        if (!foreignKey.IsUnique
+            && !foreignKey.IsOwnership)
+        {
+            throw new InvalidOperationException(
+                CoreStrings.NonOwnedCollectionNavigationIsRequired(Metadata.Name, Metadata.DeclaringEntityType.DisplayName()));
+        }
+
+        return foreignKey.Builder.IsRequiredDependent(required, configurationSource)!
+            .Metadata.PrincipalToDependent!.Builder;
     }
 
     IConventionPropertyBase IConventionPropertyBaseBuilder<IConventionNavigationBuilder>.Metadata

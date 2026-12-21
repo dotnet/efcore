@@ -358,6 +358,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                 => VisitCollate(collateExpression, allowOptimizedExpansion, out nullable),
             ColumnExpression columnExpression
                 => VisitColumn(columnExpression, allowOptimizedExpansion, out nullable),
+            GroupingSetsExpression groupingSetsExpression
+                => VisitGroupingSets(groupingSetsExpression, out nullable),
             DistinctExpression distinctExpression
                 => VisitDistinct(distinctExpression, allowOptimizedExpansion, out nullable),
             ExistsExpression existsExpression
@@ -1506,6 +1508,19 @@ public class SqlNullabilityProcessor : ExpressionVisitor
     }
 
     /// <summary>
+    ///     Visits a <see cref="GroupingSetsExpression" /> and computes its nullability.
+    /// </summary>
+    /// <param name="groupingSetsExpression">A grouping sets expression to visit.</param>
+    /// <param name="nullable">A bool value indicating whether the sql expression is nullable.</param>
+    /// <returns>An optimized sql expression.</returns>
+    protected virtual SqlExpression VisitGroupingSets(GroupingSetsExpression groupingSetsExpression, out bool nullable)
+    {
+        nullable = false;
+
+        return (SqlExpression)base.VisitExtension(groupingSetsExpression);
+    }
+
+    /// <summary>
     ///     Visits a <see cref="RowValueExpression" /> and computes its nullability.
     /// </summary>
     /// <param name="rowValueExpression">A row value expression to visit.</param>
@@ -2514,8 +2529,8 @@ public class SqlNullabilityProcessor : ExpressionVisitor
                         // (a is null) is not null -> true
                         // (a is not null) is not null -> true
                         return _sqlExpressionFactory.Constant(
-                            sqlUnaryOperand.OperatorType == ExpressionType.NotEqual,
-                            sqlUnaryOperand.TypeMapping);
+                            sqlUnaryExpression.OperatorType == ExpressionType.NotEqual,
+                            sqlUnaryExpression.TypeMapping);
                 }
 
                 break;

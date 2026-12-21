@@ -73,6 +73,89 @@ ORDER BY [t].[State]
 """);
     }
 
+    [Fact]
+    public virtual async Task Concat_of_groupings_as_grouping_sets()
+    {
+        var contextFactory = await InitializeNonSharedTest<WindowFunctionContext>();
+        var options = contextFactory.GetOptions();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionContext(dbContextOptions);
+context.Employees.AddRange(
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 100 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Engineering", Salary = 200 },
+    new AdHocPrecompiledQueryRelationalTestBase.WindowFunctionEmployee { DepartmentName = "Sales", Salary = 50 });
+await context.SaveChangesAsync();
+
+// With more nullable parameters than SQL is pregenerated for, the SQL tree itself is quoted into the generated code.
+string? excluded1 = "Finance", excluded2 = "Legal", excluded3 = "Marketing", excluded4 = "Support";
+var totals = await context.Employees
+    .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+    .GroupBy(e => new { DepartmentName = (string?)e.DepartmentName })
+    .Concat(
+        context.Employees
+            .Where(e => e.DepartmentName != excluded1 && e.DepartmentName != excluded2 && e.DepartmentName != excluded3 && e.DepartmentName != excluded4)
+            .GroupBy(e => new { DepartmentName = (string?)null }))
+    .Select(g => new { g.Key.DepartmentName, Total = g.Sum(e => e.Salary) })
+    .ToListAsync();
+
+Assert.Collection(
+    totals.OrderBy(t => t.Total),
+    sales =>
+    {
+        Assert.Equal("Sales", sales.DepartmentName);
+        Assert.Equal(50, sales.Total);
+    },
+    engineering =>
+    {
+        Assert.Equal("Engineering", engineering.DepartmentName);
+        Assert.Equal(300, engineering.Total);
+    },
+    all =>
+    {
+        Assert.Null(all.DepartmentName);
+        Assert.Equal(350, all.Total);
+    });
+""",
+            typeof(WindowFunctionContext),
+            options,
+            interceptorCodeAsserter: code => Assert.Contains("new GroupingSetsExpression(", code));
+
+        AssertSql(
+            """
+@p0='Engineering' (Nullable = false) (Size = 4000)
+@p1='100'
+@p2='Engineering' (Nullable = false) (Size = 4000)
+@p3='200'
+@p4='Sales' (Nullable = false) (Size = 4000)
+@p5='50'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+MERGE [Employees] USING (
+VALUES (@p0, @p1, 0),
+(@p2, @p3, 1),
+(@p4, @p5, 2)) AS i ([DepartmentName], [Salary], _Position) ON 1=0
+WHEN NOT MATCHED THEN
+INSERT ([DepartmentName], [Salary])
+VALUES (i.[DepartmentName], i.[Salary])
+OUTPUT INSERTED.[Id], i._Position;
+""",
+            //
+            """
+@excluded1='Finance' (Size = 4000)
+@excluded2='Legal' (Size = 4000)
+@excluded3='Marketing' (Size = 4000)
+@excluded4='Support' (Size = 4000)
+
+SELECT [e].[DepartmentName], ISNULL(SUM([e].[Salary]), 0) AS [Total]
+FROM [Employees] AS [e]
+WHERE [e].[DepartmentName] <> @excluded1 AND [e].[DepartmentName] <> @excluded2 AND [e].[DepartmentName] <> @excluded3 AND [e].[DepartmentName] <> @excluded4
+GROUP BY GROUPING SETS (([e].[DepartmentName]), ())
+""");
+    }
+
     protected override DbContextOptionsBuilder UseWindowFunctionAggregates(DbContextOptionsBuilder optionsBuilder)
     {
 #pragma warning disable EF9001 // UseWindowFunctionAggregates is experimental
@@ -126,6 +209,18 @@ ORDER BY [e].[DepartmentName]
 """);
     }
 
+    public override async Task Buffered_query_with_shared_and_fallback_getters(bool async)
+    {
+        await base.Buffered_query_with_shared_and_fallback_getters(async);
+
+        AssertSql(
+            """
+SELECT [r].[Id], [r].[Name], [r].[Number], [r].[Status]
+FROM [Rows] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
     public override async Task Coalesce_nullable_long_in_anonymous_projection()
     {
         await base.Coalesce_nullable_long_in_anonymous_projection();
@@ -136,6 +231,84 @@ SELECT ISNULL([r].[SizeBytes], CAST(0 AS bigint)) AS [SizeBytes]
 FROM [Records] AS [r]
 ORDER BY [r].[Id]
 """);
+    }
+
+    [Fact]
+    public async Task Coalesce_string_with_larger_fallback()
+    {
+        var contextFactory = await InitializeNonSharedTest<StringCoalesceContext>(
+            seed: async context =>
+            {
+                context.Records.AddRange(new StringCoalesceRecord(), new StringCoalesceRecord { Value = "abc" });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQuerySqlServerTest.StringCoalesceContext(dbContextOptions);
+var rows = await context.Records.OrderBy(r => r.Id).Select(r => r.Value ?? "long fallback").ToListAsync();
+Assert.Equal(new[] { "long fallback", "abc" }, rows);
+""",
+            typeof(StringCoalesceContext),
+            contextFactory.GetOptions());
+
+        AssertSql(
+            """
+SELECT ISNULL(CAST([r].[Value] AS nvarchar(13)), N'long fallback')
+FROM [Records] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
+    [Fact]
+    public async Task Coalesce_computed_string_with_larger_fallback()
+    {
+        var contextFactory = await InitializeNonSharedTest<StringCoalesceContext>(
+            seed: async context =>
+            {
+                context.Records.AddRange(new StringCoalesceRecord(), new StringCoalesceRecord { Value = "abc" });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            """
+await using var context = new AdHocPrecompiledQuerySqlServerTest.StringCoalesceContext(dbContextOptions);
+var rows = await context.Records.OrderBy(r => r.Id).Select(r => r.ComputedValue ?? "long fallback").ToListAsync();
+Assert.Equal(new[] { "long fallback", "abc" }, rows);
+""",
+            typeof(StringCoalesceContext),
+            contextFactory.GetOptions());
+
+        AssertSql(
+            """
+SELECT COALESCE([r].[ComputedValue], N'long fallback')
+FROM [Records] AS [r]
+ORDER BY [r].[Id]
+""");
+    }
+
+    public class StringCoalesceContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<StringCoalesceRecord> Records { get; set; } = null!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<StringCoalesceRecord>(
+                b =>
+                {
+                    b.Property(e => e.Value).HasMaxLength(3);
+                    b.Property(e => e.ComputedValue).HasMaxLength(100).HasComputedColumnSql("CAST([Value] AS nvarchar(3))");
+                });
+    }
+
+    public class StringCoalesceRecord
+    {
+        public int Id { get; set; }
+        public string? Value { get; set; }
+        public string? ComputedValue { get; set; }
     }
 
     public override async Task Index_no_evaluatability()
@@ -324,6 +497,179 @@ VALUES (@p0, @p1, @p2);
             """
 SELECT TOP(2) [n].[Id], [n].[PrivateAutoProperty], [n].[PrivateProperty], [n].[_privateField]
 FROM [NonPublicEntities] AS [n]
+""");
+    }
+
+    public override async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        await base.Materialize_using_compiled_model_unsafe_accessors();
+
+        AssertSql(
+            """
+SELECT TOP(2) [g].[Id], [g].[Value]
+FROM [GenericEntities] AS [g]
+""",
+            //
+            """
+SELECT TOP(2) [p].[Id], [p].[Value]
+FROM [PlainEntities] AS [p]
+""",
+            //
+            """
+SELECT TOP(2) [d].[Id]
+FROM [DerivedEntities] AS [d]
+""");
+    }
+
+    public override async Task Context_value_converter_uses_executing_context_in_precompiled_queries()
+    {
+        await base.Context_value_converter_uses_executing_context_in_precompiled_queries();
+
+        AssertSql(
+            """
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1 AND [e].[ConstantValue] = N'x:shared'
+""",
+            //
+            """
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2 AND [e].[ConstantValue] = N'x:shared'
+""",
+            //
+            """
+SELECT TOP(2) [e].[Values]
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', N'00000000-0000-0000-0000-00000000000a')
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', N'00000000-0000-0000-0000-00000000000a')
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}'
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""",
+            //
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Entities] AS [e]
+        WHERE [e].[Id] = 1 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM [Entities] AS [e]
+        WHERE [e].[Id] = 2 AND [e].[Document] = '{"Value":"00000000-0000-0000-0000-00000000000a"}') THEN CAST(1 AS bit)
+    ELSE CAST(0 AS bit)
+END
+""",
+            //
+            """
+SELECT TOP(2) CAST(JSON_VALUE([e].[Document], '$.Value') AS uniqueidentifier)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+SELECT TOP(2) CAST(JSON_VALUE([e].[Document], '$.Value') AS uniqueidentifier)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
+""");
+    }
+
+    public override async Task Context_value_converter_parameters_in_precompiled_queries()
+    {
+        await base.Context_value_converter_parameters_in_precompiled_queries();
+
+        AssertSql(
+            """
+@value='xA' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@value='xB' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] = @value
+""",
+            //
+            """
+@values='["xA"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@values='["xB"]' (Size = 4000)
+
+SELECT TOP(2) [e].[Value]
+FROM [Entities] AS [e]
+WHERE [e].[Value] IN (
+    SELECT [v].[value]
+    FROM OPENJSON(@values) WITH ([value] nvarchar(max) '$') AS [v]
+)
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000a' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 1
+""",
+            //
+            """
+@complex_type_p='00000000-0000-0000-0000-00000000000b' (Size = 4000)
+
+SET NOCOUNT OFF;
+UPDATE [e]
+SET [e].[Document] = JSON_MODIFY([e].[Document], '$.Value', @complex_type_p)
+FROM [Entities] AS [e]
+WHERE [e].[Id] = 2
 """);
     }
 

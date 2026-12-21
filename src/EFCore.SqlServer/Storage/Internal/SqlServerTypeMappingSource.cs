@@ -241,10 +241,12 @@ public class SqlServerTypeMappingSource(
             // We get here when a structural type (complex type or owned entity) is mapped to JSON.
             return mappingInfo.StoreTypeNameBase switch
             {
-                "json" => SqlServerStructuralJsonTypeMapping.JsonTypeDefault,
+                var storeType when string.Equals(storeType, "json", StringComparison.OrdinalIgnoreCase)
+                    => SqlServerStructuralJsonTypeMapping.JsonTypeDefault,
 
                 // Note that if the store type is non-max (e.g. nvarchar(2000)), it gets cloned outside for the right size.
-                "nvarchar" => SqlServerStructuralJsonTypeMapping.NvarcharMaxDefault,
+                var storeType when string.Equals(storeType, "nvarchar", StringComparison.OrdinalIgnoreCase)
+                    => SqlServerStructuralJsonTypeMapping.NvarcharMaxDefault,
 
                 null when _isJsonTypeSupported => SqlServerStructuralJsonTypeMapping.JsonTypeDefault,
                 null => SqlServerStructuralJsonTypeMapping.NvarcharMaxDefault,

@@ -41,11 +41,11 @@ public sealed class JsonDateTimeReaderWriter : JsonValueReaderWriter<DateTime>
     }
 
     /// <inheritdoc />
-    public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetDateTime();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString(_format, CultureInfo.InvariantCulture));
 
     /// <inheritdoc />

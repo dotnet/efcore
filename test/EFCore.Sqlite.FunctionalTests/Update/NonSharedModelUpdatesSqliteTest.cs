@@ -5,6 +5,278 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqliteTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        await base.Partial_json_update_uses_executing_context(property, async);
+
+        switch (property)
+        {
+            case "Text":
+                AssertSql(
+                    """
+@p0='"updated:B"' (Nullable = false) (Size = 11)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Text', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Flag":
+                AssertSql(
+                    """
+@p0='true' (Nullable = false) (Size = 4)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Flag', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Identifier":
+                AssertSql(
+                    """
+@p0='"00000000-0000-0000-0000-00000000000B"' (Nullable = false) (Size = 38)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Identifier', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+            case "Values":
+                AssertSql(
+                    """
+@p0='["updated:B"]' (Nullable = false) (Size = 13)
+@p1='1'
+
+UPDATE "JsonConverterEntity" SET "Document" = json_set("Document", '$.Values', json(@p0))
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+                    //
+                    """
+SELECT "j"."Id", "j"."Document"
+FROM "JsonConverterEntity" AS "j"
+LIMIT 2
+""",
+                    //
+                    """
+SELECT "s"."Value"
+FROM (
+    SELECT "Document" AS "Value" FROM "JsonConverterEntity"
+) AS "s"
+LIMIT 2
+""");
+                break;
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Tracking_query_preserves_first_owned_reference(bool json)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b =>
+            {
+                b.Entity<Context39595.Owner>().OwnsOne(
+                    o => o.Patch, p =>
+                    {
+                        p.Property(e => e.Title).IsRequired();
+                        if (json)
+                        {
+                            p.ToJson();
+                        }
+                    });
+                b.Entity<Context39595.Owner>().Navigation(o => o.Patch).IsRequired(false);
+            });
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            context.Add(new Context39595.Owner());
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Null(owner.Patch);
+
+            owner.Patch = new Context39595.Patch { Title = "new title", Start = 5 };
+            context.ChangeTracker.DetectChanges();
+            Assert.Equal(EntityState.Added, context.Entry(owner.Patch).State);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+
+            Assert.Equal(EntityState.Added, context.Entry(owner.Patch).State);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("new title", owner.Patch.Title);
+            Assert.Equal(5, owner.Patch.Start);
+        }
+    }
+
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true)]
+    public async Task Tracking_query_replaces_untracked_owned_reference(bool separateTable, bool json)
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b => b.Entity<Context39595.Owner>().OwnsOne(
+                o => o.Patch, p =>
+                {
+                    if (separateTable)
+                    {
+                        p.ToTable("Patches");
+                    }
+
+                    if (json)
+                    {
+                        p.ToJson();
+                    }
+                }));
+
+        int ownerId;
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "old title", Start = 1 } };
+            context.Add(owner);
+            await context.SaveChangesAsync();
+            ownerId = owner.Id;
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Id = ownerId };
+            context.Attach(owner);
+            var patch = new Context39595.Patch { Title = "new title" };
+            owner.Patch = patch;
+            context.ChangeTracker.DetectChanges();
+            Assert.Equal(EntityState.Added, context.Entry(patch).State);
+
+            var trackedEvents = new List<EntityTrackedEventArgs>();
+            context.ChangeTracker.Tracked += (_, args) => trackedEvents.Add(args);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+            Assert.Same(patch, owner.Patch);
+            Assert.Equal(EntityState.Added, context.Entry(patch).State);
+            var original = Assert.Single(context.ChangeTracker.Entries<Context39595.Patch>(), e => e.State == EntityState.Deleted);
+            Assert.Equal("old title", original.Entity.Title);
+            Assert.Equal(1, original.Entity.Start);
+            Assert.Same(original.GetInfrastructure(), context.Entry(patch).GetInfrastructure().SharedIdentityEntry);
+            Assert.True(Assert.Single(trackedEvents).FromQuery);
+
+            Assert.Same(owner, await context.Set<Context39595.Owner>().SingleAsync());
+            Assert.Equal(2, context.ChangeTracker.Entries<Context39595.Patch>().Count());
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("new title", owner.Patch.Title);
+            Assert.Null(owner.Patch.Start);
+        }
+    }
+
+    [Fact]
+    public async Task Tracking_query_projection_returns_added_owned_reference()
+    {
+        var contextFactory = await InitializeNonSharedTest<Context39595>(
+            onModelCreating: b =>
+            {
+                b.Entity<Context39595.Owner>().OwnsOne(
+                    o => o.Patch, p => p.Property(e => e.Title).IsRequired());
+                b.Entity<Context39595.Owner>().Navigation(o => o.Patch).IsRequired(false);
+            });
+
+        int ownerId;
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Patch = new Context39595.Patch { Title = "old title", Start = 1 } };
+            context.Add(owner);
+            await context.SaveChangesAsync();
+            ownerId = owner.Id;
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = new Context39595.Owner { Id = ownerId };
+            context.Attach(owner);
+            var patch = new Context39595.Patch { Title = "new title" };
+            owner.Patch = patch;
+            context.ChangeTracker.DetectChanges();
+
+            var projection = await context.Set<Context39595.Owner>()
+                .Select(o => new { Owner = o, Patch = o.Patch })
+                .SingleAsync();
+
+            Assert.Same(owner, projection.Owner);
+            Assert.Same(patch, projection.Patch);
+            Assert.Same(patch, owner.Patch);
+
+            projection.Patch!.Title = "edited title";
+
+            projection = await context.Set<Context39595.Owner>()
+                .Select(o => new { Owner = o, Patch = o.Patch })
+                .SingleAsync();
+
+            Assert.Same(owner, projection.Owner);
+            Assert.Same(patch, projection.Patch);
+            await context.SaveChangesAsync();
+        }
+
+        await using (var context = contextFactory.CreateDbContext())
+        {
+            var owner = await context.Set<Context39595.Owner>().SingleAsync();
+            Assert.Equal("edited title", owner.Patch.Title);
+            Assert.Null(owner.Patch.Start);
+        }
+    }
+
     [Theory, InlineData(false), InlineData(true)]
     public async Task Tracking_query_preserves_replaced_owned_reference(bool json)
     {
@@ -1055,6 +1327,61 @@ FROM "NullableJsonParent" AS "n"
 LIMIT 2
 """);
         }
+    }
+
+    public override async Task Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(bool async)
+    {
+        await base.Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(async);
+
+        AssertSql(
+            """
+@p0='[{"Name":"O1","Inner":[]}]' (Nullable = false) (Size = 26)
+@p1='{"Name":"R","Items":[]}' (Nullable = false) (Size = 23)
+@p2='A' (Size = 1)
+
+INSERT INTO "RequiredNestedJsonParent" ("Outer", "Reference", "Name")
+VALUES (@p0, @p1, @p2)
+RETURNING "Id";
+""",
+            //
+            """
+UPDATE "RequiredNestedJsonParent" SET "Reference" = '{"Name":"R"}'
+""",
+            //
+            """
+UPDATE "RequiredNestedJsonParent" SET "Outer" = '[{"Name":"O1"}]'
+""",
+            //
+            """
+SELECT "r"."Id", "r"."Name", "r"."Outer", "r"."Reference"
+FROM "RequiredNestedJsonParent" AS "r"
+LIMIT 2
+""",
+            //
+            """
+@p1='1'
+@p0='B' (Size = 1)
+
+UPDATE "RequiredNestedJsonParent" SET "Name" = @p0
+WHERE "Id" = @p1
+RETURNING 1;
+""",
+            //
+            """
+@p0='[{"Name":"I2"}]' (Nullable = false) (Size = 15)
+@p1='[{"Name":"I1"}]' (Nullable = false) (Size = 15)
+@p2='1'
+
+UPDATE "RequiredNestedJsonParent" SET "Outer" = json_set("Outer", '$[0].Inner', json(@p0)), "Reference" = json_set("Reference", '$.Items', json(@p1))
+WHERE "Id" = @p2
+RETURNING 1;
+""",
+            //
+            """
+SELECT "r"."Id", "r"."Name", "r"."Outer", "r"."Reference"
+FROM "RequiredNestedJsonParent" AS "r"
+LIMIT 2
+""");
     }
 
     public override async Task Nullable_json_collection_projected_directly_is_loaded_as_null_or_empty(bool async, bool nested)

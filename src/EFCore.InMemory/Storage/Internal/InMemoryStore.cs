@@ -131,7 +131,7 @@ public class InMemoryStore : IInMemoryStore
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual IReadOnlyList<InMemoryTableSnapshot> GetTables(IEntityType entityType)
+    public virtual IReadOnlyList<InMemoryTableSnapshot> GetTables(IEntityType entityType, DbContext? context = null)
     {
         var data = new List<InMemoryTableSnapshot>();
         lock (_lock)
@@ -142,7 +142,7 @@ public class InMemoryStore : IInMemoryStore
                 {
                     if (_tables.TryGetValue(et.Name, out var table))
                     {
-                        data.Add(new InMemoryTableSnapshot(et, table.SnapshotRows()));
+                        data.Add(new InMemoryTableSnapshot(et, table.SnapshotRows(context)));
                     }
                 }
             }

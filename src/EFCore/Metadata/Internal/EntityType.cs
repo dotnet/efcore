@@ -2754,7 +2754,7 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
 
                     seed[propertyBase.Name] = valueConverter == null
                         ? value
-                        : valueConverter.ConvertToProvider(value);
+                        : valueConverter.ConvertToProvider(value, null);
                 }
             }
             else
@@ -2788,7 +2788,7 @@ public class EntityType : TypeBase, IMutableEntityType, IConventionEntityType, I
 
                     seed[propertyBase.Name] = valueConverter == null
                         ? value
-                        : valueConverter.ConvertToProvider(value);
+                        : valueConverter.ConvertToProvider(value, null);
                 }
             }
         }

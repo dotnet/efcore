@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Net;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore.Cosmos.Internal;
 using Microsoft.EntityFrameworkCore.TestModels.Northwind;
@@ -1208,6 +1209,39 @@ WHERE STARTSWITH(c["id"], "A")
         AssertSql();
     }
 
+    public override Task Take_with_negative_count_returns_empty(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                if (!a)
+                {
+                    await base.Take_with_negative_count_returns_empty(a);
+                    return;
+                }
+
+                var exception = await Assert.ThrowsAsync<CosmosException>(() => base.Take_with_negative_count_returns_empty(a));
+                Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+
+                AssertSql(
+                    """
+@p='1'
+@p1='-1'
+
+SELECT VALUE c["id"]
+FROM root c
+ORDER BY c["id"]
+OFFSET @p LIMIT @p1
+""");
+            });
+
+    public override async Task Take_with_negative_constant_count_returns_empty(bool async)
+    {
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => base.Take_with_negative_constant_count_returns_empty(async));
+        Assert.Equal(CoreStrings.EFConstantNotSupported, exception.Message);
+
+        AssertSql();
+    }
+
     public override async Task FirstOrDefault_over_empty_collection_of_value_type_returns_correct_results(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
@@ -1794,6 +1828,59 @@ ORDER BY c["EmployeeID"] DESC, c["City"]
         var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.Reverse_after_orderBy_and_take(async))).Message;
 
         Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_after_OrderByDescending_and_projection(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(
+            () => base.TakeLast_after_OrderByDescending_and_projection(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task SkipLast_followed_by_TakeLast(bool async)
+    {
+        var message = (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SkipLast_followed_by_TakeLast(async))).Message;
+
+        Assert.Equal(CosmosStrings.ReverseAfterSkipTakeNotSupported, message);
+    }
+
+    public override async Task TakeLast_without_explicit_ordering(bool async)
+    {
+        await AssertTranslationFailedWithDetails(
+            () => base.TakeLast_without_explicit_ordering(async), CosmosStrings.MissingOrderingInSelectExpression);
+
+        AssertSql();
+    }
+
+    public override async Task TakeLast_in_collection_projection(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.TakeLast_in_collection_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task SkipLast_in_scalar_subquery(bool async)
+    {
+        // Cosmos client evaluation. Issue #17246.
+        await AssertTranslationFailed(() => base.SkipLast_in_scalar_subquery(async));
+
+        AssertSql();
     }
 
     public override async Task List_of_list_of_anonymous_type(bool async)

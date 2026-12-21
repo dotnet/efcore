@@ -72,6 +72,7 @@ public partial class PrincipalBaseEntityType
         id.TypeMapping = CosmosTypeMapping<long>.Default;
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<long?>(id));
         id.SetComparer(new NullableValueComparer<long>(id.TypeMapping.Comparer));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Id", "TestNamespace") });
 
         var alternateId = runtimeEntityType.AddProperty(
             "AlternateId",
@@ -173,6 +174,7 @@ public partial class PrincipalBaseEntityType
                 JsonInt32ReaderWriter.Instance,
                 EnumToNumberConverter<CompiledModelTestBase.AnEnum, int>.Instance));
         enum1.SetSentinelFromProviderValue(0);
+        enum1.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Enum1", "TestNamespace") });
 
         var enum2 = runtimeEntityType.AddProperty(
             "Enum2",
@@ -214,6 +216,7 @@ public partial class PrincipalBaseEntityType
                 JsonInt32ReaderWriter.Instance,
                 EnumToNumberConverter<CompiledModelTestBase.AnEnum, int>.Instance));
         enum2.SetComparer(new NullableValueComparer<CompiledModelTestBase.AnEnum>(enum2.TypeMapping.Comparer));
+        enum2.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Enum2", "TestNamespace") });
 
         var flagsEnum1 = runtimeEntityType.AddProperty(
             "FlagsEnum1",
@@ -254,6 +257,7 @@ public partial class PrincipalBaseEntityType
                 JsonInt32ReaderWriter.Instance,
                 EnumToNumberConverter<CompiledModelTestBase.AFlagsEnum, int>.Instance));
         flagsEnum1.SetSentinelFromProviderValue(0);
+        flagsEnum1.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.FlagsEnum1", "TestNamespace") });
 
         var flagsEnum2 = runtimeEntityType.AddProperty(
             "FlagsEnum2",
@@ -295,6 +299,7 @@ public partial class PrincipalBaseEntityType
                 JsonInt32ReaderWriter.Instance,
                 EnumToNumberConverter<CompiledModelTestBase.AFlagsEnum, int>.Instance));
         flagsEnum2.SetSentinelFromProviderValue(6);
+        flagsEnum2.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Get_FlagsEnum2", "TestNamespace"), ("PrincipalBaseUnsafeAccessors.Set_FlagsEnum2", "TestNamespace") });
 
         var refTypeEnumerable = runtimeEntityType.AddProperty(
             "RefTypeEnumerable",
@@ -336,6 +341,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<string>.Default);
         var refTypeEnumerableElementType = refTypeEnumerable.SetElementType(typeof(string));
         refTypeEnumerableElementType.TypeMapping = refTypeEnumerable.TypeMapping.ElementTypeMapping;
+        refTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeEnumerable", "TestNamespace") });
 
         var refTypeIList = runtimeEntityType.AddProperty(
             "RefTypeIList",
@@ -377,6 +383,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<string>.Default);
         var refTypeIListElementType = refTypeIList.SetElementType(typeof(string));
         refTypeIListElementType.TypeMapping = refTypeIList.TypeMapping.ElementTypeMapping;
+        refTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.RefTypeIList", "TestNamespace") });
 
         var valueTypeArray = runtimeEntityType.AddProperty(
             "ValueTypeArray",
@@ -418,6 +425,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<DateTime>.Default);
         var valueTypeArrayElementType = valueTypeArray.SetElementType(typeof(DateTime));
         valueTypeArrayElementType.TypeMapping = valueTypeArray.TypeMapping.ElementTypeMapping;
+        valueTypeArray.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeArray", "TestNamespace") });
 
         var valueTypeEnumerable = runtimeEntityType.AddProperty(
             "ValueTypeEnumerable",
@@ -459,6 +467,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<byte>.Default);
         var valueTypeEnumerableElementType = valueTypeEnumerable.SetElementType(typeof(byte));
         valueTypeEnumerableElementType.TypeMapping = valueTypeEnumerable.TypeMapping.ElementTypeMapping;
+        valueTypeEnumerable.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeEnumerable", "TestNamespace") });
 
         var valueTypeIList = runtimeEntityType.AddProperty(
             "ValueTypeIList",
@@ -500,6 +509,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<byte>.Default);
         var valueTypeIListElementType = valueTypeIList.SetElementType(typeof(byte));
         valueTypeIListElementType.TypeMapping = valueTypeIList.TypeMapping.ElementTypeMapping;
+        valueTypeIList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeIList", "TestNamespace") });
 
         var valueTypeList = runtimeEntityType.AddProperty(
             "ValueTypeList",
@@ -541,6 +551,7 @@ public partial class PrincipalBaseEntityType
             elementMapping: CosmosTypeMapping<short>.Default);
         var valueTypeListElementType = valueTypeList.SetElementType(typeof(short));
         valueTypeListElementType.TypeMapping = valueTypeList.TypeMapping.ElementTypeMapping;
+        valueTypeList.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.ValueTypeList", "TestNamespace") });
 
         var __id = runtimeEntityType.AddProperty(
             "__id",
@@ -628,6 +639,7 @@ public partial class PrincipalBaseEntityType
         skipNavigation.SetManyToManyLoaderFactory(
             static (factory, navigation) => factory.Create<CompiledModelTestBase.PrincipalDerived<CompiledModelTestBase.DependentBase<byte?>>, CompiledModelTestBase.PrincipalBase>(navigation));
 
+        skipNavigation.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalBaseUnsafeAccessors.Deriveds", "TestNamespace") });
         return skipNavigation;
     }
 

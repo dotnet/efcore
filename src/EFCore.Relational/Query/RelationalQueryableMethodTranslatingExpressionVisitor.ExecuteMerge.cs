@@ -694,7 +694,7 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
         string targetAlias,
         ITableBase targetTable)
     {
-        var queryContextParam = Expression.Parameter(typeof(QueryContext), "queryContext");
+        var queryContextParam = QueryCompilationContext.QueryContextParameter;
         var readerParam = Expression.Parameter(typeof(DbDataReader), "dataReader");
         var projections = new List<ProjectionExpression>();
 
@@ -752,11 +752,25 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor
 
             var convert = converter.ConvertFromProviderExpression;
             value = ReplacingExpressionVisitor.Replace(convert.Parameters[0], value, convert.Body);
+            if (convert.Parameters.Count == 2)
+            {
+                value = ReplacingExpressionVisitor.Replace(
+                    convert.Parameters[1],
+                    Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                    value);
+            }
 
             if (converter.ConvertsNulls)
             {
                 nullValue = ReplacingExpressionVisitor.Replace(
                     convert.Parameters[0], Expression.Default(converter.ProviderClrType), convert.Body);
+                if (convert.Parameters.Count == 2)
+                {
+                    nullValue = ReplacingExpressionVisitor.Replace(
+                        convert.Parameters[1],
+                        Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                        nullValue);
+                }
                 if (nullValue.Type != resultType)
                 {
                     nullValue = Expression.Convert(nullValue, resultType);

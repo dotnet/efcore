@@ -4143,19 +4143,19 @@ public abstract class JsonQueryTestBase<TFixture>(TFixture fixture) : QueryTestB
 
         Assert.Null(emptyNavs.RequiredReference.NestedOptional);
         Assert.Null(emptyNavs.RequiredReference.NestedRequired);
-        Assert.Null(emptyNavs.RequiredReference.NestedCollection);
+        Assert.Empty(emptyNavs.RequiredReference.NestedCollection);
 
         Assert.Null(emptyNavs.OptionalReference!.NestedOptional);
         Assert.Null(emptyNavs.OptionalReference.NestedRequired);
-        Assert.Null(emptyNavs.OptionalReference.NestedCollection);
+        Assert.Empty(emptyNavs.OptionalReference.NestedCollection);
 
         Assert.Null(emptyNavs.Collection[0].NestedOptional);
         Assert.Null(emptyNavs.Collection[0].NestedRequired);
-        Assert.Null(emptyNavs.Collection[0].NestedCollection);
+        Assert.Empty(emptyNavs.Collection[0].NestedCollection);
 
         Assert.Null(emptyNavs.Collection[1].NestedOptional);
         Assert.Null(emptyNavs.Collection[1].NestedRequired);
-        Assert.Null(emptyNavs.Collection[1].NestedCollection);
+        Assert.Empty(emptyNavs.Collection[1].NestedCollection);
     }
 
     [Theory, InlineData(true), InlineData(false)]

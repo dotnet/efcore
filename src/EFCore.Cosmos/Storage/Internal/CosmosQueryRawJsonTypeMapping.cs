@@ -48,6 +48,6 @@ public class CosmosQueryRawJsonTypeMapping : CosmosTypeMapping
         => new CosmosQueryRawJsonTypeMapping(parameters);
 
     /// <inheritdoc />
-    public override SqlParameter CreateParameter(string name, object? value)
+    public override SqlParameter CreateParameter(string name, object? value, DbContext? context = null)
         => new SqlRawJsonParameter(name, (ReadOnlyMemory<byte>)value!);
 }

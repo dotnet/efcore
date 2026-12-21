@@ -95,4 +95,86 @@ public abstract class StringTranslationsRelationalTestBase<TFixture>(TFixture fi
             ss => ss.Set<BasicTypesEntity>().Where(b => b.Int.ToString().Replace("8", "3") == "3"));
 
     #endregion Replace
+
+    #region Constant string instance with char column
+
+    [Fact] // #39955
+    public virtual async Task Contains_with_constant_instance_and_char_column()
+    {
+        await using var context = await CreateCharContext();
+
+        var result = await context.Set<CharEntity>().Where(e => "aZ".Contains(e.Char)).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(new[] { 1, 2 }, result.Order());
+    }
+
+    [Fact] // #39955
+    public virtual async Task Contains_with_parameter_instance_and_char_column()
+    {
+        await using var context = await CreateCharContext();
+
+        var value = "aZ";
+        var result = await context.Set<CharEntity>().Where(e => value.Contains(e.Char)).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(new[] { 1, 2 }, result.Order());
+    }
+
+    [Fact] // #39955
+    public virtual async Task IndexOf_with_constant_instance_and_char_column()
+    {
+        await using var context = await CreateCharContext();
+
+        var result = await context.Set<CharEntity>().Where(e => "aZ".IndexOf(e.Char) == 1).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(new[] { 2 }, result);
+    }
+
+    [Fact] // #39955
+    public virtual async Task StartsWith_with_constant_instance_and_char_column()
+    {
+        await using var context = await CreateCharContext();
+
+        var result = await context.Set<CharEntity>().Where(e => "aZ".StartsWith(e.Char)).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(new[] { 1 }, result);
+    }
+
+    [Fact] // #39955
+    public virtual async Task EndsWith_with_constant_instance_and_char_column()
+    {
+        await using var context = await CreateCharContext();
+
+        var result = await context.Set<CharEntity>().Where(e => "aZ".EndsWith(e.Char)).Select(e => e.Id).ToListAsync();
+
+        Assert.Equal(new[] { 2 }, result);
+    }
+
+    private async Task<CharContext> CreateCharContext()
+    {
+        var contextFactory = await InitializeNonSharedTest<CharContext>(
+            seed: context =>
+            {
+                context.AddRange(
+                    new CharEntity { Id = 1, Char = 'a' },
+                    new CharEntity { Id = 2, Char = 'Z' },
+                    new CharEntity { Id = 3, Char = 'b' });
+                return context.SaveChangesAsync();
+            });
+
+        return contextFactory.CreateDbContext();
+    }
+
+    protected class CharContext(DbContextOptions options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<CharEntity>().Property(e => e.Id).ValueGeneratedNever();
+    }
+
+    protected class CharEntity
+    {
+        public int Id { get; set; }
+        public char Char { get; set; }
+    }
+
+    #endregion Constant string instance with char column
 }

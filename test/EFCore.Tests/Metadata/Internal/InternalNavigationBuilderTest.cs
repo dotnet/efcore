@@ -163,51 +163,53 @@ public class InternalNavigationBuilderTest
         builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
             .Metadata.PrincipalToDependent!.Builder;
 
-        IConventionNavigation metadata = builder.Metadata;
+        var metadata = builder.Metadata.ForeignKey;
 
-        Assert.False(metadata.IsNullable);
-        Assert.Null(metadata.GetIsNullableConfigurationSource());
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Null(metadata.GetIsRequiredDependentConfigurationSource());
 
         Assert.True(builder.CanSetIsRequired(false, ConfigurationSource.DataAnnotation));
         Assert.NotNull(builder.IsRequired(false, ConfigurationSource.DataAnnotation));
 
-        Assert.True(metadata.IsNullable);
-        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsNullableConfigurationSource());
+        Assert.False(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
 
         Assert.True(builder.CanSetIsRequired(false, ConfigurationSource.Convention));
         Assert.False(builder.CanSetIsRequired(true, ConfigurationSource.Convention));
         Assert.NotNull(builder.IsRequired(false, ConfigurationSource.Convention));
         Assert.Null(builder.IsRequired(true, ConfigurationSource.Convention));
 
-        Assert.True(metadata.IsNullable);
-        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsNullableConfigurationSource());
+        Assert.False(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
 
         Assert.True(builder.CanSetIsRequired(true, ConfigurationSource.DataAnnotation));
         Assert.NotNull(builder.IsRequired(true, ConfigurationSource.DataAnnotation));
 
-        Assert.False(metadata.IsNullable);
-        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsNullableConfigurationSource());
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.DataAnnotation, metadata.GetIsRequiredDependentConfigurationSource());
 
         Assert.True(builder.CanSetIsRequired(null, ConfigurationSource.DataAnnotation));
         Assert.NotNull(builder.IsRequired(null, ConfigurationSource.DataAnnotation));
 
-        Assert.False(metadata.IsNullable);
-        Assert.Null(metadata.GetIsNullableConfigurationSource());
+        Assert.True(metadata.IsRequiredDependent);
+        Assert.Null(metadata.GetIsRequiredDependentConfigurationSource());
     }
 
     [Fact]
-    public void Can_set_IsNullable_explicitly_on_mutable_navigation()
+    public void Can_set_owned_collection_requiredness_explicitly_on_mutable_foreign_key()
     {
         var builder = CreateInternalNavigationBuilder();
-        IMutableNavigation metadata = builder.Metadata;
+        builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata.PrincipalToDependent!.Builder;
+        IMutableForeignKey metadata = builder.Metadata.ForeignKey;
 
-        Assert.False(metadata.IsNullable);
+        Assert.True(metadata.IsRequiredDependent);
 
-        metadata.SetIsNullable(true);
-        Assert.True(metadata.IsNullable);
+        metadata.IsRequiredDependent = false;
+        Assert.False(metadata.IsRequiredDependent);
 
-        metadata.SetIsNullable(null);
-        Assert.False(metadata.IsNullable);
+        ((IConventionForeignKey)metadata).SetIsRequiredDependent(null);
+        Assert.True(metadata.IsRequiredDependent);
     }
 
     [Fact]
@@ -250,14 +252,16 @@ public class InternalNavigationBuilderTest
     public void Configuring_IsRequired_on_to_dependent_nonUnique_configures_whether_the_collection_can_be_null()
     {
         var builder = CreateInternalNavigationBuilder();
+        builder = builder.Metadata.ForeignKey.Builder.IsOwnership(true, ConfigurationSource.Explicit)!
+            .Metadata.PrincipalToDependent!.Builder;
 
         Assert.Same(builder, builder.IsRequired(false, ConfigurationSource.Explicit));
-        Assert.True(((IReadOnlyNavigation)builder.Metadata).IsNullable);
-        Assert.Equal(ConfigurationSource.Explicit, ((IConventionNavigation)builder.Metadata).GetIsNullableConfigurationSource());
+        Assert.False(builder.Metadata.ForeignKey.IsRequiredDependent);
+        Assert.Equal(ConfigurationSource.Explicit, builder.Metadata.ForeignKey.GetIsRequiredDependentConfigurationSource());
 
         Assert.Same(builder, builder.IsRequired(true, ConfigurationSource.Explicit));
-        Assert.False(((IReadOnlyNavigation)builder.Metadata).IsNullable);
-        Assert.False(builder.Metadata.ForeignKey.IsRequired);
+        Assert.True(builder.Metadata.ForeignKey.IsRequiredDependent);
+        Assert.False(builder.Metadata.ForeignKey.IsUnique);
     }
 
     [Fact]

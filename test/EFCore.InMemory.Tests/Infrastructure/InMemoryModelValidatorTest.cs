@@ -43,7 +43,7 @@ public class InMemoryModelValidatorTest : ModelValidatorTestBase
         var model = Validate(modelBuilder);
 
         // Only relational providers configure owned collections annotated as nullable as nullable
-        Assert.False(model.FindEntityType(typeof(NullableItemsOwner))!.FindNavigation(nameof(NullableItemsOwner.Items))!.IsNullable);
+        Assert.True(model.FindEntityType(typeof(NullableItemsOwner))!.FindNavigation(nameof(NullableItemsOwner.Items))!.ForeignKey.IsRequiredDependent);
     }
 
     protected override TestHelpers TestHelpers

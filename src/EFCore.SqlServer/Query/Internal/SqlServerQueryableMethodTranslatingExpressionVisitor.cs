@@ -19,6 +19,12 @@ namespace Microsoft.EntityFrameworkCore.SqlServer.Query.Internal;
 /// </summary>
 public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQueryableMethodTranslatingExpressionVisitor
 {
+    private static readonly HashSet<string> JsonContainsSupportedStoreTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "bigint", "int", "smallint", "tinyint", "decimal", "numeric", "float", "real", "money", "smallmoney",
+        "bit", "char", "varchar", "nchar", "nvarchar"
+    };
+
     private readonly SqlServerQueryCompilationContext _queryCompilationContext;
     private readonly IRelationalTypeMappingSource _typeMappingSource;
     private readonly ISqlExpressionFactory _sqlExpressionFactory;
@@ -60,6 +66,23 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         _sqlExpressionFactory = parentVisitor._sqlExpressionFactory;
         _sqlServerSingletonOptions = parentVisitor._sqlServerSingletonOptions;
     }
+
+    /// <inheritdoc />
+    protected override bool SupportsGroupingSets
+        => true;
+
+    /// <inheritdoc />
+    protected override bool EmptyGroupingSetReturnsRowForEmptySource
+        => false;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    protected override SqlExpression CreateGroupingId(IReadOnlyList<SqlExpression> columns)
+        => _sqlExpressionFactory.Function("GROUPING_ID", columns, nullable: false, columns.Select(_ => false), typeof(int));
 
     /// <inheritdoc />
     protected override bool SupportsExtremalKeyLookup
@@ -704,10 +727,8 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
             // JSON_CONTAINS only accepts numeric, character and bit SQL values, and the item must use the same
             // representation as the collection elements.
             && _sqlExpressionFactory.ApplyDefaultTypeMapping(translatedItem) is
-            {
-                TypeMapping.StoreTypeNameBase: "bigint" or "int" or "smallint" or "tinyint" or "decimal" or "numeric"
-                    or "float" or "real" or "money" or "smallmoney" or "bit" or "char" or "varchar" or "nchar" or "nvarchar"
-            } mappedItem
+            { TypeMapping: { } itemTypeMapping } mappedItem
+            && JsonContainsSupportedStoreTypes.Contains(itemTypeMapping.StoreTypeNameBase)
             && string.Equals(
                 mappedItem.TypeMapping!.StoreTypeNameBase, elementTypeMapping.StoreTypeNameBase, StringComparison.OrdinalIgnoreCase)
             // Literal untyped NULL not supported as item by JSON_CONTAINS().
@@ -1092,7 +1113,7 @@ public class SqlServerQueryableMethodTranslatingExpressionVisitor : RelationalQu
         // To work around this limitation, we do a first translation pass which may generate multiple modify invocations on the same JSON column (and
         // which would fail if sent to SQL Server); we then detect this case in TranslateExecuteUpdate, populate _columnsWithMultipleSetters with the
         // problematic columns, and then retranslate, using the less efficient JSON_MODIFY() instead for those columns.
-        if (jsonColumn.TypeMapping!.StoreType is "json"
+        if (jsonColumn.TypeMapping!.StoreType.Equals("json", StringComparison.OrdinalIgnoreCase)
             && (_columnsWithMultipleSetters is null || !_columnsWithMultipleSetters.Contains(jsonColumn)))
         {
             // UPDATE ... SET [x].modify('$.a.b', 'foo')

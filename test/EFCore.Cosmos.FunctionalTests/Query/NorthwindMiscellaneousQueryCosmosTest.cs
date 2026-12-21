@@ -2180,6 +2180,20 @@ WHERE ((c["$type"] = "Order") AND (c["OrderDate"] != null))
 """);
             });
 
+    public override Task Select_expression_datetime_add_microsecond(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Select_expression_datetime_add_microsecond(a);
+
+                AssertSql(
+                    """
+SELECT VALUE DateTimeAdd("mcs", 300, c["OrderDate"])
+FROM root c
+WHERE ((c["$type"] = "Order") AND (c["OrderDate"] != null))
+""");
+            });
+
     public override Task Select_expression_date_add_milliseconds_above_the_range(bool async)
         => Fixture.NoSyncTest(
             async, async a =>
@@ -2237,6 +2251,21 @@ WHERE ((c["$type"] = "Order") AND (c["OrderDate"] != null))
                 AssertSql(
                     """
 SELECT VALUE DateTimeAdd("mi", (c["OrderID"] % 25), "1900-01-01T00:00:00.0000000")
+FROM root c
+WHERE ((c["$type"] = "Order") AND (c["OrderID"] < 10500))
+ORDER BY c["OrderID"]
+""");
+            });
+
+    public override Task Add_microseconds_on_constant_value(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Add_microseconds_on_constant_value(a);
+
+                AssertSql(
+                    """
+SELECT VALUE DateTimeAdd("mcs", (c["OrderID"] % 25), "1900-01-01T00:00:00.0000000")
 FROM root c
 WHERE ((c["$type"] = "Order") AND (c["OrderID"] < 10500))
 ORDER BY c["OrderID"]
@@ -3273,6 +3302,38 @@ ORDER BY c["id"]
 """);
             });
 
+    public override Task Coalesce_Correct_TypeMapping_String_Sum(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Coalesce_Correct_TypeMapping_String_Sum(async);
+
+                AssertSql(
+                    """
+SELECT VALUE ((((c["Region"] != null) ? ("R" || c["Region"]) : null) != null) ? ((c["Region"] != null) ? ("R" || c["Region"]) : null) : "no region specified")
+FROM root c
+ORDER BY c["id"]
+""");
+            });
+
+    public override Task Coalesce_Correct_TypeMapping_String_Join(bool async)
+        => Fixture.NoSyncTest(
+            async, async a =>
+            {
+                await base.Coalesce_Correct_TypeMapping_String_Join(async);
+
+                AssertSql(
+                    """
+SELECT VALUE
+{
+    "c" : (c["Region"] != null),
+    "c0" : ["R", c["Region"]]
+}
+FROM root c
+ORDER BY c["id"]
+""");
+            });
+
     public override async Task Null_Coalesce_Short_Circuit(bool async)
     {
         // Cosmos client evaluation. Issue #17246.
@@ -3399,7 +3460,7 @@ ORDER BY c["City"], c["id"]
         // Cosmos client evaluation. Issue #17246.
         Assert.Equal(
             CoreStrings.ExpressionParameterizationExceptionSensitive(
-                "value(Microsoft.EntityFrameworkCore.Query.NorthwindMiscellaneousQueryTestBase`1+<>c__DisplayClass177_0[Microsoft.EntityFrameworkCore.Query.NorthwindQueryCosmosFixture`1[Microsoft.EntityFrameworkCore.TestUtilities.NoopModelCustomizer]]).ss.Set().Any()"),
+                "value(Microsoft.EntityFrameworkCore.Query.NorthwindMiscellaneousQueryTestBase`1+<>c__DisplayClass179_0[Microsoft.EntityFrameworkCore.Query.NorthwindQueryCosmosFixture`1[Microsoft.EntityFrameworkCore.TestUtilities.NoopModelCustomizer]]).ss.Set().Any()"),
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.SelectMany_primitive_select_subquery(async))).Message);
 
         AssertSql();

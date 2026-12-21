@@ -722,7 +722,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
 
                 foreach (var navigation in entry.EntityType.GetNavigations())
                 {
-                    if (navigation.IsNullable
+                    if (!navigation.ForeignKey.IsRequiredDependent
                         && entry.IsModified(navigation))
                     {
                         return true;
@@ -836,7 +836,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                                  && n.TargetEntityType.IsMappedToJson()
                                  && entry.GetCurrentValue(n) as IEnumerable is var collection
                                  && (collection?.Any() == false
-                                     || (n.IsNullable
+                                     || (!n.ForeignKey.IsRequiredDependent
                                          // A replacement of an entity with the same key doesn't have its own modified flag.
                                          && (entry.IsModified(n)
                                              || (entry.SharedIdentityEntry != null && collection is null))))))
@@ -1065,10 +1065,11 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
         var property = parameters.Property!;
         var readerWriter = property.GetRelationalTypeMapping().JsonValueReaderWriter!;
         var value = parameters.Value;
+        var context = Entries[0].Context;
         using var document = JsonDocument.Parse(
-            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value));
+            value is null && !readerWriter.HandlesNullWrites ? "null" : readerWriter.ToJsonString(value, context));
         var element = document.RootElement;
-        value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter);
+        value = Query.Internal.RelationalJsonUtilities.ReadJsonScalar(element, value, readerWriter, context);
         parameters = parameters with
         {
             Value = value,
@@ -1170,7 +1171,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
             if (propertyValue is not null || jsonValueReaderWriter?.HandlesNullWrites == true)
             {
                 Check.DebugAssert(jsonValueReaderWriter is not null, "Missing JsonValueReaderWriter on JSON property");
-                jsonValueReaderWriter.ToJson(writer, propertyValue);
+                jsonValueReaderWriter.ToJson(writer, propertyValue, entry.Context);
             }
             else
             {
@@ -1343,7 +1344,8 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 columnModification.Property is not null, "No property when propagating results to a readable column modification");
 
             columnModification.Value =
-                columnModification.Property.GetReaderFieldValue(relationalReader, readerIndex, _detailedErrorsEnabled);
+                columnModification.Property.GetReaderFieldValue(
+                    relationalReader, readerIndex, _detailedErrorsEnabled, columnModification.Entry?.Context);
         }
     }
 
@@ -1499,7 +1501,7 @@ public class ModificationCommand : IModificationCommand, INonTrackedModification
                 var converter = property.GetTypeMapping().Converter;
                 if (converter != null)
                 {
-                    value = converter.ConvertFromProvider(value);
+                    value = converter.ConvertFromProvider(value, entry.Context);
                 }
 
                 Update.ColumnModification.SetStoreGeneratedValue(entry, property, value);

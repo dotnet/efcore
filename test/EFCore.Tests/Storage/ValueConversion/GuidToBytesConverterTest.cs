@@ -10,7 +10,7 @@ public class GuidToBytesConverterTest
     [Fact]
     public void Can_convert_GUIDs_to_bytes()
     {
-        var converter = _guidToBytes.ConvertToProviderExpression.Compile();
+        var converter = _guidToBytes.ConvertToProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new byte[] { 180, 39, 238, 150, 139, 134, 73, 64, 186, 103, 203, 184, 60, 229, 180, 98 },
@@ -24,7 +24,7 @@ public class GuidToBytesConverterTest
     [Fact]
     public void Can_convert_GUIDs_to_bytes_object()
     {
-        var converter = _guidToBytes.ConvertToProvider;
+        var converter = _guidToBytes.ConvertToProvider.WithoutContext();
 
         Assert.Equal(
             new byte[] { 180, 39, 238, 150, 139, 134, 73, 64, 186, 103, 203, 184, 60, 229, 180, 98 },
@@ -48,7 +48,7 @@ public class GuidToBytesConverterTest
     [Fact]
     public void Can_convert_bytes_to_GUIDs()
     {
-        var converter = _guidToBytes.ConvertFromProviderExpression.Compile();
+        var converter = _guidToBytes.ConvertFromProviderExpression.Compile().WithoutContext();
 
         Assert.Equal(
             new Guid("96EE27B4-868B-4049-BA67-CBB83CE5B462"),
@@ -72,7 +72,7 @@ public class GuidToBytesConverterTest
     [Fact]
     public void Can_convert_bytes_to_GUIDs_object()
     {
-        var converter = _guidToBytes.ConvertFromProvider;
+        var converter = _guidToBytes.ConvertFromProvider.WithoutContext();
 
         Assert.Equal(
             new Guid("96EE27B4-868B-4049-BA67-CBB83CE5B462"),

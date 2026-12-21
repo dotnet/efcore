@@ -5,6 +5,45 @@ namespace Microsoft.EntityFrameworkCore.Update;
 
 public class NonSharedModelUpdatesSqlServerTest(NonSharedFixture fixture) : NonSharedModelUpdatesTestBase(fixture)
 {
+    public override async Task Partial_json_update_uses_executing_context(string property, bool async)
+    {
+        await base.Partial_json_update_uses_executing_context(property, async);
+
+        var parameter = property switch
+        {
+            "Text" => "@p0='updated:B' (Nullable = false) (Size = 4000)",
+            "Flag" => "@p0='True'",
+            "Identifier" => "@p0='00000000-0000-0000-0000-00000000000b' (Nullable = false) (Size = 4000)",
+            "Values" => """@p0='["updated:B"]' (Nullable = false) (Size = 4000)""",
+            _ => throw new ArgumentOutOfRangeException(nameof(property))
+        };
+        var valueSql = property == "Values" ? "JSON_QUERY(@p0)" : "@p0";
+
+        AssertSql(
+            $"""
+{parameter}
+@p1='1'
+
+SET IMPLICIT_TRANSACTIONS OFF;
+SET NOCOUNT ON;
+UPDATE [JsonConverterEntity] SET [Document] = JSON_MODIFY([Document], 'strict $.{property}', {valueSql})
+OUTPUT 1
+WHERE [Id] = @p1;
+""",
+            //
+            """
+SELECT TOP(2) [j].[Id], [j].[Document]
+FROM [JsonConverterEntity] AS [j]
+""",
+            //
+            """
+SELECT TOP(2) [s].[Value]
+FROM (
+    SELECT [Document] AS [Value] FROM [JsonConverterEntity]
+) AS [s]
+""");
+    }
+
     public override async Task Custom_JSON_scalar_writer_is_preserved_on_single_property_update(bool async, bool typeMappingDefault)
     {
         await base.Custom_JSON_scalar_writer_is_preserved_on_single_property_update(async, typeMappingDefault);
@@ -1137,6 +1176,17 @@ ORDER BY [n].[Name]
 """);
         }
     }
+
+    // The collection is loaded as empty, but it can't be saved: JSON_MODIFY is used in strict mode, which throws when the property is missing
+    // from the document. Issue #33565.
+    public override Task Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(bool async)
+        => Assert.ThrowsAsync<DbUpdateException>(()
+            => base.Save_changes_after_loading_required_json_collection_missing_from_the_stored_json(async));
+
+    // See above. Issue #33565.
+    public override Task Querying_again_keeps_items_added_to_required_json_collection_missing_from_the_stored_json(bool async)
+        => Assert.ThrowsAsync<DbUpdateException>(()
+            => base.Querying_again_keeps_items_added_to_required_json_collection_missing_from_the_stored_json(async));
 
     public override async Task Nullable_json_collection_missing_from_the_stored_json_is_loaded_as_null(bool async, bool tracking)
     {

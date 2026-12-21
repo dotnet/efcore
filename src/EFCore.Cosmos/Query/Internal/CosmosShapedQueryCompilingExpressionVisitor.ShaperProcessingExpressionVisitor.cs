@@ -443,7 +443,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            // Converts valueBuffer.TryReadValue to jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+            // Converts valueBuffer.TryReadValue to a JSON reader/writer call.
             if (IsValueBufferTryReadValueMethodCall(node, out var property))
             {
                 var typeMapping = property.GetTypeMapping();
@@ -574,6 +574,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                 .Visit(tryGetEntryAssignment);
 
             shaperExpressions.Add(tryGetEntryAssignment);
+            var entityProperty = typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!;
 
             //if (entry != default)
             //{
@@ -585,7 +586,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             //    {
             //        action();
             //    }
-            //    queryContext.StartTracking(entityType, instance, shadowSnapshot);
+            //    instance = queryContext.StartTracking(entityType, instance, shadowSnapshot).Entity;
             //}
             shaperExpressions.Add(
                 IfThenElse(
@@ -593,13 +594,19 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     Assign(
                         instanceVariable,
                         Convert(
-                            MakeMemberAccess(entryVariable, typeof(InternalEntityEntry).GetProperty(nameof(InternalEntityEntry.Entity))!),
+                            MakeMemberAccess(entryVariable, entityProperty),
                             instanceVariable.Type)),
                     Block(
                         ListForEach(trackingActionsVariable, trackingAction => Invoke(trackingAction)),
-                        Call(
-                            QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable, instanceVariable,
-                            shadowSnapshotVariable))));
+                        Assign(
+                            instanceVariable,
+                            Convert(
+                                MakeMemberAccess(
+                                    Call(
+                                        QueryCompilationContext.QueryContextParameter, StartTrackingMethodInfo, entityTypeVariable,
+                                        instanceVariable, shadowSnapshotVariable),
+                                    entityProperty),
+                                instanceVariable.Type)))));
 
             // return instance
             shaperExpressions.Add(instanceVariable);
@@ -800,7 +807,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             //      case(JsonTokenType.PropertyName):
             //          if (jsonReaderManager.CurrentReader.ValueTextEquals("Discriminator"u8))
             //              jsonReaderManager.MoveNext();
-            //              discriminatorValue = jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+            //              discriminatorValue = jsonValueReaderWriter.FromJson(jsonReaderManager, context)
             //              goto EndRead;
             //          else
             //              jsonReaderManager.Skip();
@@ -854,7 +861,7 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                                     Block(
                                         // jsonReaderManager.MoveNext()
                                         Call(_jsonReaderManagerVariable, Utf8JsonReaderManagerMoveNextMethod),
-                                        // discriminatorValue = jsonValueReaderWriter.FromJsonTyped(jsonReaderManager, null)
+                                        // discriminatorValue = jsonValueReaderWriter.FromJson(jsonReaderManager, context)
                                         Assign(
                                             discriminatorValueVariable,
                                             ReadJsonValue(
@@ -1551,14 +1558,10 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
             Type clrType,
             bool nullable)
         {
-            var jsonValueReaderWriterConstant = Constant(jsonValueReaderWriter);
-
-            var fromJsonMethod = jsonValueReaderWriterConstant.Type.GetMethod(
-                nameof(JsonValueReaderWriter<>.FromJsonTyped),
-                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(object)])!;
-
-            Expression resultExpression = Call(
-                jsonValueReaderWriterConstant, fromJsonMethod, jsonReaderManagerParameter, Default(typeof(object)));
+            Expression resultExpression = JsonValueReaderWriter.CreateFromJsonExpression(
+                Constant(jsonValueReaderWriter),
+                jsonReaderManagerParameter,
+                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
 
             if (resultExpression.Type != clrType)
             {
@@ -1581,7 +1584,8 @@ public partial class CosmosShapedQueryCompilingExpressionVisitor
                     nullConverter != null
                         ? Invoke(
                             Property(Constant(nullConverter, nullConverter.GetType()), nameof(ValueConverter<,>.ConvertFromProviderTyped)),
-                            Default(nullConverter.ProviderClrType))
+                            Default(nullConverter.ProviderClrType),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)))
                         : Default(clrType),
                     resultExpression, clrType);
             }

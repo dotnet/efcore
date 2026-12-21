@@ -84,7 +84,6 @@ jobs:
                 [/^\.agents\/skills\/([^/]+)\/SKILL\.md$/, 'skills', true],
                 [/^\.github\/instructions\/(.+)\.instructions\.md$/, 'instructions'],
                 [/^\.github\/agents\/(.+?)(?:\.agent)?\.md$/, 'agents'],
-                [/^\.github\/workflows\/(.+)\.md$/, 'workflows'],
                 [/^\.github\/prompts\/(.+)\.prompt\.md$/, 'prompts']
               ];
               const matches = (source, category, id, skill) => {
@@ -144,7 +143,8 @@ jobs:
               'write access to trigger automatic evaluation. ' +
               (pull.draft ? 'Evaluations also do not run automatically while this PR is a draft. ' : '') +
               'A maintainer with write access can comment ' +
-              `\`/eval${forkSha}\` to run all affected evaluations or \`/eval component-name${forkSha}\` to run one.`;
+              `\`/eval${forkSha}\` to run all affected evaluations or ` +
+              `\`/eval component-name${forkSha}\` to run one.`;
             if (!existing) {
               await github.rest.issues.createComment({ ...params, body });
             } else if (existing.body !== body) {

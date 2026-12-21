@@ -25,7 +25,11 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     public ValueConverter(
         Expression<Func<TModel, TProvider>> convertToProviderExpression,
         Expression<Func<TProvider, TModel>> convertFromProviderExpression)
-        : base(convertToProviderExpression, convertFromProviderExpression)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            null,
+            convertsNulls: false)
     {
     }
 
@@ -45,7 +49,11 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         Expression<Func<TModel, TProvider>> convertToProviderExpression,
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
         ConverterMappingHints? mappingHints)
-        : base(convertToProviderExpression, convertFromProviderExpression, mappingHints)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls: false)
     {
     }
 
@@ -74,7 +82,11 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         Expression<Func<TModel, TProvider>> convertToProviderExpression,
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
         bool convertsNulls)
-        : base(convertToProviderExpression, convertFromProviderExpression, convertsNulls)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            null,
+            convertsNulls)
     {
     }
 
@@ -108,18 +120,148 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
         Expression<Func<TProvider, TModel>> convertFromProviderExpression,
         bool convertsNulls,
         ConverterMappingHints? mappingHints)
-        : base(convertToProviderExpression, convertFromProviderExpression, convertsNulls, mappingHints)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls)
     {
     }
 
-    private static Func<object?, object?> SanitizeConverter<TIn, TOut>(
-        Func<TIn, TOut> convertFunc,
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class with conversions
+    ///     that receive the current context, when available.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    public ValueConverter(
+        Expression<Func<TModel, DbContext?, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, DbContext?, TModel>> convertFromProviderExpression)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            null,
+            convertsNulls: false)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class with conversions
+    ///     that receive the current context, when available.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="mappingHints">Hints for the provider type mapping.</param>
+    public ValueConverter(
+        Expression<Func<TModel, DbContext?, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, DbContext?, TModel>> convertFromProviderExpression,
+        ConverterMappingHints? mappingHints)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls: false)
+    {
+    }
+
+    /// <summary>
+    ///     <para>
+    ///         Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class, allowing conversion of
+    ///         nulls and conversions that receive the current context, when available.
+    ///     </para>
+    ///     <para>
+    ///         Warning: this is currently an internal API since converting nulls to and from the database can lead to broken
+    ///         queries and other issues. See <see href="https://github.com/dotnet/efcore/issues/26230">GitHub issue #26230</see>
+    ///         for more information and examples.
+    ///     </para>
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="convertsNulls">
+    ///     If <see langword="true" />, then the nulls will be passed to the converter for conversion. Otherwise null
+    ///     values always remain null.
+    /// </param>
+    [EntityFrameworkInternal]
+    public ValueConverter(
+        Expression<Func<TModel, DbContext?, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, DbContext?, TModel>> convertFromProviderExpression,
         bool convertsNulls)
-        => convertsNulls
-            ? v => convertFunc((TIn)v!)
-            : v => v == null
-                ? null
-                : convertFunc(Sanitize<TIn>(v));
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            null,
+            convertsNulls)
+    {
+    }
+
+    /// <summary>
+    ///     <para>
+    ///         Initializes a new instance of the <see cref="ValueConverter{TModel,TProvider}" /> class, allowing conversion of
+    ///         nulls and conversions that receive the current context, when available.
+    ///     </para>
+    ///     <para>
+    ///         Warning: this is currently an internal API since converting nulls to and from the database can lead to broken
+    ///         queries and other issues. See <see href="https://github.com/dotnet/efcore/issues/26230">GitHub issue #26230</see>
+    ///         for more information and examples.
+    ///     </para>
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Query constants may be converted and cached, so a constant's provider value should be the same across contexts.
+    ///     </para>
+    ///     <para>The context parameter may be <see langword="null" /> when no context is available.</para>
+    /// </remarks>
+    /// <param name="convertToProviderExpression">An expression to convert objects when writing data to the store.</param>
+    /// <param name="convertFromProviderExpression">An expression to convert objects when reading data from the store.</param>
+    /// <param name="convertsNulls">
+    ///     If <see langword="true" />, then the nulls will be passed to the converter for conversion. Otherwise null
+    ///     values always remain null.
+    /// </param>
+    /// <param name="mappingHints">Hints for the provider type mapping.</param>
+    [EntityFrameworkInternal]
+    public ValueConverter(
+        Expression<Func<TModel, DbContext?, TProvider>> convertToProviderExpression,
+        Expression<Func<TProvider, DbContext?, TModel>> convertFromProviderExpression,
+        bool convertsNulls,
+        ConverterMappingHints? mappingHints)
+        : this(
+            Check.NotNull(convertToProviderExpression),
+            Check.NotNull(convertFromProviderExpression),
+            mappingHints,
+            convertsNulls)
+    {
+    }
+
+    private ValueConverter(
+        LambdaExpression convertToProviderExpression,
+        LambdaExpression convertFromProviderExpression,
+        ConverterMappingHints? mappingHints,
+        bool convertsNulls)
+        : base(
+            convertToProviderExpression,
+            convertFromProviderExpression,
+            convertsNulls,
+            mappingHints)
+    {
+    }
 
     private static T Sanitize<T>(object value)
     {
@@ -143,7 +285,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     [field: AllowNull, MaybeNull]
-    public override Func<object?, object?> ConvertToProvider
+    public override Func<object?, DbContext?, object?> ConvertToProvider
         => NonCapturingLazyInitializer.EnsureInitialized(
             ref field, this, static c => SanitizeConverter(c.ConvertToProviderTyped, c.ConvertsNulls));
 
@@ -155,7 +297,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     [field: AllowNull, MaybeNull]
-    public override Func<object?, object?> ConvertFromProvider
+    public override Func<object?, DbContext?, object?> ConvertFromProvider
         => NonCapturingLazyInitializer.EnsureInitialized(
             ref field, this, static c => SanitizeConverter(c.ConvertFromProviderTyped, c.ConvertsNulls));
 
@@ -166,7 +308,7 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     [field: AllowNull, MaybeNull]
-    public virtual Func<TModel, TProvider> ConvertToProviderTyped
+    public virtual Func<TModel, DbContext?, TProvider> ConvertToProviderTyped
         => NonCapturingLazyInitializer.EnsureInitialized(
             ref field, this, static c => c.ConvertToProviderExpression.Compile());
 
@@ -177,31 +319,40 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
     [field: AllowNull, MaybeNull]
-    public virtual Func<TProvider, TModel> ConvertFromProviderTyped
+    public virtual Func<TProvider, DbContext?, TModel> ConvertFromProviderTyped
         => NonCapturingLazyInitializer.EnsureInitialized(
             ref field, this, static c => c.ConvertFromProviderExpression.Compile());
 
     /// <summary>
-    ///     Gets the expression to convert objects when writing data to the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     Gets the expression to convert objects when writing data to the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </summary>
     /// <remarks>
+    ///     An unused <see cref="DbContext" /> parameter is added if the supplied expression does not have one.
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
-    public new virtual Expression<Func<TModel, TProvider>> ConvertToProviderExpression
-        => (Expression<Func<TModel, TProvider>>)base.ConvertToProviderExpression;
+    public new virtual Expression<Func<TModel, DbContext?, TProvider>> ConvertToProviderExpression
+        => (Expression<Func<TModel, DbContext?, TProvider>>)base.ConvertToProviderExpression;
 
     /// <summary>
-    ///     Gets the expression to convert objects when reading data from the store,
-    ///     exactly as supplied and may not handle
-    ///     nulls, boxing, and non-exact matches of simple types.
+    ///     Gets the expression to convert objects when reading data from the store. It may not handle nulls, boxing,
+    ///     and non-exact matches of simple types.
     /// </summary>
     /// <remarks>
+    ///     An unused <see cref="DbContext" /> parameter is added if the supplied expression does not have one.
     ///     See <see href="https://aka.ms/efcore-docs-value-converters">EF Core value converters</see> for more information and examples.
     /// </remarks>
-    public new virtual Expression<Func<TProvider, TModel>> ConvertFromProviderExpression
-        => (Expression<Func<TProvider, TModel>>)base.ConvertFromProviderExpression;
+    public new virtual Expression<Func<TProvider, DbContext?, TModel>> ConvertFromProviderExpression
+        => (Expression<Func<TProvider, DbContext?, TModel>>)base.ConvertFromProviderExpression;
+
+    private static Func<object?, DbContext?, object?> SanitizeConverter<TIn, TOut>(
+        Func<TIn, DbContext?, TOut> convertFunc,
+        bool convertsNulls)
+        => convertsNulls
+            ? (value, context) => convertFunc((TIn)value!, context)
+            : (value, context) => value == null
+                ? null
+                : convertFunc(Sanitize<TIn>(value), context);
 
     /// <summary>
     ///     The CLR type used in the EF model.
@@ -223,21 +374,22 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
 
     private readonly ConstructorInfo _constructorInfo = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
-        typeof(Expression<Func<TModel, TProvider>>),
-        typeof(Expression<Func<TProvider, TModel>>),
+        typeof(Expression<Func<TModel, DbContext?, TProvider>>),
+        typeof(Expression<Func<TProvider, DbContext?, TModel>>),
         typeof(ConverterMappingHints)
     ])!;
 
-    private readonly ConstructorInfo _constructorInfoWithoutMappingHints = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
-    [
-        typeof(Expression<Func<TModel, TProvider>>),
-        typeof(Expression<Func<TProvider, TModel>>)
-    ])!;
+    private readonly ConstructorInfo _constructorInfoWithoutMappingHints =
+        typeof(ValueConverter<TModel, TProvider>).GetConstructor(
+        [
+            typeof(Expression<Func<TModel, DbContext?, TProvider>>),
+            typeof(Expression<Func<TProvider, DbContext?, TModel>>)
+        ])!;
 
     private readonly ConstructorInfo _constructorInfoWithConvertsNulls = typeof(ValueConverter<TModel, TProvider>).GetConstructor(
     [
-        typeof(Expression<Func<TModel, TProvider>>),
-        typeof(Expression<Func<TProvider, TModel>>),
+        typeof(Expression<Func<TModel, DbContext?, TProvider>>),
+        typeof(Expression<Func<TProvider, DbContext?, TModel>>),
         typeof(bool),
         typeof(ConverterMappingHints)
     ])!;
@@ -245,8 +397,8 @@ public class ValueConverter<TModel, TProvider> : ValueConverter
     private readonly ConstructorInfo _constructorInfoWithConvertsNullsWithoutMappingHints =
         typeof(ValueConverter<TModel, TProvider>).GetConstructor(
         [
-            typeof(Expression<Func<TModel, TProvider>>),
-            typeof(Expression<Func<TProvider, TModel>>),
+            typeof(Expression<Func<TModel, DbContext?, TProvider>>),
+            typeof(Expression<Func<TProvider, DbContext?, TModel>>),
             typeof(bool)
         ])!;
 

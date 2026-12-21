@@ -284,6 +284,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("FrameworkDescription");
 
         /// <summary>
+        ///     Write every type name in the compiled model fully qualified, so they can't conflict with types of the same name. Precompiled queries are not affected.
+        /// </summary>
+        public static string FullyQualifyTypesDescription
+            => GetString("FullyQualifyTypesDescription");
+
+        /// <summary>
         ///     Generate a script that can be used on a database at any migration.
         /// </summary>
         public static string IdempotentDescription
@@ -390,6 +396,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string MigrationsRemoveForceDescription
             => GetString("MigrationsRemoveForceDescription");
+
+        /// <summary>
+        ///     An additional directory to look for the migration files in, if they are not under the project directory. Paths are relative to the project or file-based app directory.
+        /// </summary>
+        public static string MigrationsRemoveOutputDirDescription
+            => GetString("MigrationsRemoveOutputDirDescription");
 
         /// <summary>
         ///     Remove the migration without connecting to the database.
@@ -502,6 +514,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
         /// </summary>
         public static string NoScaffoldDescription
             => GetString("NoScaffoldDescription");
+
+        /// <summary>
+        ///     The --no-scaffold and --fully-qualify-types options cannot be used together.
+        /// </summary>
+        public static string NoScaffoldFullyQualifyTypesConflict
+            => GetString("NoScaffoldFullyQualifyTypesConflict");
 
         /// <summary>
         ///     Don't generate SQL transaction statements.

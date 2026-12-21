@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Microsoft.EntityFrameworkCore.Query;
@@ -8,6 +9,30 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class AdHocPrecompiledQuerySqliteTest(NonSharedFixture fixture, ITestOutputHelper testOutputHelper)
     : AdHocPrecompiledQueryRelationalTestBase(fixture, testOutputHelper)
 {
+    public override async Task Materialize_using_compiled_model_unsafe_accessors()
+    {
+        await base.Materialize_using_compiled_model_unsafe_accessors();
+
+        AssertSql(
+            """
+SELECT "g"."Id", "g"."Value"
+FROM "GenericEntities" AS "g"
+LIMIT 2
+""",
+            //
+            """
+SELECT "p"."Id", "p"."Value"
+FROM "PlainEntities" AS "p"
+LIMIT 2
+""",
+            //
+            """
+SELECT "d"."Id"
+FROM "DerivedEntities" AS "d"
+LIMIT 2
+""");
+    }
+
     public override async Task Model_JSON_reader_is_not_used_for_native_collection_transport(bool async)
     {
         await base.Model_JSON_reader_is_not_used_for_native_collection_transport(async);
@@ -191,6 +216,78 @@ Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), result.Timesta
         return optionsBuilder;
     }
 
+    public override async Task Buffered_query_with_shared_and_fallback_getters(bool async)
+    {
+        await base.Buffered_query_with_shared_and_fallback_getters(async);
+
+        AssertSql(
+            """
+SELECT "r"."Id", "r"."Name", "r"."Number", "r"."Status"
+FROM "Rows" AS "r"
+ORDER BY "r"."Id"
+""");
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Buffered_query_with_two_provider_specific_fallback_getters(bool async)
+    {
+        var contextFactory = await InitializeNonSharedTest<ProviderSpecificFallbackContext>(
+            addServices: services => services.AddScoped<
+                IExecutionStrategyFactory, AdHocMiscellaneousQueryRelationalTestBase.BufferingStrategyFactory>(),
+            seed: async context =>
+            {
+                context.Rows.Add(new ProviderSpecificFallbackRow { First = "one", Second = "two" });
+                await context.SaveChangesAsync();
+            });
+
+        ClearLog();
+
+        await Test(
+            $$"""
+await using var context = new AdHocPrecompiledQuerySqliteTest.ProviderSpecificFallbackContext(dbContextOptions);
+var rows = {{(async ? "await " : "")}}context.Rows.Select(e => new { e.First, e.Second }).{{(async ? "ToListAsync" : "ToList")}}();
+Assert.Collection(rows, row => { Assert.Equal("one", row.First); Assert.Equal("two", row.Second); });
+""",
+            typeof(ProviderSpecificFallbackContext),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code => Assert.Contains("GetValue", code));
+
+        AssertSql(
+            """
+SELECT "r"."First", "r"."Second"
+FROM "Rows" AS "r"
+""");
+    }
+
+    public class ProviderSpecificFallbackContext(DbContextOptions options) : DbContext(options)
+    {
+        public DbSet<ProviderSpecificFallbackRow> Rows => Set<ProviderSpecificFallbackRow>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ProviderSpecificFallbackRow>().Property(e => e.First)
+                .Metadata.SetTypeMapping(new SqliteProviderSpecificStringTypeMapping());
+            modelBuilder.Entity<ProviderSpecificFallbackRow>().Property(e => e.Second)
+                .Metadata.SetTypeMapping(new SqliteProviderSpecificStringTypeMapping());
+        }
+    }
+
+    public class ProviderSpecificFallbackRow
+    {
+        public int Id { get; set; }
+        public string First { get; set; } = null!;
+        public string Second { get; set; } = null!;
+    }
+
+    public class SqliteProviderSpecificStringTypeMapping() : StringTypeMapping("TEXT", System.Data.DbType.String)
+    {
+        private static readonly System.Reflection.MethodInfo GetValueMethod
+            = typeof(SqliteDataReader).GetMethod(nameof(SqliteDataReader.GetValue), [typeof(int)])!;
+
+        public override System.Reflection.MethodInfo GetDataReaderMethod()
+            => GetValueMethod;
+    }
+
     public override async Task Coalesce_nullable_long_in_anonymous_projection()
     {
         await base.Coalesce_nullable_long_in_anonymous_projection();
@@ -208,4 +305,44 @@ ORDER BY "r"."Id"
 
     protected override PrecompiledQueryTestHelpers PrecompiledQueryTestHelpers
         => SqlitePrecompiledQueryTestHelpers.Instance;
+
+    [Fact]
+    public async Task Projection_cast_between_clr_types_with_same_store_type()
+    {
+        var contextFactory = await InitializeNonSharedTest<AdHocMiscellaneousQuerySqliteTest.Context39782>(
+            seed: async context =>
+            {
+                context.Events.Add(
+                    new AdHocMiscellaneousQuerySqliteTest.Context39782.Event
+                    {
+                        Timestamp = new DateOnly(2000, 2, 29),
+                        NullableTimestamp = new DateOnly(2000, 2, 29)
+                    });
+                await context.SaveChangesAsync();
+            });
+
+        await Test(
+            """
+await using var context = new AdHocMiscellaneousQuerySqliteTest.Context39782(dbContextOptions);
+
+DateOnly? first = new DateOnly(2000, 2, 29);
+DateOnly? second = new DateOnly(2001, 1, 1);
+DateOnly? third = null;
+DateOnly? fourth = new DateOnly(2002, 1, 1);
+var results = await context.Events
+    .Where(e => e.NullableTimestamp == first || e.NullableTimestamp == second
+        || e.NullableTimestamp == third || e.NullableTimestamp == fourth)
+    .Select(e => (DateTimeOffset)(object)e.Timestamp)
+    .ToListAsync();
+
+Assert.Equal([new DateTimeOffset(2000, 2, 29, 0, 0, 0, TimeSpan.Zero)], results);
+""",
+            typeof(AdHocMiscellaneousQuerySqliteTest.Context39782),
+            contextFactory.GetOptions(),
+            interceptorCodeAsserter: code =>
+            {
+                Assert.Contains("RelationalCommandCache", code);
+                Assert.Contains("ClrTypeChangeExpression", code);
+            });
+    }
 }

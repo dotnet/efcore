@@ -2808,6 +2808,19 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression : Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression",
+      "Methods": [
+        {
+          "Member": "GroupingSetsExpression(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> sets);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression>> Sets { get; }"
+        }
+      ]
+    },
+    {
       "Type": "class Microsoft.EntityFrameworkCore.Storage.GuidTypeMapping : Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping<System.Guid>",
       "Methods": [
         {
@@ -6025,6 +6038,12 @@
         },
         {
           "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
+          "Member": "void AddDbParameter(System.Data.Common.DbCommand command, System.Collections.Generic.IReadOnlyDictionary<string, object?>? parameterValues, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         }
       ],
       "Properties": [
@@ -6125,10 +6144,10 @@
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
-          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
+          "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
           "Member": "Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
@@ -8361,17 +8380,6 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.NullableJsonCollectionConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NonNullableConventionBase, Microsoft.EntityFrameworkCore.Metadata.Conventions.IModelFinalizingConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention",
-      "Methods": [
-        {
-          "Member": "NullableJsonCollectionConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies);"
-        },
-        {
-          "Member": "virtual void ProcessModelFinalizing(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder modelBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionModelBuilder> context);"
-        }
-      ]
-    },
-    {
       "Type": "class Microsoft.EntityFrameworkCore.Migrations.Operations.Builders.OperationBuilder<TOperation> : Microsoft.EntityFrameworkCore.Infrastructure.IInfrastructure<TOperation> where TOperation : Microsoft.EntityFrameworkCore.Migrations.Operations.MigrationOperation",
       "Methods": [
         {
@@ -9070,6 +9078,9 @@
           "Member": "virtual System.Linq.Expressions.Expression VisitFullJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.FullJoinExpression fullJoinExpression);"
         },
         {
+          "Member": "virtual System.Linq.Expressions.Expression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression);"
+        },
+        {
           "Member": "virtual System.Linq.Expressions.Expression VisitInnerJoin(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InnerJoinExpression innerJoinExpression);"
         },
         {
@@ -9150,6 +9161,9 @@
       "Properties": [
         {
           "Member": "virtual string AliasSeparator { get; }"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.DbContext? ConversionContext { get; }"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.QuerySqlGeneratorDependencies Dependencies { get; }"
@@ -9237,11 +9251,13 @@
         {
           "Member": "ReaderColumn(bool nullable, string? name, Microsoft.EntityFrameworkCore.Metadata.IPropertyBase? property, System.Linq.Expressions.Expression<System.Func<System.Data.Common.DbDataReader, int[], T>> getFieldValueExpression);",
           "Stage": "Experimental"
-        }
-      ],
-      "Properties": [
+        },
         {
-          "Member": "virtual System.Func<System.Data.Common.DbDataReader, int[], T> GetFieldValue { get; }"
+          "Member": "virtual T GetFieldValue(System.Data.Common.DbDataReader reader, int ordinal, int[] indexMap);"
+        },
+        {
+          "Member": "virtual T GetFieldValue(System.Data.Common.DbDataReader reader, int[] indexMap);",
+          "Stage": "Obsolete"
         }
       ]
     },
@@ -11115,6 +11131,9 @@
           "Member": "static T Greatest<T>(this Microsoft.EntityFrameworkCore.DbFunctions _, params T[] values);"
         },
         {
+          "Member": "static bool IsJson(this Microsoft.EntityFrameworkCore.DbFunctions _, object? value);"
+        },
+        {
           "Member": "static bool JsonPathExists(this Microsoft.EntityFrameworkCore.DbFunctions _, object json, string path);"
         },
         {
@@ -12521,6 +12540,22 @@
       ]
     },
     {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalForeignKeyIndexConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.ForeignKeyIndexConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IIndexAnnotationChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention",
+      "Methods": [
+        {
+          "Member": "RelationalForeignKeyIndexConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies, Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies relationalDependencies);"
+        },
+        {
+          "Member": "virtual void ProcessIndexAnnotationChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionIndexBuilder indexBuilder, string name, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? annotation, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? oldAnnotation, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation> context);"
+        }
+      ],
+      "Properties": [
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies RelationalDependencies { get; }"
+        }
+      ]
+    },
+    {
       "Type": "abstract class Microsoft.EntityFrameworkCore.Storage.RelationalGeometryTypeMapping<TGeometry, TProvider> : Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping",
       "Methods": [
         {
@@ -13737,7 +13772,7 @@
       ]
     },
     {
-      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalNavigationJsonPropertyNameAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NavigationAttributeConventionBase<System.Text.Json.Serialization.JsonPropertyNameAttribute>, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention",
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalNavigationJsonPropertyNameAttributeConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NavigationAttributeConventionBase<System.Text.Json.Serialization.JsonPropertyNameAttribute>, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationAddedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention",
       "Methods": [
         {
           "Member": "RelationalNavigationJsonPropertyNameAttributeConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies, Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies relationalDependencies);"
@@ -13746,6 +13781,26 @@
       "Properties": [
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.RelationalConventionSetBuilderDependencies RelationalDependencies { get; }"
+        }
+      ]
+    },
+    {
+      "Type": "class Microsoft.EntityFrameworkCore.Metadata.Conventions.RelationalNonNullableNavigationConvention : Microsoft.EntityFrameworkCore.Metadata.Conventions.NonNullableNavigationConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.INavigationFieldChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyOwnershipChangedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IForeignKeyRemovedConvention, Microsoft.EntityFrameworkCore.Metadata.Conventions.IEntityTypeAnnotationChangedConvention",
+      "Methods": [
+        {
+          "Member": "RelationalNonNullableNavigationConvention(Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure.ProviderConventionSetBuilderDependencies dependencies);"
+        },
+        {
+          "Member": "virtual void ProcessEntityTypeAnnotationChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, string name, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? annotation, Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation? oldAnnotation, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionAnnotation> context);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyOwnershipChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionForeignKeyBuilder relationshipBuilder, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<bool?> context);"
+        },
+        {
+          "Member": "virtual void ProcessForeignKeyRemoved(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionEntityTypeBuilder entityTypeBuilder, Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey foreignKey, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<Microsoft.EntityFrameworkCore.Metadata.IConventionForeignKey> context);"
+        },
+        {
+          "Member": "virtual void ProcessNavigationFieldChanged(Microsoft.EntityFrameworkCore.Metadata.Builders.IConventionNavigationBuilder navigationBuilder, System.Reflection.FieldInfo? newFieldInfo, System.Reflection.FieldInfo? oldFieldInfo, Microsoft.EntityFrameworkCore.Metadata.Conventions.IConventionContext<System.Reflection.FieldInfo> context);"
         }
       ]
     },
@@ -14470,6 +14525,9 @@
           "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled);"
         },
         {
+          "Member": "static object? GetReaderFieldValue(this Microsoft.EntityFrameworkCore.Metadata.IProperty property, Microsoft.EntityFrameworkCore.Storage.RelationalDataReader relationalReader, int ordinal, bool detailedErrorsEnabled, Microsoft.EntityFrameworkCore.DbContext? context = null);"
+        },
+        {
           "Member": "static Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping GetRelationalTypeMapping(this Microsoft.EntityFrameworkCore.Metadata.IReadOnlyProperty property);"
         },
         {
@@ -14662,6 +14720,9 @@
           "Stage": "Experimental"
         },
         {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression CreateGroupingId(System.Collections.Generic.IReadOnlyList<Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression> columns);"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SelectExpression CreateSelect(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType);"
         },
         {
@@ -14708,10 +14769,16 @@
       ],
       "Properties": [
         {
+          "Member": "virtual bool EmptyGroupingSetReturnsRowForEmptySource { get; }"
+        },
+        {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.RelationalQueryableMethodTranslatingExpressionVisitorDependencies RelationalDependencies { get; }"
         },
         {
           "Member": "virtual bool SupportsExtremalKeyLookup { get; }"
+        },
+        {
+          "Member": "virtual bool SupportsGroupingSets { get; }"
         }
       ]
     },
@@ -16717,7 +16784,7 @@
           "Member": "virtual void ConfigureParameter(System.Data.Common.DbParameter parameter);"
         },
         {
-          "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable = null, System.Data.ParameterDirection direction = System.Data.ParameterDirection.Input);"
+          "Member": "virtual System.Data.Common.DbParameter CreateParameter(System.Data.Common.DbCommand command, string name, object? value, bool? nullable = null, System.Data.ParameterDirection direction = System.Data.ParameterDirection.Input, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "virtual System.Linq.Expressions.Expression CustomizeDataReaderExpression(System.Linq.Expressions.Expression expression);"
@@ -16729,7 +16796,7 @@
           "Member": "virtual string GenerateProviderValueSqlLiteral(object? value);"
         },
         {
-          "Member": "virtual string GenerateSqlLiteral(object? value);"
+          "Member": "virtual string GenerateSqlLiteral(object? value, Microsoft.EntityFrameworkCore.DbContext? context = null);"
         },
         {
           "Member": "virtual System.Reflection.MethodInfo GetDataReaderMethod();"
@@ -16801,10 +16868,7 @@
       "Type": "readonly struct Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping.RelationalTypeMappingParameters",
       "Methods": [
         {
-          "Member": "RelationalTypeMappingParameters(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
-        },
-        {
-          "Member": "RelationalTypeMappingParameters(bool json, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null);"
+          "Member": "RelationalTypeMappingParameters(Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping.CoreTypeMappingParameters coreParameters, string storeType, Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix storeTypePostfix = Microsoft.EntityFrameworkCore.Storage.StoreTypePostfix.None, System.Data.DbType? dbType = null, bool unicode = false, int? size = null, bool fixedLength = false, int? precision = null, int? scale = null, bool json = false);"
         },
         {
           "Member": "RelationalTypeMappingParameters();"
@@ -16842,7 +16906,7 @@
           "Member": "bool FixedLength { get; }"
         },
         {
-          "Member": "bool Json { get; }"
+          "Member": "bool IsJson { get; }"
         },
         {
           "Member": "int? Precision { get; }"
@@ -17048,10 +17112,10 @@
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(string storeTypeName);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
-          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool json = false);"
+          "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(System.Type type, Microsoft.EntityFrameworkCore.Metadata.IModel model, Microsoft.EntityFrameworkCore.Storage.CoreTypeMapping? elementMapping, string? storeTypeName, bool keyOrIndex = false, bool? unicode = null, int? size = null, bool? rowVersion = null, bool? fixedLength = null, int? precision = null, int? scale = null, bool? json = null);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping? FindMapping(Microsoft.EntityFrameworkCore.Storage.RelationalTypeMapping typeMapping, Microsoft.EntityFrameworkCore.Metadata.IModel model);"
@@ -18344,6 +18408,9 @@
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitExists(Microsoft.EntityFrameworkCore.Query.SqlExpressions.ExistsExpression existsExpression, bool allowOptimizedExpansion, out bool nullable);"
+        },
+        {
+          "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitGroupingSets(Microsoft.EntityFrameworkCore.Query.SqlExpressions.GroupingSetsExpression groupingSetsExpression, out bool nullable);"
         },
         {
           "Member": "virtual Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression VisitIn(Microsoft.EntityFrameworkCore.Query.SqlExpressions.InExpression inExpression, bool allowOptimizedExpansion, out bool nullable);"

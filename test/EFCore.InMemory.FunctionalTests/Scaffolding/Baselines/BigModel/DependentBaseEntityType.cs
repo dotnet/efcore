@@ -130,6 +130,7 @@ public partial class DependentBaseEntityType
         id.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
             jsonValueReaderWriter: JsonByteReaderWriter.Instance);
         id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
         var key = runtimeEntityType.AddKey(
             new[] { principalId, principalAlternateId });
@@ -192,6 +193,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        principal.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Principal", "TestNamespace") });
         var dependent = principalEntityType.AddNavigation("Dependent",
             runtimeForeignKey,
             onDependent: false,
@@ -227,6 +229,7 @@ public partial class DependentBaseEntityType
             shadowIndex: -1,
             relationshipIndex: 4,
             storeGenerationIndex: -1);
+        dependent.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
         return runtimeForeignKey;
     }
 

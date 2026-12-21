@@ -65,6 +65,7 @@ public partial class DependentDerivedEntityType
             storeGenerationIndex: -1);
         data.TypeMapping = InMemoryTypeMapping<string>.Default.Clone(
             jsonValueReaderWriter: JsonStringReaderWriter.Instance);
+        data.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentDerivedUnsafeAccessors<byte?>.Data", "TestNamespace") });
 
         var money = runtimeEntityType.AddProperty(
             "Money",

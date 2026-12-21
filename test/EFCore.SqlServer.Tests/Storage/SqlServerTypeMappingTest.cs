@@ -3,6 +3,7 @@
 
 using System.Data;
 using System.Linq.Expressions;
+using Microsoft.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.Data.SqlTypes;
 using Microsoft.EntityFrameworkCore.Design.Internal;
@@ -86,6 +87,8 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     [InlineData("json", 2, 4000)]
     [InlineData("json", 4000, 4000)]
     [InlineData("json", 4001, -1)]
+    [InlineData("JSON", 2, 4000)]
+    [InlineData("NVARCHAR(max)", 2, 4000)]
     public void JSON_document_parameter_sizes_are_bucketed(string storeType, int length, int expectedSize)
     {
         var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
@@ -98,8 +101,21 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
         Assert.Equal((object?)json ?? DBNull.Value, parameter.Value);
         Assert.Equal(expectedSize, parameter.Size);
         Assert.Equal(
-            storeType == "json" ? SqlDbType.Json : SqlDbType.NVarChar,
+            storeType.Equals("json", StringComparison.OrdinalIgnoreCase) ? SqlDbType.Json : SqlDbType.NVarChar,
             Assert.IsType<SqlParameter>(parameter).SqlDbType);
+    }
+
+    [Theory]
+    [InlineData("json", "CAST('{\"value\":1}' AS json)")]
+    [InlineData("JSON", "CAST('{\"value\":1}' AS json)")]
+    [InlineData("nvarchar(max)", "'{\"value\":1}'")]
+    [InlineData("NVARCHAR(max)", "'{\"value\":1}'")]
+    public void JSON_document_literal_preserves_store_type_case(string storeType, string expectedLiteral)
+    {
+        var model = SqlServerTestHelpers.Instance.CreateConventionBuilder().FinalizeModel();
+        var mapping = GetTypeMappingSource().FindMapping(typeof(string), model, null, storeType, json: true)!;
+
+        Assert.Equal(expectedLiteral, mapping.GenerateSqlLiteral("""{"value":1}"""));
     }
 
     [Fact]
@@ -667,6 +683,20 @@ public class SqlServerTypeMappingTest : RelationalTypeMappingTest
     }
 
     #region Vector
+
+    [Fact]
+    public virtual void Vector_null_parameter_is_sent_as_a_typed_null_with_configured_dimensions()
+    {
+        var mapping = GetMapping("vector(1536)");
+
+        using var command = CreateTestCommand();
+        var parameter = (SqlParameter)mapping.CreateParameter(command, "foo", null, nullable: true);
+
+        Assert.Equal(SqlDbTypeExtensions.Vector, parameter.SqlDbType);
+        var value = Assert.IsType<SqlVector<float>>(parameter.Value);
+        Assert.True(value.IsNull);
+        Assert.Equal(1536, value.Length);
+    }
 
     [Fact]
     public virtual void Vector_comparer_compares_Memory()

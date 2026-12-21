@@ -126,12 +126,16 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                 return TryRewriteComplexTypeEquality(collection: true, out result);
 
             // Navigation expansion leaves a comparison of a nullable collection to null for the provider to translate
-            case (MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection,
-                SqlConstantExpression { Value: null }):
+            case (MaterializeCollectionNavigationExpression
+                {
+                    Navigation: INavigation { ForeignKey: { IsOwnership: true, IsRequiredDependent: false } }
+                } collection, SqlConstantExpression { Value: null }):
                 return TryRewriteNullableCollectionNullComparison(collection, out result);
 
-            case (SqlConstantExpression { Value: null },
-                MaterializeCollectionNavigationExpression { Navigation: INavigation { IsNullable: true } } collection):
+            case (SqlConstantExpression { Value: null }, MaterializeCollectionNavigationExpression
+                {
+                    Navigation: INavigation { ForeignKey: { IsOwnership: true, IsRequiredDependent: false } }
+                } collection):
                 return TryRewriteNullableCollectionNullComparison(collection, out result);
 
             default:
@@ -459,8 +463,11 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                             // JSON column on other side above - important for e.g. nvarchar vs. json columns)
                             case SqlConstantExpression constant:
                                 result = new SqlConstantExpression(
-                                    RelationalJsonUtilities.SerializeComplexTypeToJson(firstComplexType, constant.Value, collection),
+                                    RelationalJsonUtilities.SerializeComplexTypeToJson(
+                                        firstComplexType, constant.Value, collection,
+                                        ((RelationalQueryCompilationContext)_queryCompilationContext).Context),
                                     typeof(string),
+                                    constant.IsSensitive,
                                     typeMapping: null);
                                 return true;
 
@@ -477,7 +484,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                                         QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Parameters)),
                                                     indexer: typeof(Dictionary<string, object>).GetProperty("Item", [typeof(string)]),
                                                     [Expression.Constant(parameter.Name, typeof(string))]),
-                                                Expression.Constant(collection)),
+                                                Expression.Constant(collection),
+                                                Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                                             QueryCompilationContext.QueryContextParameter)));
                                 return true;
 
@@ -497,7 +505,8 @@ public partial class RelationalSqlTranslatingExpressionVisitor
                                             RelationalJsonUtilities.SerializeComplexTypeToJsonMethod,
                                             Expression.Constant(lastComplexProperty.ComplexType),
                                             extractComplexPropertyClrType,
-                                            Expression.Constant(lastComplexProperty.IsCollection)),
+                                            Expression.Constant(lastComplexProperty.IsCollection),
+                                            Expression.Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                                         QueryCompilationContext.QueryContextParameter);
 
                                 var parameterNameBuilder = new StringBuilder(RuntimeParameterPrefix)

@@ -1126,7 +1126,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
                                 _executionStrategyParameter!,
                                 relationalCommandResolver,
-                                CreateReaderColumnsExpression(readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory),
+                                CreateReaderColumnsExpression(
+                                    readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory, _parentVisitor._isPrecompiling),
                                 Constant(_detailedErrorsEnabled),
                                 _resultCoordinatorParameter,
                                 childIdentifierLambdaCompiled,
@@ -1451,7 +1452,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Convert(QueryCompilationContext.QueryContextParameter, typeof(RelationalQueryContext)),
                                 _executionStrategyParameter!,
                                 relationalCommandResolver,
-                                CreateReaderColumnsExpression(readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory),
+                                CreateReaderColumnsExpression(
+                                    readerColumns, _parentVisitor.Dependencies.LiftableConstantFactory, _parentVisitor._isPrecompiling),
                                 Constant(_detailedErrorsEnabled),
                                 _resultCoordinatorParameter,
                                 childIdentifierLambdaCompiled,
@@ -1740,7 +1742,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             elementFixup);
 
                         // A nullable collection stored as null is materialized as null, so it has no elements to fix up
-                        if (nestedStructuralProperty is INavigation { IsNullable: true })
+                        if (nestedStructuralProperty is INavigation { ForeignKey.IsRequiredDependent: false })
                         {
                             inverseFixup = IfThen(ReferenceNotEqual(shaperCollectionParameter, Constant(null)), inverseFixup);
                         }
@@ -1755,9 +1757,11 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
 
                     innerFixupMap[navigationJsonPropertyName] = fixup;
 
-                    // A required complex collection absent from the document (e.g. added to the type after the row was persisted) must
-                    // materialize as empty rather than null; an explicit JSON null is still materialized as null. See #38625.
+                    // A required collection absent from the document (e.g. added to the type after the row was persisted) must
+                    // materialize as empty rather than null. A null that is stored explicitly is kept for an owned collection, since it
+                    // can be saved. See #38625 and #39060.
                     if (nestedStructuralProperty is IComplexProperty { IsNullable: false }
+                            or INavigation { ForeignKey.IsRequiredDependent: true }
                         && !nestedStructuralProperty.IsShadowProperty())
                     {
                         innerAbsentPropertyFixupMap[navigationJsonPropertyName] =
@@ -1866,7 +1870,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             // Note that for complex JSON types we also perform fixup, even for tracking queries.
                             Constant(!_isTracking || structuralType is IComplexType),
                             // A nullable collection distinguishes a stored null from an empty collection
-                            Constant(structuralProperty is INavigation { IsNullable: true } && !structuralProperty.IsShadowProperty()));
+                            Constant(structuralProperty is INavigation { ForeignKey.IsRequiredDependent: false }
+                                && !structuralProperty.IsShadowProperty()));
 
                     return declaringClrType.IsAssignableFrom(containerEntityExpression.Type)
                         ? includeJsonEntityCollectionMethodCall
@@ -1969,6 +1974,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             // which happens at the end (after we read everything to guarantee that we can instantiate the entity
             private readonly Dictionary<string, ParameterExpression> _navigationVariableMap = [];
 
+            // for the navigations that have an absent-property fixup, the variable tracking whether the property was in the document
+            private readonly Dictionary<string, ParameterExpression> _navigationReadVariableMap = [];
 
             public BlockExpression Rewrite(BlockExpression jsonEntityShaperMaterializer)
                 => (BlockExpression)VisitBlock(jsonEntityShaperMaterializer);
@@ -2180,15 +2187,13 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                     && absentFixupParameter.Type == jsonStructuralTypeVariable.Type,
                                     "The absent-property fixup must take only the instance being materialized");
 
-                                // An explicit null in the document already materializes as the empty collection, so a variable that is
-                                // still null after the read loop means the key was absent
                                 var absentPropertyFixupExpression = isValueType
                                     ? ReplacingExpressionVisitor.Replace(
                                         absentPropertyFixup.Parameters[0], jsonStructuralTypeVariable, absentPropertyFixup.Body)
                                     : Invoke(absentPropertyFixup, jsonStructuralTypeVariable);
 
                                 fixupExpression = IfThenElse(
-                                    NotEqual(navigationVariable, Constant(null, navigationVariable.Type)),
+                                    _navigationReadVariableMap[fixup.Key],
                                     fixupExpression,
                                     absentPropertyFixupExpression);
                             }
@@ -2312,7 +2317,18 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 jsonReaderDataParameter,
                                 MakeMemberAccess(QueryCompilationContext.QueryContextParameter, QueryContextQueryLoggerProperty)));
 
-                        readExpressions.Add(Block(moveNext, captureState, assignment, managerRecreation, Empty()));
+                        var readBlockExpressions = new List<Expression> { moveNext, captureState, assignment, managerRecreation };
+
+                        if (innerAbsentPropertyFixupMap.ContainsKey(innerShaperMapElementKey))
+                        {
+                            var readVariable = Variable(typeof(bool));
+                            finalBlockVariables.Add(readVariable);
+                            _navigationReadVariableMap[innerShaperMapElementKey] = readVariable;
+                            readBlockExpressions.Add(Assign(readVariable, Constant(true)));
+                        }
+
+                        readBlockExpressions.Add(Empty());
+                        readExpressions.Add(Block(readBlockExpressions));
                     }
 
                     var switchCases = new List<SwitchCase>();
@@ -3130,7 +3146,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         bufferedReaderLambdaExpression = Convert(bufferedReaderLambdaExpression, bufferedColumnType);
                     }
 
-                    _readerColumns[index] = ReaderColumn.Create(
+                    _readerColumns[index] = ReaderColumn.CreateBuffered(
                         bufferedColumnType,
                         nullable,
                         _indexMapParameter != null ? ((ColumnExpression)_selectExpression.Projection[index].Expression).Name : null,
@@ -3207,7 +3223,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     valueExpression,
                     jsonReaderWriterExpression,
                     Constant((property as IProperty)?.IsNullable ?? true),
-                    Constant((property as IProperty)?.Name ?? string.Empty));
+                    Constant((property as IProperty)?.Name ?? string.Empty),
+                    Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
 
                 if (readExpression.Type != type)
                 {
@@ -3256,7 +3273,6 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     var typedConverterType = converterType.GetGenericTypeImplementations(typeof(ValueConverter<,>)).FirstOrDefault();
                     Expression invocationExpression;
 
-                    // TODO: do we even need to do this check? can we ever have a custom ValueConverter that is not generic?
                     if (typedConverterType != null)
                     {
                         if (converterExpression.Type != typedConverterType)
@@ -3273,7 +3289,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter<object, object>.ConvertFromProviderTyped)),
-                            valueExpression);
+                            valueExpression,
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
                     else
                     {
@@ -3281,7 +3298,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter.ConvertFromProvider)),
-                            Convert(valueExpression, typeof(object)));
+                            Convert(valueExpression, typeof(object)),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
 
                     valueExpression = invocationExpression;
@@ -3293,10 +3311,18 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                         valueExpression = Convert(valueExpression, converter.ProviderClrType);
                     }
 
+                    var conversionExpression = converter.ConvertFromProviderExpression;
                     valueExpression = ReplacingExpressionVisitor.Replace(
-                        converter.ConvertFromProviderExpression.Parameters.Single(),
+                        conversionExpression.Parameters[0],
                         valueExpression,
-                        converter.ConvertFromProviderExpression.Body);
+                        conversionExpression.Body);
+                    if (conversionExpression.Parameters.Count == 2)
+                    {
+                        valueExpression = ReplacingExpressionVisitor.Replace(
+                            conversionExpression.Parameters[1],
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                            valueExpression);
+                    }
                 }
             }
 
@@ -3331,7 +3357,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Property(
                                     converterExpression,
                                     nameof(ValueConverter<object, object>.ConvertFromProviderTyped)),
-                                Default(converter.ProviderClrType));
+                                Default(converter.ProviderClrType),
+                                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                         }
                         else
                         {
@@ -3339,7 +3366,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                                 Property(
                                     converterExpression,
                                     nameof(ValueConverter.ConvertFromProvider)),
-                                Default(typeof(object)));
+                                Default(typeof(object)),
+                                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                         }
 
                         replaceExpression = invocationExpression;
@@ -3347,9 +3375,16 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                     else
                     {
                         replaceExpression = ReplacingExpressionVisitor.Replace(
-                            converter.ConvertFromProviderExpression.Parameters.Single(),
+                            converter.ConvertFromProviderExpression.Parameters[0],
                             Default(converter.ProviderClrType),
                             converter.ConvertFromProviderExpression.Body);
+                        if (converter.ConvertFromProviderExpression.Parameters.Count == 2)
+                        {
+                            replaceExpression = ReplacingExpressionVisitor.Replace(
+                                converter.ConvertFromProviderExpression.Parameters[1],
+                                Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)),
+                                replaceExpression);
+                        }
                     }
 
                     if (replaceExpression.Type != type)
@@ -3417,13 +3452,14 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 property.Name + "PropertyName",
                 jsonReaderWriter.GetType());
 
-            var fromJsonMethod = jsonReaderWriterExpression.Type.GetMethod(
-                nameof(JsonValueReaderWriter<object>.FromJsonTyped),
-                [typeof(Utf8JsonReaderManager).MakeByRefType(), typeof(object)])!;
-
+#pragma warning disable EF1001 // Internal EF Core API usage.
             Expression resultExpression = Convert(
-                Call(jsonReaderWriterExpression, fromJsonMethod, jsonReaderManagerParameter, Default(typeof(object))),
+                JsonValueReaderWriter.CreateFromJsonExpression(
+                    jsonReaderWriterExpression,
+                    jsonReaderManagerParameter,
+                    Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context))),
                 property.ClrType);
+#pragma warning restore EF1001 // Internal EF Core API usage.
 
             if (property.IsNullable)
             {
@@ -3458,7 +3494,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter<object, object>.ConvertFromProviderTyped)),
-                            Default(converter.ProviderClrType));
+                            Default(converter.ProviderClrType),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
                     else
                     {
@@ -3466,7 +3503,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                             Property(
                                 converterExpression,
                                 nameof(ValueConverter.ConvertFromProvider)),
-                            Default(typeof(object)));
+                            Default(typeof(object)),
+                            Property(QueryCompilationContext.QueryContextParameter, nameof(QueryContext.Context)));
                     }
 
                     if (nullExpression.Type != property.ClrType)
