@@ -4317,11 +4317,10 @@ WHERE (c["FirstName"] = @value)
                 AssertSql(
                     """
 @entity_equality_local_CustomerID='ANATR'
-@entity_equality_local_CustomerID1='ANATR'
 
 SELECT VALUE c["id"]
 FROM root c
-WHERE ((c["id"] = @entity_equality_local_CustomerID) AND (@entity_equality_local_CustomerID1 = c["id"]))
+WHERE ((c["id"] = @entity_equality_local_CustomerID) AND (@entity_equality_local_CustomerID = c["id"]))
 """);
             });
 

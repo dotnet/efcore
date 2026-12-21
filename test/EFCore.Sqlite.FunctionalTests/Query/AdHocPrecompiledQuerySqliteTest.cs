@@ -326,6 +326,21 @@ ORDER BY "r"."Id"
 """);
     }
 
+    public override async Task Complex_property_compared_to_same_parameter_twice()
+    {
+        await base.Complex_property_compared_to_same_parameter_twice();
+
+        AssertSql(
+            """
+@entity_equality_address_City='Perth' (Size = 5)
+@entity_equality_address_Country_Code='AU' (Size = 2)
+
+SELECT "c"."Id"
+FROM "Customers" AS "c"
+WHERE "c"."Home_City" = @entity_equality_address_City AND "c"."Home_Country_Code" = @entity_equality_address_Country_Code
+""");
+    }
+
     protected override ITestStoreFactory NonSharedTestStoreFactory
         => SqliteTestStoreFactory.Instance;
 

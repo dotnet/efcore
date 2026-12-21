@@ -479,6 +479,21 @@ FROM [Owners] AS [o]
 """);
     }
 
+    public override async Task Complex_property_compared_to_same_parameter_twice()
+    {
+        await base.Complex_property_compared_to_same_parameter_twice();
+
+        AssertSql(
+            """
+@entity_equality_address_City='Perth' (Size = 4000)
+@entity_equality_address_Country_Code='AU' (Size = 4000)
+
+SELECT [c].[Id]
+FROM [Customers] AS [c]
+WHERE [c].[Home_City] = @entity_equality_address_City AND [c].[Home_Country_Code] = @entity_equality_address_Country_Code
+""");
+    }
+
     public override async Task Materialize_sealed_entity()
     {
         await base.Materialize_sealed_entity();

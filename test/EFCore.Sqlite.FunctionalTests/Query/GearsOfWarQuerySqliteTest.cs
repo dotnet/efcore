@@ -3559,7 +3559,6 @@ WHERE "c"."Location" = 'Unknown'
         AssertSql(
             """
 @entity_equality_prm_Inner_Squad_Id='1' (Nullable = true)
-@entity_equality_prm_Inner_Squad_Id1='1' (Nullable = true)
 
 SELECT "s1"."Nickname", "s1"."SquadId", "s1"."AssignedCityName", "s1"."CityOfBirthName", "s1"."Discriminator", "s1"."FullName", "s1"."HasSoulPatch", "s1"."LeaderNickname", "s1"."LeaderSquadId", "s1"."Rank"
 FROM (
@@ -3569,7 +3568,7 @@ FROM (
     WHERE "s"."Id" = @entity_equality_prm_Inner_Squad_Id
 ) AS "s1"
 INNER JOIN "Squads" AS "s0" ON "s1"."SquadId" = "s0"."Id"
-WHERE "s0"."Id" = @entity_equality_prm_Inner_Squad_Id1
+WHERE "s0"."Id" = @entity_equality_prm_Inner_Squad_Id
 ORDER BY "s1"."FullName"
 """);
     }

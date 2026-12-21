@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.ObjectModel;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Infrastructure.Internal;
 using Microsoft.EntityFrameworkCore.Query.Internal;
 
@@ -9,17 +11,55 @@ namespace Microsoft.EntityFrameworkCore.Query;
 public class QueryCompilationContextTest
 {
     [Fact]
-    public void RegisterRuntimeParameter_uniquifies_name_already_registered()
+    public void RegisterRuntimeParameter_reuses_name_only_for_equal_simple_value_extractor()
     {
-        var queryCompilationContext = CreateQueryCompilationContext();
+        AssertNames(
+            ["p", "p1", "p", "p1"],
+            Expression.Constant("value1"), Expression.Constant("value2"), Expression.Constant("value1"), Expression.Constant("value2"));
 
-        var first = queryCompilationContext.RegisterRuntimeParameter("p", CreateValueExtractor("value1"));
-        var second = queryCompilationContext.RegisterRuntimeParameter("p", CreateValueExtractor("value2"));
-        var third = queryCompilationContext.RegisterRuntimeParameter("p", CreateValueExtractor("value1"));
+        // Metadata of the model, and chains of complex properties
+        var entityType = CreateComplexEntityType();
+        var (first, second) = (entityType.FindComplexProperty("First")!, entityType.FindComplexProperty("Second")!);
+        AssertNames(["p", "p1", "p", "p1"], Constant(first), Constant(second), Constant(first), Constant(second));
+        AssertNames(["p", "p1", "p", "p1"], Chain(first), Chain(first, second), Chain(first), Chain(first, second));
 
-        Assert.Equal("p", first.Name);
-        Assert.Equal("p1", second.Name);
-        Assert.Equal("p2", third.Name);
+        // Other metadata can be equal without being the same (e.g. columns of the same name in different models)
+        AssertNames(["p", "p1"], Constant(new NamedAnnotatable("name")), Constant(new NamedAnnotatable("name")));
+
+        // Equal floating point numbers can be told apart (e.g. 0.0 and -0.0)
+        AssertNames(["p", "p1"], Expression.Constant(0.0), Expression.Constant(0.0));
+
+        // A string typed as object is equal to a char array with the same characters
+        var (chars, @string) = (Expression.Constant(new[] { 'x' }, typeof(object)), Expression.Constant("x", typeof(object)));
+        AssertNames(["p", "p1"], chars, @string);
+        AssertNames(["p", "p1"], @string, chars);
+
+        // The comparer throws for debug info and dynamic nodes, and compares extension nodes with their own Equals
+        var debugInfo = Expression.Block(
+            Expression.DebugInfo(Expression.SymbolDocument("test.cs"), 1, 1, 1, 2), Expression.Constant("value"));
+        var dynamic = Expression.MakeDynamic(
+            typeof(Func<CallSite, string, object>), new ThrowingCallSiteBinder(), Expression.Constant("value"));
+        var extension = new QueryParameterExpression("value", typeof(string));
+        AssertNames(["p", "p1"], debugInfo, debugInfo);
+        AssertNames(["p", "p1"], dynamic, dynamic);
+        AssertNames(["p", "p1"], extension, extension);
+
+        static Expression Constant(IReadOnlyAnnotatable metadata)
+            => Expression.Constant(metadata, typeof(IReadOnlyAnnotatable));
+
+        static Expression Chain(params List<IComplexProperty> complexProperties)
+            => Expression.Constant(complexProperties);
+
+        // Registers a runtime parameter named "p" for each value extractor
+        static void AssertNames(string[] expected, params Expression[] valueExtractorBodies)
+        {
+            var queryCompilationContext = CreateQueryCompilationContext();
+
+            Assert.Equal(
+                expected,
+                valueExtractorBodies.Select(b => queryCompilationContext.RegisterRuntimeParameter(
+                    "p", Expression.Lambda(b, QueryCompilationContext.QueryContextParameter)).Name));
+        }
     }
 
     [Fact]
@@ -56,8 +96,17 @@ public class QueryCompilationContextTest
         Assert.Empty(query(context, new IdEntity { Id = 1 }, 2, 2));
     }
 
-    private static LambdaExpression CreateValueExtractor(object value)
-        => Expression.Lambda(Expression.Constant(value), QueryCompilationContext.QueryContextParameter);
+    private static IEntityType CreateComplexEntityType()
+    {
+        var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
+        modelBuilder.Entity<ComplexEntity>(b =>
+        {
+            b.ComplexProperty(e => e.First);
+            b.ComplexProperty(e => e.Second);
+        });
+
+        return modelBuilder.FinalizeModel().FindEntityType(typeof(ComplexEntity))!;
+    }
 
     private static QueryCompilationContext CreateQueryCompilationContext()
         => new(
@@ -79,6 +128,35 @@ public class QueryCompilationContextTest
     private class IdEntity
     {
         public int Id { get; set; }
+    }
+
+    private class ComplexEntity
+    {
+        public int Id { get; set; }
+        public ComplexValue First { get; set; } = null!;
+        public ComplexValue Second { get; set; } = null!;
+    }
+
+    private class ComplexValue
+    {
+        public string Value { get; set; } = null!;
+    }
+
+    private class NamedAnnotatable(string name) : Annotatable
+    {
+        private readonly string _name = name;
+
+        public override bool Equals(object? obj)
+            => obj is NamedAnnotatable other && other._name == _name;
+
+        public override int GetHashCode()
+            => _name.GetHashCode();
+    }
+
+    private class ThrowingCallSiteBinder : CallSiteBinder
+    {
+        public override Expression Bind(object[] args, ReadOnlyCollection<ParameterExpression> parameters, LabelTarget returnLabel)
+            => throw new UnreachableException();
     }
 
     private class EarlyRuntimeParameterContext : DbContext

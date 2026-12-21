@@ -95,6 +95,21 @@ WHERE (c["Details"] = {"Value":"constant:shared"})
         Assert.Contains("[100,200,300]", GetSql(second, vector));
     }
 
+    [Fact]
+    public void Repeated_entity_equality_uses_read_item_only_for_the_same_entity()
+    {
+        using var context = new Context(CreateOptions(), "A");
+        var entity = new Entity { Id = "sample" };
+        var other = new Entity { Id = "other" };
+
+        var query = context.Set<Entity>().Where(e => e == entity);
+        var pointRead = query.ToQueryString();
+
+        Assert.Contains("ReadItemQueryAsync(", pointRead);
+        Assert.Equal(pointRead, query.Where(e => e == entity).ToQueryString());
+        Assert.DoesNotContain("ReadItemQueryAsync(", query.Where(e => e == other).ToQueryString());
+    }
+
     private static DbContextOptions<Context> CreateOptions()
         => new DbContextOptionsBuilder<Context>()
             .UseCosmos(CosmosTestEnvironment.DefaultConnection, CosmosTestEnvironment.AuthToken, "ContextConverters")
