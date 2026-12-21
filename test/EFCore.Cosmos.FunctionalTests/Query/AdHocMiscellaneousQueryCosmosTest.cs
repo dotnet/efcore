@@ -797,11 +797,11 @@ WHERE c["Timestamp"] IN ("{expectedTimestamp}", "{(legacyMember ? "2026-01-02T00
 
         public static LegacyDateTimeJsonReaderWriter Instance { get; } = new();
 
-        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => ReaderWriter.FromJsonTyped(ref manager, existingObject);
+        public override DateTime FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => ReaderWriter.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value)
-            => ReaderWriter.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime value, DbContext? context = null)
+            => ReaderWriter.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(LegacyDateTimeJsonReaderWriter), nameof(Instance));
@@ -812,11 +812,11 @@ WHERE c["Timestamp"] IN ("{expectedTimestamp}", "{(legacyMember ? "2026-01-02T00
         private static readonly JsonCollectionOfStructsReaderWriter<DateTime[], DateTime> Reader =
             new(LegacyDateTimeJsonReaderWriter.Instance);
 
-        public override DateTime[] FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
-            => (DateTime[])Reader.FromJsonTyped(ref manager, existingObject);
+        public override DateTime[] FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
+            => (DateTime[])Reader.FromJsonTyped(ref manager, context, existingObject);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime[] value)
-            => Reader.ToJsonTyped(writer, value);
+        public override void ToJsonTyped(Utf8JsonWriter writer, DateTime[] value, DbContext? context = null)
+            => Reader.ToJsonTyped(writer, value, context);
 
         public override Expression ConstructorExpression
             => Expression.New(typeof(LegacyDateTimeArrayReaderWriter));
@@ -884,9 +884,9 @@ WHERE c["Timestamp"] IN ("{expectedTimestamp}", "{(legacyMember ? "2026-01-02T00
     {
         public static NullPartitionReaderWriter Instance { get; } = new();
         public override bool HandlesNullWrites => true;
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!;
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue(value ?? "sentinel");
         public override Expression ConstructorExpression
             => Expression.Property(null, typeof(NullPartitionReaderWriter), nameof(Instance));
@@ -1248,10 +1248,10 @@ ORDER BY c["Id"]
 
     public sealed class PrefixedStringReaderWriter : JsonValueReaderWriter<string>
     {
-        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override string FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetString()!["prefix:".Length..];
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, string value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, string value, DbContext? context = null)
             => writer.WriteStringValue("prefix:" + value);
 
         public override Expression ConstructorExpression
@@ -1260,10 +1260,10 @@ ORDER BY c["Id"]
 
     public sealed class Int32AsStringReaderWriter : JsonValueReaderWriter<int>
     {
-        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override int FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => int.Parse(manager.CurrentReader.GetString()!, CultureInfo.InvariantCulture);
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, int value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, int value, DbContext? context = null)
             => writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
 
         public override Expression ConstructorExpression

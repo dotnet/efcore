@@ -2,13 +2,14 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 
 /// <summary>
 ///     A convention that configures the principal side of the relationship as required if the
 ///     <see cref="RequiredAttribute" /> is applied on the navigation property to the principal entity type, and configures an owned
-///     collection navigation with the <see cref="RequiredAttribute" /> as not nullable, see <see cref="IReadOnlyNavigation.IsNullable" />.
+///     collection navigation with the <see cref="RequiredAttribute" /> as required, see <see cref="IReadOnlyForeignKey.IsRequiredDependent" />.
 /// </summary>
 /// <remarks>
 ///     See <see href="https://aka.ms/efcore-docs-conventions">Model building conventions</see> for more information and examples.
@@ -16,9 +17,11 @@ namespace Microsoft.EntityFrameworkCore.Metadata.Conventions;
 public class RequiredNavigationAttributeConvention :
     NavigationAttributeConventionBase<RequiredAttribute>,
     INavigationAddedConvention,
+    INavigationFieldChangedConvention,
     ISkipNavigationAddedConvention,
     IForeignKeyPrincipalEndChangedConvention,
-    IModelFinalizingConvention
+    IForeignKeyOwnershipChangedConvention,
+    IModelFinalizedConvention
 {
     /// <summary>
     ///     Creates a new instance of <see cref="RequiredNavigationAttributeConvention" />.
@@ -40,6 +43,13 @@ public class RequiredNavigationAttributeConvention :
     }
 
     /// <inheritdoc />
+    public override void ProcessNavigationFieldChanged(
+        IConventionNavigationBuilder navigationBuilder,
+        RequiredAttribute attribute,
+        IConventionContext<FieldInfo> context)
+        => ProcessNavigation(navigationBuilder);
+
+    /// <inheritdoc />
     public override void ProcessForeignKeyPrincipalEndChanged(
         IConventionForeignKeyBuilder relationshipBuilder,
         IEnumerable<RequiredAttribute>? dependentToPrincipalAttributes,
@@ -53,13 +63,25 @@ public class RequiredNavigationAttributeConvention :
             ProcessNavigation(fk.DependentToPrincipal!.Builder);
         }
 
-        if (principalToDependentAttributes != null
-            && principalToDependentAttributes.Any())
+        if (fk.PrincipalToDependent is { IsCollection: false } principalToDependent
+            && principalToDependentAttributes?.Any() == true)
         {
-            ProcessNavigation(fk.PrincipalToDependent!.Builder);
+            ProcessNavigation(principalToDependent.Builder);
         }
 
         context.StopProcessingIfChanged(relationshipBuilder.Metadata.Builder);
+    }
+
+    /// <inheritdoc />
+    public virtual void ProcessForeignKeyOwnershipChanged(
+        IConventionForeignKeyBuilder relationshipBuilder,
+        IConventionContext<bool?> context)
+    {
+        if (relationshipBuilder.Metadata.PrincipalToDependent is { IsCollection: true } navigation
+            && GetAttributes<RequiredAttribute>(navigation.DeclaringEntityType, navigation).Any())
+        {
+            ProcessNavigation(navigation.Builder);
+        }
     }
 
     private void ProcessNavigation(IConventionNavigationBuilder navigationBuilder)
@@ -68,7 +90,10 @@ public class RequiredNavigationAttributeConvention :
         var foreignKey = navigation.ForeignKey;
         if (navigation.IsCollection)
         {
-            // Whether the collection is owned is only known once the model is built, see ProcessModelFinalizing
+            if (foreignKey.IsOwnership)
+            {
+                foreignKey.Builder.IsRequiredDependent(true, fromDataAnnotation: true);
+            }
             return;
         }
 
@@ -83,32 +108,23 @@ public class RequiredNavigationAttributeConvention :
     }
 
     /// <inheritdoc />
-    public virtual void ProcessModelFinalizing(
-        IConventionModelBuilder modelBuilder,
-        IConventionContext<IConventionModelBuilder> context)
+    public virtual IModel ProcessModelFinalized(IModel model)
     {
-        foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
+        foreach (var entityType in model.GetEntityTypes())
         {
             foreach (var navigation in entityType.GetDeclaredNavigations())
             {
-                if (!navigation.IsCollection
-                    || !GetAttributes<RequiredAttribute>(entityType, navigation).Any())
-                {
-                    continue;
-                }
-
-                if (navigation.ForeignKey.IsOwnership)
-                {
-                    // For an owned collection, it means that the collection can't be null as distinct from empty. This is not
-                    // applied if it was configured explicitly.
-                    navigation.Builder.IsRequired(true, fromDataAnnotation: true);
-                }
-                else
+                if (navigation.IsCollection
+                    && !navigation.ForeignKey.IsOwnership
+                    && navigation.GetIdentifyingMemberInfo() is { } memberInfo
+                    && Attribute.IsDefined(memberInfo, typeof(RequiredAttribute), inherit: true))
                 {
                     Dependencies.Logger.RequiredAttributeOnCollection(navigation);
                 }
             }
         }
+
+        return model;
     }
 
     /// <inheritdoc />

@@ -22,11 +22,11 @@ public sealed class JsonDecimalReaderWriter : JsonValueReaderWriter<decimal>
     }
 
     /// <inheritdoc />
-    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override decimal FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => manager.CurrentReader.GetDecimal();
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, decimal value, DbContext? context = null)
         => writer.WriteNumberValue(value);
 
     /// <inheritdoc />

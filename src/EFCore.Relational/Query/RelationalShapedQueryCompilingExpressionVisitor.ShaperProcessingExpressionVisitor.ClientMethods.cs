@@ -83,7 +83,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(MaterializeJsonEntityCollection))!;
 
         private static readonly MethodInfo ReadPrimitiveCollectionFromJsonMethodInfo
-            = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(ReadPrimitiveCollectionFromJson))!;
+            = typeof(ShaperProcessingExpressionVisitor).GetMethod(
+                nameof(ReadPrimitiveCollectionFromJson),
+                [typeof(string), typeof(JsonValueReaderWriter), typeof(bool), typeof(string), typeof(DbContext)])!;
 
         private static readonly MethodInfo InverseCollectionFixupMethod
             = typeof(ShaperProcessingExpressionVisitor).GetTypeInfo().GetDeclaredMethod(nameof(InverseCollectionFixup))!;
@@ -994,7 +996,8 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             string? json,
             JsonValueReaderWriter readerWriter,
             bool nullable,
-            string propertyName)
+            string propertyName,
+            DbContext? context = null)
         {
             if (json == null)
             {
@@ -1019,7 +1022,7 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 ? nullable
                     ? null
                     : throw new InvalidOperationException(RelationalStrings.NullValueInRequiredJsonProperty(propertyName))
-                : readerWriter.FromJson(ref manager);
+                : readerWriter.FromJson(ref manager, context);
         }
 
         /// <summary>
@@ -1187,10 +1190,9 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 }
                 else if (tokenType == JsonTokenType.Null)
                 {
-                    throw new InvalidOperationException(
-                        RelationalStrings.JsonEntityCollectionNullElement(
-                            structuralProperty.DeclaringType.DisplayName(),
-                            structuralProperty.Name));
+                    AddNullCollectionElement<TEntity>(result!, structuralProperty);
+
+                    tokenType = manager.MoveNext();
                 }
                 else
                 {
@@ -1374,10 +1376,11 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
                 }
                 else if (tokenType == JsonTokenType.Null)
                 {
-                    throw new InvalidOperationException(
-                        RelationalStrings.JsonEntityCollectionNullElement(
-                            structuralProperty.DeclaringType.DisplayName(),
-                            structuralProperty.Name));
+                    AddNullCollectionElement<TIncludedCollectionElement>(
+                        structuralProperty.GetCollectionAccessor()!.GetOrCreate(entity, forMaterialization: true),
+                        structuralProperty);
+
+                    tokenType = manager.MoveNext();
                 }
                 else
                 {
@@ -1430,6 +1433,23 @@ public partial class RelationalShapedQueryCompilingExpressionVisitor
             {
                 await taskFactories[i]().ConfigureAwait(false);
             }
+        }
+
+        // A complex collection keeps a null element, as a primitive collection does; EF never allowed one in a collection navigation.
+        // The element doesn't go through the collection accessor, which skips a value the collection already contains: consecutive
+        // nulls would collapse into one and shift the ordinals after them. See #39781.
+        private static void AddNullCollectionElement<TElement>(object collection, IPropertyBase structuralProperty)
+            where TElement : class
+        {
+            if (structuralProperty is not IComplexProperty)
+            {
+                throw new InvalidOperationException(
+                    RelationalStrings.JsonEntityCollectionNullElement(
+                        structuralProperty.DeclaringType.DisplayName(),
+                        structuralProperty.Name));
+            }
+
+            ((ICollection<TElement>)collection).Add(null!);
         }
 
         private static bool CompareIdentifiers(IReadOnlyList<Func<object, object, bool>> valueComparers, object[] left, object[] right)

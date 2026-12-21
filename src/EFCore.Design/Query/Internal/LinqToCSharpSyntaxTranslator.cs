@@ -94,6 +94,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
     private ISet<string> _collectedNamespaces = null!;
     private readonly Dictionary<MethodBase, MethodDeclarationSyntax> _methodUnsafeAccessors = [];
     private readonly Dictionary<(FieldInfo Field, bool ForWrite), MethodDeclarationSyntax> _fieldUnsafeAccessors = [];
+    private bool _unsafeAccessorsFullyQualifyTypes;
 
     private static MethodInfo? _mathPowMethod;
 
@@ -162,6 +163,14 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
         ISet<MethodDeclarationSyntax> unsafeAccessors,
         bool statementContext)
     {
+        // The cached unsafe accessor declarations contain type names, so they can't be reused when the qualification changes.
+        if (_unsafeAccessorsFullyQualifyTypes != FullyQualifyTypes)
+        {
+            _fieldUnsafeAccessors.Clear();
+            _methodUnsafeAccessors.Clear();
+            _unsafeAccessorsFullyQualifyTypes = FullyQualifyTypes;
+        }
+
         _capturedVariables.Clear();
         // Names the expression references without declaring belong to the caller and are emitted as-is, so nothing generated here
         // may take one of them; collecting them up front means a name chosen later cannot rebind an earlier reference.
@@ -1083,7 +1092,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     Type t => TypeOfExpression(Generate(t)),
                     Enum e => HandleEnum(e),
 
-                    Guid g => ObjectCreationExpression(IdentifierName(nameof(Guid)))
+                    Guid g => ObjectCreationExpression(
+                            FullyQualifyTypes ? Generate(typeof(Guid)) : IdentifierName(nameof(Guid)))
                         .WithArgumentList(
                             ArgumentList(
                                 SingletonSeparatedList(
@@ -1546,7 +1556,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             return true;
         }
 
-        if (IsNameInScope(type.Name))
+        if (FullyQualifyTypes || IsNameInScope(type.Name))
         {
             result = GloballyQualified(type.Namespace, IdentifierName(type.Name));
             return true;
@@ -1573,7 +1583,7 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     TypeArgumentList(SeparatedList(genericArguments.Skip(offset).Take(length - offset))));
             if (type.DeclaringType == null)
             {
-                if (IsNameInScope(simpleName))
+                if (FullyQualifyTypes || IsNameInScope(simpleName))
                 {
                     return GloballyQualified(type.Namespace, nameSyntax);
                 }
@@ -1925,10 +1935,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Field)),
-                            _g.AttributeArgument(
-                                nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(member.Name))));
+                            UnsafeAccessorAttributeName(),
+                            [
+                                _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Field)),
+                                _g.AttributeArgument(
+                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(member.Name))
+                            ]));
                 break;
             }
 
@@ -1954,10 +1966,12 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Method)),
-                            _g.AttributeArgument(
-                                nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(memberName))));
+                            UnsafeAccessorAttributeName(),
+                            [
+                                _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Method)),
+                                _g.AttributeArgument(
+                                    nameof(UnsafeAccessorAttribute.Name), _g.LiteralExpression(memberName))
+                            ]));
 
                 break;
             }
@@ -1981,8 +1995,8 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
                     (MethodDeclarationSyntax)_g.AddAttributes(
                         unsafeAccessorDeclaration,
                         _g.Attribute(
-                            "UnsafeAccessor",
-                            _g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Constructor))));
+                            UnsafeAccessorAttributeName(),
+                            [_g.MemberAccessExpression(Generate(typeof(UnsafeAccessorKind)), nameof(UnsafeAccessorKind.Constructor))]));
 
                 break;
             }
@@ -3008,6 +3022,14 @@ public class LinqToCSharpSyntaxTranslator : ExpressionVisitor
             || _capturedVariableNames.Contains(name)
             || _liftedState.VariableNames.Contains(name)
             || _stack.Any(frame => frame.VariableNames.Contains(name));
+
+    private static bool FullyQualifyTypes
+        => CSharpCodeGenerationOptions.Current?.FullyQualifyTypes == true;
+
+    private NameSyntax UnsafeAccessorAttributeName()
+        => FullyQualifyTypes
+            ? GloballyQualified(typeof(UnsafeAccessorAttribute).Namespace, IdentifierName("UnsafeAccessor"))
+            : IdentifierName("UnsafeAccessor");
 
     private static NameSyntax GloballyQualified(string? @namespace, SimpleNameSyntax name)
     {

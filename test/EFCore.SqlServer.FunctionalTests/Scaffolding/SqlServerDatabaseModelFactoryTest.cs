@@ -1941,6 +1941,37 @@ CREATE INDEX IX_INDEX on IndexTable ( IndexProperty );",
             "DROP TABLE IndexTable;");
 
     [Fact]
+    public void Create_indexes_on_partitioned_heap()
+        => Test(
+            """
+CREATE PARTITION FUNCTION pf_EventLog (datetime2) AS RANGE RIGHT FOR VALUES ('2020-01-01');
+CREATE PARTITION SCHEME ps_EventLog AS PARTITION pf_EventLog ALL TO ([PRIMARY]);
+CREATE TABLE dbo.EventLog (Id int NOT NULL, LoggedAt datetime2 NOT NULL) ON ps_EventLog (LoggedAt);
+CREATE NONCLUSTERED INDEX IX_EventLog_Id ON dbo.EventLog (Id) ON [PRIMARY];
+""",
+            ["dbo.EventLog"],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var table = Assert.Single(dbModel.Tables);
+                var databaseIndex = Assert.Single(table.Indexes);
+                Assert.Equal("IX_EventLog_Id", databaseIndex.Name);
+                Assert.Equal("Id", Assert.Single(databaseIndex.Columns).Name);
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                var entityType = Assert.Single(model.GetEntityTypes());
+                Assert.Null(entityType.FindPrimaryKey());
+                var index = Assert.Single(entityType.GetIndexes());
+                Assert.Equal("IX_EventLog_Id", index.GetDatabaseName());
+                Assert.Equal("Id", Assert.Single(index.Properties).Name);
+            },
+            """
+DROP TABLE dbo.EventLog;
+DROP PARTITION SCHEME ps_EventLog;
+DROP PARTITION FUNCTION pf_EventLog;
+""");
+
+    [Fact]
     public void Create_multiple_indexes_on_same_column()
         => Test(
             @"
@@ -3870,6 +3901,50 @@ CREATE TABLE DefaultComputedValues (
                     });
             },
             "DROP TABLE DefaultComputedValues;");
+
+    [Fact]
+    public void Bound_defaults_are_value_generated_on_add()
+        => Test(
+            [
+                "CREATE DEFAULT dbo.BoundColumnDefault AS (0);",
+                "CREATE DEFAULT dbo.BoundTypeDefault AS (1);",
+                "CREATE TYPE dbo.BoundDefaultType FROM int;",
+                "EXEC sp_bindefault N'dbo.BoundTypeDefault', N'dbo.BoundDefaultType';",
+                @"
+CREATE TABLE dbo.BoundDefaults (
+    BoundColumn int NOT NULL,
+    BoundTypeColumn dbo.BoundDefaultType NOT NULL
+);
+EXEC sp_bindefault N'dbo.BoundColumnDefault', N'dbo.BoundDefaults.BoundColumn';"
+            ],
+            [],
+            [],
+            (dbModel, scaffoldingFactory) =>
+            {
+                var columns = dbModel.Tables.Single().Columns;
+                foreach (var columnName in new[] { "BoundColumn", "BoundTypeColumn" })
+                {
+                    var column = columns.Single(c => c.Name == columnName);
+                    Assert.Equal(ValueGenerated.OnAdd, column.ValueGenerated);
+                    Assert.Null(column.DefaultValueSql);
+                }
+
+                var model = scaffoldingFactory.Create(dbModel, new ModelReverseEngineerOptions());
+                foreach (var propertyName in new[] { "BoundColumn", "BoundTypeColumn" })
+                {
+                    var property = model.GetEntityTypes().Single().FindProperty(propertyName);
+                    Assert.NotNull(property);
+                    Assert.Equal(ValueGenerated.OnAdd, property.ValueGenerated);
+                    Assert.Null(property.GetDefaultValueSql());
+                }
+            },
+            @"
+EXEC sp_unbindefault N'dbo.BoundDefaults.BoundColumn';
+DROP TABLE dbo.BoundDefaults;
+EXEC sp_unbindefault N'dbo.BoundDefaultType';
+DROP TYPE dbo.BoundDefaultType;
+DROP DEFAULT dbo.BoundColumnDefault;
+DROP DEFAULT dbo.BoundTypeDefault;");
 
     [Fact]
     public void Non_literal_bool_default_values_are_passed_through()

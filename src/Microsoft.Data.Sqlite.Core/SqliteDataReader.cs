@@ -743,22 +743,32 @@ public class SqliteDataReader : DbDataReader
             {
                 using (var command = _command.Connection.CreateCommand())
                 {
+                    // The same table name may exist in several databases (main, TEMP or attached), so the lookups
+                    // below need to be qualified with the database the column actually comes from
                     command.CommandText = new StringBuilder()
                         .AppendLine("SELECT COUNT(*)")
-                        .AppendLine("FROM pragma_index_list($table) i, pragma_index_info(i.name) c")
+                        .AppendLine("FROM pragma_index_list($table, $schema) i, pragma_index_info(i.name, $schema) c")
                         .AppendLine("WHERE \"unique\" = 1 AND c.name = $column AND")
-                        .AppendLine("NOT EXISTS (SELECT * FROM pragma_index_info(i.name) c2 WHERE c2.name != c.name);").ToString();
+                        .AppendLine("NOT EXISTS (SELECT * FROM pragma_index_info(i.name, $schema) c2 WHERE c2.name != c.name);")
+                        .ToString();
                     command.Parameters.AddWithValue("$table", tableName);
+                    command.Parameters.AddWithValue("$schema", (object?)databaseName ?? DBNull.Value);
                     command.Parameters.AddWithValue("$column", columnName);
 
                     var cnt = (long)command.ExecuteScalar()!;
                     schemaRow[isUniqueColumn] = !isAliased && cnt != 0;
 
                     command.Parameters.Clear();
+                    var qualifiedTableName = "\"" + tableName.Replace("\"", "\"\"") + "\"";
+                    if (databaseName != null)
+                    {
+                        qualifiedTableName = "\"" + databaseName.Replace("\"", "\"\"") + "\"." + qualifiedTableName;
+                    }
+
                     var columnType = "typeof(\"" + columnName.Replace("\"", "\"\"") + "\")";
                     command.CommandText = new StringBuilder()
                         .AppendLine($"SELECT {columnType}")
-                        .AppendLine($"FROM \"{tableName.Replace("\"", "\"\"")}\"")
+                        .AppendLine($"FROM {qualifiedTableName}")
                         .AppendLine($"WHERE {columnType} != 'null'")
                         .AppendLine($"GROUP BY {columnType}")
                         .AppendLine("ORDER BY count() DESC")

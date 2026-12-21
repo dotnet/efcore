@@ -6,26 +6,19 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  computeSkillScore,
-  computeStimulusScore,
-  hasGraderError,
-  resolveGradePass,
-} from '@microsoft/vally';
+import { hasGraderError, parseTimerDuration } from '@microsoft/vally';
 import { parse } from 'yaml';
-export { timeoutMilliseconds } from './judge-timeout.mjs';
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 export const defaultRepoRoot = resolve(moduleDirectory, '../../..');
 export const packageRoot = resolve(moduleDirectory, '..');
-const vallyEntry = join(moduleDirectory, 'vally.mjs');
+const vallyEntry = fileURLToPath(new URL('./dist/index.js', import.meta.resolve('@microsoft/vally-cli/package.json')));
 
 const evaluationRoot = 'eng/harness-evaluation';
 const componentIdPattern = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const componentPatterns = [
   { directory: '.github/instructions', suffixes: ['.instructions.md'], kind: 'instruction', evalDirectory: 'instructions' },
   { directory: '.github/agents', suffixes: ['.agent.md', '.md'], kind: 'agent', evalDirectory: 'agents' },
-  { directory: '.github/workflows', suffixes: ['.md'], kind: 'agentic-workflow', evalDirectory: 'workflows' },
   { directory: '.github/prompts', suffixes: ['.prompt.md'], kind: 'prompt', evalDirectory: 'prompts' },
 ];
 
@@ -156,11 +149,12 @@ async function discoverNonMcpComponents(repoRoot) {
     )) {
       const source = toPosix(relative(repoRoot, absolutePath));
       const id = componentIdFromPath(source, componentPattern.directory, componentPattern.suffixes);
+      const evalPath = `${evaluationRoot}/${componentPattern.evalDirectory}/${id}/eval.yaml`;
       result.push({
         id,
         kind: componentPattern.kind,
         source,
-        eval: `${evaluationRoot}/${componentPattern.evalDirectory}/${id}/eval.yaml`,
+        eval: evalPath,
       });
     }
   }
@@ -178,10 +172,6 @@ export async function validateEval(evalPath, componentId) {
   if (componentId !== undefined && spec?.name !== componentId) {
     errors.push(`eval name '${spec?.name}' must match component id '${componentId}'`);
   }
-  if (spec?.scoring?.weights?.['token-budget'] === undefined) {
-    errors.push('scoring.weights.token-budget must be defined');
-  }
-
   for (const environment of [spec.agent_environment, ...(spec.stimuli ?? []).map(stimulus => stimulus.agent_environment)]) {
     for (const file of environment?.files ?? []) {
       if ([file.src, file.dest].some(path => typeof path === 'string' && /\.(diff|patch)$/i.test(path))) {
@@ -197,6 +187,12 @@ export async function validateEval(evalPath, componentId) {
     }
     if (!(stimulus.graders ?? []).some((grader) => grader?.type === 'token-budget')) {
       errors.push(`${label}: token-budget grader must be defined`);
+    }
+    const prompts = (stimulus.graders ?? []).filter(grader => grader?.type === 'prompt');
+    const config = prompts[0]?.config;
+    if (prompts.length !== 1 || typeof config?.prompt !== 'string' || !config.prompt.trim()
+      || config.scoring !== 'scale_1_5') {
+      errors.push(`${label}: define exactly one prompt grader with explicit instructions and scale_1_5 scoring`);
     }
   }
 
@@ -283,7 +279,7 @@ export async function validateInventory(repoRoot = defaultRepoRoot) {
     }
   }
 
-  for (const directory of ['skills', 'instructions', 'agents', 'workflows', 'prompts']) {
+  for (const directory of ['skills', 'instructions', 'agents', 'prompts']) {
     for (const absolutePath of await filesRecursively(
       join(repoRoot, evaluationRoot, directory),
       (path) => path.endsWith('eval.yaml'),
@@ -321,7 +317,7 @@ export async function findExperimentRunDirectory(directory) {
   return dirname(matches[0]);
 }
 
-async function readCompletedVariant(resultsFile, planFile, variant) {
+export async function readCompletedVariant(resultsFile, planFile, variant) {
   let content;
   try {
     content = await readFile(resultsFile, 'utf8');
@@ -361,6 +357,7 @@ async function readCompletedVariant(resultsFile, planFile, variant) {
 
   if (trials.some((trial) => trial.status !== 'success'
     || !Number.isFinite(trial.gradeResult?.score)
+    || typeof trial.gradeResult.passed !== 'boolean'
     || hasGraderError(trial.gradeResult))) {
     return null;
   }
@@ -372,30 +369,32 @@ export async function variantCompleted(resultsFile, planFile, variant = 'treatme
   return (await readCompletedVariant(resultsFile, planFile, variant)) !== null;
 }
 
-export async function variantPassed(resultsFile, evalFile, planFile, variant = 'treatment') {
-  const trials = await readCompletedVariant(resultsFile, planFile, variant);
-  if (!trials) {
-    return false;
+export function compareStimulusGrades(controlTrials, treatmentTrials) {
+  const key = trial => JSON.stringify([trial.evalName, trial.model, trial.stimulus, trial.trialIndex ?? 0]);
+  const controls = new Map(controlTrials.map(trial => [key(trial), trial]));
+  const promptScore = trial => {
+    const grades = trial.gradeResult.details?.filter(grade => grade.graderType === 'prompt');
+    const score = grades?.[0]?.score;
+    if (grades?.length !== 1 || !Number.isFinite(score) || !Number.isInteger(4 * score) || score < 0 || score > 1) {
+      throw new Error(`Expected one normalized 1–5 prompt grade for ${key(trial)}.`);
+    }
+    return 1 + 4 * score;
+  };
+  const results = new Map();
+  for (const trial of treatmentTrials) {
+    const control = controls.get(key(trial));
+    if (!control) throw new Error(`Missing matching control trial for ${key(trial)}.`);
+    controls.delete(key(trial));
+    const totals = results.get(trial.stimulus) ?? { control: 0, treatment: 0, pairs: 0 };
+    totals.control += promptScore(control);
+    totals.treatment += promptScore(trial);
+    totals.pairs++;
+    results.set(trial.stimulus, totals);
   }
-  const spec = parse(await readFile(evalFile, 'utf8'));
-  const threshold = spec?.scoring?.threshold;
-  const stimulusScores = [];
-
-  for (const stimulus of spec.stimuli ?? []) {
-    const stimulusTrials = trials.filter((trial) => trial.stimulus === stimulus.name);
-    stimulusScores.push(computeStimulusScore(
-      stimulus.name,
-      stimulusTrials.map((trial) => ({
-        grade: trial.gradeResult,
-        passed: resolveGradePass(trial.gradeResult, threshold),
-      })),
-      (stimulus.graders?.length ?? 0) > 0,
-    ));
-  }
-
-  return typeof threshold === 'number'
-    ? computeSkillScore(spec.name, stimulusScores, threshold).passed
-    : stimulusScores.every((stimulus) => stimulus.multiTrial.passToTheK === 1);
+  if (controls.size || !results.size) throw new Error('Vally control and treatment trials do not match.');
+  return [...results].map(([stimulus, { control, treatment, pairs }]) => ({
+    stimulus, control: control / pairs, treatment: treatment / pairs, passed: treatment > control,
+  }));
 }
 
 export async function variantInvokedSkill(resultsFile, requiredSkill) {
@@ -447,9 +446,16 @@ export async function variantInvokedSkill(resultsFile, requiredSkill) {
   }
 }
 
+export function timeoutMilliseconds(value, label) {
+  const parsed = parseTimerDuration(value);
+  if (!parsed.ok || !Number.isSafeInteger(parsed.ms)) {
+    throw new Error(`${label} must be a positive duration within Node's timer range, such as 30s or 10m: ${value}`);
+  }
+  return parsed.ms;
+}
+
 export function runVally(argumentsList, options = {}) {
-  const timeoutArguments = options.judgeTimeout === undefined ? [] : ['--judge-timeout', options.judgeTimeout];
-  const result = spawnSync(process.execPath, [vallyEntry, ...timeoutArguments, ...argumentsList], {
+  const result = spawnSync(process.execPath, [vallyEntry, ...argumentsList], {
     cwd: options.cwd ?? defaultRepoRoot,
     env: { ...process.env, ...options.env },
     encoding: 'utf8',
@@ -457,5 +463,6 @@ export function runVally(argumentsList, options = {}) {
     timeout: options.timeout,
   });
 
+  if (result.error) throw result.error;
   return result;
 }

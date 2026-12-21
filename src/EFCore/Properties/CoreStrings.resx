@@ -633,6 +633,9 @@
   <data name="EntityEqualityOnKeylessEntityNotSupported" xml:space="preserve">
     <value>Cannot translate the '{comparisonOperator}' on an expression of entity type '{entityType}' because it is a keyless entity. Consider using entity properties instead. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
+  <data name="EntityReactivatedDuringCascade" xml:space="preserve">
+    <value>An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.</value>
+  </data>
   <data name="EntityRequiresKey" xml:space="preserve">
     <value>The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.</value>
   </data>
@@ -889,6 +892,9 @@
   <data name="InvalidSetTypeOwned" xml:space="preserve">
     <value>Cannot create a DbSet for '{typeName}' because it is configured as an owned entity type and must be accessed through its owning entity type '{ownerType}'. See https://aka.ms/efcore-docs-owned for more information.</value>
   </data>
+  <data name="InvalidSetTypeWithName" xml:space="preserve">
+    <value>Cannot create a DbSet for '{typeName}' with entity type name '{entityTypeName}' because no entity type with this name is included in the model for the context.</value>
+  </data>
   <data name="InvalidStructuredJsonPathIndexCount" xml:space="preserve">
     <value>The number of indices provided ({indicesCount}) must match the number of array segments in the JSON path ({arraySegmentCount}).</value>
   </data>
@@ -900,6 +906,9 @@
   </data>
   <data name="InvalidTypeConversionWithInclude" xml:space="preserve">
     <value>Unable to include navigation chain '{includeExpression}' specified by 'Include' operation as the converted type '{type}' is not part of the model.</value>
+  </data>
+  <data name="InvalidValueConverterExpression" xml:space="preserve">
+    <value>Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.</value>
   </data>
   <data name="InvalidUseService" xml:space="preserve">
     <value>A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.</value>
@@ -1537,9 +1546,6 @@
   </data>
   <data name="NullableKey" xml:space="preserve">
     <value>A key on entity type '{entityType}' cannot contain the property '{property}' because it is nullable/optional. All properties on which a key is declared must be marked as non-nullable/required.</value>
-  </data>
-  <data name="NullableNavigationNotCollection" xml:space="preserve">
-    <value>The navigation '{entityType}.{navigation}' is configured to distinguish null from an empty collection, but it is not a collection navigation. Remove this configuration.</value>
   </data>
   <data name="NullRequiredComplexProperty" xml:space="preserve">
     <value>The complex type property '{type}.{property}' is configured as required (non-nullable) but has a null value when saving changes. See https://aka.ms/efcore-docs-complex-types for more information.</value>

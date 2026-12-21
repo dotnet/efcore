@@ -64,6 +64,13 @@ public static class QueryableMethods
     //public static MethodInfo ContainsWithComparer { get; }
 
     /// <summary>
+    ///     The <see cref="MethodInfo" /> for
+    ///     <see
+    ///         cref="Queryable.CountBy{TSource, TKey}(IQueryable{TSource}, Expression{Func{TSource, TKey}}, IEqualityComparer{TKey})" />
+    /// </summary>
+    public static MethodInfo CountBy { get; }
+
+    /// <summary>
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.Count{TSource}(IQueryable{TSource})" />
     /// </summary>
     public static MethodInfo CountWithoutPredicate { get; }
@@ -396,6 +403,11 @@ public static class QueryableMethods
     public static MethodInfo Skip { get; }
 
     /// <summary>
+    ///     The <see cref="MethodInfo" /> for <see cref="Queryable.SkipLast{TSource}" />
+    /// </summary>
+    public static MethodInfo SkipLast { get; }
+
+    /// <summary>
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.SkipWhile{TSource}(IQueryable{TSource},Expression{Func{TSource,bool}})" />
     /// </summary>
     public static MethodInfo SkipWhile { get; }
@@ -406,6 +418,11 @@ public static class QueryableMethods
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.Take{TSource}(IQueryable{TSource}, int)" />
     /// </summary>
     public static MethodInfo Take { get; }
+
+    /// <summary>
+    ///     The <see cref="MethodInfo" /> for <see cref="Queryable.TakeLast{TSource}" />
+    /// </summary>
+    public static MethodInfo TakeLast { get; }
 
     /// <summary>
     ///     The <see cref="MethodInfo" /> for <see cref="Queryable.TakeWhile{TSource}(IQueryable{TSource},Expression{Func{TSource,bool}})" />
@@ -564,6 +581,15 @@ public static class QueryableMethods
         Contains = GetMethod(
             nameof(Queryable.Contains), 1,
             types => [typeof(IQueryable<>).MakeGenericType(types[0]), types[0]]);
+
+        CountBy = GetMethod(
+            nameof(Queryable.CountBy), 2,
+            types =>
+            [
+                typeof(IQueryable<>).MakeGenericType(types[0]),
+                typeof(Expression<>).MakeGenericType(typeof(Func<,>).MakeGenericType(types[0], types[1])),
+                typeof(IEqualityComparer<>).MakeGenericType(types[1])
+            ]);
 
         CountWithoutPredicate = GetMethod(
             nameof(Queryable.Count), 1,
@@ -932,6 +958,10 @@ public static class QueryableMethods
             nameof(Queryable.Skip), 1,
             types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
 
+        SkipLast = GetMethod(
+            nameof(Queryable.SkipLast), 1,
+            types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
+
         SkipWhile = GetMethod(
             nameof(Queryable.SkipWhile), 1,
             types =>
@@ -942,6 +972,10 @@ public static class QueryableMethods
 
         Take = GetMethod(
             nameof(Queryable.Take), 1,
+            types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
+
+        TakeLast = GetMethod(
+            nameof(Queryable.TakeLast), 1,
             types => [typeof(IQueryable<>).MakeGenericType(types[0]), typeof(int)]);
 
         TakeWhile = GetMethod(

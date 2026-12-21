@@ -55,7 +55,7 @@ var blogs = await context.Blogs.Where(b => b.Id == id).ToListAsync();
 
                 AssertContains(
                     """
-if (parameters["id"] == null)
+if (queryContext1.Parameters["id"] == null)
 {
     result = relationalCommandTemplate;
 }
@@ -79,7 +79,7 @@ var blogs = await context.Blogs.Where(b => b.Name == name).ToListAsync();
 
                 AssertContains(
                     """
-if (parameters["name"] == null)
+if (queryContext1.Parameters["name"] == null)
 {
     result = relationalCommandTemplate;
 }
@@ -112,7 +112,7 @@ var blogs = await context.Blogs.Where(b => b.Id == id1 || b.Id == id2).ToListAsy
 
                 AssertContains(
                     """
-if (parameters["id1"] == null)
+if (queryContext1.Parameters["id1"] == null)
 {
     result = relationalCommandTemplate;
 }
@@ -137,9 +137,9 @@ var blogs = await context.Blogs.Where(b => b.Name == name1 || b.Name == name2).T
 
                 AssertContains(
                     """
-if (parameters["name1"] == null)
+if (queryContext1.Parameters["name1"] == null)
 {
-    if (parameters["name2"] == null)
+    if (queryContext1.Parameters["name2"] == null)
     {
         result = relationalCommandTemplate;
     }
@@ -150,7 +150,7 @@ if (parameters["name1"] == null)
 }
 else
 {
-    if (parameters["name2"] == null)
+    if (queryContext1.Parameters["name2"] == null)
     {
         result = relationalCommandTemplate1;
     }
@@ -185,7 +185,7 @@ var blogs = await context.Blogs.Where(b => b.Name == name1 || b.Name == name2).T
 
                 AssertContains(
                     """
-if (parameters["name1"] == null)
+if (queryContext1.Parameters["name1"] == null)
 {
     result = relationalCommandTemplate;
 }

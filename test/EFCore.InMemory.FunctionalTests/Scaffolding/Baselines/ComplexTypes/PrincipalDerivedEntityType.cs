@@ -127,7 +127,9 @@ public partial class PrincipalDerivedEntityType
             id.TypeMapping = InMemoryTypeMapping<byte>.Default.Clone(
                 jsonValueReaderWriter: JsonByteReaderWriter.Instance);
             id.SetComparer(new NullableValueComparer<byte>(id.TypeMapping.Comparer));
+            id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("DependentBaseUnsafeAccessors<byte?>.Id", "TestNamespace") });
 
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.Dependent", "TestNamespace") });
             return complexProperty;
         }
     }
@@ -892,6 +894,7 @@ public partial class PrincipalDerivedEntityType
                 storeGeneratedCount: 0));
             complexType.AddAnnotation("go", "brr");
             complexProperty.AddAnnotation("goo", "ber");
+            complexProperty.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("PrincipalDerivedUnsafeAccessors<CompiledModelTestBase.DependentBase<byte?>>.ManyOwned", "TestNamespace") });
             return complexProperty;
         }
 

@@ -251,7 +251,6 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         var referenceOwnership = referenceOwnedNavigation.ForeignKey;
         var ownedCollectionNavigation = principalDerived.GetDeclaredNavigations().Last();
         var collectionOwnership = ownedCollectionNavigation.ForeignKey;
-        Assert.Equal(jsonColumns, ownedCollectionNavigation.IsNullable);
         Assert.Equal(jsonColumns ? 1 : 0, ((IRuntimeEntityType)principalDerived).NullableCollectionCount);
         Assert.Equal(0, ((IRuntimeEntityType)principalBase).NullableCollectionCount);
         Assert.Equal(jsonColumns, ownedCollectionNavigation.GetOriginalValueIndex() >= 0);
@@ -923,7 +922,12 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
         Assert.Equal("PIX", alternateIndex.GetDatabaseName());
         Assert.Equal("AlternateId <> NULL", alternateIndex.GetFilter());
 
-        Assert.Equal([alternateIndex], principalBaseId.GetContainingIndexes());
+        // The filter excludes rows that a lookup on the foreign key needs, so the foreign key also has an index of its own
+        var foreignKeyIndex = Assert.Single(principalBaseId.GetContainingIndexes(), i => i != alternateIndex);
+        Assert.Same(principalBaseId, foreignKeyIndex.Properties.Single());
+        Assert.Null(foreignKeyIndex.Name);
+        Assert.Null(foreignKeyIndex.GetFilter());
+        Assert.Equal([foreignKeyIndex, alternateIndex], principalBaseId.GetContainingIndexes());
 
         var insertSproc = principalBase.GetInsertStoredProcedure()!;
         Assert.Equal("PrincipalBase_Insert", insertSproc.Name);
@@ -1312,7 +1316,7 @@ public abstract class CompiledModelRelationalTestBase(NonSharedFixture fixture) 
                 Assert.Equal(
                     "\"value\"",
                     model.GetModelDependencies().TypeMappingSource.FindMapping(typeof(string), model)!.JsonValueReaderWriter!
-                        .ToJsonString("value"));
+                        .ToJsonString("value", context: null));
 
                 var getCount = model.FindDbFunction(
                     typeof(DbFunctionContext)

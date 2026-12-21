@@ -69,6 +69,7 @@ public partial class LazyPropertyDelegateEntityEntityType
         id.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyDelegateEntityUnsafeAccessors.Id", "TestNamespace") });
 
         var lazyConstructorEntityId = runtimeEntityType.AddProperty(
             "LazyConstructorEntityId",
@@ -105,6 +106,7 @@ public partial class LazyPropertyDelegateEntityEntityType
         lazyConstructorEntityId.TypeMapping = InMemoryTypeMapping<int>.Default.Clone(
             jsonValueReaderWriter: JsonInt32ReaderWriter.Instance);
         lazyConstructorEntityId.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(lazyConstructorEntityId));
+        lazyConstructorEntityId.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyDelegateEntityUnsafeAccessors.LazyConstructorEntityId", "TestNamespace") });
 
         var lazyLoader = runtimeEntityType.AddServiceProperty(
             "LazyLoader",
@@ -178,6 +180,7 @@ public partial class LazyPropertyDelegateEntityEntityType
             shadowIndex: -1,
             relationshipIndex: 2,
             storeGenerationIndex: -1);
+        lazyConstructorEntity.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyPropertyDelegateEntityUnsafeAccessors.LazyConstructorEntity", "TestNamespace") });
         var lazyPropertyDelegateEntity = principalEntityType.AddNavigation("LazyPropertyDelegateEntity",
             runtimeForeignKey,
             onDependent: false,
@@ -212,6 +215,7 @@ public partial class LazyPropertyDelegateEntityEntityType
             shadowIndex: -1,
             relationshipIndex: 1,
             storeGenerationIndex: -1);
+        lazyPropertyDelegateEntity.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("LazyConstructorEntityUnsafeAccessors.LazyPropertyDelegateEntity", "TestNamespace") });
         return runtimeForeignKey;
     }
 

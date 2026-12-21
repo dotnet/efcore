@@ -30,7 +30,7 @@ public static class CosmosPropertyExtensions
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public static string SerializeJsonId(this IProperty property, object? providerValue)
+    public static string SerializeJsonId(this IProperty property, object? providerValue, DbContext? context = null)
     {
         var mapping = property.GetTypeMapping();
         var readerWriter = mapping.JsonValueReaderWriter!;
@@ -42,7 +42,7 @@ public static class CosmosPropertyExtensions
         }
 #pragma warning restore EF1001
 
-        using var document = JsonDocument.Parse(readerWriter.ToJsonString(providerValue));
+        using var document = JsonDocument.Parse(readerWriter.ToJsonString(providerValue, context));
         return document.RootElement.ValueKind == JsonValueKind.String
             && document.RootElement.GetString() is { Length: > 0 } id
                 ? id

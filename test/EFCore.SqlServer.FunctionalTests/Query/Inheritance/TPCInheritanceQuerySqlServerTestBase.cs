@@ -607,6 +607,151 @@ FROM [Kiwi] AS [k]
         AssertSql();
     }
 
+    public override void FirstOrDefault_without_orderby_and_filter_issues_warning_for_collection_navigation()
+    {
+        base.FirstOrDefault_without_orderby_and_filter_issues_warning_for_collection_navigation();
+
+        AssertSql();
+    }
+
+    public override async Task FirstOrDefault_with_orderby_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_orderby_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[Id], [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Id], [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId]
+    ORDER BY [u].[Id])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_filter_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_filter_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[CountryId], [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[CountryId], [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId] AND [u].[CountryId] = 1)
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_unrelated_outer_null_check_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_unrelated_outer_null_check_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId] AND [e].[Name] IS NOT NULL)
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_OfType_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_OfType_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_with_is_operator_doesnt_issue_warning_for_collection_navigation(bool async)
+    {
+        await base.FirstOrDefault_with_is_operator_doesnt_issue_warning_for_collection_navigation(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u].[Name]
+    FROM (
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [e].[Id] = [u].[EagleId])
+FROM [Eagle] AS [e]
+""");
+    }
+
+    public override async Task FirstOrDefault_on_collection_navigation_of_TPC_principal_doesnt_issue_warning(bool async)
+    {
+        await base.FirstOrDefault_on_collection_navigation_of_TPC_principal_doesnt_issue_warning(async);
+
+        AssertSql(
+            """
+SELECT (
+    SELECT TOP(1) [u0].[Name]
+    FROM (
+        SELECT [e0].[Name], [e0].[EagleId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[Name], [k].[EagleId]
+        FROM [Kiwi] AS [k]
+    ) AS [u0]
+    WHERE [u].[Id] = [u0].[EagleId])
+FROM (
+    SELECT [e].[Id]
+    FROM [Eagle] AS [e]
+) AS [u]
+""");
+    }
+
+    public override async Task FirstOrDefault_correlated_by_non_foreign_key_doesnt_issue_warning(bool async)
+    {
+        await base.FirstOrDefault_correlated_by_non_foreign_key_doesnt_issue_warning(async);
+
+        AssertSql(
+            """
+SELECT ISNULL((
+    SELECT TOP(1) [u].[CountryId]
+    FROM (
+        SELECT [e0].[CountryId]
+        FROM [Eagle] AS [e0]
+        UNION ALL
+        SELECT [k].[CountryId]
+        FROM [Kiwi] AS [k]
+    ) AS [u]
+    WHERE [u].[CountryId] = [e].[CountryId]), 0)
+FROM [Eagle] AS [e]
+""");
+    }
+
     public override async Task Using_is_operator_on_multiple_type_with_no_result(bool async)
     {
         await base.Using_is_operator_on_multiple_type_with_no_result(async);

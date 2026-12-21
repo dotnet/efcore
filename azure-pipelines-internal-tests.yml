@@ -158,6 +158,7 @@ extends:
                 condition: always()
                 continueOnError: true
                 targetPath: artifacts/coverage/coverage.cobertura.xml
+                sbomEnabled: false
                 artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
               - output: pipelineArtifact
                 displayName: Upload TestResults
@@ -197,6 +198,7 @@ extends:
                 condition: always()
                 continueOnError: true
                 targetPath: artifacts/coverage/coverage.cobertura.xml
+                sbomEnabled: false
                 artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
               - output: pipelineArtifact
                 displayName: Upload TestResults
@@ -235,6 +237,7 @@ extends:
                 condition: always()
                 continueOnError: true
                 targetPath: artifacts/coverage/coverage.cobertura.xml
+                sbomEnabled: false
                 artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
               - output: pipelineArtifact
                 displayName: Upload TestResults
@@ -273,6 +276,7 @@ extends:
                 condition: always()
                 continueOnError: true
                 targetPath: artifacts/coverage/coverage.cobertura.xml
+                sbomEnabled: false
                 artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
               - output: pipelineArtifact
                 displayName: Upload TestResults
@@ -314,6 +318,7 @@ extends:
                 condition: always()
                 continueOnError: true
                 targetPath: artifacts/coverage/coverage.cobertura.xml
+                sbomEnabled: false
                 artifactName: Coverage_$(Agent.JobName)_$(System.JobAttempt)
               - output: pipelineArtifact
                 displayName: Upload TestResults

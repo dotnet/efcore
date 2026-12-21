@@ -1,0 +1,5 @@
+{
+  "version": "12.0",
+  "breaking_changes_directory": "entity-framework/core/what-is-new/ef-core-12.0",
+  "release_notes_directory": "entity-framework/core/what-is-new/ef-core-12.0"
+}

@@ -504,7 +504,7 @@ namespace TestNamespace
         Assert.Same(collectionOwnership, collectionOwnedType.FindOwnership());
         Assert.True(collectionOwnership.IsOwnership);
         Assert.True(collectionOwnership.IsRequired);
-        Assert.False(collectionOwnership.IsRequiredDependent);
+        Assert.Equal(!jsonColumns, collectionOwnership.IsRequiredDependent);
         Assert.False(collectionOwnership.IsUnique);
         Assert.Null(collectionOwnership.DependentToPrincipal);
         Assert.Same(ownedCollectionNavigation, collectionOwnership.PrincipalToDependent);
@@ -1553,10 +1553,10 @@ namespace TestNamespace
 
     public sealed class MyJsonGuidReaderWriter : JsonValueReaderWriter<Guid>
     {
-        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+        public override Guid FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
             => manager.CurrentReader.GetGuid();
 
-        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value)
+        public override void ToJsonTyped(Utf8JsonWriter writer, Guid value, DbContext? context = null)
             => writer.WriteStringValue(value);
 
         private readonly Expression<Func<MyJsonGuidReaderWriter>> _ctorLambda = () => new MyJsonGuidReaderWriter();

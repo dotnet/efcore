@@ -67,6 +67,7 @@ public partial class OwnerWithComplexEntityType
             mappingInfo: new RelationalTypeMappingInfo(
                 storeTypeName: "INTEGER"));
         id.SetCurrentValueComparer(new EntryCurrentValueComparer<int>(id));
+        id.AddRuntimeAnnotation("UnsafeAccessors", new[] { ("OwnerWithComplexUnsafeAccessors.Id", "TestNamespace") });
 
         var collision = runtimeEntityType.AddProperty(
             "Collision",

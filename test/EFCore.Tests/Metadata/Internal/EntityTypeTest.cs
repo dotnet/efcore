@@ -3544,7 +3544,7 @@ public partial class EntityTypeTest
     public void NullableCollectionCount_counts_nullable_collection_navigations_including_inherited_ones(bool nullable, int expectedCount)
     {
         var modelBuilder = InMemoryTestHelpers.Instance.CreateConventionBuilder();
-        modelBuilder.Entity<NullableCollectionParent>().HasMany(p => p.Children).WithOne();
+        modelBuilder.Entity<NullableCollectionParent>().OwnsMany(p => p.Children);
         modelBuilder.Entity<NullableCollectionParent>().Navigation(p => p.Children).IsRequired(!nullable);
         modelBuilder.Entity<DerivedNullableCollectionParent>();
 
@@ -3553,7 +3553,7 @@ public partial class EntityTypeTest
         var runtimeModel = InMemoryTestHelpers.Instance.CreateContextServices(model).GetRequiredService<IModel>();
 
         var parent = runtimeModel.FindEntityType(typeof(NullableCollectionParent))!;
-        Assert.Equal(nullable, parent.FindNavigation(nameof(NullableCollectionParent.Children))!.IsNullable);
+        Assert.Equal(!nullable, parent.FindNavigation(nameof(NullableCollectionParent.Children))!.ForeignKey.IsRequiredDependent);
         Assert.Equal(expectedCount, ((IRuntimeEntityType)parent).NullableCollectionCount);
         Assert.Equal(
             expectedCount,

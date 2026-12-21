@@ -6,12 +6,1326 @@
 // ReSharper disable UnusedAutoPropertyAccessor.Local
 // ReSharper disable InconsistentNaming
 
+using System.Collections;
+using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 
 namespace Microsoft.EntityFrameworkCore.ChangeTracking.Internal;
 
 public class StateManagerTest
 {
+    [Theory]
+    [InlineData(30000, false, CascadeTiming.Immediate)]
+    [InlineData(1000, true, CascadeTiming.Immediate)]
+    [InlineData(1000, true, CascadeTiming.OnSaveChanges)]
+    public void Cascade_delete_continues_through_a_long_tracked_chain(int count, bool autoDetectChanges, CascadeTiming timing)
+    {
+        var options = new DbContextOptionsBuilder<CascadeWithoutNavigationContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using (var context = new CascadeWithoutNavigationContext(options))
+        {
+            context.AddRange(
+                Enumerable.Range(1, count).Select(i => new CascadeNode { Id = i, ParentId = i == 1 ? null : i - 1 }));
+            context.SaveChanges();
+        }
+
+        using var queryContext = new CascadeWithoutNavigationContext(options);
+        var nodes = queryContext.Set<CascadeNode>().OrderBy(e => e.Id).ToList();
+        _ = queryContext.Entry(nodes[^1]);
+        var entries = queryContext.ChangeTracker.Entries<CascadeNode>().OrderBy(e => e.Entity.Id).ToList();
+        queryContext.ChangeTracker.AutoDetectChangesEnabled = autoDetectChanges;
+        queryContext.ChangeTracker.CascadeDeleteTiming = timing;
+        queryContext.Remove(nodes[0]);
+
+        Assert.Equal(count, nodes.Count);
+        Assert.All(
+            entries.Skip(1),
+            entry => Assert.Equal(
+                timing == CascadeTiming.Immediate ? EntityState.Deleted : EntityState.Unchanged,
+                entry.State));
+
+        Assert.Equal(count, queryContext.SaveChanges());
+        Assert.Empty(queryContext.ChangeTracker.Entries());
+        Assert.Empty(queryContext.Set<CascadeNode>());
+    }
+
+    [Fact]
+    public void Detecting_changes_on_a_deep_dependent_processes_principals_first()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 30000);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        var entry = context.Entry(nodes[^1]);
+        var detected = new List<int>();
+        context.ChangeTracker.DetectingEntityChanges += (_, args) => detected.Add(((CascadeNode)args.Entry.Entity).Id);
+
+        entry.DetectChanges();
+
+        Assert.Equal(Enumerable.Range(1, nodes.Count), detected);
+    }
+
+    [Fact]
+    public void Detecting_changes_processes_principals_first()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 80);
+        var entry = context.Entry(nodes[^1]);
+        var detected = new List<int>();
+        context.ChangeTracker.DetectingEntityChanges += (_, args) => detected.Add(((CascadeNode)args.Entry.Entity).Id);
+
+        entry.DetectChanges();
+
+        Assert.Equal(Enumerable.Range(1, 80), detected);
+    }
+
+    [Fact]
+    public void Detecting_changes_can_be_retried_after_a_deep_callback_throws()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 80);
+        var entry = context.Entry(nodes[^1]);
+
+        void ThrowOnDetectingChanges(object? sender, DetectEntityChangesEventArgs args)
+        {
+            if (((CascadeNode)args.Entry.Entity).Id == 25)
+            {
+                throw new InvalidOperationException("Detection interrupted");
+            }
+        }
+
+        context.ChangeTracker.DetectingEntityChanges += ThrowOnDetectingChanges;
+        Assert.Equal("Detection interrupted", Assert.Throws<InvalidOperationException>(() => entry.DetectChanges()).Message);
+        context.ChangeTracker.DetectingEntityChanges -= ThrowOnDetectingChanges;
+
+        var detected = new List<int>();
+        context.ChangeTracker.DetectingEntityChanges += (_, args) => detected.Add(((CascadeNode)args.Entry.Entity).Id);
+        entry.DetectChanges();
+        Assert.Equal(Enumerable.Range(1, 80), detected);
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(80, false)]
+    [InlineData(80, true)]
+    public void Cascade_delete_supports_reentrant_cascades(int depth, bool force)
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, depth);
+        var sibling = new CascadeNode { Id = 200, ParentId = 1 };
+        var siblingChild = new CascadeNode { Id = 201, ParentId = 200 };
+        var other = TrackCascadeChain(context, 1000, 2);
+        context.Attach(sibling);
+        context.Attach(siblingChild);
+
+        if (force)
+        {
+            context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        }
+
+        var changed = new List<int>();
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState != EntityState.Deleted)
+            {
+                return;
+            }
+
+            var id = ((CascadeNode)args.Entry.Entity).Id;
+            changed.Add(id);
+            if (id == depth / 2)
+            {
+                context.Remove(other[0]);
+                if (force)
+                {
+                    GetStateManager(context).CascadeDelete(context.Entry(other[0]).GetInfrastructure(), force: true);
+                }
+
+                Assert.All(other, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+            }
+        };
+
+        context.Remove(nodes[0]);
+        if (force)
+        {
+            context.ChangeTracker.CascadeChanges();
+        }
+
+        Assert.Equal(
+            Enumerable.Range(1, depth).Concat([200, 201, 1000, 1001]).Order(),
+            changed.Order());
+        Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+        Assert.Equal(EntityState.Deleted, context.Entry(sibling).State);
+        Assert.Equal(EntityState.Deleted, context.Entry(siblingChild).State);
+    }
+
+    [Fact]
+    public void Cascade_delete_depth_is_restored_after_a_callback_throws()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var interrupted = TrackCascadeChain(context, 1, 80);
+        var other = TrackCascadeChain(context, 1000, 80);
+
+        void ThrowOnStateChanged(object? sender, EntityStateChangedEventArgs args)
+        {
+            if (args.NewState == EntityState.Deleted && ((CascadeNode)args.Entry.Entity).Id == 50)
+            {
+                throw new InvalidOperationException("Cascade interrupted");
+            }
+        }
+
+        context.ChangeTracker.StateChanged += ThrowOnStateChanged;
+        Assert.Equal("Cascade interrupted", Assert.Throws<InvalidOperationException>(() => context.Remove(interrupted[0])).Message);
+        context.ChangeTracker.StateChanged -= ThrowOnStateChanged;
+
+        context.Remove(other[0]);
+        Assert.All(other, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+        Assert.Equal(EntityState.Unchanged, context.Entry(interrupted[50]).State);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Cascade_delete_enumerates_and_disposes_supplied_foreign_keys_once(bool dependents, bool throwFromCallback)
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, dependents ? 3 : 1);
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        var entry = context.Remove(nodes[0]).GetInfrastructure();
+        var foreignKeys = entry.EntityType.GetReferencingForeignKeys().ToList();
+        var enumerations = 0;
+        var disposals = 0;
+
+        IEnumerable<IForeignKey> ForeignKeys()
+        {
+            Assert.Equal(1, ++enumerations);
+            try
+            {
+                yield return foreignKeys.Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeLeaf));
+                yield return foreignKeys.Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeNode));
+            }
+            finally
+            {
+                disposals++;
+            }
+        }
+
+        if (throwFromCallback)
+        {
+            context.ChangeTracker.StateChanged += (_, args) =>
+            {
+                if (ReferenceEquals(args.Entry.Entity, nodes[1])
+                    && args.NewState == EntityState.Deleted)
+                {
+                    throw new InvalidOperationException("Cascade interrupted");
+                }
+            };
+
+            Assert.Equal(
+                "Cascade interrupted",
+                Assert.Throws<InvalidOperationException>(
+                    () => GetStateManager(context).CascadeDelete(entry, force: true, foreignKeys: ForeignKeys())).Message);
+            Assert.Equal(EntityState.Deleted, context.Entry(nodes[1]).State);
+            Assert.Equal(EntityState.Unchanged, context.Entry(nodes[2]).State);
+        }
+        else
+        {
+            GetStateManager(context).CascadeDelete(entry, force: true, foreignKeys: ForeignKeys());
+            Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+        }
+
+        Assert.Equal(1, enumerations);
+        Assert.Equal(1, disposals);
+    }
+
+    [Fact]
+    public void Cascade_delete_detaches_added_dependents_and_their_dependents()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 80);
+        var added = new CascadeNode { Id = 81, ParentId = 80 };
+        var dependent = new CascadeNode { Id = 82, ParentId = 81 };
+        context.Add(added);
+        context.Attach(dependent);
+
+        context.Remove(nodes[0]);
+
+        Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+        Assert.Equal(EntityState.Detached, context.Entry(added).State);
+        Assert.Equal(EntityState.Detached, context.Entry(dependent).State);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void Cascade_delete_snapshots_dependents_once_before_callbacks(int count)
+    {
+        var options = new DbContextOptionsBuilder<CascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, SnapshotStateManager>()
+            .Options;
+        using var context = new CascadeContext(options);
+        var principal = new CascadeNode { Id = 1 };
+        var children = Enumerable.Range(2, count).Select(id => new CascadeNode { Id = id, ParentId = 1 }).ToList();
+        var grandchildren = children.Select(child => new CascadeNode { Id = 100 + child.Id, ParentId = child.Id }).ToList();
+        var late = new CascadeNode { Id = 1000 };
+        context.Attach(principal);
+        context.AttachRange(children);
+        context.AttachRange(grandchildren);
+        context.Attach(late);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        var principalEntry = context.Remove(principal).GetInfrastructure();
+        var source = children.Select(child => (IUpdateEntry)context.Entry(child).GetInfrastructure()).ToList();
+        var lateEntry = context.Entry(late).GetInfrastructure();
+        var enumerations = 0;
+        var disposals = 0;
+
+        IEnumerable<IUpdateEntry> Dependents()
+        {
+            Assert.Equal(1, ++enumerations);
+            try
+            {
+                foreach (var entry in source)
+                {
+                    yield return entry;
+                }
+            }
+            finally
+            {
+                disposals++;
+            }
+        }
+
+        var stateManager = (SnapshotStateManager)GetStateManager(context);
+        stateManager.Principal = principalEntry;
+        var foreignKey = principalEntry.EntityType.GetReferencingForeignKeys()
+            .Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeNode));
+        stateManager.ForeignKey = foreignKey;
+        stateManager.Dependents = Dependents();
+        var changed = new List<int>();
+        var callbacks = 0;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState == EntityState.Deleted)
+            {
+                Assert.Equal(1, enumerations);
+                Assert.Equal(1, disposals);
+                changed.Add(((CascadeNode)args.Entry.Entity).Id);
+                if (count > 0 && ReferenceEquals(args.Entry.Entity, children[0]))
+                {
+                    callbacks++;
+                    source.Clear();
+                    source.Add(lateEntry);
+                }
+            }
+        };
+
+        stateManager.CascadeDelete(principalEntry, force: true, foreignKeys: [foreignKey]);
+
+        Assert.Equal(1, enumerations);
+        Assert.Equal(1, disposals);
+        Assert.Equal(count == 0 ? 0 : 1, callbacks);
+        Assert.Equal(children.SelectMany(child => new[] { child.Id, 100 + child.Id }).Order(), changed.Order());
+        Assert.All(children, child => Assert.Equal(EntityState.Deleted, context.Entry(child).State));
+        Assert.All(grandchildren, grandchild => Assert.Equal(EntityState.Deleted, context.Entry(grandchild).State));
+        Assert.Equal(EntityState.Unchanged, lateEntry.EntityState);
+        Assert.Null(late.ParentId);
+        Assert.Equal(children.Select(child => child.Id).Order(), principal.Children.Select(child => child.Id).Order());
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void Cascade_delete_disposes_dependent_and_foreign_key_enumerators_when_snapshot_creation_throws(bool throwFromCurrent)
+    {
+        var options = new DbContextOptionsBuilder<CascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, SnapshotStateManager>()
+            .Options;
+        using var context = new CascadeContext(options);
+        var principal = new CascadeNode { Id = 1 };
+        var first = new CascadeNode { Id = 2, ParentId = 1 };
+        var second = new CascadeNode { Id = 3, ParentId = 1 };
+        context.AttachRange(principal, first, second);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.Never;
+        var principalEntry = context.Remove(principal).GetInfrastructure();
+        var dependents = new ThrowingDependentEnumerable(
+            [context.Entry(first).GetInfrastructure(), context.Entry(second).GetInfrastructure()], throwFromCurrent);
+        var stateManager = (SnapshotStateManager)GetStateManager(context);
+        stateManager.Principal = principalEntry;
+        var foreignKey = principalEntry.EntityType.GetReferencingForeignKeys()
+            .Single(fk => fk.DeclaringEntityType.ClrType == typeof(CascadeNode));
+        stateManager.ForeignKey = foreignKey;
+        stateManager.Dependents = dependents;
+        var foreignKeyEnumerations = 0;
+        var foreignKeyDisposals = 0;
+
+        IEnumerable<IForeignKey> ForeignKeys()
+        {
+            Assert.Equal(1, ++foreignKeyEnumerations);
+            try
+            {
+                yield return foreignKey;
+            }
+            finally
+            {
+                foreignKeyDisposals++;
+            }
+        }
+
+        var callbacks = 0;
+        context.ChangeTracker.StateChanged += (_, _) => callbacks++;
+
+        Assert.Equal(
+            throwFromCurrent ? "Dependent snapshot Current failed." : "Dependent snapshot MoveNext failed.",
+            Assert.Throws<InvalidOperationException>(
+                () => stateManager.CascadeDelete(principalEntry, force: true, foreignKeys: ForeignKeys())).Message);
+
+        Assert.Equal(1, dependents.Enumerations);
+        Assert.Equal(1, dependents.Disposals);
+        Assert.Equal(1, foreignKeyEnumerations);
+        Assert.Equal(1, foreignKeyDisposals);
+        Assert.Equal(0, callbacks);
+        Assert.Equal(EntityState.Deleted, principalEntry.EntityState);
+        Assert.Equal(EntityState.Unchanged, context.Entry(first).State);
+        Assert.Equal(EntityState.Unchanged, context.Entry(second).State);
+    }
+
+    [Fact]
+    public void Cascade_delete_nulls_optional_dependents()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 80);
+        var leaf = new CascadeLeaf { Id = 1, NodeId = 80 };
+        context.Attach(leaf);
+
+        context.Remove(nodes[0]);
+
+        Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+        Assert.Null(leaf.NodeId);
+        Assert.Equal(EntityState.Modified, context.Entry(leaf).State);
+    }
+
+    [Fact]
+    public void Cascade_delete_handles_a_cycle()
+    {
+        using var context = new CascadeContext(CreateCascadeOptions());
+        var nodes = TrackCascadeChain(context, 1, 80);
+        nodes[0].ParentId = 80;
+        context.ChangeTracker.DetectChanges();
+
+        context.Remove(nodes[0]);
+
+        Assert.All(nodes, node => Assert.Equal(EntityState.Deleted, context.Entry(node).State));
+    }
+
+    [Theory]
+    [InlineData(33, CascadeTiming.Immediate)]
+    [InlineData(30000, CascadeTiming.Immediate)]
+    [InlineData(30000, CascadeTiming.OnSaveChanges)]
+    public void Delete_fixup_handles_deep_added_required_bidirectional_chains(int count, CascadeTiming timing)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, count)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
+            .ToList();
+        context.AddRange(nodes);
+
+        for (var i = 1; i < nodes.Count; i++)
+        {
+            nodes[i].Parent = nodes[i - 1];
+        }
+
+        context.ChangeTracker.DetectChanges();
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        foreach (var node in nodes)
+        {
+            Assert.Null(node.Parent);
+        }
+    }
+
+    [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    public void Delete_fixup_keeps_recorded_references_bounded_in_a_balanced_added_tree(CascadeTiming timing)
+    {
+        const int depth = 10;
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, (1 << depth) - 1)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id / 2 })
+            .ToArray();
+        context.AddRange(nodes);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+        var stateManager = GetStateManager(context);
+        var maxRecordedReferrers = 0;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (args.NewState == EntityState.Detached)
+            {
+                maxRecordedReferrers = Math.Max(
+                    maxRecordedReferrers,
+                    nodes.Sum(node => stateManager.GetRecordedReferrers(node, clear: false).Count()));
+            }
+        };
+
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.All(nodes, node => Assert.Null(node.Parent));
+        Assert.All(nodes, node => Assert.Empty(stateManager.GetRecordedReferrers(node, clear: false)));
+        Assert.InRange(maxRecordedReferrers, 1, depth * 2);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(80)]
+    public void Delete_fixup_handles_an_added_required_cycle(int count)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, count)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id == 1 ? count : id - 1 })
+            .ToList();
+        context.AddRange(nodes);
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            nodes[i].Parent = nodes[(i + count - 1) % count];
+        }
+
+        context.ChangeTracker.DetectChanges();
+
+        context.Remove(nodes[0]);
+
+        Assert.All(nodes, node => Assert.Equal(EntityState.Detached, context.Entry(node).State));
+        Assert.All(nodes.Skip(1), node => Assert.Null(node.Parent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_fixup_state_is_reset_when_a_failed_context_returns_to_the_pool(bool async)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        var factory = new PooledDbContextFactory<RequiredCascadeContext>(options, poolSize: 1);
+        var context = factory.CreateDbContext();
+        try
+        {
+            var principal = new RequiredCascadeNode { Id = 1 };
+            var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+            context.AddRange(principal, dependent);
+            context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
+            context.ChangeTracker.StateChanged += (_, args) =>
+            {
+                if (args.NewState == EntityState.Detached)
+                {
+                    throw new InvalidOperationException("Delete fixup interrupted");
+                }
+            };
+
+            Assert.Equal(
+                "Delete fixup interrupted",
+                Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
+        }
+        finally
+        {
+            if (async)
+            {
+                await context.DisposeAsync();
+            }
+            else
+            {
+                context.Dispose();
+            }
+        }
+
+        using var reusedContext = factory.CreateDbContext();
+        Assert.Same(context, reusedContext);
+        reusedContext.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
+        var otherPrincipal = new RequiredCascadeNode { Id = 1000 };
+        var otherDependent = new RequiredCascadeNode { Id = 1001, ParentId = 1000 };
+        reusedContext.AddRange(otherPrincipal, otherDependent);
+
+        reusedContext.Remove(otherPrincipal);
+
+        Assert.Empty(reusedContext.ChangeTracker.Entries());
+        Assert.Equal(EntityState.Detached, reusedContext.Entry(otherDependent).State);
+        Assert.Null(otherDependent.Parent);
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public async Task Delete_fixup_clears_pending_cascades_when_a_failed_context_returns_to_the_pool(bool async)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, CascadeBoundaryStateManager>()
+            .Options;
+        var factory = new PooledDbContextFactory<RequiredCascadeContext>(options, poolSize: 1);
+        var context = factory.CreateDbContext();
+        var stateManager = (CascadeBoundaryStateManager)GetStateManager(context);
+        try
+        {
+            var principal = new RequiredCascadeNode { Id = 1 };
+            var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+            var grandchild = new RequiredCascadeNode { Id = 3, Parent = dependent };
+            var navigationless = new CascadeChild { Id = 11, ParentId = 2 };
+            context.AddRange(principal, dependent, grandchild, navigationless);
+            stateManager.EntryToObserve = context.Entry(dependent).GetInfrastructure();
+            context.ChangeTracker.StateChanged += (_, args) =>
+            {
+                if (ReferenceEquals(args.Entry.Entity, grandchild)
+                    && args.NewState == EntityState.Detached)
+                {
+                    throw new InvalidOperationException("Queued fixup interrupted.");
+                }
+            };
+
+            Assert.Equal(
+                "Queued fixup interrupted.",
+                Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
+            Assert.Empty(stateManager.Observations);
+        }
+        finally
+        {
+            if (async)
+            {
+                await context.DisposeAsync();
+            }
+            else
+            {
+                context.Dispose();
+            }
+        }
+
+        using var reusedContext = factory.CreateDbContext();
+        Assert.Same(context, reusedContext);
+        Assert.Empty(reusedContext.ChangeTracker.Entries());
+        Assert.Equal(CascadeTiming.Immediate, reusedContext.ChangeTracker.CascadeDeleteTiming);
+        var otherPrincipal = new RequiredCascadeNode { Id = 1000 };
+        var otherDependent = new RequiredCascadeNode { Id = 1001, Parent = otherPrincipal };
+        var otherNavigationless = new CascadeChild { Id = 12, ParentId = 1001 };
+        reusedContext.AddRange(otherPrincipal, otherDependent, otherNavigationless);
+
+        reusedContext.Remove(otherPrincipal);
+
+        Assert.Equal(EntityState.Detached, reusedContext.Entry(otherPrincipal).State);
+        Assert.Equal(EntityState.Detached, reusedContext.Entry(otherDependent).State);
+        Assert.Equal(EntityState.Detached, reusedContext.Entry(otherNavigationless).State);
+        Assert.Null(otherDependent.Parent);
+        Assert.Empty(reusedContext.ChangeTracker.Entries());
+        Assert.Equal(0, reusedContext.SaveChanges());
+        Assert.Empty(stateManager.Observations);
+    }
+
+    [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    public void Cascade_delete_preserves_dependents_of_a_tracked_principal_with_the_same_key(CascadeTiming timing)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+        var detachedPrincipal = new RequiredCascadeNode { Id = 1 };
+        context.Add(detachedPrincipal);
+        var detachedEntry = context.Entry(detachedPrincipal).GetInfrastructure();
+        detachedEntry.SetEntityState(EntityState.Detached);
+
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+        context.Add(dependent);
+        detachedPrincipal.Children.Add(dependent);
+
+        GetStateManager(context).CascadeDelete(detachedEntry, force: false);
+
+        Assert.Equal(EntityState.Detached, detachedEntry.EntityState);
+        Assert.Equal(EntityState.Added, context.Entry(principal).State);
+        Assert.Equal(EntityState.Added, context.Entry(dependent).State);
+        Assert.Same(principal, dependent.Parent);
+        Assert.Equal(principal.Id, dependent.ParentId);
+        Assert.Equal(2, context.SaveChanges());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Delete_fixup_recovers_detached_references_in_large_graphs(bool wide)
+    {
+        const int count = 2048;
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeWithoutInverseContext(options);
+        var nodes = Enumerable.Range(1, count)
+            .Select(id => new RequiredCascadeNode
+            {
+                Id = id,
+                ParentId = wide && id > 2 ? 2 : id - 1
+            })
+            .ToList();
+        var lookup = wide ? nodes[1] : new RequiredCascadeNode { Id = count + 1 };
+        if (!wide)
+        {
+            context.Attach(lookup);
+        }
+
+        foreach (var node in wide ? nodes.Skip(2) : nodes)
+        {
+            node.Lookup = lookup;
+        }
+
+        context.AddRange(nodes);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+        if (!wide)
+        {
+            context.Entry(lookup).State = EntityState.Detached;
+        }
+
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        foreach (var node in nodes)
+        {
+            Assert.Null(node.Parent);
+            if (wide)
+            {
+                Assert.Null(node.Lookup);
+            }
+            else
+            {
+                Assert.Same(lookup, node.Lookup);
+                Assert.Equal(lookup.Id, node.LookupId);
+            }
+        }
+    }
+
+    [Fact]
+    public void Delete_fixup_clears_a_queued_self_reference()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        dependent.Lookup = dependent;
+        context.AddRange(principal, dependent);
+
+        context.Remove(principal);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.Null(dependent.Lookup);
+    }
+
+    [Fact]
+    public void Delete_fixup_rejects_a_reactivated_pending_entry()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+        context.Add(dependent);
+        var principalEntry = context.Entry(principal);
+        var reactivated = false;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (!reactivated
+                && ReferenceEquals(args.Entry.Entity, dependent)
+                && args.NewState == EntityState.Detached)
+            {
+                reactivated = true;
+                principalEntry.State = EntityState.Added;
+            }
+        };
+
+        Assert.Equal(
+            CoreStrings.EntityReactivatedDuringCascade,
+            Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
+    }
+
+    [Fact]
+    public void Delete_fixup_rejects_conflicting_queued_tracking_identities()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        context.AddRange(principal, dependent);
+        var retracked = false;
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (!retracked
+                && ReferenceEquals(args.Entry.Entity, dependent)
+                && args.NewState == EntityState.Detached)
+            {
+                retracked = true;
+                var newEntry = context.Entry(dependent);
+                newEntry.State = EntityState.Added;
+                newEntry.State = EntityState.Detached;
+            }
+        };
+
+        Assert.Equal(CoreStrings.InvalidDbContext, Assert.Throws<InvalidOperationException>(() => context.Remove(principal)).Message);
+    }
+
+    [Theory]
+    [InlineData(3, 1)]
+    [InlineData(80, 32)]
+    public void Queued_delete_fixup_preserves_references_to_previously_detached_principals(int count, int dependentIndex)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var lookup = new RequiredCascadeNode { Id = 1000 };
+        context.Attach(lookup);
+        var nodes = Enumerable.Range(1, count)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
+            .ToList();
+        nodes[dependentIndex].Lookup = lookup;
+        context.AddRange(nodes);
+        context.ChangeTracker.DetectChanges();
+        context.ChangeTracker.CascadeDeleteTiming = CascadeTiming.OnSaveChanges;
+        context.Entry(lookup).State = EntityState.Detached;
+
+        context.Remove(nodes[0]);
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.Same(lookup, nodes[dependentIndex].Lookup);
+        Assert.Equal(lookup.Id, nodes[dependentIndex].LookupId);
+    }
+
+    [Fact]
+    public void Delete_fixup_preserves_state_transition_order_per_entry()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        context.Add(principal);
+        context.Attach(dependent);
+        dependent.Parent = principal;
+        context.ChangeTracker.DetectChanges();
+
+        var stateChanges = new List<(EntityState OldState, EntityState NewState)>();
+        context.ChangeTracker.StateChanged += (_, args) =>
+        {
+            if (ReferenceEquals(args.Entry.Entity, dependent))
+            {
+                stateChanges.Add((args.OldState, args.NewState));
+            }
+        };
+
+        context.Remove(principal);
+
+        Assert.Equal(
+            [(EntityState.Unchanged, EntityState.Modified), (EntityState.Modified, EntityState.Deleted)],
+            stateChanges);
+    }
+
+    [Fact]
+    public void Delete_fixup_cascades_through_navigationless_added_dependents()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        context.Add(principal);
+        context.Add(dependent);
+        dependent.Parent = principal;
+        context.ChangeTracker.DetectChanges();
+
+        var child = new CascadeChild { Id = 1, ParentId = dependent.Id };
+        context.Add(child);
+
+        context.Remove(principal);
+
+        Assert.Equal(EntityState.Detached, context.Entry(principal).State);
+        Assert.Equal(EntityState.Detached, context.Entry(dependent).State);
+        Assert.Equal(EntityState.Detached, context.Entry(child).State);
+        context.SaveChanges();
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
+    [Theory]
+    [InlineData(CascadeTiming.Immediate)]
+    [InlineData(CascadeTiming.OnSaveChanges)]
+    [InlineData(CascadeTiming.Never)]
+    public void Delete_fixup_cascades_mixed_descendants_with_configured_timing(CascadeTiming timing)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+        var grandchild = new RequiredCascadeNode { Id = 3, Parent = dependent };
+        var identifying = new IdentifyingCascadeNode { ParentId = 3, Parent = grandchild };
+        var unidirectional = new IdentifyingCascadeNavigationLeaf { Id = 10, NodeId = 3, Node = identifying };
+        var firstNavigationless = new CascadeChild { Id = 11, ParentId = 2 };
+        var secondNavigationless = new CascadeChild { Id = 12, ParentId = 3 };
+        var identifyingNavigationless = new IdentifyingCascadeLeaf { Id = 13, NodeId = 3 };
+        context.AddRange(
+            principal, dependent, grandchild, identifying, unidirectional,
+            firstNavigationless, secondNavigationless, identifyingNavigationless);
+        context.ChangeTracker.CascadeDeleteTiming = timing;
+
+        context.Remove(principal);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        var navigationlessState = timing == CascadeTiming.Immediate ? EntityState.Detached : EntityState.Added;
+        Assert.Equal(timing, context.ChangeTracker.CascadeDeleteTiming);
+        Assert.Equal(EntityState.Detached, context.Entry(principal).State);
+        Assert.Equal(EntityState.Detached, context.Entry(dependent).State);
+        Assert.Equal(EntityState.Detached, context.Entry(grandchild).State);
+        Assert.Equal(EntityState.Detached, context.Entry(identifying).State);
+        Assert.Equal(EntityState.Detached, context.Entry(unidirectional).State);
+        Assert.Null(dependent.Parent);
+        Assert.Null(grandchild.Parent);
+        Assert.Null(identifying.Parent);
+        Assert.Null(unidirectional.Node);
+        Assert.Equal(navigationlessState, context.Entry(firstNavigationless).State);
+        Assert.Equal(navigationlessState, context.Entry(secondNavigationless).State);
+        Assert.Equal(navigationlessState, context.Entry(identifyingNavigationless).State);
+        Assert.Equal(2, firstNavigationless.ParentId);
+        Assert.Equal(3, secondNavigationless.ParentId);
+        Assert.Equal(3, identifyingNavigationless.NodeId);
+        if (timing == CascadeTiming.Immediate)
+        {
+            Assert.Empty(context.ChangeTracker.Entries());
+            Assert.Equal(0, context.SaveChanges());
+        }
+        else
+        {
+            Assert.Equal(
+                new object[] { firstNavigationless, secondNavigationless, identifyingNavigationless }.ToHashSet(),
+                context.ChangeTracker.Entries().Select(e => e.Entity).ToHashSet());
+        }
+    }
+
+    [Fact]
+    public void Delete_fixup_detaches_added_descendants_before_their_parents_automatic_cascade()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ReplaceService<IStateManager, CascadeBoundaryStateManager>()
+            .Options;
+        using var context = new RequiredCascadeContext(options);
+        var nodes = Enumerable.Range(1, 4)
+            .Select(id => new RequiredCascadeNode { Id = id, ParentId = id - 1 })
+            .ToArray();
+        context.AddRange(nodes);
+        var entries = nodes.Select(node => context.Entry(node).GetInfrastructure()).ToArray();
+        var stateManager = (CascadeBoundaryStateManager)GetStateManager(context);
+        stateManager.EntryToObserve = entries[1];
+        stateManager.Descendants = entries[2..];
+        Assert.All(entries, entry => Assert.Equal(EntityState.Added, entry.EntityState));
+        Assert.Same(nodes[1], nodes[2].Parent);
+        Assert.Same(nodes[2], nodes[3].Parent);
+        Assert.True(context.ChangeTracker.AutoDetectChangesEnabled);
+        Assert.IsType<ChangeDetector>(context.GetService<IChangeDetector>());
+
+        context.Remove(nodes[0]);
+
+        var observation = Assert.Single(stateManager.Observations);
+        Assert.Equal(EntityState.Detached, observation.EntryState);
+        Assert.False(observation.Force);
+        Assert.Equal([EntityState.Detached, EntityState.Detached], observation.DescendantStates);
+        Assert.All(entries, entry => Assert.Equal(EntityState.Detached, entry.EntityState));
+        Assert.All(nodes.Skip(1), node => Assert.Null(node.Parent));
+    }
+
+    [Fact]
+    public void Delete_fixup_processes_entries_enqueued_by_a_deferred_cascade()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+        using var context = new AlternatingCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, Parent = principal };
+        var bridge = new CascadeBridge { Id = 3, ParentId = 2 };
+        var leaf = new CascadeBridgeLeaf { Id = 4, ParentId = 3, Parent = bridge };
+        context.AddRange(principal, dependent, bridge, leaf);
+        var entries = new object[] { principal, dependent, bridge, leaf }
+            .Select(entity => context.Entry(entity).GetInfrastructure())
+            .ToArray();
+
+        context.Remove(principal);
+        context.ChangeTracker.AutoDetectChangesEnabled = false;
+
+        Assert.All(entries, entry => Assert.Equal(EntityState.Detached, entry.EntityState));
+        Assert.Null(dependent.Parent);
+        Assert.Null(leaf.Parent);
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.Equal(0, context.SaveChanges());
+    }
+
+    [Fact]
+    public void Delete_fixup_cascades_through_identifying_added_dependents()
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new IdentifyingCascadeNode { ParentId = 1 };
+        context.Add(principal);
+        context.Add(dependent);
+        dependent.Parent = principal;
+        context.ChangeTracker.DetectChanges();
+
+        var child = new IdentifyingCascadeLeaf { Id = 1, NodeId = dependent.ParentId };
+        context.Add(child);
+
+        context.Remove(principal);
+
+        Assert.Equal(EntityState.Detached, context.Entry(principal).State);
+        Assert.Equal(EntityState.Detached, context.Entry(dependent).State);
+        Assert.Equal(EntityState.Detached, context.Entry(child).State);
+        Assert.Null(dependent.Parent);
+        context.SaveChanges();
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
+    [Theory, InlineData(EntityState.Added), InlineData(EntityState.Unchanged)]
+    public void Relationship_detection_of_a_severed_required_reference_cascades_the_orphan(EntityState initialState)
+    {
+        var options = new DbContextOptionsBuilder<RequiredCascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+        using var context = new RequiredCascadeContext(options);
+        var principal = new RequiredCascadeNode { Id = 1 };
+        var dependent = new RequiredCascadeNode { Id = 2, ParentId = 1 };
+        var child = new RequiredCascadeNode { Id = 3, ParentId = 2 };
+        if (initialState == EntityState.Added)
+        {
+            context.AddRange(principal, dependent, child);
+        }
+        else
+        {
+            context.AttachRange(principal, dependent, child);
+        }
+
+        var principalEntry = context.Entry(principal).GetInfrastructure();
+        var dependentEntry = context.Entry(dependent).GetInfrastructure();
+        var childEntry = context.Entry(child).GetInfrastructure();
+        dependent.Parent = null;
+
+        context.GetService<IChangeDetector>().DetectChanges(dependentEntry);
+
+        Assert.Null(dependent.Parent);
+        Assert.Empty(principal.Children);
+        Assert.Equal(initialState, principalEntry.EntityState);
+        Assert.Equal(initialState == EntityState.Added ? EntityState.Detached : EntityState.Deleted, dependentEntry.EntityState);
+        Assert.Equal(initialState == EntityState.Added ? EntityState.Detached : EntityState.Deleted, childEntry.EntityState);
+    }
+
+    private static DbContextOptions<CascadeContext> CreateCascadeOptions()
+        => new DbContextOptionsBuilder<CascadeContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInternalServiceProvider(InMemoryFixture.DefaultServiceProvider)
+            .Options;
+
+    private static List<CascadeNode> TrackCascadeChain(CascadeContext context, int start, int count)
+    {
+        var nodes = Enumerable.Range(start, count)
+            .Select(i => new CascadeNode { Id = i, ParentId = i == start ? null : i - 1 })
+            .ToList();
+        foreach (var node in nodes)
+        {
+            context.Attach(node);
+        }
+
+        return nodes;
+    }
+
+    private class CascadeContext(DbContextOptions<CascadeContext> options) : DbContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CascadeNode>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<CascadeNode>().WithMany(e => e.Children).HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<CascadeLeaf>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<CascadeNode>().WithMany().HasForeignKey(e => e.NodeId).OnDelete(DeleteBehavior.ClientSetNull);
+            });
+        }
+    }
+
+    private class CascadeWithoutNavigationContext(DbContextOptions<CascadeWithoutNavigationContext> options) : DbContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<CascadeNode>(b =>
+            {
+                b.Ignore(e => e.Children);
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<CascadeNode>().WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+    }
+
+    private class CascadeNode
+    {
+        public int Id { get; set; }
+        public int? ParentId { get; set; }
+        public List<CascadeNode> Children { get; } = [];
+    }
+
+    private class CascadeBoundaryStateManager(StateManagerDependencies dependencies) : StateManager(dependencies)
+    {
+        public InternalEntityEntry? EntryToObserve { get; set; }
+        public IReadOnlyList<InternalEntityEntry> Descendants { get; set; } = [];
+        public List<(EntityState EntryState, bool Force, EntityState[] DescendantStates)> Observations { get; } = [];
+
+        public override void CascadeDelete(InternalEntityEntry entry, bool force, IEnumerable<IForeignKey>? foreignKeys = null)
+        {
+            if (ReferenceEquals(entry, EntryToObserve))
+            {
+                Observations.Add((entry.EntityState, force, Descendants.Select(descendant => descendant.EntityState).ToArray()));
+            }
+
+            base.CascadeDelete(entry, force, foreignKeys);
+        }
+    }
+
+    private class SnapshotStateManager(StateManagerDependencies dependencies) : StateManager(dependencies)
+    {
+        public IUpdateEntry? Principal { get; set; }
+        public IForeignKey? ForeignKey { get; set; }
+        public IEnumerable<IUpdateEntry>? Dependents { get; set; }
+
+        public override IEnumerable<IUpdateEntry>? GetDependentsFromNavigation(IUpdateEntry principalEntry, IForeignKey foreignKey)
+            => ReferenceEquals(principalEntry, Principal) && ReferenceEquals(foreignKey, ForeignKey)
+                ? Dependents
+                : base.GetDependentsFromNavigation(principalEntry, foreignKey);
+    }
+
+    private class ThrowingDependentEnumerable(IReadOnlyList<IUpdateEntry> entries, bool throwFromCurrent)
+        : IEnumerable<IUpdateEntry>, IEnumerator<IUpdateEntry>
+    {
+        private int _index = -1;
+
+        public int Enumerations { get; private set; }
+        public int Disposals { get; private set; }
+
+        public IUpdateEntry Current
+            => throwFromCurrent && _index == 1
+                ? throw new InvalidOperationException("Dependent snapshot Current failed.")
+                : entries[_index];
+
+        object IEnumerator.Current
+            => Current;
+
+        public IEnumerator<IUpdateEntry> GetEnumerator()
+        {
+            Assert.Equal(1, ++Enumerations);
+            return this;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+
+        public bool MoveNext()
+        {
+            if (!throwFromCurrent && _index == 0)
+            {
+                throw new InvalidOperationException("Dependent snapshot MoveNext failed.");
+            }
+
+            return ++_index < entries.Count;
+        }
+
+        public void Reset()
+            => throw new NotSupportedException();
+
+        public void Dispose()
+            => Disposals++;
+    }
+
+    private class CascadeLeaf
+    {
+        public int Id { get; set; }
+        public int? NodeId { get; set; }
+    }
+
+    private class RequiredCascadeContext(DbContextOptions<RequiredCascadeContext> options) : DbContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<RequiredCascadeNode>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Parent).WithMany(e => e.Children)
+                    .HasForeignKey(e => e.ParentId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(e => e.Lookup).WithMany()
+                    .HasForeignKey(e => e.LookupId).OnDelete(DeleteBehavior.ClientSetNull);
+            });
+            modelBuilder.Entity<CascadeChild>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<RequiredCascadeNode>().WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<IdentifyingCascadeNode>(b =>
+            {
+                b.HasKey(e => e.ParentId);
+                b.HasOne(e => e.Parent).WithOne().HasForeignKey<IdentifyingCascadeNode>(e => e.ParentId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<IdentifyingCascadeLeaf>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<IdentifyingCascadeNode>().WithMany().HasForeignKey(e => e.NodeId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<IdentifyingCascadeNavigationLeaf>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Node).WithMany().HasForeignKey(e => e.NodeId).OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+    }
+
+    private class RequiredCascadeNode
+    {
+        public int Id { get; set; }
+        public int ParentId { get; set; }
+        public RequiredCascadeNode? Parent { get; set; }
+        public int? LookupId { get; set; }
+        public RequiredCascadeNode? Lookup { get; set; }
+        public List<RequiredCascadeNode> Children { get; } = [];
+    }
+
+    private class RequiredCascadeWithoutInverseContext(DbContextOptions<RequiredCascadeContext> options)
+        : RequiredCascadeContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+            => modelBuilder.Entity<RequiredCascadeNode>(b =>
+            {
+                b.Ignore(e => e.Children);
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Parent).WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(e => e.Lookup).WithMany().HasForeignKey(e => e.LookupId).OnDelete(DeleteBehavior.ClientSetNull);
+            });
+    }
+
+    private class AlternatingCascadeContext(DbContextOptions<RequiredCascadeContext> options)
+        : RequiredCascadeContext(options)
+    {
+        protected internal override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+            modelBuilder.Entity<CascadeBridge>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne<RequiredCascadeNode>().WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+            });
+            modelBuilder.Entity<CascadeBridgeLeaf>(b =>
+            {
+                b.Property(e => e.Id).ValueGeneratedNever();
+                b.HasOne(e => e.Parent).WithMany().HasForeignKey(e => e.ParentId).OnDelete(DeleteBehavior.Cascade);
+            });
+        }
+    }
+
+    private class CascadeBridge
+    {
+        public int Id { get; set; }
+        public int ParentId { get; set; }
+    }
+
+    private class CascadeBridgeLeaf
+    {
+        public int Id { get; set; }
+        public int ParentId { get; set; }
+        public CascadeBridge? Parent { get; set; }
+    }
+
+    private class CascadeChild
+    {
+        public int Id { get; set; }
+        public int ParentId { get; set; }
+    }
+
+    private class IdentifyingCascadeNode
+    {
+        public int ParentId { get; set; }
+        public RequiredCascadeNode? Parent { get; set; }
+    }
+
+    private class IdentifyingCascadeLeaf
+    {
+        public int Id { get; set; }
+        public int NodeId { get; set; }
+    }
+
+    private class IdentifyingCascadeNavigationLeaf
+    {
+        public int Id { get; set; }
+        public int NodeId { get; set; }
+        public IdentifyingCascadeNode? Node { get; set; }
+    }
+
     [Fact]
     public void Can_get_existing_entry_if_entity_is_already_tracked_otherwise_new_entry()
     {
@@ -1399,6 +2713,81 @@ public class StateManagerTest
 
         Assert.NotSame(entry, entry2);
         Assert.Equal(EntityState.Detached, entry.EntityState);
+    }
+
+    [Fact]
+    public void StopTracking_filters_recorded_referrers_across_keys_without_mutating_previous_results()
+    {
+        var stateManager = CreateStateManager(BuildModel());
+        var entries = Enumerable.Range(1, 3)
+            .Select(id => stateManager.GetOrCreateEntry(new Widget { Id = id, ChildWidgets = [] }))
+            .ToArray();
+        foreach (var trackedEntry in entries)
+        {
+            trackedEntry.SetEntityState(EntityState.Added);
+        }
+
+        var entry = entries[0];
+        var parent = entry.EntityType.FindNavigation(nameof(Widget.ParentWidget))!;
+        var children = entry.EntityType.FindNavigation(nameof(Widget.ChildWidgets))!;
+        var singleMatch = new Widget { Id = 101 };
+        var allMatch = new Widget { Id = 102 };
+        var mixed = new Widget { Id = 103 };
+        var singleNonmatch = new Widget { Id = 104 };
+        var allNonmatch = new Widget { Id = 105 };
+        stateManager.RecordReferencedUntrackedEntity(singleMatch, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(allMatch, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(allMatch, children, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, children, entries[2]);
+        stateManager.RecordReferencedUntrackedEntity(mixed, children, entry);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entries[1]);
+        stateManager.RecordReferencedUntrackedEntity(mixed, parent, entry);
+        stateManager.RecordReferencedUntrackedEntity(singleNonmatch, children, entries[1]);
+        stateManager.RecordReferencedUntrackedEntity(allNonmatch, parent, entries[2]);
+        stateManager.RecordReferencedUntrackedEntity(allNonmatch, children, entries[1]);
+        var previousReferrers = stateManager.GetRecordedReferrers(mixed, clear: false);
+        var expectedPrevious = previousReferrers.ToArray();
+        using var enumerator = previousReferrers.GetEnumerator();
+        Assert.True(enumerator.MoveNext());
+        Assert.Same(entry, enumerator.Current.Item2);
+
+        entry.SetEntityState(EntityState.Detached);
+
+        Assert.Equal(EntityState.Detached, entry.EntityState);
+        Assert.All(entries.Skip(1), survivor => Assert.Equal(EntityState.Added, survivor.EntityState));
+        Assert.Empty(stateManager.GetRecordedReferrers(singleMatch, clear: false));
+        Assert.Empty(stateManager.GetRecordedReferrers(allMatch, clear: false));
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(mixed, clear: false));
+        Assert.Equal(
+            [Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[1])],
+            stateManager.GetRecordedReferrers(singleNonmatch, clear: false));
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(allNonmatch, clear: false));
+        Assert.Equal(expectedPrevious, previousReferrers);
+        foreach (var expected in expectedPrevious.Skip(1))
+        {
+            Assert.True(enumerator.MoveNext());
+            Assert.Same(expected, enumerator.Current);
+        }
+
+        Assert.False(enumerator.MoveNext());
+        Assert.Equal(
+            [
+                Tuple.Create<INavigationBase, InternalEntityEntry>(children, entries[2]),
+                Tuple.Create<INavigationBase, InternalEntityEntry>(parent, entries[1])
+            ],
+            stateManager.GetRecordedReferrers(mixed, clear: true));
+        Assert.Empty(stateManager.GetRecordedReferrers(mixed, clear: false));
     }
 
     [Fact]

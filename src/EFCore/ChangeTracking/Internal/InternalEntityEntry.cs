@@ -204,12 +204,13 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void SetEntityState(
+    public override bool SetEntityState(
         EntityState entityState,
         bool acceptChanges = false,
         bool modifyProperties = true,
         EntityState? forceStateWhenUnknownKey = null,
-        EntityState? fallbackState = null)
+        EntityState? fallbackState = null,
+        bool deferCascade = false)
     {
         var oldState = EntityState;
         var adding = PrepareForAdd(entityState);
@@ -224,7 +225,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             entityState = PropagateToUnknownKey(oldState, entityState, adding, forceStateWhenUnknownKey);
         }
 
-        SetEntityState(oldState, entityState, acceptChanges, modifyProperties);
+        return SetEntityState(oldState, entityState, acceptChanges, modifyProperties, deferCascade);
     }
 
     /// <summary>
@@ -266,7 +267,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void SetEntityState(EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties)
+    protected override bool SetEntityState(
+        EntityState oldState, EntityState newState, bool acceptChanges, bool modifyProperties, bool deferCascade = false)
     {
         if (StructuralType.NullableCollectionCount > 0)
         {
@@ -296,14 +298,14 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             }
         }
 
-        base.SetEntityState(oldState, newState, acceptChanges, modifyProperties);
+        return base.SetEntityState(oldState, newState, acceptChanges, modifyProperties, deferCascade);
     }
 
     private void FlagNullableCollections(bool isModified)
     {
         foreach (var navigation in EntityType.GetNavigations())
         {
-            if (navigation.IsNullable)
+            if (navigation.IsNullableCollection())
             {
                 PropertyStateData.FlagProperty(navigation.GetIndex(), PropertyFlag.NavigationModified, isModified);
             }
@@ -314,7 +316,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     {
         foreach (var navigation in EntityType.GetNavigations())
         {
-            if (navigation.IsNullable
+            if (navigation.IsNullableCollection()
                 && navigation.GetOriginalValueIndex() >= 0)
             {
                 SetOriginalValue(navigation, this[navigation], skipChangeDetection: true);
@@ -326,7 +328,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     {
         foreach (var navigation in EntityType.GetNavigations())
         {
-            if (navigation.IsNullable
+            if (navigation.IsNullableCollection()
                 && navigation.GetOriginalValueIndex() >= 0)
             {
                 RevertCollectionNullness(navigation);
@@ -360,8 +362,6 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         if (originalValue != null
             && subscriber != null)
         {
-            // Unsubscribing first avoids subscribing twice to a collection that was never unsubscribed from
-            subscriber.UnsubscribeCollectionChanged(this, navigation);
             subscriber.SubscribeCollectionChanged(this, navigation);
         }
     }
@@ -400,9 +400,9 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    protected override void OnStateChanged(EntityState oldState)
+    protected override bool OnStateChanged(EntityState oldState, bool deferCascade = false)
     {
-        base.OnStateChanged(oldState);
+        base.OnStateChanged(oldState, deferCascade);
 
         // Save shared identity entity before it's detached
         var sharedIdentityEntry = SharedIdentityEntry;
@@ -431,8 +431,18 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
             && sharedIdentityEntry == null
             && StateManager.CascadeDeleteTiming == CascadeTiming.Immediate)
         {
-            StateManager.CascadeDelete(this, force: false);
+            if (deferCascade)
+            {
+                return true;
+            }
+
+            if (!StateManager.InternalEntityEntryNotifier.TryDeferCascadeDelete(this))
+            {
+                StateManager.CascadeDelete(this, force: false);
+            }
         }
+
+        return false;
     }
 
     private EntityState PropagateToUnknownKey(
@@ -611,18 +621,37 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     public override void MarkUnchangedFromQuery()
+        => MarkFromQuery(EntityState.Unchanged);
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    internal override void MarkFromQuery(EntityState entityState)
     {
-        StateManager.OnTracking(this, EntityState.Unchanged, fromQuery: true);
+        Check.DebugAssert(entityState is EntityState.Unchanged or EntityState.Deleted, "Unexpected query tracking state.");
 
-        StateManager.InternalEntityEntryNotifier.StateChanging(this, EntityState.Unchanged);
+        StateManager.OnTracking(this, entityState, fromQuery: true);
 
-        base.MarkUnchangedFromQuery();
+        StateManager.InternalEntityEntryNotifier.StateChanging(this, entityState);
+
+        base.MarkFromQuery(entityState);
+
+        if (entityState == EntityState.Deleted)
+        {
+            StateManager.ChangedCount++;
+        }
 
         StateManager.InternalEntityEntryNotifier.StateChanged(this, EntityState.Detached, fromQuery: true);
 
         StateManager.OnTracked(this, fromQuery: true);
 
-        StateManager.InternalEntityEntryNotifier.TrackedFromQuery(this);
+        if (entityState == EntityState.Unchanged)
+        {
+            StateManager.InternalEntityEntryNotifier.TrackedFromQuery(this);
+        }
     }
 
     /// <summary>
@@ -684,7 +713,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     private void AcceptOwnerCollectionReference()
     {
         var ownership = EntityType.FindOwnership();
-        if (ownership?.PrincipalToDependent is not { IsCollection: true, IsNullable: true } navigation
+        if (ownership?.PrincipalToDependent is not { } navigation
+            || !navigation.IsNullableCollection()
             || navigation.GetOriginalValueIndex() < 0
             || StateManager.FindPrincipal(this, ownership) is not { EntityState: EntityState.Unchanged } owner)
         {
@@ -853,7 +883,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
         if (!navigationBase.IsShadowProperty())
         {
             // A null nullable collection is not subscribed to, and creating it here doesn't raise a notification
-            var createsNullableCollection = navigationBase is INavigation { IsNullable: true } && this[navigationBase] == null;
+            var createsNullableCollection = navigationBase.IsNullableCollection() && this[navigationBase] == null;
             var notifies = EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot;
 
             // Creating the collection is a change from null that the entity doesn't notify about, and that isn't found by change
@@ -935,7 +965,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public override void HandleConceptualNulls(bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete)
+    public override bool HandleConceptualNulls(
+        bool sensitiveLoggingEnabled, bool force, bool isCascadeDelete, bool deferCascade = false)
     {
         var fks = new List<IForeignKey>();
         foreach (var foreignKey in EntityType.GetForeignKeys())
@@ -1000,7 +1031,7 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                 StateManager.UpdateLogger.CascadeDeleteOrphan(this, cascadeFk.PrincipalEntityType, cascadeState);
             }
 
-            SetEntityState(cascadeState);
+            return SetEntityState(cascadeState, deferCascade: deferCascade);
         }
         else if (fks.Count > 0)
         {
@@ -1043,6 +1074,8 @@ public sealed partial class InternalEntityEntry : InternalEntryBase, IUpdateEntr
                         EntityType.DisplayName()));
             }
         }
+
+        return false;
     }
 
     /// <summary>

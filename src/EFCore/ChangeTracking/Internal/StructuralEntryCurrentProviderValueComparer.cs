@@ -30,5 +30,5 @@ public class StructuralEntryCurrentProviderValueComparer : StructuralEntryCurren
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
     protected override object? GetPropertyValue(IUpdateEntry entry)
-        => _converter.ConvertToProvider(base.GetPropertyValue(entry));
+        => _converter.ConvertToProvider(base.GetPropertyValue(entry), entry.Context);
 }

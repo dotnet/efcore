@@ -185,4 +185,27 @@ public abstract class NorthwindGroupByQueryRelationalTestBase<TFixture>(TFixture
             .Select(g => ss.Set<Employee>().Where(e => e.City == "Seattle").GroupBy(e => e.City)
                 .Select(g2 => new[] { string.Join("|", g.Select(o => o.CustomerID + g2.Key)), "" }.Contains("ALFKISeattle"))
                 .FirstOrDefault());
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_untranslatable_aggregate(bool async)
+        => AssertTranslationFailed(
+            () => AssertQuery(
+                async,
+                ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                    .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                    .Select(g => new
+                    {
+                        g.Key.CustomerID,
+                        g.Key.OrderDate,
+                        Count = g.Count(o => ClientIdentity(o.OrderID) == 1)
+                    })));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task Concat_of_groupings_Select_first_element(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>().GroupBy(o => new { o.CustomerID, OrderDate = (DateTime?)null })
+                .Concat(ss.Set<Order>().GroupBy(o => new { CustomerID = (string?)null, o.OrderDate }))
+                .Select(g => g.OrderBy(o => o.OrderID).First()),
+            elementSorter: e => e.OrderID);
 }

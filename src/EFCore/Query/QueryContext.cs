@@ -136,6 +136,12 @@ public abstract class QueryContext
         // causing a duplicate key. See #35762.
         if (entry is { EntityState: EntityState.Added, SharedIdentityEntry: not { EntityState: EntityState.Deleted } })
         {
+            if (entry.EntityType.FindOwnership() is { IsUnique: true })
+            {
+                // A shared row's key does not establish that an optional owned reference exists in the store.
+                return null;
+            }
+
             entry.SetEntityState(EntityState.Unchanged);
         }
 
@@ -163,14 +169,18 @@ public abstract class QueryContext
         {
             foreach (var navigation in entityType.GetNavigations())
             {
-                if (navigation.IsNullable)
+                if (navigation.IsNullableCollection())
                 {
                     (_pendingCollectionNullness ??= []).Add((entry, navigation));
                 }
             }
         }
 
-        return entry;
+        return entry.EntityState == EntityState.Deleted
+            && entry.EntityType.FindOwnership() is { IsUnique: true }
+            && entry.SharedIdentityEntry is { EntityState: EntityState.Added } addedEntry
+            ? addedEntry
+            : entry;
     }
 
     /// <summary>
@@ -241,14 +251,12 @@ public abstract class QueryContext
         }
 
         // The collection of an entity that uses notifications can have been created by the query after the entity started being
-        // tracked, in which case nothing has subscribed to it. Unsubscribing first avoids subscribing twice to a collection that
-        // was already subscribed to.
+        // tracked, in which case nothing has subscribed to it. Subscribing is idempotent.
         if (!storedAsNull
             && entry.EntityType.GetChangeTrackingStrategy() != ChangeTrackingStrategy.Snapshot
             && navigation.GetGetter().GetClrValue(entity) != null)
         {
             var subscriber = entry.StateManager.Dependencies.InternalEntityEntrySubscriber;
-            subscriber.UnsubscribeCollectionChanged(entry, navigation);
             subscriber.SubscribeCollectionChanged(entry, navigation);
         }
 
@@ -258,6 +266,7 @@ public abstract class QueryContext
         {
             entry.SetNavigationModified(navigation, isModified: false, acceptChanges: true);
         }
+
     }
 
     /// <summary>

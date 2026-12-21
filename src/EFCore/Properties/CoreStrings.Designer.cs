@@ -1378,6 +1378,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 comparisonOperator, entityType);
 
         /// <summary>
+        ///     An entity scheduled for delete fixup was reactivated during a state-change callback. Changing relationships or reattaching entities in these callbacks is not supported.
+        /// </summary>
+        public static string EntityReactivatedDuringCascade
+            => GetString("EntityReactivatedDuringCascade");
+
+        /// <summary>
         ///     The entity type '{entityType}' requires a primary key to be defined. If you intended to use a keyless entity type, call 'HasNoKey' in 'OnModelCreating'. For more information on keyless entity types, see https://go.microsoft.com/fwlink/?linkid=2141943.
         /// </summary>
         public static string EntityRequiresKey(object? entityType)
@@ -2041,6 +2047,14 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
                 typeName, ownerType);
 
         /// <summary>
+        ///     Cannot create a DbSet for '{typeName}' with entity type name '{entityTypeName}' because no entity type with this name is included in the model for the context.
+        /// </summary>
+        public static string InvalidSetTypeWithName(object? typeName, object? entityTypeName)
+            => string.Format(
+                GetString("InvalidSetTypeWithName", nameof(typeName), nameof(entityTypeName)),
+                typeName, entityTypeName);
+
+        /// <summary>
         ///     The number of indices provided ({indicesCount}) must match the number of array segments in the JSON path ({arraySegmentCount}).
         /// </summary>
         public static string InvalidStructuredJsonPathIndexCount(object? indicesCount, object? arraySegmentCount)
@@ -2071,6 +2085,12 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("InvalidTypeConversionWithInclude", nameof(includeExpression), nameof(type)),
                 includeExpression, type);
+
+        /// <summary>
+        ///     Value converter expressions must have one parameter or two parameters with the second parameter of type 'DbContext'.
+        /// </summary>
+        public static string InvalidValueConverterExpression
+            => GetString("InvalidValueConverterExpression");
 
         /// <summary>
         ///     A call was made to '{useService}', but Entity Framework is not building its own internal service provider. Either allow Entity Framework to build the service provider by removing the call to '{useInternalServiceProvider}', or build the '{service}' services to use into the service provider before passing it to '{useInternalServiceProvider}'.
@@ -2771,14 +2791,6 @@ namespace Microsoft.EntityFrameworkCore.Diagnostics
             => string.Format(
                 GetString("NullableKey", nameof(entityType), nameof(property)),
                 entityType, property);
-
-        /// <summary>
-        ///     The navigation '{entityType}.{navigation}' is configured to distinguish null from an empty collection, but it is not a collection navigation. Remove this configuration.
-        /// </summary>
-        public static string NullableNavigationNotCollection(object? navigation, object? entityType)
-            => string.Format(
-                GetString("NullableNavigationNotCollection", nameof(navigation), nameof(entityType)),
-                navigation, entityType);
 
         /// <summary>
         ///     The complex type property '{type}.{property}' is configured as required (non-nullable) but has a null value when saving changes. See https://aka.ms/efcore-docs-complex-types for more information.

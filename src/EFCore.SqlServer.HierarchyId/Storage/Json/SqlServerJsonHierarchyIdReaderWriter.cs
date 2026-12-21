@@ -23,11 +23,11 @@ public sealed class SqlServerJsonHierarchyIdReaderWriter : JsonValueReaderWriter
     }
 
     /// <inheritdoc />
-    public override HierarchyId FromJsonTyped(ref Utf8JsonReaderManager manager, object? existingObject = null)
+    public override HierarchyId FromJsonTyped(ref Utf8JsonReaderManager manager, DbContext? context = null, object? existingObject = null)
         => new(manager.CurrentReader.GetString()!);
 
     /// <inheritdoc />
-    public override void ToJsonTyped(Utf8JsonWriter writer, HierarchyId value)
+    public override void ToJsonTyped(Utf8JsonWriter writer, HierarchyId value, DbContext? context = null)
         => writer.WriteStringValue(value.ToString());
 
     /// <inheritdoc />

@@ -76,10 +76,12 @@ public abstract class RelationalConventionSetBuilder : ProviderConventionSetBuil
         conventionSet.Add(new SequenceUniquificationConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new SharedTableConvention(Dependencies, RelationalDependencies));
         conventionSet.Add(new RelationalMapToJsonConvention(Dependencies, RelationalDependencies));
-        conventionSet.Add(new NullableJsonCollectionConvention(Dependencies));
-
+        conventionSet.Replace<NonNullableNavigationConvention>(new RelationalNonNullableNavigationConvention(Dependencies));
         conventionSet.Replace<ValueGenerationConvention>(
             new RelationalValueGenerationConvention(Dependencies, RelationalDependencies));
+
+        conventionSet.Replace<ForeignKeyIndexConvention>(
+            new RelationalForeignKeyIndexConvention(Dependencies, RelationalDependencies));
 
         conventionSet.Replace<KeyDiscoveryConvention>(
             new RelationalKeyDiscoveryConvention(Dependencies, RelationalDependencies));
