@@ -67,6 +67,9 @@ internal class CommandOption
     public bool? BoolValue { get; private set; }
     public CommandOptionType OptionType { get; }
 
+    // When set, an '@file' value of this option is kept as is instead of being expanded as a response file.
+    public bool PassThroughResponseFile { get; set; }
+
     public bool TryParse(string? value)
     {
         switch (OptionType)

@@ -270,6 +270,9 @@
   <data name="MigrationsBundleOutputDescription" xml:space="preserve">
     <value>The path of executable file to create.</value>
   </data>
+  <data name="MigrationsBundlePublishArgsDescription" xml:space="preserve">
+    <value>Additional arguments to pass to 'dotnet publish' when building the bundle. Use @&lt;file&gt; to pass a response file.</value>
+  </data>
   <data name="MigrationsBundleRuntimeDescription" xml:space="preserve">
     <value>The target runtime to bundle for.</value>
   </data>

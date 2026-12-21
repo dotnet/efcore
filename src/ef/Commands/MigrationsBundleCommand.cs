@@ -193,6 +193,11 @@ internal partial class MigrationsBundleCommand
                 publishArgs.Add(configuration!);
             }
 
+            if (_publishArgs!.HasValue())
+            {
+                publishArgs.AddRange(Exe.SplitArguments(_publishArgs.Value()!, WorkingDir!.Value()!));
+            }
+
             var exitCode = Exe.Run("dotnet", publishArgs, directory, handleOutput: Reporter.WriteVerbose);
             if (exitCode != 0)
             {

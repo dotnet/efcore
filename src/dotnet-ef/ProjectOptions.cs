@@ -19,6 +19,8 @@ internal class ProjectOptions
     // ReSharper disable once InconsistentNaming
     public CommandOption? NoBuild { get; private set; }
 
+    public CommandOption? BuildArgs { get; private set; }
+
     public void Configure(CommandLineApplication command)
     {
         Project = command.Option("-p|--project <PROJECT>", Resources.ProjectDescription);
@@ -30,5 +32,7 @@ internal class ProjectOptions
         Runtime = command.Option("--runtime <RUNTIME_IDENTIFIER>", Resources.RuntimeDescription);
         command.Option("--msbuildprojectextensionspath <PATH>", Resources.ProjectExtensionsDescription);
         NoBuild = command.Option("--no-build", Resources.NoBuildDescription);
+        BuildArgs = command.Option("--build-args <ARGS>", Resources.BuildArgsDescription);
+        BuildArgs.PassThroughResponseFile = true;
     }
 }

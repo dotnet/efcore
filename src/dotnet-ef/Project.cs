@@ -16,8 +16,14 @@ internal class Project
     private readonly string? _framework;
     private readonly string? _configuration;
     private readonly string? _runtime;
+    private readonly IReadOnlyList<string>? _buildArgs;
 
-    public Project(string file, string? framework, string? configuration, string? runtime)
+    public Project(
+        string file,
+        string? framework,
+        string? configuration,
+        string? runtime,
+        IReadOnlyList<string>? buildArgs = null)
     {
         Debug.Assert(!string.IsNullOrEmpty(file), "file is null or empty.");
 
@@ -25,6 +31,7 @@ internal class Project
         _framework = framework;
         _configuration = configuration;
         _runtime = runtime;
+        _buildArgs = buildArgs;
         ProjectName = Path.GetFileName(file);
     }
 
@@ -51,7 +58,8 @@ internal class Project
         string file,
         string? framework = null,
         string? configuration = null,
-        string? runtime = null)
+        string? runtime = null,
+        IReadOnlyList<string>? buildArgs = null)
     {
         Debug.Assert(!string.IsNullOrEmpty(file), "file is null or empty.");
 
@@ -60,37 +68,7 @@ internal class Project
             throw new CommandException(Resources.ProjectFileNotFound(file));
         }
 
-        var args = new List<string>
-        {
-            "build", "--no-restore",
-        };
-
-        if (framework != null)
-        {
-            args.Add($"/property:TargetFramework={framework}");
-        }
-
-        if (configuration != null)
-        {
-            args.Add($"/property:Configuration={configuration}");
-        }
-
-        if (runtime != null)
-        {
-            args.Add($"/property:RuntimeIdentifier={runtime}");
-        }
-
-        foreach (var property in typeof(Project).GetProperties())
-        {
-            args.Add($"/getProperty:{property.Name}");
-        }
-
-        args.Add("/getProperty:Platform");
-
-        args.Add("/t:ResolvePackageAssets");
-        args.Add("/getItem:RuntimeCopyLocalItems");
-
-        args.Add(file);
+        var args = GetMetadataArguments(file, framework, configuration, runtime, buildArgs);
 
         var output = new StringBuilder();
         var error = new StringBuilder();
@@ -121,7 +99,7 @@ internal class Project
             });
         if (exitCode != 0)
         {
-            if (framework == null && HasMultipleTargetFrameworks(file))
+            if (framework == null && HasMultipleTargetFrameworks(file, buildArgs))
             {
                 throw new CommandException(Resources.MultipleTargetFrameworks);
             }
@@ -158,7 +136,7 @@ internal class Project
             platformTarget = properties["Platform"];
         }
 
-        return new Project(file, framework, configuration, runtime)
+        return new Project(file, framework, configuration, runtime, buildArgs)
         {
             AssemblyName = properties[nameof(AssemblyName)],
             DesignAssembly = designAssembly,
@@ -179,13 +157,60 @@ internal class Project
         };
     }
 
+    internal static List<string> GetMetadataArguments(
+        string file,
+        string? framework,
+        string? configuration,
+        string? runtime,
+        IReadOnlyList<string>? buildArgs)
+    {
+        var args = new List<string>
+        {
+            "build", "--no-restore",
+        };
+
+        if (framework != null)
+        {
+            args.Add($"/property:TargetFramework={framework}");
+        }
+
+        if (configuration != null)
+        {
+            args.Add($"/property:Configuration={configuration}");
+        }
+
+        if (runtime != null)
+        {
+            args.Add($"/property:RuntimeIdentifier={runtime}");
+        }
+
+        foreach (var property in typeof(Project).GetProperties())
+        {
+            args.Add($"/getProperty:{property.Name}");
+        }
+
+        args.Add("/getProperty:Platform");
+
+        args.Add("/t:ResolvePackageAssets");
+        args.Add("/getItem:RuntimeCopyLocalItems");
+
+        args.Add(file);
+
+        if (buildArgs != null)
+        {
+            args.AddRange(buildArgs);
+        }
+
+        return args;
+    }
+
     private record class ProjectMetadata
     {
         public Dictionary<string, string> Properties { get; set; } = null!;
         public Dictionary<string, Dictionary<string, string>[]> Items { get; set; } = null!;
     }
 
-    private static bool HasMultipleTargetFrameworks(string file)
+    private static bool HasMultipleTargetFrameworks(string file, IReadOnlyList<string>? buildArgs)
     {
         var args = new List<string>
         {
@@ -194,6 +219,11 @@ internal class Project
             "/getProperty:TargetFrameworks",
             file
         };
+
+        if (buildArgs != null)
+        {
+            args.AddRange(buildArgs);
+        }
 
         var output = new StringBuilder();
         var exitCode = Exe.Run("dotnet", args, handleOutput: line => output.AppendLine(line));
@@ -252,6 +282,15 @@ internal class Project
 
     public void Build(IEnumerable<string>? additionalArgs)
     {
+        var exitCode = Exe.Run("dotnet", GetBuildArguments(additionalArgs), handleOutput: Reporter.WriteVerbose);
+        if (exitCode != 0)
+        {
+            throw new CommandException(Resources.BuildFailed);
+        }
+    }
+
+    internal List<string> GetBuildArguments(IEnumerable<string>? additionalArgs)
+    {
         var args = new List<string> { "build" };
 
         if (_file != null)
@@ -286,10 +325,11 @@ internal class Project
             args.AddRange(additionalArgs);
         }
 
-        var exitCode = Exe.Run("dotnet", args, handleOutput: Reporter.WriteVerbose);
-        if (exitCode != 0)
+        if (_buildArgs != null)
         {
-            throw new CommandException(Resources.BuildFailed);
+            args.AddRange(_buildArgs);
         }
+
+        return args;
     }
 }

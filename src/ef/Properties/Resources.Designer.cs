@@ -350,6 +350,12 @@ namespace Microsoft.EntityFrameworkCore.Tools.Properties
             => GetString("MigrationsBundleOutputDescription");
 
         /// <summary>
+        ///     Additional arguments to pass to 'dotnet publish' when building the bundle. Use @&lt;file&gt; to pass a response file.
+        /// </summary>
+        public static string MigrationsBundlePublishArgsDescription
+            => GetString("MigrationsBundlePublishArgsDescription");
+
+        /// <summary>
         ///     The target runtime to bundle for.
         /// </summary>
         public static string MigrationsBundleRuntimeDescription
