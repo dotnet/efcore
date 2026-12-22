@@ -90,10 +90,7 @@ public sealed class ToolingTestProject : IAsyncDisposable
 
             foreach (var project in _projects)
             {
-                foreach (var product in fixture.ProductProjects)
-                {
-                    AddProductReference(project, product);
-                }
+                AddProductReferences(project);
             }
 
             AddPackage(ContextProject, "SQLitePCLRaw.bundle_e_sqlite3", fixture.Property("SqliteVersion"));
@@ -381,16 +378,22 @@ public sealed class ToolingTestProject : IAsyncDisposable
         return project;
     }
 
-    private void AddProductReference(string project, string path)
+    // Query precompilation loads the project in an MSBuildWorkspace design-time build, which would evaluate the
+    // product projects without the staged configuration, so it gets the prebuilt assemblies instead.
+    private void AddProductReferences(string project)
         => UpdateXml(
             project, root => root.Add(
                 new XElement("ItemGroup",
-                    new XElement("ProjectReference",
+                    new XAttribute("Condition", "'$(DesignTimeBuild)' != 'true'"),
+                    _fixture.ProductProjects.Select(path => new XElement("ProjectReference",
                         new XAttribute("Include", path),
                         new XAttribute("Targets", "GetTargetPath"),
                         new XAttribute("AdditionalProperties",
                             "Configuration=" + _fixture.Configuration
-                            + ";RuntimeIdentifier=;SelfContained=false;PublishAot=false;PublishTrimmed=false")))));
+                            + ";RuntimeIdentifier=;SelfContained=false;PublishAot=false;PublishTrimmed=false")))),
+                new XElement("ItemGroup",
+                    new XAttribute("Condition", "'$(DesignTimeBuild)' == 'true'"),
+                    _fixture.ProductAssemblies.Select(path => new XElement("Reference", new XAttribute("Include", path))))));
 
     private static void AddProjectReference(string project, string reference)
     {

@@ -23,6 +23,7 @@ public sealed class ToolingTestAssemblyFixture : IAsyncLifetime
             .Select(line => line.Split('=', 2))
             .ToDictionary(line => line[0], line => line[1], StringComparer.Ordinal);
         ProductProjects = File.ReadAllLines(Path.Combine(AssetsDirectory, "ProductReferences.txt"));
+        ProductAssemblies = File.ReadAllLines(Path.Combine(AssetsDirectory, "ProductAssemblies.txt"));
 
         var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
         DotNetRoot = Path.GetFullPath(string.IsNullOrEmpty(dotnetRoot) ? Property("DotNetRoot") : dotnetRoot);
@@ -42,6 +43,7 @@ public sealed class ToolingTestAssemblyFixture : IAsyncLifetime
     public string RepositoryRoot => Property("RepositoryRoot");
     public string CliAssembly => Property("CliAssembly");
     public IReadOnlyList<string> ProductProjects { get; }
+    public IReadOnlyList<string> ProductAssemblies { get; }
 
     public async ValueTask InitializeAsync()
     {

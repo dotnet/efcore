@@ -42,14 +42,19 @@ public static class ToolingProcess
             cancellationToken).ConfigureAwait(false);
 
         using var process = new Process { StartInfo = startInfo };
+        var output = new StringBuilder();
+        var error = new StringBuilder();
+        process.OutputDataReceived += (_, e) => Append(output, e.Data);
+        process.ErrorDataReceived += (_, e) => Append(error, e.Data);
         process.Start();
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
         using var timeoutSource = new CancellationTokenSource(timeout);
         using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
 
         try
         {
+            // Also waits for the redirected streams to close, which can outlive the process if a descendant inherited them.
             await process.WaitForExitAsync(linkedSource.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception)
@@ -66,7 +71,15 @@ public static class ToolingProcess
                 // The process exited between checking HasExited and killing it.
             }
 
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                // A descendant that is no longer part of the process tree still holds the output streams open.
+            }
+
             await SaveOutputAsync().ConfigureAwait(false);
 
             var message = $"Command did not complete: {command}{Environment.NewLine}Logs: {logPath}.*";
@@ -79,15 +92,31 @@ public static class ToolingProcess
         }
 
         await SaveOutputAsync().ConfigureAwait(false);
-        return new ToolingProcessResult(
-            process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false), command, logPath);
+        return new ToolingProcessResult(process.ExitCode, Read(output), Read(error), command, logPath);
 
         async Task SaveOutputAsync()
         {
-            await File.WriteAllTextAsync(logPath + ".stdout.log", await output.ConfigureAwait(false), Encoding.UTF8)
-                .ConfigureAwait(false);
-            await File.WriteAllTextAsync(logPath + ".stderr.log", await error.ConfigureAwait(false), Encoding.UTF8)
-                .ConfigureAwait(false);
+            await File.WriteAllTextAsync(logPath + ".stdout.log", Read(output), Encoding.UTF8).ConfigureAwait(false);
+            await File.WriteAllTextAsync(logPath + ".stderr.log", Read(error), Encoding.UTF8).ConfigureAwait(false);
+        }
+    }
+
+    private static void Append(StringBuilder builder, string? line)
+    {
+        if (line != null)
+        {
+            lock (builder)
+            {
+                builder.AppendLine(line);
+            }
+        }
+    }
+
+    private static string Read(StringBuilder builder)
+    {
+        lock (builder)
+        {
+            return builder.ToString();
         }
     }
 }

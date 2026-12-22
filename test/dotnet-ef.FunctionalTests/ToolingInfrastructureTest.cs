@@ -106,6 +106,30 @@ public class ToolingInfrastructureTest(ToolingTestAssemblyFixture fixture)
     }
 
     [Fact]
+    public async Task Timeout_bounds_output_held_open_by_orphaned_descendant()
+    {
+        await using var project = fixture.CreateProject(
+            nameof(Timeout_bounds_output_held_open_by_orphaned_descendant), kind: ToolingProjectKind.ProcessProbe);
+        await project.RestoreAsync();
+        (await project.BuildAsync()).EnsureSuccess();
+        var run = project.RunDotNetAsync([project.OutputPath("Probe.dll"), "orphan"], TimeSpan.FromSeconds(5));
+        try
+        {
+            var exception = await Assert.ThrowsAsync<TimeoutException>(() => run.WaitAsync(TimeSpan.FromMinutes(1)));
+            Assert.StartsWith("Command did not complete", exception.Message);
+        }
+        finally
+        {
+            var output = File.ReadAllText(Directory.GetFiles(project.LogDirectory, "*.stdout.log").Order().Last());
+            var line = Assert.Single(output.Split('\n'), line => line.StartsWith("orphan:", StringComparison.Ordinal));
+            using var orphan = Process.GetProcessById(int.Parse(line["orphan:".Length..]));
+            orphan.Kill();
+        }
+
+        project.MarkSuccessful();
+    }
+
+    [Fact]
     public async Task Cancellation_is_not_reported_as_timeout()
     {
         await using var project = fixture.CreateProject(

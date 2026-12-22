@@ -32,6 +32,16 @@ switch (args[0])
         }
 
         return 0;
+    case "orphan":
+        var orphanStartInfo = new ProcessStartInfo(Environment.ProcessPath!);
+        orphanStartInfo.ArgumentList.Add(typeof(Program).Assembly.Location);
+        orphanStartInfo.ArgumentList.Add("wait");
+        using (var orphan = Process.Start(orphanStartInfo)!)
+        {
+            Console.WriteLine("orphan:" + orphan.Id);
+        }
+
+        return 0;
     default:
         throw new ArgumentException("Unknown process probe operation.");
 }

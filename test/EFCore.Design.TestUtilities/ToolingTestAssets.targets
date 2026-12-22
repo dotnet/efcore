@@ -62,6 +62,17 @@
                       Lines="@(_ToolingProductProject)"
                       Overwrite="true"
                       WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <_ToolingProductAssembly Include="@(_ToolingProductReference)"
+                               Condition="'%(Extension)' == '.dll' and '%(_ToolingProductReference.DestinationSubDirectory)' == ''" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_ToolingProductAssembly)">
+      <Output TaskParameter="Filtered" ItemName="_ToolingUniqueProductAssembly" />
+    </RemoveDuplicates>
+    <WriteLinesToFile File="$(_ToolingAssetsDir)ProductAssemblies.txt"
+                      Lines="@(_ToolingUniqueProductAssembly)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
     <WriteLinesToFile File="$(_ToolingAssetsDir)ToolingAssets.properties"
                       Lines="RepositoryRoot=$(RepoRoot);Configuration=$(Configuration);TargetFramework=$(TargetFramework);SdkVersion=$(NETCoreSdkVersion);DotNetRoot=$(DOTNET_ROOT);NuGetPackageRoot=$(NuGetPackageRoot);XUnitVersion=$(XUnitV3Version);TestingPlatformVersion=$(MicrosoftTestingPlatformVersion);SqliteVersion=$(SQLitePCLRawVersion);ArtifactsDir=$(ArtifactsDir);CliAssembly=$(_ToolingCliAssembly);CoreAssembly=$(_ToolingCoreAssembly)"
                       Overwrite="true"
