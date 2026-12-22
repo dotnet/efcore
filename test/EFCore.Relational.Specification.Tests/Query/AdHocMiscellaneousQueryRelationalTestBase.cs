@@ -3709,6 +3709,113 @@ INSERT INTO Sales (Region, Product, Amount, Category) VALUES ('North', 'Chair', 
 
         #endregion
 
+        #region DefaultIfEmptyConverter
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task DefaultIfEmpty_with_outer_value_using_same_value_converter(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<DefaultIfEmptyConverterContext>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = from o in context.Items
+                        from x in context.Items
+                            .Where(i => i.Id == -1)
+                            .Select(i => new { Color = i.ColorAsString })
+                            .DefaultIfEmpty(new { Color = o.OtherColorAsString })
+                        select x.Color;
+
+            Assert.Equal(DefaultIfEmptyConverterContext.Color.Blue, async ? await query.SingleAsync() : query.Single());
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task DefaultIfEmpty_with_outer_value_using_different_value_converter(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<DefaultIfEmptyConverterContext>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = from o in context.Items
+                        from x in context.Items
+                            .Where(i => i.Id == -1)
+                            .Select(i => new { Color = i.ColorAsInt })
+                            .DefaultIfEmpty(new { Color = o.ColorAsString })
+                        select x.Color;
+
+            var message = (await Assert.ThrowsAsync<InvalidOperationException>(async ()
+                => _ = async ? await query.ToListAsync() : query.ToList())).Message;
+            Assert.StartsWith(CoreStrings.TranslationFailed("X").Split('X')[0], message);
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task DefaultIfEmpty_with_computed_outer_value_over_value_converter(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<DefaultIfEmptyConverterContext>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = from o in context.Items
+                        from x in context.Items
+                            .Where(i => i.Id == -1)
+                            .Select(i => new { i.Amount })
+                            .DefaultIfEmpty(new { Amount = (long)o.Quantity })
+                        select x.Amount;
+
+            var message = (await Assert.ThrowsAsync<InvalidOperationException>(async ()
+                => _ = async ? await query.ToListAsync() : query.ToList())).Message;
+            Assert.StartsWith(CoreStrings.TranslationFailed("X").Split('X')[0], message);
+        }
+
+        [Theory, MemberData(nameof(IsAsyncData))]
+        public virtual async Task DefaultIfEmpty_with_conditional_constants_over_value_converter(bool async)
+        {
+            var contextFactory = await InitializeNonSharedTest<DefaultIfEmptyConverterContext>(seed: c => c.SeedAsync());
+            using var context = contextFactory.CreateDbContext();
+
+            var query = from o in context.Items
+                        from x in context.Items
+                            .Where(i => i.Id == -1)
+                            .Select(i => new { i.Amount })
+                            .DefaultIfEmpty(new { Amount = o.Quantity > 1 ? 7L : 8L })
+                        select x.Amount;
+
+            Assert.Equal(7L, async ? await query.SingleAsync() : query.Single());
+        }
+
+        protected class DefaultIfEmptyConverterContext(DbContextOptions options) : DbContext(options)
+        {
+            public DbSet<Item> Items => Set<Item>();
+
+            protected override void OnModelCreating(ModelBuilder modelBuilder)
+                => modelBuilder.Entity<Item>(b =>
+                {
+                    b.Property(i => i.ColorAsString).HasConversion<string>();
+                    b.Property(i => i.OtherColorAsString).HasConversion<string>();
+                    b.Property(i => i.Amount).HasConversion(v => v * 100, v => v / 100);
+                });
+
+            public Task SeedAsync()
+            {
+                Add(new Item { ColorAsInt = Color.Red, ColorAsString = Color.Green, OtherColorAsString = Color.Blue, Quantity = 5 });
+                return SaveChangesAsync();
+            }
+
+            public enum Color
+            {
+                Red,
+                Green,
+                Blue
+            }
+
+            public class Item
+            {
+                public int Id { get; set; }
+                public Color ColorAsInt { get; set; }
+                public Color ColorAsString { get; set; }
+                public Color OtherColorAsString { get; set; }
+                public int Quantity { get; set; }
+                public long Amount { get; set; }
+            }
+        }
+
+        #endregion
     }
 }
 

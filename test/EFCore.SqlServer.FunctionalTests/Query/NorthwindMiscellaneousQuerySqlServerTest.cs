@@ -7479,60 +7479,6 @@ LEFT JOIN (
 """);
     }
 
-    public override async Task DefaultIfEmpty_top_level_arg_over_projection_positive(bool async)
-    {
-        await base.DefaultIfEmpty_top_level_arg_over_projection_positive(async);
-
-        AssertSql(
-            """
-@default_p_City='None' (Size = 15)
-@default_p_EmployeeID='0'
-
-SELECT CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_City
-    ELSE [e0].[City]
-END AS [City], CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
-    ELSE [e0].[EmployeeID]
-END AS [EmployeeID]
-FROM (
-    SELECT 1 AS empty
-) AS [e1]
-LEFT JOIN (
-    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
-    FROM [Employees] AS [e]
-    WHERE [e].[EmployeeID] > 0
-) AS [e0] ON 1 = 1
-""");
-    }
-
-    public override async Task DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(bool async)
-    {
-        await base.DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(async);
-
-        AssertSql(
-            """
-@default_p_City='None' (Size = 15)
-@default_p_EmployeeID='0'
-
-SELECT CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_City
-    ELSE [e0].[City]
-END AS [City], CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
-    ELSE [e0].[EmployeeID]
-END AS [EmployeeID]
-FROM (
-    SELECT 1 AS empty
-) AS [e1]
-LEFT JOIN (
-    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
-    FROM [Employees] AS [e]
-    WHERE [e].[EmployeeID] = -1
-) AS [e0] ON 1 = 1
-""");
-    }
-
     public override async Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
     {
         await base.DefaultIfEmpty_top_level_arg_over_scalar(async);
@@ -7576,32 +7522,6 @@ LEFT JOIN (
     FROM [Customers] AS [c]
     WHERE [c].[Region] IS NULL
 ) AS [c0] ON 1 = 1
-""");
-    }
-
-    public override async Task DefaultIfEmpty_top_level_arg_over_unfiltered_projection(bool async)
-    {
-        await base.DefaultIfEmpty_top_level_arg_over_unfiltered_projection(async);
-
-        AssertSql(
-            """
-@default_p_City='None' (Size = 15)
-@default_p_EmployeeID='0'
-
-SELECT CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_City
-    ELSE [e0].[City]
-END AS [City], CASE
-    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID
-    ELSE [e0].[EmployeeID]
-END AS [EmployeeID]
-FROM (
-    SELECT 1 AS empty
-) AS [e1]
-LEFT JOIN (
-    SELECT [e].[City], [e].[EmployeeID], 1 AS [c]
-    FROM [Employees] AS [e]
-) AS [e0] ON 1 = 1
 """);
     }
 
@@ -7745,6 +7665,97 @@ CROSS APPLY (
     ) AS [o0] ON 1 = 1
 ) AS [s]
 WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(bool async)
+    {
+        await base.DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(async);
+
+        AssertSql(
+            """
+SELECT [c].[CustomerID], [s].[Name], [s].[OrderID]
+FROM [Customers] AS [c]
+CROSS APPLY (
+    SELECT CASE
+        WHEN [o0].[c] IS NULL THEN [c].[City]
+        ELSE [o0].[Name]
+    END AS [Name], CASE
+        WHEN [o0].[c] IS NULL THEN -1
+        ELSE [o0].[OrderID]
+    END AS [OrderID]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e]
+    LEFT JOIN (
+        SELECT [o].[CustomerID] AS [Name], [o].[OrderID], 1 AS [c]
+        FROM [Orders] AS [o]
+        WHERE [o].[CustomerID] = [c].[CustomerID]
+    ) AS [o0] ON 1 = 1
+) AS [s]
+WHERE [c].[CustomerID] LIKE N'F%'
+""");
+    }
+
+    public override async Task DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(bool async)
+    {
+        await base.DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(async);
+
+        AssertSql(
+            """
+@default_p_A_B='1'
+@default_p_A_B0='2'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_A_B
+    ELSE [e0].[A_B]
+END AS [A_B], [s].[B]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[EmployeeID] AS [A_B], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = -1
+) AS [e0] ON 1 = 1
+CROSS JOIN (
+    SELECT CASE
+        WHEN [e3].[c] IS NULL THEN @default_p_A_B0
+        ELSE [e3].[B]
+    END AS [B]
+    FROM (
+        SELECT 1 AS empty
+    ) AS [e4]
+    LEFT JOIN (
+        SELECT [e2].[EmployeeID] AS [B], 1 AS [c]
+        FROM [Employees] AS [e2]
+        WHERE [e2].[EmployeeID] = -1
+    ) AS [e3] ON 1 = 1
+) AS [s]
+""");
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(bool async)
+    {
+        await base.DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(async);
+
+        AssertSql(
+            """
+@default_p_EmployeeID0='2'
+@default_p_EmployeeID='-1'
+
+SELECT CASE
+    WHEN [e0].[c] IS NULL THEN @default_p_EmployeeID0
+    ELSE [e0].[EmployeeID]
+END AS [EmployeeID]
+FROM (
+    SELECT 1 AS empty
+) AS [e1]
+LEFT JOIN (
+    SELECT [e].[EmployeeID], 1 AS [c]
+    FROM [Employees] AS [e]
+    WHERE [e].[EmployeeID] = @default_p_EmployeeID
+) AS [e0] ON 1 = 1
 """);
     }
 

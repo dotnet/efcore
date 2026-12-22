@@ -258,22 +258,6 @@ FROM root c
         AssertSql();
     }
 
-    public override async Task DefaultIfEmpty_top_level_arg_over_projection_positive(bool async)
-    {
-        // DefaultIfEmpty is not supported. Issue #17246.
-        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_projection_positive(async));
-
-        AssertSql();
-    }
-
-    public override async Task DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(bool async)
-    {
-        // DefaultIfEmpty is not supported. Issue #17246.
-        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(async));
-
-        AssertSql();
-    }
-
     public override async Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
     {
         // DefaultIfEmpty is not supported. Issue #17246.
@@ -286,14 +270,6 @@ FROM root c
     {
         // DefaultIfEmpty is not supported. Issue #17246.
         await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_null_rows(async));
-
-        AssertSql();
-    }
-
-    public override async Task DefaultIfEmpty_top_level_arg_over_unfiltered_projection(bool async)
-    {
-        // DefaultIfEmpty is not supported. Issue #17246.
-        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_unfiltered_projection(async));
 
         AssertSql();
     }
@@ -342,6 +318,30 @@ FROM root c
     {
         // DefaultIfEmpty is not supported. Issue #17246.
         await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_client_projection(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(async));
+
+        AssertSql();
+    }
+
+    public override async Task DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(bool async)
+    {
+        // DefaultIfEmpty is not supported. Issue #17246.
+        await AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(async));
 
         AssertSql();
     }

@@ -16,6 +16,9 @@ public static class DefaultIfEmptyValueSplitter
     private static readonly PropertyInfo QueryContextParametersProperty
         = typeof(QueryContext).GetProperty(nameof(QueryContext.Parameters))!;
 
+    private static readonly MethodInfo CastByExampleMethod
+        = typeof(DefaultIfEmptyValueSplitter).GetMethod(nameof(CastByExample))!;
+
     /// <summary>
     ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
     ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
@@ -28,7 +31,6 @@ public static class DefaultIfEmptyValueSplitter
         QueryCompilationContext queryCompilationContext)
     {
         var values = new Dictionary<ProjectionMember, Expression>();
-        var parameterNames = new HashSet<string>();
 
         return Split(shaperExpression, defaultValue) ? values : null;
 
@@ -90,12 +92,15 @@ public static class DefaultIfEmptyValueSplitter
             }
 
             var name = RuntimeParameterPrefix + parameter.Name;
-            Expression value = Expression.Convert(
-                Expression.Property(
-                    Expression.Property(QueryCompilationContext.QueryContextParameter, QueryContextParametersProperty),
-                    "Item",
-                    Expression.Constant(parameter.Name)),
-                parameter.Type);
+            Expression value = Expression.Property(
+                Expression.Property(QueryCompilationContext.QueryContextParameter, QueryContextParametersProperty),
+                "Item",
+                Expression.Constant(parameter.Name));
+
+            // An anonymous type can't be named in the code generated for a precompiled query, so there it has to be inferred.
+            value = parameter.Type.IsAnonymousType()
+                ? Expression.Call(CastByExampleMethod.MakeGenericMethod(parameter.Type), value, CreateExample(parameter.Type))
+                : Expression.Convert(value, parameter.Type);
 
             foreach (var property in path)
             {
@@ -104,14 +109,33 @@ public static class DefaultIfEmptyValueSplitter
             }
 
             // Members on different paths can end up with the same name, as A.B and A_B do.
-            var uniqueName = name;
-            for (var i = 0; !parameterNames.Add(uniqueName); i++)
+            return queryCompilationContext.RegisterUniqueRuntimeParameter(
+                name, Expression.Lambda(value, QueryCompilationContext.QueryContextParameter));
+        }
+
+        static Expression CreateExample(Type type)
+        {
+            if (!type.IsAnonymousType())
             {
-                uniqueName = name + i;
+                return Expression.Default(type);
             }
 
-            return queryCompilationContext.RegisterRuntimeParameter(
-                uniqueName, Expression.Lambda(value, QueryCompilationContext.QueryContextParameter));
+            var constructor = type.GetConstructors().Single();
+            var parameters = constructor.GetParameters();
+
+            return Expression.New(
+                constructor,
+                parameters.Select(p => CreateExample(p.ParameterType)),
+                parameters.Select(p => type.GetProperty(p.Name!)!));
         }
     }
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    public static T CastByExample<T>(object? value, T example)
+        => (T)value!;
 }

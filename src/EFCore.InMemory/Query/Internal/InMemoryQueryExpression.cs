@@ -235,6 +235,15 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
+    public virtual bool HasClientProjections
+        => _clientProjections.Count != 0;
+
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
     public virtual Expression GetProjection(ProjectionBindingExpression projectionBindingExpression)
         => projectionBindingExpression.ProjectionMember != null
             ? _projectionMapping[projectionBindingExpression.ProjectionMember]
@@ -490,39 +499,20 @@ public partial class InMemoryQueryExpression : Expression, IPrintableExpression
     ///     any release. You should only use it directly in your code with extreme caution and knowing that
     ///     doing so can result in application failures when updating to a new Entity Framework Core release.
     /// </summary>
-    public virtual bool TryApplyDefaultIfEmpty(IReadOnlyDictionary<ProjectionMember, Expression> defaultValues)
+    public virtual void ApplyDefaultIfEmpty(IReadOnlyDictionary<ProjectionMember, Expression> defaultValues)
     {
-        if (_clientProjections.Count != 0)
-        {
-            return false;
-        }
+        Check.DebugAssert(_clientProjections.Count == 0, "Cannot apply a default value after client projection.");
 
-        var values = new Expression?[_projectionMapping.Count];
-        foreach (var (projectionMember, projection) in _projectionMapping)
-        {
-            if (projection is not MethodCallExpression { Method.IsGenericMethod: true } readValue
-                || readValue.Method.GetGenericMethodDefinition() != ExpressionExtensions.ValueBufferTryReadValueMethod
-                || readValue.Arguments[1] is not ConstantExpression { Value: int index }
-                || index >= values.Length
-                || !defaultValues.TryGetValue(projectionMember, out var value))
-            {
-                return false;
-            }
-
-            values[index] = value.Type.IsValueType ? Convert(value, typeof(object)) : value;
-        }
-
-        if (values.Any(v => v is null))
-        {
-            return false;
-        }
+        // Without entities each member reads a single slot, and the slots are in the order of the mapping. The expressions in
+        // _projectionMappingExpressions can't be used to find them, since a set operation replaces those of the mapping only.
+        var values = _projectionMapping.Keys
+            .Select(m => defaultValues[m])
+            .Select(v => v.Type.IsValueType ? Convert(v, typeof(object)) : v);
 
         ServerQueryExpression = Call(
             EnumerableMethods.DefaultIfEmptyWithArgument.MakeGenericMethod(typeof(ValueBuffer)),
             ServerQueryExpression,
-            New(ValueBufferConstructor, NewArrayInit(typeof(object), values!)));
-
-        return true;
+            New(ValueBufferConstructor, NewArrayInit(typeof(object), values)));
     }
 
     /// <summary>

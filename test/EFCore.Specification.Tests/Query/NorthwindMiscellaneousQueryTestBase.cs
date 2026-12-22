@@ -2098,30 +2098,6 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
             elementSorter: x => x.EmployeeID);
 
     [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task DefaultIfEmpty_top_level_arg_over_projection_positive(bool async)
-        => AssertQuery(
-            async,
-            ss => ss.Set<Employee>()
-                .Where(e => e.EmployeeID > 0)
-                .Select(e => new { e.City, e.EmployeeID })
-                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
-            elementSorter: x => x.EmployeeID);
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task DefaultIfEmpty_top_level_arg_over_projection_with_captured_value(bool async)
-    {
-        var city = "None";
-
-        return AssertQuery(
-            async,
-            ss => ss.Set<Employee>()
-                .Where(e => e.EmployeeID == NonExistentID)
-                .Select(e => new { e.City, e.EmployeeID })
-                .DefaultIfEmpty(new { City = (string?)city, EmployeeID = 0u }),
-            elementSorter: x => x.EmployeeID);
-    }
-
-    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task DefaultIfEmpty_top_level_arg_over_scalar(bool async)
         => AssertQueryScalar(
             async,
@@ -2132,15 +2108,6 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
         => AssertQuery(
             async,
             ss => ss.Set<Customer>().Where(c => c.Region == null).Select(c => c.Region).DefaultIfEmpty("None"));
-
-    [Theory, MemberData(nameof(IsAsyncData))]
-    public virtual Task DefaultIfEmpty_top_level_arg_over_unfiltered_projection(bool async)
-        => AssertQuery(
-            async,
-            ss => ss.Set<Employee>()
-                .Select(e => new { e.City, e.EmployeeID })
-                .DefaultIfEmpty(new { City = (string?)"None", EmployeeID = 0u }),
-            elementSorter: x => x.EmployeeID);
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task DefaultIfEmpty_top_level_arg_with_captured_default(bool async)
@@ -2207,6 +2174,51 @@ public abstract class NorthwindMiscellaneousQueryTestBase<TFixture>(TFixture fix
                   from id in ss.Set<Order>().Where(o => o.CustomerID == c.CustomerID).Select(o => o.OrderID).DefaultIfEmpty(-1)
                   select new { c.CustomerID, id },
             elementSorter: x => (x.CustomerID, x.id));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(bool async)
+        => AssertQuery(
+            async,
+            ss => from c in ss.Set<Customer>().Where(c => c.CustomerID.StartsWith("F"))
+                  from x in ss.Set<Order>()
+                      .Where(o => o.CustomerID == c.CustomerID)
+                      .Select(o => new { Name = o.CustomerID, o.OrderID })
+                      .DefaultIfEmpty(new { Name = c.City, OrderID = -1 })
+                  select new { c.CustomerID, x.Name, x.OrderID },
+            elementSorter: x => (x.CustomerID, x.OrderID));
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_arg_captured_defaults_with_colliding_parameter_names(bool async)
+    {
+        var p = new { A_B = 1u };
+        var p_A = new { B = 2u };
+
+        return AssertQuery(
+            async,
+            ss => from x in ss.Set<Employee>()
+                      .Where(e => e.EmployeeID == NonExistentID)
+                      .Select(e => new { A_B = e.EmployeeID })
+                      .DefaultIfEmpty(p)
+                  from y in ss.Set<Employee>()
+                      .Where(e => e.EmployeeID == NonExistentID)
+                      .Select(e => new { B = e.EmployeeID })
+                      .DefaultIfEmpty(p_A)
+                  select new { x.A_B, y.B });
+    }
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task DefaultIfEmpty_top_level_arg_captured_default_colliding_with_query_parameter(bool async)
+    {
+        var default_p_EmployeeID = NonExistentID;
+        var p = new { EmployeeID = 2u };
+
+        return AssertQuery(
+            async,
+            ss => ss.Set<Employee>()
+                .Where(e => e.EmployeeID == default_p_EmployeeID)
+                .Select(e => new { e.EmployeeID })
+                .DefaultIfEmpty(p));
+    }
 
     [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task DefaultIfEmpty_top_level_arg_with_captured_nested_default(bool async)

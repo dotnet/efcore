@@ -435,6 +435,12 @@ FROM "Orders" AS "o"
             SqliteStrings.ApplyNotSupported,
             (await Assert.ThrowsAsync<InvalidOperationException>(() => base.DefaultIfEmpty_arg_in_correlated_SelectMany(async))).Message);
 
+    public override async Task DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(bool async)
+        => Assert.Equal(
+            SqliteStrings.ApplyNotSupported,
+            (await Assert.ThrowsAsync<InvalidOperationException>(()
+                => base.DefaultIfEmpty_arg_referencing_outer_in_correlated_SelectMany(async))).Message);
+
     public override Task DefaultIfEmpty_top_level_arg_over_client_projection(bool async)
         => AssertTranslationFailed(() => base.DefaultIfEmpty_top_level_arg_over_client_projection(async));
 

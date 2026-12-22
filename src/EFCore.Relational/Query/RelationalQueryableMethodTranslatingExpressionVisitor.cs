@@ -1320,14 +1320,32 @@ public partial class RelationalQueryableMethodTranslatingExpressionVisitor : Que
             }
 
             // The default is returned in place of the column, so it has to be sent the way the column is stored.
-            translatedValues[projectionMember] = projection.TypeMapping is null
+            // That can't be done for a value computed in the database, which isn't converted.
+            translation = projection.TypeMapping is null
+                || (projection.TypeMapping.Converter is not null && translation.TypeMapping is null && !IsSentValue(translation))
                 ? _sqlExpressionFactory.ApplyDefaultTypeMapping(translation)
                 : _sqlExpressionFactory.ApplyTypeMapping(translation, projection.TypeMapping);
+
+            // Another column keeps the type mapping it has, and its values can't be read with a different converter.
+            if (!Equals(translation.TypeMapping?.Converter, projection.TypeMapping?.Converter))
+            {
+                return null;
+            }
+
+            translatedValues[projectionMember] = translation;
         }
 
         selectExpression.ApplyDefaultIfEmpty(_sqlExpressionFactory, translatedValues);
 
         return source;
+
+        static bool IsSentValue(SqlExpression? expression)
+            => expression switch
+            {
+                null or SqlConstantExpression or SqlParameterExpression => true,
+                CaseExpression @case => @case.WhenClauses.All(w => IsSentValue(w.Result)) && IsSentValue(@case.ElseResult),
+                _ => false
+            };
     }
 
     /// <inheritdoc />
