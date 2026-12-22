@@ -464,6 +464,46 @@ public class SqliteConnectionTest
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task BackupDatabase_retries_until_other_connection_releases_lock()
+    {
+        var dbName = Path.GetRandomFileName();
+        var connectionString = $"Data Source={dbName};Pooling=False";
+        try
+        {
+            using var blocker = new SqliteConnection(connectionString);
+            blocker.Open();
+            blocker.ExecuteNonQuery("CREATE TABLE Data (Value); INSERT INTO Data VALUES (1);");
+
+            blocker.ExecuteNonQuery("BEGIN EXCLUSIVE; UPDATE Data SET Value = 2;");
+
+            var releaseTask = System.Threading.Tasks.Task.Run(
+                async () =>
+                {
+                    await System.Threading.Tasks.Task.Delay(200);
+                    blocker.ExecuteNonQuery("COMMIT;");
+                });
+
+            using var source = new SqliteConnection(connectionString);
+            using var destination = new SqliteConnection("Data Source=:memory:");
+            source.Open();
+            destination.Open();
+            source.BackupDatabase(destination);
+
+            await releaseTask;
+            if (destination.State != System.Data.ConnectionState.Open)
+            {
+                destination.Open();
+            }
+
+            Assert.Equal(2L, destination.ExecuteScalar<long>("SELECT Value FROM Data;"));
+        }
+        finally
+        {
+            File.Delete(dbName);
+        }
+    }
+
+    [Fact]
     public void Open_works_when_uri()
     {
         using var connection = new SqliteConnection("Data Source=file:readwrite.db?mode=rw");

@@ -40,7 +40,7 @@ internal struct BusyRetry(
 
     public readonly TimeSpan Elapsed => _timer.Elapsed;
 
-    public bool ShouldRetry(int rc, sqlite3? db = null)
+    public bool ShouldRetry(int rc, sqlite3? db = null, Action? beforeSleep = null)
     {
         if (!IsBusyHelper.IsBusy(rc, db))
         {
@@ -52,6 +52,8 @@ internal struct BusyRetry(
         {
             return false;
         }
+
+        beforeSleep?.Invoke();
 
         if (_nextDelayMs == 0)
         {

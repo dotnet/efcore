@@ -169,7 +169,7 @@ public class SqliteDataReader : DbDataReader
             throw new InvalidOperationException(Resources.DataReaderClosed(nameof(NextResult)));
         }
 
-        _record?.DisposeWithBusyHandling(_command.CommandTimeout, _totalElapsedTime);
+        _record?.DisposeWithBusyHandling(_command.CommandTimeout, _totalElapsedTime, _command.CancellationToken);
         _record = null;
 
         sqlite3_stmt stmt;
@@ -189,9 +189,8 @@ public class SqliteDataReader : DbDataReader
 
                 var retry = new BusyRetry(_command.CommandTimeout, _totalElapsedTime, _command.CancellationToken);
 
-                while (retry.ShouldRetry(rc = sqlite3_step(stmt), connectionHandle))
+                while (retry.ShouldRetry(rc = sqlite3_step(stmt), connectionHandle, () => sqlite3_reset(stmt)))
                 {
-                    sqlite3_reset(stmt);
                 }
 
                 _totalElapsedTime += retry.Elapsed;

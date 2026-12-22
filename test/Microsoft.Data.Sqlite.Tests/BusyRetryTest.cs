@@ -65,4 +65,18 @@ public class BusyRetryTest
         Assert.Throws<OperationCanceledException>(() => retry.ShouldRetry(SQLITE_BUSY));
         Assert.Empty(sleeps);
     }
+
+    [Fact]
+    public void ShouldRetry_caps_final_sleep_to_remaining_timeout()
+    {
+        var sleeps = new List<int>();
+        var retry = new BusyRetry(timeout: 1, initialElapsed: TimeSpan.FromMilliseconds(995), sleep: sleeps.Add);
+
+        Assert.True(retry.ShouldRetry(SQLITE_BUSY));
+        if (retry.ShouldRetry(SQLITE_BUSY))
+        {
+            Assert.Single(sleeps);
+            Assert.InRange(sleeps[0], 1, 5);
+        }
+    }
 }

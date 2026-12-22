@@ -263,9 +263,8 @@ internal class SqliteConnectionInternal
         int rc;
         var retry = new BusyRetry(timeout, timer?.Elapsed ?? TimeSpan.Zero);
 
-        while (retry.ShouldRetry(rc = action(), _db))
+        while (retry.ShouldRetry(rc = action(), _db, reset))
         {
-            reset();
         }
 
         SqliteException.ThrowExceptionForRC(rc, _db);
