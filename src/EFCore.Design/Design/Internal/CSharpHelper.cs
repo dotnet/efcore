@@ -1090,7 +1090,7 @@ public class CSharpHelper : ICSharpHelper
             };
     }
 
-    internal static IReadOnlyCollection<Enum> GetFlags(Enum flags)
+    private static IReadOnlyCollection<Enum> GetFlags(Enum flags)
     {
         var values = new List<Enum>();
         var type = flags.GetType();

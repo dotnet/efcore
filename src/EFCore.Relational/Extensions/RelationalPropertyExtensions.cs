@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
@@ -275,8 +276,15 @@ public static class RelationalPropertyExtensions
         }
     }
 
+    /// <summary>
+    ///     This is an internal API that supports the Entity Framework Core infrastructure and not subject to
+    ///     the same compatibility standards as public APIs. It may be changed or removed without notice in
+    ///     any release. You should only use it directly in your code with extreme caution and knowing that
+    ///     doing so can result in application failures when updating to a new Entity Framework Core release.
+    /// </summary>
+    [EntityFrameworkInternal]
     [return: NotNullIfNotNull("builder")]
-    internal static StringBuilder? CreateOwnershipPrefix(
+    public static StringBuilder? CreateOwnershipPrefix(
         IReadOnlyEntityType entityType,
         in StoreObjectIdentifier storeObject,
         StringBuilder? builder)
