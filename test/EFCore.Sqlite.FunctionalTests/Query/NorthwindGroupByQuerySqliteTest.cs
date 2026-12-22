@@ -67,6 +67,46 @@ LEFT JOIN (
         => AssertApplyNotSupported(
             () => base.GroupBy_aggregate_through_navigation_capturing_subquery_projection_parameter(async));
 
+    public override async Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(async);
+
+        AssertSql(
+            """
+SELECT "o"."EmployeeID" AS "Key", COUNT(CASE
+    WHEN EXISTS (
+        SELECT 1
+        FROM "Order Details" AS "o0"
+        WHERE "o"."OrderID" = "o0"."OrderID" AND "o0"."Quantity" > 50) THEN 1
+END) AS "WithLargeDetails", COUNT(CASE
+    WHEN "c"."City" = 'London' THEN 1
+END) AS "Londons"
+FROM "Orders" AS "o"
+LEFT JOIN "Customers" AS "c" ON "o"."CustomerID" = "c"."CustomerID"
+GROUP BY "o"."EmployeeID"
+""");
+    }
+
+    public override async Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(
+        bool async)
+    {
+        await base.GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(async);
+
+        AssertSql(
+            """
+SELECT "o"."ProductID" AS "Key", COUNT(CASE
+    WHEN (
+        SELECT COUNT(*)
+        FROM "Order Details" AS "o1"
+        WHERE "o0"."OrderID" = "o1"."OrderID") > 3 THEN 1
+END) AS "LargeOrders", MAX("p"."UnitsInStock") AS "MaxStock"
+FROM "Order Details" AS "o"
+INNER JOIN "Orders" AS "o0" ON "o"."OrderID" = "o0"."OrderID"
+INNER JOIN "Products" AS "p" ON "o"."ProductID" = "p"."ProductID"
+GROUP BY "o"."ProductID"
+""");
+    }
+
     public override Task GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(bool async)
         => Assert.ThrowsAsync<SqliteException>(
             () => base.GroupBy_aggregate_through_navigation_with_captured_parameter_as_aggregate_selector(async));

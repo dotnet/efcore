@@ -406,6 +406,34 @@ public abstract class NorthwindGroupByQueryTestBase<TFixture>(TFixture fixture) 
             elementSorter: e => e.Key);
 
     [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_over_collection_navigation_before_aggregate_through_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<Order>()
+                .GroupBy(o => o.EmployeeID)
+                .Select(g => new
+                {
+                    g.Key,
+                    WithLargeDetails = g.Count(o => o.OrderDetails.Any(od => od.Quantity > 50)),
+                    Londons = g.Count(o => o.Customer!.City == "London")
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
+    public virtual Task GroupBy_aggregate_over_collection_through_navigation_before_aggregate_through_other_navigation(bool async)
+        => AssertQuery(
+            async,
+            ss => ss.Set<OrderDetail>()
+                .GroupBy(od => od.ProductID)
+                .Select(g => new
+                {
+                    g.Key,
+                    LargeOrders = g.Count(od => od.Order.OrderDetails.Count() > 3),
+                    MaxStock = g.Max(od => od.Product.UnitsInStock)
+                }),
+            elementSorter: e => e.Key);
+
+    [Theory, MemberData(nameof(IsAsyncData))]
     public virtual Task GroupBy_aggregate_through_navigation_with_filtered_include_in_subquery(bool async)
         => AssertQuery(
             async,
